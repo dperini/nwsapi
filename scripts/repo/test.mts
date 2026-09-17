@@ -1,4 +1,16 @@
-import { runBudgeted, TEST_BUDGET_MS } from './lib/test-budget.mts'
+import { runBudgeted, testBudget } from './lib/test-budget.mts'
+
+if (process.argv.includes('--help') || process.argv.includes('-h')) {
+  console.log(`Usage: node scripts/repo/test.mts [unit|integration|all|upstream] [runner flags]
+Default: unit. The all scope runs unit and integration, not upstream.
+Runner flags are forwarded to Vitest or Playwright. Normal lane budgets remain enforced.
+Examples:
+  pnpm test
+  node scripts/repo/run.mts scripts/repo/test.mts unit --reporter=verbose
+  node scripts/repo/run.mts scripts/repo/test.mts integration --coverage
+-h, --help displays this help without starting tests.`)
+  process.exit(0)
+}
 
 const [tier = 'unit', ...args] = process.argv.slice(2)
 if (!['unit', 'integration', 'all', 'upstream'].includes(tier)) {
@@ -19,7 +31,7 @@ for (const lane of tier === 'all' ? ['unit', 'integration'] : [tier]) {
         'node_modules/vitest/vitest.mjs',
         'run',
         '--config',
-        '.config/vitest.config.mts',
+        '.config/repo/vitest.config.mts',
       ]
   const coverage = args.includes('--coverage')
   const code = await runBudgeted(
@@ -30,7 +42,7 @@ for (const lane of tier === 'all' ? ['unit', 'integration'] : [tier]) {
         ? [`--coverage.reportsDirectory=coverage/${lane}`]
         : []),
     ],
-    TEST_BUDGET_MS[lane as keyof typeof TEST_BUDGET_MS],
+    testBudget(lane, coverage),
     lane,
     { ...process.env, NWSAPI_TEST_TIER: lane },
   )

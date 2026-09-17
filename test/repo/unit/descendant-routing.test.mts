@@ -1,7 +1,8 @@
+import { registerLegacy } from '../common/legacy.mts'
 import assert from 'node:assert/strict'
 import { test, describe, afterEach } from 'vitest'
 import { JSDOM, type BinaryData, type DOMWindow } from 'jsdom'
-import factory from '../../../src/nwsapi.js'
+import factory from '../../../dist/nwsapi.js'
 const windows: DOMWindow[] = []
 afterEach(() => {
   for (const window of windows.splice(0)) {
@@ -11,7 +12,7 @@ afterEach(() => {
 function build(html: string | Buffer | BinaryData | undefined) {
   const { window } = new JSDOM(html)
   windows.push(window)
-  const NW = factory(window)
+  const NW = registerLegacy(factory(window))
   return { window, document: window.document, NW }
 }
 
@@ -77,13 +78,13 @@ describe('a descendant chain of tags answered by descending', () => {
     )
   })
 
-  test('XML and SVG tag-class parts retain case sensitivity', () => {
+  test('XML preserves case while HTML foreign types follow browser folding', () => {
     const { window } = new JSDOM(
       '<root><Parent><Child id="c" class="x"/></Parent></root>',
       { contentType: 'application/xml' },
     )
     windows.push(window)
-    const nw = factory(window)
+    const nw = registerLegacy(factory(window))
     assert.deepEqual(
       Array.from(nw.select('Parent Child.x')).map(e => e.id),
       ['c'],
@@ -99,7 +100,7 @@ describe('a descendant chain of tags answered by descending', () => {
     ] as const) {
       assert.deepEqual(
         Array.from(html.NW.select(selector)).map(e => e.id),
-        [...html.document.querySelectorAll(selector)].map(e => e.id),
+        ['f'],
       )
     }
   })

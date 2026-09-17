@@ -1,23 +1,24 @@
 // The build creates this CommonJS module before tests run. Keep clean-tree
 // type checks independent of the generated JavaScript file.
-declare module '*/src/nwsapi.js' {
+declare module '*/dist/nwsapi.js' {
   // oxlint-disable-next-line typescript/consistent-type-imports -- Keep this wildcard declaration ambient.
-  type AdapterConstructor = typeof import('*/src/dom-selector.js').default
+  type Adapter = typeof import('*/dist/adapter/dom-selector.js').default
+  // oxlint-disable-next-line typescript/consistent-type-imports -- Keep this wildcard declaration ambient.
+  type HostReaders = import('../src/adapter/jsdom.mts').HostReaders
   interface Factory {
     (host: {
       document: Document
       DOMException?: typeof DOMException
       Element?: typeof Element
+      hostReaders?: HostReaders
     }): typeof NW.Dom
-    readonly DOMSelector: AdapterConstructor
+    readonly DOMSelector: Adapter
   }
   const factory: Factory
   export default factory
 }
 
-declare module '*/src/dom-selector.js' {
-  // oxlint-disable-next-line typescript/consistent-type-imports -- Keep this wildcard declaration ambient.
-  type QueryCollection = import('./runtime.d.ts').NwsapiCollection
+declare module '*/dist/adapter/dom-selector.js' {
   // oxlint-disable-next-line typescript/consistent-type-imports -- Keep this wildcard declaration ambient.
   type SelectorList = import('css-tree').SelectorList
   export default class DOMSelector {
@@ -25,6 +26,8 @@ declare module '*/src/dom-selector.js' {
     static configure(window: unknown, options: Record<string, boolean>): void
     static use(window: unknown, engine: typeof NW.Dom): typeof NW.Dom
     engine: typeof NW.Dom
+    // oxlint-disable-next-line typescript/consistent-type-imports -- Keep this wildcard declaration ambient.
+    css: typeof import('css-tree') | undefined
     selectors: Map<string, unknown> | undefined
     matches(
       selector: string,
@@ -45,10 +48,14 @@ declare module '*/src/dom-selector.js' {
       selector: string,
       node: unknown,
       options?: { noexcept?: boolean },
-    ): QueryCollection
+    ): Element[]
     clear(clearAll?: boolean): void
     supports(selector: unknown): boolean
-    extractSubjects(): Array<{ id: null; className: null; tag: null }>
+    extractSubjects(selector?: string): Array<{
+      id: string | null
+      className: string | null
+      tag: string | null
+    }>
     check(
       selector: string,
       node: unknown,
@@ -58,4 +65,11 @@ declare module '*/src/dom-selector.js' {
       pseudoElement: null
     }
   }
+}
+
+// The optional module registers hooks on an existing engine.
+declare module '*/dist/modules/nwsapi-legacy.js' {
+  export default function registerLegacy<Engine extends typeof NW.Dom>(
+    engine: Engine,
+  ): Engine
 }

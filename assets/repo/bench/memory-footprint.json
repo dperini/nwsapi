@@ -1,98 +1,98 @@
 {
   "metadata": {
-    "timestamp": "2026-09-08T15:47:36.393Z",
+    "timestamp": "2026-09-10T16:47:21.412Z",
     "node": "v26.5.0",
     "platform": "darwin/arm64",
     "cpu": "Apple M3 Max",
     "candidateVersion": "2.3.0-prerelease",
-    "candidateSha256": "719e723ee5ae0d07c731b0d9faf9acbe32c511627367300fd1a6dbc9c76cb336",
-    "competitorVersion": "8.3.2",
-    "lockfileSha256": "6ebabccc769cf46fb4c2980c649c1c458e315600e303474ba46a624a76a263ff",
-    "runtime": "Chromium 151.0.7922.34",
+    "candidateSha256": "7aa14e270c6223681705026b930fda0d4f2edeb3d30b285a182aef9598201347",
+    "competitorVersion": "9.1.1",
+    "lockfileSha256": "2b09bd1f37adcd1edc9b1c59c5a596b36e62f12e06c7043cd24606d0c486e668",
+    "runtime": "Chromium 154.0.8037.0",
     "host": "native browser DOM; no jsdom",
     "count": 40,
     "queries": 100,
     "rounds": 5,
     "fixtureSha256": "a2b1e6100a31fc02d3c3bf7011230fb7cd723b3b72752e64fb637f69e5fb0c55",
-    "competitorBundleSha256": "34e4e27a3e9db7d2f51a94672b836c7b3c8b0f434f6f0a75bbd61859a1459ee3",
+    "competitorBundleSha256": "2fbb2ff9dc83bd6e97b9aafa8beaf02867f136f2b1f9aea007a1758e45414c1a",
     "method": "Incremental retained JS heap per engine after forced GC. DOMs and both loaded libraries exist before baseline. Fresh browser page per engine and round; rotating order. Excludes DOM allocation, shared code, native browser memory and jsdom entirely."
   },
   "rows": [
     {
       "engine": "NWSAPI",
       "initialized": {
-        "median": 12003.3,
-        "min": 12003.3,
-        "max": 12003.3,
+        "median": 7497.4,
+        "min": 7497.4,
+        "max": 7497.4,
         "samples": [
-          12003.3,
-          12003.3,
-          12003.3,
-          12003.3,
-          12003.3
+          7497.4,
+          7497.4,
+          7497.4,
+          7497.4,
+          7497.4
         ]
       },
       "queried": {
-        "median": 88884.2,
-        "min": 88843.4,
-        "max": 88904.6,
+        "median": 75861.9,
+        "min": 75841.5,
+        "max": 75900.7,
         "samples": [
-          88884.2,
-          88865.8,
-          88884.2,
-          88904.6,
-          88843.4
+          75861.9,
+          75861.9,
+          75880.3,
+          75900.7,
+          75841.5
         ]
       },
       "cacheGrowth": {
-        "median": 76880.9,
-        "min": 76840.1,
-        "max": 76901.3,
+        "median": 68364.5,
+        "min": 68344.1,
+        "max": 68403.3,
         "samples": [
-          76880.9,
-          76862.5,
-          76880.9,
-          76901.3,
-          76840.1
+          68364.5,
+          68364.5,
+          68382.9,
+          68403.3,
+          68344.1
         ]
       }
     },
     {
       "engine": "@asamuzakjp/dom-selector",
       "initialized": {
-        "median": 338013.9,
-        "min": 338013.9,
-        "max": 338013.9,
+        "median": 334953.2,
+        "min": 334953.2,
+        "max": 334953.2,
         "samples": [
-          338013.9,
-          338013.9,
-          338013.9,
-          338013.9,
-          338013.9
+          334953.2,
+          334953.2,
+          334953.2,
+          334953.2,
+          334953.2
         ]
       },
       "queried": {
-        "median": 563505.7,
-        "min": 563451.3,
-        "max": 563531.8,
+        "median": 562501.4,
+        "min": 562430.9,
+        "max": 562562.8,
         "samples": [
-          563451.3,
-          563531.8,
-          563491.2,
-          563512,
-          563505.7
+          562543.9,
+          562498.6,
+          562562.8,
+          562430.9,
+          562501.4
         ]
       },
       "cacheGrowth": {
-        "median": 225491.8,
-        "min": 225437.4,
-        "max": 225517.9,
+        "median": 227548.2,
+        "min": 227477.7,
+        "max": 227609.6,
         "samples": [
-          225437.4,
-          225517.9,
-          225477.3,
-          225498.1,
-          225491.8
+          227590.7,
+          227545.4,
+          227609.6,
+          227477.7,
+          227548.2
         ]
       }
     }

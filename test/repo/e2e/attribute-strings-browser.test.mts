@@ -1,3 +1,4 @@
+import { browserLaunchOptions } from '../../../scripts/repo/browser.mts'
 import type * as NodeFs from 'node:fs'
 import type * as NodePath from 'node:path'
 import type * as Playwright from '@playwright/test'
@@ -9,7 +10,7 @@ const { readFileSync } = require('node:fs') as typeof NodeFs
 const path = require('node:path') as typeof NodePath
 import { test } from 'vitest'
 const { chromium } = require('@playwright/test') as typeof Playwright
-import stringCases from '../unit/fixtures/attribute-string-cases.mts'
+import stringCases from '../common/fixture/attribute-string-cases.mts'
 const cases: Array<{ selector: string; value: string }> = stringCases.slice()
 
 for (const quote of ['"', "'"] as const) {
@@ -38,7 +39,10 @@ for (const newline of ['\n', '\r', '\r\n', '\f'] as const) {
 test.skipIf(!process.env['NWSAPI_BROWSER'])(
   'attribute strings agree with native Chromium on cold and cached calls',
   async t => {
-    const browser = await chromium.launch({ headless: true })
+    const browser = await chromium.launch({
+      ...browserLaunchOptions(),
+      headless: true,
+    })
     t.onTestFinished(() => browser.close())
     const page = await browser.newPage()
     await page.setContent(
@@ -47,7 +51,7 @@ test.skipIf(!process.env['NWSAPI_BROWSER'])(
     )
     await page.addScriptTag({
       content: readFileSync(
-        path.join(__dirname, '../../../src/nwsapi.js'),
+        path.join(__dirname, '../../../dist/nwsapi.js'),
         'utf8',
       ),
     })

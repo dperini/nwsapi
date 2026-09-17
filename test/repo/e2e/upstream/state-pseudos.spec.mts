@@ -1,12 +1,12 @@
 /*
  * Committed coverage for the Selectors 4 state pseudo-classes wired into
- * src/nwsapi.js (:open, :closed, :modal, :fullscreen, :picture-in-picture
+ * dist/nwsapi.js (:open, :closed, :modal, :fullscreen, :picture-in-picture
  * and the time-dimensional :current/:past/:future).
  *
- * Uses the same init-script mechanism as wpt.spec.mts: src/nwsapi.js is
+ * Uses the same init-script mechanism as wpt.spec.mts: dist/nwsapi.js is
  * evaluated and NW.Dom.install() called before any page script runs, then
  * assertions run in-page against NW.Dom on the fixture page
- * test/repo/e2e/upstream/fixtures/state-pseudos.html via a local file URL.
+ * test/repo/e2e/fixture/upstream/state-pseudos.html via a local file URL.
  *
  * The last test opens the fixture WITHOUT the init script to capture native
  * Chromium ground truth: NW.Dom.install() patches Document.prototype, so in
@@ -21,11 +21,14 @@ import { expect, test, type Page } from '@playwright/test'
 import { REPO_ROOT as repoRoot } from '../../../../scripts/repo/lib/paths.mts'
 
 const nwsapiSource = readFileSync(
-  path.join(repoRoot, 'src', 'nwsapi.js'),
+  path.join(repoRoot, 'dist', 'nwsapi.js'),
   'utf8',
 )
 
-const FIXTURE = new URL('./fixtures/state-pseudos.html', import.meta.url).href
+const FIXTURE = new URL(
+  '../fixture/upstream/state-pseudos.html',
+  import.meta.url,
+).href
 const XML_SOURCE = '<root><details open="open"/><dialog open=""/></root>'
 
 const initScript = `${nwsapiSource}
@@ -136,7 +139,7 @@ test.describe('state pseudo-classes (nwsapi installed)', () => {
     expect(result['div:future']).toEqual([])
   })
 
-  test(':fullscreen/:modal/:picture-in-picture follow document element pointers', async ({
+  test(':fullscreen/:modal confirm hidden state while picture-in-picture follows its document pointer', async ({
     page,
   }) => {
     await openFixtureWithNW(page)
@@ -164,10 +167,10 @@ test.describe('state pseudo-classes (nwsapi installed)', () => {
     expect(result['fullscreenStatic']).toEqual([])
     expect(result['modalStatic']).toEqual([])
     expect(result['pipStatic']).toEqual([])
-    // With document.fullscreenElement stubbed, both :fullscreen and :modal
-    // (whose detectable half is the fullscreen flag) match exactly that node.
-    expect(result['fullscreenAfter']).toEqual(['g-open'])
-    expect(result['modalAfter']).toEqual(['g-open'])
+    // A public fullscreen pointer can be retargeted at a shadow host. Native
+    // matching confirms the hidden state and rejects this artificial pointer.
+    expect(result['fullscreenAfter']).toEqual([])
+    expect(result['modalAfter']).toEqual([])
     expect(result['pipAfter']).toEqual(['vid'])
   })
 

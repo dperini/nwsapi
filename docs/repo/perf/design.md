@@ -262,7 +262,7 @@ To reproduce the profiles, run:
 ```sh
 node scripts/repo/bench/cold-first-profile.mts
 node --trace-opt --trace-deopt scripts/repo/bench/profile.mts first
-node bin/nwsapi.js compile --mode match ".card > button.primary"
+pnpm run compile -- --mode match ".card > button.primary"
 ```
 
 Profile files use an operating-system temporary directory by default.
@@ -314,7 +314,7 @@ Run the focused tools with saved CommonJS engine files:
 ```sh
 node scripts/repo/bench/profile.mts first-class
 node --trace-opt --trace-deopt scripts/repo/bench/profile.mts first-class
-node scripts/repo/bench/first-cache.mts before-cold.cjs cold-fix.cjs
+node scripts/repo/bench/first/cache.mts before-cold.cjs cold-fix.cjs
 ```
 
 The benchmark uses an operating-system temporary directory if you omit the output argument.

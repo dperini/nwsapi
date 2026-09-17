@@ -1,3 +1,4 @@
+import type { LegacyHookFactory } from '../src/core/state/legacy.mts'
 export type NwsapiCollection = Element[] | NodeListOf<Element>
 export type NwsapiContext = Document | DocumentFragment | Element
 
@@ -9,8 +10,9 @@ export interface NwsapiEngine {
     root: Element
     from: Node
     anchor: Element | null
+    includes(this: void, value: string, search: string): boolean
     match: NwsapiEngine['match']
-    has(selectors: string[], anchor: Element): boolean
+    has(selectors: string | string[], anchor: Element): boolean
     matchesNative(
       node: Element,
       selector: string,
@@ -68,7 +70,7 @@ export interface NwsapiEngine {
   compile(
     selector: string,
     mode: boolean | null,
-    callback?: boolean | ((element: Element) => unknown),
+    callback?: boolean | null | ((element: Element) => unknown),
   ):
     | ((
         candidates: unknown,
@@ -82,6 +84,7 @@ export interface NwsapiEngine {
   configure(options: Record<string, unknown>, clear?: boolean): boolean
   install(all?: boolean): void
   uninstall(): void
+  registerLegacyHooks(factory: LegacyHookFactory): boolean
   registerOperator(
     name: string,
     resolver: { p1: string; p2: string; p3: string },
