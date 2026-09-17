@@ -31,13 +31,16 @@ test('type and lint checks pass without build outputs or an incremental cache', 
   t.onTestFinished(() => rmSync(root, { recursive: true, force: true }))
   const files = globSync(
     [
-      'bin/**/*.mts',
       'src/**/*.mts',
-      'scripts/repo/**/*.mts',
+      'src/external/*.js',
+      'src/**/*.d.ts',
+      'scripts/**/*.mts',
       'test/repo/**/*.mts',
       '.config/*.mts',
+      '.config/repo/**/*.mts',
       '.config/*.d.ts',
       '.config/*.json',
+      '.config/fleet/**/*.json',
       'package.json',
     ],
     { cwd: REPO_ROOT },
@@ -52,7 +55,7 @@ test('type and lint checks pass without build outputs or an incremental cache', 
     path.join(root, 'node_modules'),
     'junction',
   )
-  expect(existsSync(path.join(root, 'src/nwsapi.js'))).toBe(false)
+  expect(existsSync(path.join(root, 'dist/nwsapi.js'))).toBe(false)
   expect(existsSync(path.join(root, '.cache'))).toBe(false)
   execFileSync(
     process.execPath,

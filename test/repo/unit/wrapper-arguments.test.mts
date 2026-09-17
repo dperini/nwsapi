@@ -1,3 +1,4 @@
+import createNwsapi from '../../../dist/nwsapi.js'
 import fs from 'node:fs'
 import { JSDOM } from 'jsdom'
 import { expect, test } from 'vitest'
@@ -10,7 +11,10 @@ test('installed wrappers preserve callbacks and ignore extra arguments at every 
   })
   t.onTestFinished(() => window.close())
   window.eval(
-    fs.readFileSync(new URL('../../../src/nwsapi.js', import.meta.url), 'utf8'),
+    fs.readFileSync(
+      new URL('../../../dist/nwsapi.js', import.meta.url),
+      'utf8',
+    ),
   )
   const engine = window.NW.Dom
   const doc = window.document
@@ -101,7 +105,10 @@ test('installed query results are static NodeList-compatible snapshots', t => {
   const { window } = new JSDOM('<p></p><p></p>', { runScripts: 'outside-only' })
   t.onTestFinished(() => window.close())
   window.eval(
-    fs.readFileSync(new URL('../../../src/nwsapi.js', import.meta.url), 'utf8'),
+    fs.readFileSync(
+      new URL('../../../dist/nwsapi.js', import.meta.url),
+      'utf8',
+    ),
   )
   const engine = window.NW.Dom
   engine.install()
@@ -130,4 +137,14 @@ test('installed query results are static NodeList-compatible snapshots', t => {
   expect(Reflect.set(list, 'length', 0)).toBe(false)
   expect(list.length).toBe(2)
   engine.uninstall()
+})
+
+test('nonthrowing configuration returns empty results for missing arguments', t => {
+  const { window } = new JSDOM('<div></div>')
+  t.onTestFinished(() => window.close())
+  const engine = createNwsapi(window)
+  engine.configure({ VERBOSITY: false, LOGERRORS: false })
+  expect(Reflect.apply(engine.match, engine, [])).toBe(false)
+  expect(Reflect.apply(engine.select, engine, [])).toEqual([])
+  expect(Reflect.apply(engine.first, engine, [])).toBeNull()
 })

@@ -1,3 +1,4 @@
+import { browserLaunchOptions } from '../../../scripts/repo/browser.mts'
 /* global document, window */
 // ^ the page.evaluate() callbacks below run inside Chromium, not in Node.
 import fs from 'node:fs'
@@ -18,7 +19,7 @@ import type { Browser, Page } from '@playwright/test'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..', '..')
 const nwsapiSource = fs.readFileSync(
-  path.join(repoRoot, 'src', 'nwsapi.js'),
+  path.join(repoRoot, 'dist', 'nwsapi.js'),
   'utf8',
 )
 
@@ -29,7 +30,10 @@ let browser: Browser
 let page: Page
 beforeAll(async () => {
   if (process.env['NWSAPI_BROWSER']) {
-    browser = await chromium.launch({ headless: true })
+    browser = await chromium.launch({
+      ...browserLaunchOptions(),
+      headless: true,
+    })
   }
 })
 afterAll(async () => {
@@ -229,4 +233,4 @@ describe.skipIf(!process.env['NWSAPI_BROWSER'])(
     })
   },
 )
-import type factory from '../../../src/nwsapi.js'
+import type factory from '../../../dist/nwsapi.js'

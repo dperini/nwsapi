@@ -23,10 +23,10 @@ Select descendants, test a match, or find the nearest matching ancestor.
 
 | Method | Result |
 | --- | --- |
-| [`closest(selectors, element, callback)`](../../../src/nwsapi.mts#L5749) | Returns the nearest match, starting with the element, or `null`. |
-| [`first(selectors, context, callback)`](../../../src/nwsapi.mts#L5745) | Returns the first matching descendant, or `null`. |
-| [`match(selectors, element, callback)`](../../../src/nwsapi.mts#L5746) | Returns whether the element matches. |
-| [`select(selectors, context, callback)`](../../../src/nwsapi.mts#L5747) | Returns matching descendants. Results are arrays by default. `NODE_LIST` can enable static NodeList results. |
+| [`closest(selectors, element, callback)`](../../../src/core/ancestor/closest.mts#L2) | Returns the nearest match, starting with the element, or `null`. |
+| [`first(selectors, context, callback)`](../../../src/core/first/select.mts#L11) | Returns the first matching descendant, or `null`. |
+| [`match(selectors, element, callback)`](../../../src/core/match/selector.mts#L60) | Returns whether the element matches. |
+| [`select(selectors, context, callback)`](../../../src/core/select/all.mts#L7) | Returns matching descendants. Results are arrays by default. `NODE_LIST` can enable static NodeList results. |
 
 ### Look up elements
 
@@ -34,9 +34,9 @@ Find elements directly by class, ID, or tag name.
 
 | Method | Result |
 | --- | --- |
-| [`byClass(cls, context)`](../../../src/nwsapi.mts#L5743) | Returns elements with the class name. |
-| [`byId(id, context)`](../../../src/nwsapi.mts#L5741) | Returns elements with the ID. Duplicate IDs are allowed by default. |
-| [`byTag(tag, context)`](../../../src/nwsapi.mts#L5742) | Returns elements with the tag name. Use `*` for all elements. |
+| [`byClass(cls, context)`](../../../src/core/lookup/class.mts#L3) | Returns elements with the class name. |
+| [`byId(id, context)`](../../../src/core/lookup/id.mts#L32) | Returns elements with the ID. Duplicate IDs are allowed by default. |
+| [`byTag(tag, context)`](../../../src/core/lookup/tag.mts#L195) | Returns elements with the tag name. Use `*` for all elements. |
 
 ### Configure the engine
 
@@ -44,8 +44,9 @@ Change engine options and error handling.
 
 | Method | Result |
 | --- | --- |
-| [`configure(option, clear)`](../../../src/nwsapi.mts#L5752) | Reads or changes options. Pass `true` as the second argument to clear compiled selectors. |
-| [`emit(message, proto)`](../../../src/nwsapi.mts#L5754) | Reports an error using the configured error policy. |
+| [`configure(option, clear)`](../../../src/core/initialize/configure.mts#L2) | Reads or changes options. Pass `true` as the second argument to clear compiled selectors. |
+| [`emit(message, proto)`](../../../src/core/validation/error.mts#L2) | Reports an error using the configured error policy. |
+| [`registerLegacyHooks(factory)`](../../../src/core/initialize/api.mts#L202) | Registers the optional DOM compatibility module on this engine. Returns false when hooks are already registered. |
 
 ### Compile and extend selectors
 
@@ -53,10 +54,10 @@ Advanced APIs for compiled resolvers and trusted selector extensions.
 
 | Method | Result |
 | --- | --- |
-| [`compile(selector, mode, callback, relative)`](../../../src/nwsapi.mts#L5751) | Compiles a selector into a resolver function. This is an advanced API. |
-| [`registerCombinator(combinator, resolver)`](../../../src/nwsapi.mts#L5767) | Adds a relationship between elements using trusted resolver code. |
-| [`registerOperator(operator, resolver)`](../../../src/nwsapi.mts#L5795) | Adds an attribute operator using a resolver with `p1`, `p2`, and `p3` fields. |
-| [`registerSelector(name, rexp, func)`](../../../src/nwsapi.mts#L5820) | Adds a selector pattern and a compiler callback that returns `source` and `status`. |
+| [`compile(selector, mode, callback, relative, existenceOnly)`](../../../src/core/compile/resolver.mts#L9) | Compiles a selector into a resolver function. This is an advanced API. |
+| [`registerCombinator(combinator, resolver)`](../../../src/core/initialize/api.mts#L235) | Adds a relationship between elements using trusted resolver code. |
+| [`registerOperator(operator, resolver)`](../../../src/core/initialize/api.mts#L267) | Adds an attribute operator using a resolver with `p1`, `p2`, and `p3` fields. |
+| [`registerSelector(name, rexp, func)`](../../../src/core/initialize/api.mts#L292) | Adds a selector pattern and a compiler callback that returns `source` and `status`. |
 
 ### Override browser DOM methods
 
@@ -64,8 +65,8 @@ Calling `NW.Dom.install()` redirects native `querySelector()`, `querySelectorAll
 
 | Method | Result |
 | --- | --- |
-| [`install(all)`](../../../src/nwsapi.mts#L5760) | Replaces native selector methods; `querySelectorAll()` returns static NodeList-compatible snapshots. The `all` flag enables legacy iframe-load handling. |
-| [`uninstall()`](../../../src/nwsapi.mts#L5761) | Restores the native methods saved by `install()`. |
+| [`install(all)`](../../../src/core/dom/install.mts#L53) | Replaces native selector methods. `querySelectorAll()` returns static NodeList-compatible snapshots. The `all` flag enables legacy iframe-load handling. |
+| [`uninstall()`](../../../src/core/dom/install.mts#L153) | Restores the native methods saved by `install()`. |
 
 <details>
 <summary>Configuration</summary>
@@ -78,7 +79,7 @@ Use `configure({ option: value })` to change options, `configure()` to read them
 | --- | --- | --- |
 | `FORGIVING` | `true` | Allows invalid items in forgiving lists such as `:is()` and `:where()`. |
 | `IDS_DUPES` | `true` | Allows duplicate IDs when finding elements. |
-| `LEGACY` | `false` | Enables feature checks and fallbacks for older environments. |
+| `LEGACY` | `false` | Enables older DOM behavior after the legacy module has registered its hooks. |
 | `LOGERRORS` | `true` | Logs errors when exception throwing is disabled. |
 | `NODE_LIST` | `false` | Uses NodeList-style results where supported. |
 | `USR_EVENT` | `true` | Reserved compatibility flag. The core does not currently read it. |
@@ -86,10 +87,18 @@ Use `configure({ option: value })` to change options, `configure()` to read them
 
 <blockquote>
 <p><img src="../../../assets/repo/important.svg" width="16" height="16" alt=""> <strong>Important</strong></p>
-<p>Set <code>LEGACY</code> before the first query when the environment needs compatibility fallbacks.</p>
+<p>Load <code>src/modules/nwsapi-legacy.js</code> after the core and before the first query when the environment needs compatibility fallbacks.</p>
 </blockquote>
 
 </details>
+
+### Legacy hooks
+
+The optional `src/modules/nwsapi-legacy.js` module calls `registerLegacyHooks()` on the existing engine. It supplies attribute readers, tree traversal, candidate lookup, cache allocators, native matcher aliases, resolver rewriting, and iframe setup. It reuses the core parser and selector logic.
+
+In a browser, load the module after `src/nwsapi.js` and before the jQuery or traversal modules. With CommonJS, call `require("nwsapi/src/modules/nwsapi-legacy.js")(engine)`. Registration detects older DOM hosts. Use `engine.configure({ LEGACY: true })` to force that behavior on a modern host.
+
+Each engine owns its hook state. Repeated registration keeps the first set of hooks. The core contains the registration points, and the optional module contains the compatibility implementations. The jsdom adapter loads this module when its setup options enable `LEGACY`.
 
 <details>
 <summary>Compiler data and caches</summary>
@@ -100,22 +109,22 @@ These exports support extensions and debugging. Prefer query methods and `config
 
 | Member | Purpose |
 | --- | --- |
-| [`CFG`](../../../src/nwsapi.mts#L5729) | Contains the compiler syntax settings. |
-| [`Config`](../../../src/nwsapi.mts#L5755) | Contains the active options. Use `configure()` to change them. |
-| [`M_BODY`](../../../src/nwsapi.mts#L5732) | Contains the matching resolver body template. |
-| [`M_TEST`](../../../src/nwsapi.mts#L5736) | Contains the matching resolver test template. |
-| [`matchLambdas`](../../../src/nwsapi.mts#L5721) | Caches compiled matching functions, not DOM results. |
-| [`matchResolvers`](../../../src/nwsapi.mts#L5724) | Caches matching plans, not DOM results. |
-| [`N_BODY`](../../../src/nwsapi.mts#L5733) | Exposes the matching resolver body template. |
-| [`N_TEST`](../../../src/nwsapi.mts#L5737) | Contains the alternate resolver test template. |
-| [`Operators`](../../../src/nwsapi.mts#L5763) | Contains registered attribute operators. |
-| [`S_BODY`](../../../src/nwsapi.mts#L5731) | Contains the selection resolver body template. |
-| [`S_TEST`](../../../src/nwsapi.mts#L5735) | Contains the selection resolver test template. |
-| [`selectLambdas`](../../../src/nwsapi.mts#L5722) | Caches compiled selection functions, not DOM results. |
-| [`Selectors`](../../../src/nwsapi.mts#L5764) | Contains registered selector extensions. |
-| [`selectResolvers`](../../../src/nwsapi.mts#L5725) | Caches selection plans, not DOM results. |
-| [`Snapshot`](../../../src/nwsapi.mts#L5756) | Contains the document state and helpers used by compiled selectors. |
-| [`Version`](../../../src/nwsapi.mts#L5758) | Contains the engine version string. |
+| [`CFG`](../../../src/core/initialize/runtime.mts#L51) | Contains the compiler syntax settings. |
+| [`Config`](../../../src/core/initialize/runtime.mts#L106) | Contains the active options. Use `configure()` to change them. |
+| [`M_BODY`](../../../src/core/initialize/matching.mts#L161) | Contains the matching resolver body template. |
+| [`M_TEST`](../../../src/core/initialize/matching.mts#L167) | Contains the matching resolver test template. |
+| [`matchLambdas`](../../../src/core/initialize/api.mts#L222) | Caches compiled matching functions, not DOM results. |
+| [`matchResolvers`](../../../src/core/initialize/api.mts#L224) | Caches matching plans, not DOM results. |
+| [`N_BODY`](../../../src/core/initialize/matching.mts#L161) | Exposes the matching resolver body template. |
+| [`N_TEST`](../../../src/core/initialize/matching.mts#L168) | Contains the alternate resolver test template. |
+| [`Operators`](../../../src/core/initialize/runtime.mts#L177) | Contains registered attribute operators. |
+| [`S_BODY`](../../../src/core/initialize/matching.mts#L160) | Contains the selection resolver body template. |
+| [`S_TEST`](../../../src/core/initialize/matching.mts#L166) | Contains the selection resolver test template. |
+| [`selectLambdas`](../../../src/core/initialize/api.mts#L223) | Caches compiled selection functions, not DOM results. |
+| [`Selectors`](../../../src/core/initialize/runtime.mts#L176) | Contains registered selector extensions. |
+| [`selectResolvers`](../../../src/core/initialize/api.mts#L226) | Caches selection plans, not DOM results. |
+| [`Snapshot`](../../../src/core/initialize/api.mts#L93) | Contains the document state and helpers used by compiled selectors. |
+| [`Version`](../../../src/core/initialize/runtime.mts#L41) | Contains the engine version string. |
 
 </details>
 
@@ -145,21 +154,21 @@ Setup locks on the first query, selector support check, or stylesheet match. Do 
 
 | Method | Result |
 | --- | --- |
-| [`check(selector, input)`](../../../src/dom-selector.mts#L311) | Returns matching stylesheet branches and their syntax tree. Loads `css-tree` on first use. |
-| [`clear(clearAll = false)`](../../../src/dom-selector.mts#L244) | Clears compiled selectors and parsed stylesheet selectors when `clearAll` is `true`. |
-| [`closest(selector, node, options)`](../../../src/dom-selector.mts#L232) | Returns the nearest matching element, or `null`. |
-| [`DOMSelector.configure(window, options)`](../../../src/dom-selector.mts#L83) | Configures the shared engine before the first query or stylesheet match. |
-| [`constructor(window, document = window.document, options = {})`](../../../src/dom-selector.mts#L135) | Creates the adapter. `options.idlUtils` supports jsdom implementation nodes. |
-| [`engine`](../../../src/dom-selector.mts#L146) | Returns the shared engine, creating it on first access. |
-| [`extractSubjects()`](../../../src/dom-selector.mts#L255) | Returns a wildcard candidate description for stylesheet matching. |
-| [`matches(selector, node, options)`](../../../src/dom-selector.mts#L228) | Returns whether an element matches. |
-| [`parse(selector)`](../../../src/dom-selector.mts#L273) | Internal helper that caches stylesheet syntax after `css-tree` is loaded. |
-| [`querySelector(selector, node, options)`](../../../src/dom-selector.mts#L236) | Returns the first matching descendant, or `null`. |
-| [`querySelectorAll(selector, node, options)`](../../../src/dom-selector.mts#L240) | Returns matching descendants as an array. |
-| [`run(method, selector, input, options, fallback, elementOnly = false)`](../../../src/dom-selector.mts#L195) | Internal helper that checks nodes and applies the query error policy. |
-| [`supports(selector)`](../../../src/dom-selector.mts#L261) | Returns whether the engine accepts a selector. |
-| [`DOMSelector.use(window, engine)`](../../../src/dom-selector.mts#L105) | Binds an existing engine before jsdom first uses the adapter. Returns the engine. |
-| [`wrap(node)`](../../../src/dom-selector.mts#L165) | Internal helper that converts jsdom implementation nodes to public nodes. |
+| [`check(selector, input)`](../../../src/adapter/dom-selector.mts#L332) | Returns matching stylesheet branches and their syntax tree. Loads `css-tree` on first use. |
+| [`clear(clearAll = false)`](../../../src/adapter/dom-selector.mts#L265) | Clears compiled selectors and parsed stylesheet selectors when `clearAll` is `true`. |
+| [`closest(selector, node, options)`](../../../src/adapter/dom-selector.mts#L253) | Returns the nearest matching element, or `null`. |
+| [`DOMSelector.configure(window, options)`](../../../src/adapter/dom-selector.mts#L100) | Configures the shared engine before the first query or stylesheet match. |
+| [`constructor(window, document = window.document, options = {})`](../../../src/adapter/dom-selector.mts#L152) | Creates the adapter. `options.idlUtils` supports jsdom implementation nodes. |
+| [`engine`](../../../src/adapter/dom-selector.mts#L166) | Returns the shared engine, creating it on first access. |
+| [`extractSubjects()`](../../../src/adapter/dom-selector.mts#L276) | Returns a wildcard candidate description for stylesheet matching. |
+| [`matches(selector, node, options)`](../../../src/adapter/dom-selector.mts#L249) | Returns whether an element matches. |
+| [`parse(selector)`](../../../src/adapter/dom-selector.mts#L294) | Internal helper that caches stylesheet syntax after `css-tree` is loaded. |
+| [`querySelector(selector, node, options)`](../../../src/adapter/dom-selector.mts#L257) | Returns the first matching descendant, or `null`. |
+| [`querySelectorAll(selector, node, options)`](../../../src/adapter/dom-selector.mts#L261) | Returns matching descendants as an array. |
+| [`run(method, selector, input, options, fallback, elementOnly = false)`](../../../src/adapter/dom-selector.mts#L216) | Internal helper that checks nodes and applies the query error policy. |
+| [`supports(selector)`](../../../src/adapter/dom-selector.mts#L282) | Returns whether the engine accepts a selector. |
+| [`DOMSelector.use(window, engine)`](../../../src/adapter/dom-selector.mts#L122) | Binds an existing engine before jsdom first uses the adapter. Returns the engine. |
+| [`wrap(node)`](../../../src/adapter/dom-selector.mts#L186) | Internal helper that converts jsdom implementation nodes to public nodes. |
 
 </details>
 
@@ -173,10 +182,10 @@ These helpers navigate an existing DOM; they do not create a DOM or replace nati
 
 | Method | Result |
 | --- | --- |
-| [`down(element, expr)`](../../../src/modules/nwsapi-traversal.mts#L138) | Finds a matching descendant or indexed element. The starting element can match. |
-| [`next(element, expr)`](../../../src/modules/nwsapi-traversal.mts#L139) | Finds a following sibling by selector or index. |
-| [`previous(element, expr)`](../../../src/modules/nwsapi-traversal.mts#L140) | Finds a preceding sibling by selector or index. |
-| [`up(element, expr)`](../../../src/modules/nwsapi-traversal.mts#L137) | Finds an ancestor by selector or index. |
+| [`down(element, expr)`](../../../src/extension/traversal/register.mts#L138) | Finds a matching descendant or indexed element. The starting element can match. |
+| [`next(element, expr)`](../../../src/extension/traversal/register.mts#L139) | Finds a following sibling by selector or index. |
+| [`previous(element, expr)`](../../../src/extension/traversal/register.mts#L140) | Finds a preceding sibling by selector or index. |
+| [`up(element, expr)`](../../../src/extension/traversal/register.mts#L137) | Finds an ancestor by selector or index. |
 
 Traversal sibling and ancestor indexes are zero-based: omitted or `0` returns the nearest element. `down()` without an argument (or with `null`) returns the first element child; `down(element, 0)` returns the starting element and positive indexes walk descendants in document order, starting at `1`. Selector arguments may match the starting element for `down()`. Missing matches return `null`.
 

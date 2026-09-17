@@ -1,9 +1,9 @@
 /*
- * Runs upstream WPT selector tests against this repo's src/nwsapi.js in a
+ * Runs upstream WPT selector tests against this repo's dist/nwsapi.js in a
  * real browser.
  *
  * For every page in manifest.mts an init script is injected that evaluates
- * src/nwsapi.js and calls NW.Dom.install() before any page script runs,
+ * dist/nwsapi.js and calls NW.Dom.install() before any page script runs,
  * overriding document.querySelector(All)/matches/closest with the NW engine
  * (the same trick the legacy test/wpt/wpt-helper.js used). Playwright runs
  * init scripts in every frame, so iframes used by the WPT pages get the NW
@@ -14,7 +14,7 @@
  * <script> in <head>, so it is always defined by then, and testharness only
  * completes after the window load event).
  *
- * Filtering (see README.md):
+ * Filtering (see docs/repo/testing/wpt-runner.md):
  *   WPT_FILTER  — substring or /regex/ applied to subtest names.
  *   WPT_SECTION — selectors.js section name substring (see sections.mts).
  *
@@ -24,38 +24,54 @@
  * the per-file expectations.json rewrites cannot race).
  */
 import { readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import { manifest } from './manifest.mts'
 import { getSection } from './sections.mts'
+import {
+  pageContentType,
+  pageSource,
+} from '../../../../scripts/repo/check/wpt/source/inspect.mts'
 import { isAgent } from '../../../../scripts/repo/lib/is-agent.mts'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 import { REPO_ROOT as repoRoot } from '../../../../scripts/repo/lib/paths.mts'
-const nwsapiSource = readFileSync(
-  path.join(
-    repoRoot,
-    process.env['NWSAPI_MINIFIED'] === '1'
-      ? 'dist/nwsapi.min.js'
-      : 'src/nwsapi.js',
-  ),
+const nwsapiSource = readFileSync(path.join(repoRoot, 'dist/nwsapi.js'), 'utf8')
+const legacyModule = readFileSync(
+  path.join(repoRoot, 'dist/modules/nwsapi-legacy.js'),
   'utf8',
 )
+const forceLegacy = process.env['NWSAPI_LEGACY'] === '1'
+const legacySource = forceLegacy
+  ? legacyModule + '\nNW.Dom.configure({ LEGACY: true });'
+  : ''
 const expectationsPath = path.join(here, 'expectations.json')
+const engineSha256 = createHash('sha256').update(nwsapiSource).digest('hex')
+const wptRevision = execFileSync('git', ['rev-parse', 'HEAD'], {
+  cwd: path.join(repoRoot, 'upstream/wpt'),
+  encoding: 'utf8',
+}).trim()
 const coverageDirectory = process.env['WPT_COVERAGE_DIR']
-const coverageURL = 'http://nwsapi.test/src/nwsapi.js'
+const coverageURL = 'http://nwsapi.test/dist/nwsapi.js'
 if (
   coverageDirectory &&
-  (process.env['NWSAPI_MINIFIED'] ||
-    process.env['WPT_FILTER'] ||
+  (process.env['WPT_FILTER'] ||
     process.env['WPT_SECTION'] ||
     process.env['WPT_UPDATE_EXPECTATIONS'])
 ) {
-  throw new Error('WPT coverage requires the complete, unminified suite.')
+  throw new Error('WPT coverage requires the complete suite.')
 }
-const expectations = JSON.parse(readFileSync(expectationsPath, 'utf8'))
+const expectations: Record<string, string> = JSON.parse(
+  readFileSync(expectationsPath, 'utf8'),
+)
+const parsingHelpers = readFileSync(
+  path.join(here, '../fixture/upstream/parsing-helpers.js'),
+  'utf8',
+)
 
 const updateExpectations = !!process.env['WPT_UPDATE_EXPECTATIONS']
 const BASELINE_REASON = 'master fe15bc3; WPT 7aed663; Chromium 151.0.7922.34'
@@ -112,12 +128,15 @@ if (filter.active && updateExpectations) {
 // Init script: nwsapi + install + testharness completion hook.
 // ---------------------------------------------------------------------------
 // A named script separates engine coverage from the harness, including frames.
-const engineScript = coverageDirectory
-  ? `(0, eval)(${JSON.stringify(`${nwsapiSource}\n//# sourceURL=${coverageURL}`)});`
-  : nwsapiSource
-const initScript = `${engineScript}
-;(function () {
+const engineScript =
+  (coverageDirectory
+    ? `(0, eval)(${JSON.stringify(`${nwsapiSource}\n//# sourceURL=${coverageURL}`)});`
+    : nwsapiSource) +
+  '\n' +
+  legacySource
+const installationScript = `;(function () {
   try {
+    window.__nwLegacyMode = window.NW.Dom.Config.LEGACY;
     var targets = [
       [Document.prototype, 'querySelector'],
       [Document.prototype, 'querySelectorAll'],
@@ -184,17 +203,40 @@ function rewriteBaseline(filePath: string, failingKeys: string[]) {
 // ---------------------------------------------------------------------------
 for (const entry of manifest) {
   // oxlint-disable-next-line eslint/complexity -- Keep each page and its coverage lifecycle in one test.
-  test(entry.path, async ({ page }) => {
+  test(entry.path, async ({ page, browser }) => {
+    if (entry.parsing) {
+      await page.route('**/css/support/parsing-testcommon.js', route =>
+        route.fulfill({ contentType: 'text/javascript', body: parsingHelpers }),
+      )
+    }
+    if (
+      entry.path.endsWith('/parse-anplusb.html') ||
+      entry.selectorInputs ||
+      entry.supportsInputs ||
+      entry.selectorTests ||
+      entry.domOnly ||
+      entry.script
+    ) {
+      await page.route(`**${entry.path}`, route =>
+        route.fulfill({
+          contentType: pageContentType(entry.path),
+          body: pageSource(entry),
+        }),
+      )
+    }
     if (coverageDirectory) {
       await page.coverage.startJSCoverage({ resetOnNavigation: false })
     }
-    const content =
+    const installation =
       entry.install === false
-        ? initScript.replace('window.NW.Dom.install();', '')
-        : initScript
+        ? installationScript.replace('window.NW.Dom.install();', '')
+        : installationScript
+    const content = `${engineScript}\n${entry.legacyMap ? legacyModule : ''}\n${installation}`
     await page.addInitScript({
       content: entry.legacyMap
-        ? `const savedMap = window.Map; try { window.Map = undefined; ${content} } finally { window.Map = savedMap; }`
+        ? `const savedMap = window.Map, savedWeakMap = window.WeakMap;
+          try { window.Map = window.WeakMap = undefined; ${content} }
+          finally { window.Map = savedMap; window.WeakMap = savedWeakMap; }`
         : content,
     })
     const response = await page.goto(entry.path)
@@ -204,22 +246,6 @@ for (const entry of manifest) {
       `HTTP ${response!.status()} for ${entry.path} — is scripts/repo/serve.mts the server on port 8000?`,
     ).toBe(true)
 
-    // Fail fast if the loaded page has no testharness at all (e.g. a stranger
-    // process answered on port 8000) instead of burning the 80s results wait.
-    try {
-      await page.waitForFunction(
-        'typeof window.add_completion_callback === "function"',
-        null,
-        { timeout: 5000 },
-      )
-    } catch {
-      throw new Error(
-        `${entry.path} loaded but exposes no testharness.js (window.add_completion_callback) ` +
-          'after 5s — whatever is listening on port 8000 is not scripts/repo/serve.mts ' +
-          'serving upstream/wpt.',
-      )
-    }
-
     // Installation is verified by method identity, independently of the
     // collection shape that the DOM wrappers correctly expose.
     const nwInstalled = await page.evaluate(
@@ -227,6 +253,10 @@ for (const entry of manifest) {
         ? 'typeof window.NW.Dom.match === "function"'
         : 'typeof window.NW.Dom.match === "function" && Object.values(window.__nwInstalledAPIs).every(Boolean)',
     )
+    expect(
+      await page.evaluate('window.__nwLegacyMode'),
+      'WPT initialization must use the requested legacy mode',
+    ).toBe(forceLegacy)
     expect(
       nwInstalled,
       'document.querySelectorAll must return an Array (nwsapi installed), got the native engine',
@@ -319,10 +349,29 @@ for (const entry of manifest) {
       body: JSON.stringify({
         path: entry.path,
         origin: entry.path.startsWith('/_repo/') ? 'local' : 'upstream',
+        adaptation: entry.parsing
+          ? 'selector-validity'
+          : entry.domOnly || entry.selectorTests
+            ? 'selector-matching'
+            : entry.script
+              ? 'script-wrapper'
+              : null,
+        engineSha256,
+        wptRevision,
+        browser: browser.version(),
         total: results.tests.length,
         counts,
         harness: results.harness,
         expectedFailures: expectedFails,
+        knownFailures: results.tests
+          .filter(
+            t => t.status !== 0 && expectations[`${entry.path}::${t.name}`],
+          )
+          .map(t => ({
+            name: t.name,
+            status: statusName(t.status),
+            reason: expectations[`${entry.path}::${t.name}`],
+          })),
         unexpectedFailures: failures,
       }),
       contentType: 'application/json',

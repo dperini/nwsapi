@@ -5,16 +5,28 @@
 
 Fast CSS selectors API engine with zero dependencies that works in Node.js and browsers.
 
-NWSAPI builds on [NWMATCHER](https://github.com/dperini/nwmatcher) with [Selectors Level 4](https://drafts.csswg.org/selectors-4/) features such as `:is()`, `:where()`, and `:has()`, plus state selectors such as `:open` and `:modal`.
-See the [selector support](https://github.com/dperini/nwsapi/wiki/CSS-supported-selectors) and [compatibility notes](https://github.com/dperini/nwsapi/wiki/Features-and-compliance).
+`nwsapi` builds on [`nwmatcher`](https://github.com/dperini/nwmatcher) with [Selectors Level 4](https://drafts.csswg.org/selectors-4/) features such as `:is()`, `:where()`, and `:has()`, plus state selectors such as `:open` and `:modal`.
+See the [measured selector compatibility](docs/repo/selector/compatibility.md) and [API reference](docs/repo/selector/api.md).
+The [project history](docs/repo/history.md) traces the name and its NWBOX origins.
 
 ## Performance
 
-[![NWSAPI > Fast CSS Selectors API Engine](https://raw.githubusercontent.com/dperini/nwsapi/master/assets/repo/bench/perf-hero.svg?v=e024b6de70d7)](docs/repo/perf/benchmarks.md)
+[![NWSAPI > Fast CSS Selectors API Engine](https://raw.githubusercontent.com/dperini/nwsapi/master/assets/repo/bench/perf-hero.svg?v=a4a3a4522ed1)](docs/repo/perf/benchmarks.md)
 
-Direct library comparisons on native browser DOMs, without jsdom.
+This summary compares the standalone browser libraries across query time, retained JavaScript heap, and compressed file size.
 
-[Performance](docs/repo/perf/benchmarks.md) · [Memory](docs/repo/perf/benchmarks.md#memory-footprint) · [File size](docs/repo/perf/benchmarks.md#file-size) · [Inside the compiler](docs/repo/perf/design.md)
+<details>
+<summary>How the benchmarks work</summary>
+
+The timing comparison runs [36 different CSS selectors](docs/repo/perf/benchmarks.md#all-results-comparison) repeatedly. Each call returns every matching element, rather than stopping at the first match. The selectors cover component markup, documentation pages, and utility classes. The summary gives each selector equal weight.
+
+This summary also covers retained heap after 100 distinct queries per engine and compressed browser file sizes. The measurements compare `nwsapi` with `@asamuzakjp/dom-selector` on native Chromium DOMs and exclude `jsdom`.
+
+Query timings exclude document creation, library loading, and engine construction. Memory measurements record retained JavaScript heap after garbage collection. Documents and shared library code exist before the baseline reading. File sizes compare the browser libraries after Brotli compression. The [benchmark report](docs/repo/perf/benchmarks.md) explains each workload and links to its recorded samples.
+
+</details>
+
+[Performance](docs/repo/perf/benchmarks.md) · [Memory](docs/repo/perf/benchmarks.md#memory-footprint) · [File size](docs/repo/perf/benchmarks.md#file-size) · [Compliance](docs/repo/selector/compatibility.md#comparison-results) · [Inside the compiler](docs/repo/perf/design.md)
 
 ## Install
 
@@ -22,9 +34,10 @@ Direct library comparisons on native browser DOMs, without jsdom.
 pnpm add nwsapi
 ```
 
-## In jsdom
+## In `jsdom`
 
-Plug NWSAPI into jsdom for queries and stylesheet matching. Requires nwsapi ≥ 2.3.0 and jsdom ≥ 27.
+Plug `nwsapi` into `jsdom` for queries and stylesheet matching. Requires `nwsapi` ≥ 2.3.0 and `jsdom` 30.0.1 or a later 30.x release.
+See the [public `jsdom` query comparison](docs/repo/perf/jsdom.md) against `jsdom` using `@asamuzakjp/dom-selector`.
 
 <details>
 <summary>Set up the dependency and override</summary>
@@ -39,7 +52,7 @@ Add the adapter's `css-tree` peer dependency to `package.json`:
 }
 ```
 
-Replace `<version>` with the published nwsapi version you want to use.
+Replace `<version>` with the published `nwsapi` version you want to use.
 
 - npm (`package.json`):
 
@@ -66,7 +79,7 @@ The override does not change the NWSAPI factory API or add selector support.
 <details>
 <summary>Use the factory in Node.js</summary>
 
-Node.js does not provide a DOM. This example creates one with jsdom.
+Node.js does not provide a DOM. This example creates one with `jsdom`.
 
 ```sh
 pnpm add nwsapi jsdom
@@ -82,7 +95,7 @@ const items = nw.select('.item', window.document)
 window.close()
 ```
 
-This example calls NWSAPI directly. It does not replace jsdom's selector engine.
+This example calls `nwsapi` directly. It does not replace `jsdom`'s selector engine.
 
 </details>
 
@@ -168,12 +181,13 @@ CI also creates HTML reports. Known WPT failures remain visible in test results.
 <details>
 <summary>Build the package and update dependencies</summary>
 
-Rolldown builds JavaScript from the `.mts` source files and creates the minified browser file.
+Rolldown builds readable JavaScript from the `.mts` source files. The browser distribution is `dist/nwsapi.js`. The build does not minify JavaScript.
 Run `pnpm run build` to build the files. Run `pnpm run clean` to remove generated JavaScript.
 
-`pnpm pack` and `pnpm publish` build the package first.
-Published files keep their existing paths, CommonJS API, browser and AMD support, and extension modules.
+Run `pnpm run package` to build and create a tarball in `dist/`.
+Packaging uses an operating-system temporary directory to preserve the published `src/` paths, CommonJS API, browser and AMD support, and extension modules.
 The package does not include TypeScript source files or development tools.
+See the [build design](docs/repo/build/design.md) for the output layout and optional legacy hooks.
 
 Pin development dependencies in the `pnpm-workspace.yaml` catalog. Update `pnpm-lock.yaml` when dependencies change.
 Run `pnpm run update --check` to preview dependency updates.

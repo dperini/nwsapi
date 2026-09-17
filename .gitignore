@@ -32,6 +32,7 @@
 !/docs/**/*.md
 !/scripts/**/*.mts
 !/src/**/*.mts
+!/src/**/*.d.ts
 !/test/**/*.LICENSE
 !/test/**/*.bat
 !/test/slick/Configuration.js.complete
@@ -74,4 +75,6 @@
 /test-results/
 /upstream/
 /src/**/*.js
+!/src/external/*.js
+!/src/external/*.d.ts
 yarn.lock

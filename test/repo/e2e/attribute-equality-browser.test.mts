@@ -1,20 +1,21 @@
+import { browserLaunchOptions } from '../../../scripts/repo/browser.mts'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { test } from 'vitest'
 import { chromium } from '@playwright/test'
-import { markup, cases } from '../fixtures/attribute-equality.mts'
+import { markup, cases } from '../common/fixture/attribute-equality.mts'
 
 test(
   'Chromium independently verifies HTML case rules',
   { skip: !process.env['NWSAPI_BROWSER'] },
   async () => {
-    const browser = await chromium.launch()
+    const browser = await chromium.launch(browserLaunchOptions())
     try {
       const page = await browser.newPage()
       await page.setContent(markup)
       await page.addScriptTag({
         content: fs.readFileSync(
-          new URL('../../../src/nwsapi.js', import.meta.url),
+          new URL('../../../dist/nwsapi.js', import.meta.url),
           'utf8',
         ),
       })

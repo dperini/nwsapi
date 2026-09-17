@@ -2,6 +2,16 @@
 
 Runtime coverage records which parts of the source ran during tests. TypeScript type coverage measures how much of the analyzed code has types other than `any`. Use both to find gaps. Executing a line or assigning it a type does not prove that its behavior is correct.
 
+## Run full coverage at milestones
+
+Ordinary pull requests and default-branch pushes should run tests related to the Git change. The comparison range must be verified. Use the full suite when the range is unavailable or test infrastructure changes.
+
+Run full coverage before a release publishes, on a weekly schedule, and when a maintainer requests it manually. Keep the coverage command available locally. These milestone runs catch cumulative threshold changes and interactions outside the related-test graph without adding instrumentation overhead to every commit.
+
+Do not run the same complete Linux test inventory once without coverage and again with coverage in one workflow. The coverage command already executes its required tests. Keep separate package-install, browser, operating-system, and integration jobs when they exercise a different subject or environment.
+
+A weekly failure is a current regression. Coverage thresholds remain release gates, so a known weekly failure cannot be carried into publication.
+
 ## Combine coverage across the complete run
 
 Cumulative runtime coverage combines the evidence from the required fast, medium, and slow lanes, their shards, and supported child-process or browser runs. A function covered in one lane remains covered in the combined report. No single lane needs to repeat every case from the others.
@@ -15,6 +25,14 @@ Combine only compatible reports from the intended revision, source inventory, an
 Include owned source files that no test imports so uncovered files remain visible. Keep third-party implementation code outside the owned-source inventory. Document generated-source mappings and exclusions with the repository. The [Vitest coverage guide](https://vitest.dev/guide/coverage#including-and-excluding-files-from-coverage-report) explains source inclusion settings.
 
 Exclude TypeScript declaration files from runtime coverage because they contain no executable implementation. Match declaration extensions such as `.d.ts`, `.d.mts`, and `.d.cts`. A directory named `types` can contain executable helpers, so its name alone does not justify an exclusion.
+
+## Match coverage to the executed source
+
+V8 coverage positions describe the source that ran. Generated CommonJS files loaded through Node can execute outside `vite` while coverage conversion requests `vite`'s transformed source. Inserted semicolons can then shift branch locations and produce incorrect counts.
+
+For those files, use `export default createV8CoverageModule({ untransformedFiles })` in a repository coverage provider module. Import the factory from `scripts/fleet/cover/v8-provider.mts`, and select that module with `coverage.provider: 'custom'` and `coverage.customProviderModule`. Pass filesystem paths from the repository's build configuration. Relative paths resolve against the working directory when the factory runs.
+
+The helper preserves the `@vitest/coverage-v8` collector and uses `vitest`'s original-source path for the selected files. Other files keep `vitest`'s configured source handling. Select only files that execute outside `vite`, and retain a regression that checks their source bytes and branch counts. The helper uses the public `transformFile` method in `vitest` 5.0.0. Recheck that contract when upgrading `vitest`.
 
 ## Avoid counting installed copies twice
 
