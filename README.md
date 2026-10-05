@@ -1,7 +1,7 @@
 # [NWSAPI](http://dperini.github.io/nwsapi/)
 
 <a href="https://badge.socket.dev/npm/package/nwsapi"><img src="https://badge.socket.dev/npm/package/nwsapi" alt="Socket Badge" height="20"></a>
-<picture><img src="https://raw.githubusercontent.com/dperini/nwsapi/HEAD/assets/repo/coverage.svg?v=66258ab9f3b4" height="20" alt="Coverage" /></picture>
+<picture><img src="https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3.0.0/assets/repo/coverage.svg?v=66258ab9f3b4" height="20" alt="Coverage" /></picture>
 
 Fast CSS selectors API engine with zero dependencies that works in Node.js and browsers.
 
@@ -11,7 +11,7 @@ The [project history](docs/repo/history.md) traces the name and its NWBOX origin
 
 ## Performance
 
-[![NWSAPI > Fast CSS Selectors API Engine](https://raw.githubusercontent.com/dperini/nwsapi/master/assets/repo/bench/perf-hero.svg?v=a4a3a4522ed1)](docs/repo/perf/benchmarks.md)
+[![NWSAPI > Fast CSS Selectors API Engine](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3.0.0/assets/repo/bench/perf-hero.svg?v=a4a3a4522ed1)](docs/repo/perf/benchmarks.md)
 
 This summary compares the standalone browser libraries across query time, retained JavaScript heap, and compressed file size.
 
@@ -131,14 +131,16 @@ See the [full API reference](docs/repo/selector/api.md) for all methods, options
 
 ## Contribute
 
-Use Node.js 26 and pnpm ≥ 12.3.4 to contribute.
+Use Node.js 22.18 or newer to bootstrap the pinned contributor toolchain.
 
 ```sh
+node scripts/repo/setup/tools.mts
+export PATH="$PWD/.cache/bin:$PATH"
 pnpm install
 pnpm test
 ```
 
-The install sets up WPT and Chromium for browser tests. It needs Git and network access.
+The bootstrap downloads the pinned `nub` and `pnpm` GitHub release archives and the `npm` registry archive. It verifies their committed integrity hashes before extraction, then uses `nub` to provision Node. `pnpm install` repeats tool verification and sets up WPT and Chromium. Setup needs Git, archive extraction tools, and network access.
 Node tests do not use the browser or WPT checkout.
 
 <details>
@@ -156,7 +158,7 @@ Run `pnpm run test:watch` to repeat Node tests while you edit files.
 
 Run `pnpm run ci:local` to test the GitHub Actions workflow locally.
 It needs Docker and GitHub CLI authentication. It pauses when a step fails.
-CI uses one Node.js 26 job.
+CI uses one Node.js 26 job. The package lane checks CommonJS, ESM, the CLI, and the `jsdom` consumer path on Node.js 22, 24, and 26 provisioned by `nub`.
 
 </details>
 
@@ -198,7 +200,9 @@ Use `pnpm run soak:bypass package@version` for an exact, dated exception.
 Compiler tool versions need a separate compatibility review.
 New dependency versions have a one-day release delay. Dependency scripts need explicit approval.
 Use pnpm to install this repository. npm cannot install its catalog references.
-CI reads Node.js and package manager versions from `.config/external-tools.json`.
+Local setup and CI read exact tool versions, platform assets, and integrity hashes from `.config/external-tools.json`. See [verified tool setup](docs/repo/development/toolchain.md) for cache behavior and pin updates.
+See [security tools and schemas](docs/repo/development/contributor-tools.md) and [staged v3 releases](docs/repo/development/releases.md) for the contributor checks and release commands.
+The package interoperability versions are pinned in `.config/node-interop.json`. Run `pnpm run setup:node` after changing those pins.
 
 </details>
 

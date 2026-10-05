@@ -34,10 +34,19 @@
     "nwsapi": "./dist/bin/nwsapi.js"
   },
   "files": [
-    "dist/**/*.js",
-    "dist/**/*.d.ts"
+    "LICENSE",
+    "README.md",
+    "package.json",
+    "dist/bin/nwsapi.js",
+    "dist/nwsapi.js",
+    "dist/modules/nwsapi-legacy.js",
+    "dist/adapter/dom-selector.js",
+    "dist/modules/nwsapi-jquery.js",
+    "dist/modules/nwsapi-traversal.js",
+    "dist/external/unicode.js",
+    "dist/external/unicode.d.ts"
   ],
-  "main": "./dist/nwsapi",
+  "main": "./dist/nwsapi.js",
   "scripts": {
     "bench": "pnpm run build && node scripts/repo/run.mts scripts/repo/bench/report/run.mts",
     "bench:accessors": "node scripts/repo/run.mts scripts/repo/bench/accessors.bench.mts",
@@ -71,7 +80,11 @@
     "soak:check": "node scripts/repo/run.mts scripts/repo/soak.mts --check",
     "soak:bypass": "node scripts/repo/run.mts scripts/repo/soak.mts --bypass",
     "setup:browser": "node scripts/repo/run.mts scripts/repo/browser.mts",
-    "prepare": "node scripts/repo/run.mts scripts/repo/setup.mts",
+    "setup:tools": "node scripts/repo/setup/tools.mts",
+    "setup:node": "node scripts/repo/run.mts scripts/repo/node.mts",
+    "setup": "node scripts/repo/run.mts scripts/repo/setup/run.mts",
+    "wpt:setup": "node scripts/repo/run.mts scripts/repo/setup/wpt.mts",
+    "prepare": "node scripts/repo/run.mts scripts/repo/setup/run.mts && node scripts/repo/run.mts scripts/repo/build/run.mts",
     "ci:local": "node scripts/repo/run.mts node_modules/run-local-ci/dist/native-launcher.js run --workflow .github/workflows/node.js.yml --quiet --pause-on-failure --github-token",
     "clean": "node scripts/repo/run.mts scripts/repo/clean.mts",
     "lint": "node scripts/repo/run.mts scripts/repo/lint.mts",
@@ -112,7 +125,30 @@
     "compile": "node dist/bin/nwsapi.js compile",
     "bench:profile": "node scripts/repo/run.mts scripts/repo/bench/profile.mts",
     "package": "pnpm run build && node scripts/repo/run.mts scripts/repo/build/package.mts",
-    "gen:compliance": "node scripts/repo/run.mts scripts/repo/gen/compliance-charts.mts"
+    "gen:compliance": "node scripts/repo/run.mts scripts/repo/gen/compliance-charts.mts",
+    "release": "node scripts/repo/run.mts scripts/repo/release/run.mts",
+    "npm:publish": "node scripts/repo/run.mts scripts/repo/release/run.mts prepare",
+    "npm:staged": "node scripts/repo/run.mts scripts/repo/release/run.mts status",
+    "npm:verify": "node scripts/repo/run.mts scripts/repo/release/run.mts verify",
+    "npm:approve": "node scripts/repo/run.mts scripts/repo/release/run.mts approve",
+    "npm:trust": "node scripts/repo/run.mts scripts/repo/release/run.mts trust",
+    "npm:login": "node scripts/repo/run.mts scripts/repo/release/run.mts login",
+    "setup:security": "node scripts/repo/run.mts scripts/repo/setup/security.mts",
+    "security": "node scripts/repo/run.mts scripts/repo/security/run.mts",
+    "gen:schemas": "node scripts/repo/run.mts scripts/repo/schema/run.mts",
+    "check:schemas": "node scripts/repo/run.mts scripts/repo/schema/run.mts --check",
+    "gen:agent-favicon": "node scripts/repo/run.mts scripts/repo/gen/agent-favicon.mts",
+    "browser:agent": "node scripts/repo/run.mts scripts/repo/agent-browser.mts",
+    "prepublishOnly": "node scripts/repo/build/require-staging.mts",
+    "check:package": "node scripts/repo/run.mts scripts/repo/build/manifest.mts",
+    "release:prepare": "node scripts/repo/run.mts scripts/repo/release/run.mts prepare",
+    "release:status": "node scripts/repo/run.mts scripts/repo/release/run.mts status",
+    "release:stage": "node scripts/repo/run.mts scripts/repo/release/run.mts stage",
+    "release:verify": "node scripts/repo/run.mts scripts/repo/release/run.mts verify",
+    "release:approve": "node scripts/repo/run.mts scripts/repo/release/run.mts approve",
+    "release:burn": "node scripts/repo/run.mts scripts/repo/release/run.mts burn",
+    "release:trust": "node scripts/repo/run.mts scripts/repo/release/run.mts trust",
+    "release:login": "node scripts/repo/run.mts scripts/repo/release/run.mts login"
   },
   "devDependencies": {
     "@asamuzakjp/dom-selector": "catalog:",
@@ -126,12 +162,15 @@
     "@types/istanbul-reports": "catalog:",
     "@types/jsdom": "catalog:",
     "@types/node": "catalog:",
+    "@types/semver": "catalog:",
     "@ultrathink/acorn.rs.wasm": "catalog:",
     "@unicode/unicode-17.0.0": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "@vitiate/core": "catalog:",
     "acorn": "catalog:",
     "ast-v8-to-istanbul": "catalog:",
+    "ata-validator": "catalog:",
+    "ecc-agentshield": "catalog:",
     "eslint-plugin-compat": "catalog:",
     "istanbul-lib-coverage": "catalog:",
     "istanbul-lib-report": "catalog:",
@@ -145,8 +184,10 @@
     "parse5": "catalog:",
     "rolldown": "catalog:",
     "run-local-ci": "catalog:",
+    "semver": "catalog:",
     "svgo": "catalog:",
     "taze": "catalog:",
+    "typebox": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:",
@@ -171,7 +212,7 @@
     "packageManager": [
       {
         "name": "pnpm",
-        "version": "^11.25.0 || >=12.3.4",
+        "version": "12.7.0",
         "onFail": "error"
       }
     ]
@@ -184,5 +225,31 @@
       "type": "MIT",
       "url": "https://javascript.nwbox.com/nwsapi/MIT-LICENSE"
     }
-  ]
+  ],
+  "packageManager": "pnpm@12.7.0",
+  "exports": {
+    ".": "./dist/nwsapi.js",
+    "./package.json": "./package.json",
+    "./bin/nwsapi.js": "./dist/bin/nwsapi.js",
+    "./bin/nwsapi": "./dist/bin/nwsapi.js",
+    "./src/nwsapi.js": "./dist/nwsapi.js",
+    "./src/nwsapi": "./dist/nwsapi.js",
+    "./src/modules/nwsapi-legacy.js": "./dist/modules/nwsapi-legacy.js",
+    "./src/modules/nwsapi-legacy": "./dist/modules/nwsapi-legacy.js",
+    "./src/dom-selector.js": "./dist/adapter/dom-selector.js",
+    "./src/dom-selector": "./dist/adapter/dom-selector.js",
+    "./src/modules/nwsapi-jquery.js": "./dist/modules/nwsapi-jquery.js",
+    "./src/modules/nwsapi-jquery": "./dist/modules/nwsapi-jquery.js",
+    "./src/modules/nwsapi-traversal.js": "./dist/modules/nwsapi-traversal.js",
+    "./src/modules/nwsapi-traversal": "./dist/modules/nwsapi-traversal.js",
+    "./dist/external/unicode.js": {
+      "types": "./dist/external/unicode.d.ts",
+      "default": "./dist/external/unicode.js"
+    },
+    "./dist/external/unicode": {
+      "types": "./dist/external/unicode.d.ts",
+      "default": "./dist/external/unicode.js"
+    },
+    "./dist/external/unicode.d.ts": "./dist/external/unicode.d.ts"
+  }
 }
