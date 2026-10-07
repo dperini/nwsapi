@@ -1,4 +1,6 @@
+import type { NeuralPlannerHost } from '../select/has/policy.mts'
 import type {
+  BulkHasPlanner,
   LegacyHookFactory,
   LegacyReaders,
   EngineContext,
@@ -7,6 +9,7 @@ import type {
   CompiledResolver,
   QueryPlan,
   FilteredNthState,
+  FirstPositionState,
   SelectorExtension,
   PlanCache,
   AttributeOperator,
@@ -14,6 +17,10 @@ import type {
 export interface PublicState {
   Snapshot: {
     matchesTag: (element: Element, name: string) => boolean
+    hasClass: (value: string, name: string) => boolean
+    createWeakMap: <Key extends WeakKey, Value>() =>
+      | WeakMap<Key, Value>
+      | undefined
     mayMatch: (
       node: EngineElement,
       mask: number,
@@ -56,6 +63,7 @@ export interface PublicState {
       callback?: (element: Element) => unknown,
     ) => boolean
     matchForgiving: (list: string[], element: Element) => boolean
+    matchForgivingKey: (key: string, element: Element) => boolean
     select: (
       selectors: string,
       context: EngineContext | null | undefined,
@@ -72,6 +80,7 @@ export interface PublicState {
       stable?: boolean,
     ) => number
     nthElement: (element: Element | null, dir: number) => number
+    firstPosition: (element: Element, state: FirstPositionState) => number
     nthFiltered: (
       element: Element,
       selector: string,
@@ -189,6 +198,10 @@ export interface PublicState {
     }
     Snapshot: {
       matchesTag: (element: Element, name: string) => boolean
+      hasClass: (value: string, name: string) => boolean
+      createWeakMap: <Key extends WeakKey, Value>() =>
+        | WeakMap<Key, Value>
+        | undefined
       mayMatch: (
         node: EngineElement,
         mask: number,
@@ -231,6 +244,7 @@ export interface PublicState {
         callback?: (element: Element) => unknown,
       ) => boolean
       matchForgiving: (list: string[], element: Element) => boolean
+      matchForgivingKey: (key: string, element: Element) => boolean
       select: (
         selectors: string,
         context: EngineContext | null | undefined,
@@ -247,6 +261,7 @@ export interface PublicState {
         stable?: boolean,
       ) => number
       nthElement: (element: Element | null, dir: number) => number
+      firstPosition: (element: Element, state: FirstPositionState) => number
       nthFiltered: (
         element: Element,
         selector: string,
@@ -293,6 +308,8 @@ export interface PublicState {
     uninstall: () => void
     Operators: Record<string, AttributeOperator>
     Selectors: Record<string, SelectorExtension>
+    useNeuralPlanner: (host: NeuralPlannerHost | null) => void
+    registerBulkHasPlanner: (planner: BulkHasPlanner | null) => void
     registerLegacyHooks: (factory: LegacyHookFactory) => boolean
     registerCombinator: (
       combinator: string,

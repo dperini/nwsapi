@@ -1,4 +1,15 @@
+import { neuralPlannerPolicy } from '../select/has/policy.mts'
+import type { NeuralPlannerHost } from '../select/has/policy.mts'
+import type { BulkHasPlanner } from '../state/types.mts'
 import { hasChild } from '../match/child.mts'
+import {
+  PLAN_BYTES,
+  forgivingWeight,
+  queryWeight,
+  resolverListWeight,
+  resolverWeight,
+} from '../cache/weight.mts'
+import { firstPosition } from '../compile/position/first.mts'
 import { match, matchForgiving, matchPublic } from '../match/selector.mts'
 import { parse } from '../parser/selector.mts'
 import { argsWith, install, uninstall } from '../dom/install.mts'
@@ -9,6 +20,8 @@ import {
   descendChain,
   fetchLevel,
   parseChain,
+  parseSiblingChain,
+  siblingChain,
 } from '../select/chain.mts'
 import { optimize } from '../compile/optimize.mts'
 import { select } from '../select/all.mts'
@@ -55,6 +68,7 @@ export function initializeApi(engine: EngineState) {
     cls: string
     tags: string[]
   } | null>()
+  engine.chainPlans = engine.createCache(256)
   engine.selectChildren = selectChildren.bind(
     null,
     engine,
@@ -62,6 +76,10 @@ export function initializeApi(engine: EngineState) {
   engine.partCounts = engine.createCache<number>()
   engine.reTagChain =
     /^[.A-Za-z][-\w]*(?:\.[-\w]+)?(?:\x20[.A-Za-z][-\w]*(?:\.[-\w]+)?)+$/
+  engine.reSiblingChain =
+    /^[.A-Za-z][-\w.]*(?:[\t\n\f\r ]*~[\t\n\f\r ]*[.A-Za-z][-\w.]*)+$/
+  engine.reChildRoute =
+    /^([a-z][a-z0-9-]*)?\.([_a-zA-Z][-\w]*)([\t\n\f\r ]*>[\t\n\f\r ]*[a-z][a-z0-9-]*(?:[\t\n\f\r ]*>[\t\n\f\r ]*[a-z][a-z0-9-]*)*)$/
   engine.reChainPart = /^([A-Za-z][-\w]*)?(?:\.([-\w]+))?$/
   engine.fetchLevel = fetchLevel.bind(null, engine) as EngineState['fetchLevel']
   engine.countPart = countPart.bind(null, engine) as EngineState['countPart']
@@ -70,7 +88,16 @@ export function initializeApi(engine: EngineState) {
     engine,
   ) as EngineState['descendChain']
   engine.parseChain = parseChain.bind(null, engine) as EngineState['parseChain']
+  engine.siblingChain = siblingChain.bind(
+    null,
+    engine,
+  ) as EngineState['siblingChain']
+  engine.parseSiblingChain = parseSiblingChain.bind(
+    null,
+    engine,
+  ) as EngineState['parseSiblingChain']
   engine.descentDeclined = engine.createCache()
+  engine.siblingDeclined = engine.createCache()
   engine.select = select.bind(null, engine) as EngineState['select']
   engine.optimize = optimize.bind(null, engine) as EngineState['optimize']
   engine.collect = collect.bind(null, engine) as EngineState['collect']
@@ -85,11 +112,30 @@ export function initializeApi(engine: EngineState) {
   engine.install = install.bind(null, engine) as EngineState['install']
   engine.uninstall = uninstall.bind(null, engine) as EngineState['uninstall']
   engine.none = Array<never>()
-  engine.matchLambdas = engine.createCache<CompiledResolver | null>()
-  engine.selectLambdas = engine.createCache<CompiledResolver | null>()
-  engine.matchResolvers = engine.createCache<CompiledResolver[]>()
-  engine.selectResolvers = engine.createCache<QueryPlan>()
-  engine.firstResolvers = engine.createCache<QueryPlan>()
+  engine.matchLambdas = engine.createCache<CompiledResolver | null>(undefined, {
+    bytes: PLAN_BYTES,
+    weight: resolverWeight,
+  })
+  engine.selectLambdas = engine.createCache<CompiledResolver | null>(
+    undefined,
+    { bytes: PLAN_BYTES, weight: resolverWeight },
+  )
+  engine.matchResolvers = engine.createCache<CompiledResolver[]>(undefined, {
+    bytes: PLAN_BYTES,
+    weight: resolverListWeight,
+  })
+  engine.forgivingResolvers = engine.createCache<
+    Array<CompiledResolver[] | null>
+  >(undefined, { bytes: PLAN_BYTES, weight: forgivingWeight })
+  engine.selectorGeneration = 0
+  engine.selectResolvers = engine.createCache<QueryPlan>(undefined, {
+    bytes: PLAN_BYTES,
+    weight: queryWeight,
+  })
+  engine.firstResolvers = engine.createCache<QueryPlan>(undefined, {
+    bytes: PLAN_BYTES,
+    weight: queryWeight,
+  })
   engine.Snapshot = {
     doc: engine.doc,
     from: engine.doc,
@@ -119,12 +165,15 @@ export function initializeApi(engine: EngineState) {
     ancestor: engine.ancestor,
 
     matchesTag: engine.matchesTag,
+    hasClass: engine.hasClass,
+    createWeakMap: engine.createWeakMap,
     mayMatch: engine.mayMatch,
     ancestorMask: engine.ancestorMask,
     clearAncestorMasks: engine.clearAncestorMasks,
 
     nthOfType: engine.nthOfType,
     nthElement: engine.nthElement,
+    firstPosition: firstPosition,
     nthFiltered: engine.nthFiltered,
 
     isDirection: engine.isDirection,
@@ -149,6 +198,7 @@ export function initializeApi(engine: EngineState) {
     hasAttributeNS: engine.hasAttributeNS,
     attributeValueNS: engine.attributeValueNS,
     isMediaState: engine.isMediaState,
+    matchForgivingKey: engine.matchForgivingKey,
   }
   engine.Dom = {
     // exported cache objects
@@ -198,6 +248,20 @@ export function initializeApi(engine: EngineState) {
     Operators: engine.Operators,
     Selectors: engine.Selectors,
 
+    useNeuralPlanner: function (host: NeuralPlannerHost | null) {
+      engine.bulkHasPlanner =
+        host === null ? undefined : neuralPlannerPolicy(host)
+      engine.configure({ NEURAL_PLANNER: host !== null }, true)
+    },
+
+    registerBulkHasPlanner: function (planner: BulkHasPlanner | null) {
+      if (planner !== null && typeof planner !== 'function') {
+        throw new TypeError('Expected a bulk :has() planner function or null')
+      }
+      engine.bulkHasPlanner = planner || undefined
+      engine.configure({}, true)
+    },
+
     // Register the optional module once. Each engine owns its hook state.
     registerLegacyHooks: function (factory: LegacyHookFactory): boolean {
       if (engine.legacyHooks) {
@@ -216,12 +280,14 @@ export function initializeApi(engine: EngineState) {
         engine.createCache = engine.legacyHooks.createCache
         engine.typeRoutes = engine.createCache()
         engine.childPlans = engine.createCache()
+        engine.chainPlans = engine.createCache(256)
         engine.partCounts = engine.createCache()
         engine.descentDeclined = engine.createCache()
         engine.hasPlans = undefined
         engine.Dom.matchLambdas = engine.matchLambdas = engine.createCache()
         engine.Dom.selectLambdas = engine.selectLambdas = engine.createCache()
         engine.Dom.matchResolvers = engine.matchResolvers = engine.createCache()
+        engine.forgivingResolvers = engine.createCache()
         engine.Dom.selectResolvers = engine.selectResolvers =
           engine.createCache()
         engine.firstResolvers = engine.createCache()
@@ -256,6 +322,8 @@ export function initializeApi(engine: EngineState) {
         )
         engine.Combinators[combinator] = resolver
         engine.setIdentifierSyntax()
+        engine.selectorGeneration++
+        engine.configure({}, true)
       } else {
         console.warn(
           "Warning: the '" + combinator + "' combinator is already registered.",
@@ -281,6 +349,8 @@ export function initializeApi(engine: EngineState) {
         engine.CFG.operators = engine.CFG.operators.replace(']=', symbol + ']=')
         engine.Operators[operator] = resolver
         engine.setIdentifierSyntax()
+        engine.selectorGeneration++
+        engine.configure({}, true)
       } else {
         console.warn(
           "Warning: the '" + operator + "' operator is already registered.",
@@ -294,11 +364,14 @@ export function initializeApi(engine: EngineState) {
       rexp: RegExp,
       func: SelectorExtension['Callback'],
     ) {
-      engine.Selectors[name] ||
-        (engine.Selectors[name] = {
+      if (!engine.Selectors[name]) {
+        engine.Selectors[name] = {
           Expression: rexp,
           Callback: func,
-        })
+        }
+        engine.selectorGeneration++
+        engine.configure({}, true)
+      }
     },
   }
 }

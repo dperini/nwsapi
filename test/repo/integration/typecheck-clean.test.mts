@@ -13,7 +13,7 @@ import {
 } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { REPO_ROOT } from '../../../scripts/repo/lib/paths.mts'
+import { REPO_ROOT, TSRS_CLI_PATH } from '../../../scripts/repo/lib/paths.mts'
 
 test('local CI selects the workflow explicitly on feature branches', () => {
   const pkg = JSON.parse(
@@ -22,7 +22,7 @@ test('local CI selects the workflow explicitly on feature branches', () => {
   const args = pkg.scripts['ci:local'].split(' ')
   const workflowIndex = args.indexOf('--workflow')
   expect(workflowIndex).toBeGreaterThan(0)
-  expect(args[workflowIndex + 1]).toBe('.github/workflows/node.js.yml')
+  expect(args[workflowIndex + 1]).toBe('.github/workflows/ci.yml')
   expect(existsSync(path.join(REPO_ROOT, args[workflowIndex + 1]))).toBe(true)
 })
 
@@ -71,7 +71,7 @@ test('type checks pass without build outputs or an incremental cache', () => {
   execFileSync(
     process.execPath,
     [
-      path.join(REPO_ROOT, 'node_modules/typescript/bin/tsc'),
+      TSRS_CLI_PATH,
       '--noEmit',
       '--incremental',
       'false',

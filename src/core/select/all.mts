@@ -2,7 +2,12 @@ import type {
   EngineState,
   ElementCallback,
   EngineContext,
+  PlanCache,
+  QueryPlan,
 } from '../state/types.mts'
+import { selectCandidates } from './candidates.mts'
+import { groupSelectors } from './group.mts'
+import { prepareBulkHas, selectBulkHas } from './has/match.mts'
 
 export function select(
   engine: EngineState,
@@ -30,8 +35,9 @@ export function select(
     }
   }
 
+  const parsed = engine.parse(selectors, true) as string[]
   resolver = engine.collect(
-    engine.parse(selectors, true) as string[],
+    callback === undefined && parsed ? groupSelectors(engine, parsed) : parsed,
     context,
     callback,
   )
@@ -46,6 +52,9 @@ export function select(
   engine.selectResolvers.set(selectors, {
     factory: resolver.factory,
     nodeset: resolver.nodeset,
+    ...(typeof selectors == 'string' && engine.includes(selectors, ':has(')
+      ? { bulkHasSelector: selectors }
+      : {}),
   })
 
   if (typeof callback == 'function') {
@@ -70,19 +79,34 @@ function selectByDescent(
     return children
   }
   // A plain descendant chain of tags is answered by descending, when the
-  // shape of the document makes that the cheaper direction. No callback:
-  // the ordinary path is what applies one, and this returns the answer
-  // rather than a candidate list.
+  // shape of the document makes that the cheaper direction, and a chain
+  // of simple parts joined by general siblings is answered by one pass
+  // over each candidate parent. No callback: the ordinary path is what
+  // applies one, and both routes return the answer rather than a
+  // candidate list.
   if (
+    callback === undefined &&
     selectors &&
     typeof selectors == 'string' &&
-    callback === undefined &&
-    engine.descentDeclined.get(selectors) === undefined &&
-    engine.reTagChain.test(selectors) &&
-    !engine.hasForeignTypes(context) &&
-    (descended = engine.parseChain(selectors))
+    !engine.Config.LEGACY &&
+    engine.HTML_DOCUMENT &&
+    context.nodeType == 9 &&
+    hasChainRoute(engine, selectors) &&
+    !engine.hasForeignTypes(context)
   ) {
-    descended = engine.descendChain(descended, context)
+    descended =
+      chainByParts(selectors, context, {
+        declined: engine.descentDeclined,
+        grammar: engine.reTagChain,
+        parse: engine.parseChain,
+        answer: engine.descendChain,
+      }) ||
+      chainByParts(selectors, context, {
+        declined: engine.siblingDeclined,
+        grammar: engine.reSiblingChain,
+        parse: engine.parseSiblingChain,
+        answer: engine.siblingChain,
+      })
     if (descended) {
       return !engine.Config.NODE_LIST
         ? descended
@@ -90,9 +114,40 @@ function selectByDescent(
           ? descended
           : engine.toNodeList(descended)
     }
-    engine.descentDeclined.set(selectors, true)
   }
 
+  return undefined
+}
+
+function chainByParts(
+  selectors: string,
+  context: EngineContext,
+  chain: {
+    declined: PlanCache<unknown>
+    grammar: RegExp
+    parse: (
+      selectors: string,
+    ) => Array<{ tag: string | undefined; cls: string | undefined }> | null
+    answer: (
+      parts: Array<{ cls: string | undefined; tag: string | undefined }>,
+      context: EngineContext,
+    ) => Element[] | null
+  },
+) {
+  let descended
+  if (
+    chain.declined.get(selectors) === undefined &&
+    chain.grammar.test(selectors) &&
+    (descended = chain.parse(selectors))
+  ) {
+    descended = chain.answer(descended, context)
+    if (descended) {
+      return descended
+    }
+    // A declined answer is a decision about document shape, which the
+    // selector remembers the way the descendant route does.
+    chain.declined.set(selectors, true)
+  }
   return undefined
 }
 
@@ -110,14 +165,21 @@ function selectDirectChildren(
     callback === undefined &&
     !engine.Config.LEGACY &&
     engine.HTML_DOCUMENT &&
-    !engine.hasForeignTypes(context) &&
     context.nodeType == 9 &&
+    engine.reChildRoute.test(selectors) &&
+    !engine.hasForeignTypes(context) &&
     (descended = engine.selectChildren(selectors, context))
   ) {
     return engine.Config.NODE_LIST ? engine.toNodeList(descended) : descended
   }
 
   return undefined
+}
+
+function hasChainRoute(engine: EngineState, selectors: string) {
+  return (
+    engine.reTagChain.test(selectors) || engine.reSiblingChain.test(selectors)
+  )
 }
 
 function runCachedResolvers(
@@ -139,7 +201,7 @@ function runCachedResolvers(
     if (n.length > 1) {
       for (i = 0, l = n.length; l > i; ++i) {
         start = nodes.length
-        list = engine.fetch[n[i]![0]!]!(n[i]!.slice(1), context!)
+        list = selectCandidates(engine, n[i]!, context!, f[i] !== null)
         if (f[i] !== null) {
           f[i]!(list, callback, context!, nodes)
         } else {
@@ -157,8 +219,7 @@ function runCachedResolvers(
         nodes = engine.mergeResults(nodes, ends)
       }
     } else if (n.length) {
-      list = engine.fetch[n[0]![0]!]!(n[0]!.slice(1), context!)
-      nodes = f[0] ? f[0](list, callback, context!, nodes) : (list as Element[])
+      nodes = runSingle(engine, resolver, context, callback)
     }
     if (typeof callback == 'function') {
       nodes = engine.concatCall(nodes, callback)
@@ -170,4 +231,32 @@ function runCachedResolvers(
         : engine.toNodeList(nodes)
   }
   return undefined
+}
+
+function runSingle(
+  engine: EngineState,
+  plan: QueryPlan,
+  context: EngineContext,
+  callback: ElementCallback,
+) {
+  const factory = plan.factory[0]
+  const list = selectCandidates(
+    engine,
+    plan.nodeset[0]!,
+    context,
+    factory !== null,
+  )
+  if (callback === undefined && list.length >= 32) {
+    if (!plan.bulkHas && !plan.bulkHasAttempted && plan.bulkHasSelector) {
+      plan.bulkHasAttempted = true
+      plan.bulkHas = prepareBulkHas(engine, plan.bulkHasSelector, context)
+    }
+    if (plan.bulkHas && plan.nodeset[0] === plan.bulkHas.anchor.nodeset[0]) {
+      const bulk = selectBulkHas(engine, plan.bulkHas, context, list)
+      if (bulk) {
+        return bulk
+      }
+    }
+  }
+  return factory ? factory(list, callback, context, []) : (list as Element[])
 }

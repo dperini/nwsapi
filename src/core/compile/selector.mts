@@ -1,8 +1,11 @@
 import type { CompileState } from './state.mts'
 import { compileToken } from './token.mts'
+import { compileMixed } from './mixed.mts'
+import { orderGuards } from './guards.mts'
 import type {
   EngineState,
   CompilerAncestry,
+  CompilerContext,
   ElementCallback,
 } from '../state/types.mts'
 
@@ -13,6 +16,7 @@ export function compileSelector(
   mode: boolean | null,
   callback: boolean | ElementCallback,
   ancestry?: CompilerAncestry,
+  compiler?: CompilerContext,
 ) {
   const state = {
     engine,
@@ -21,6 +25,7 @@ export function compileSelector(
     mode,
     callback,
     ancestry,
+    compiler,
   } as CompileState
   state.k = 0
   state.previousErrors = state.engine.errors
@@ -37,6 +42,11 @@ export function compileSelector(
   state.selector = state.engine.selectorComments(state.selector)
   state.ancestry = state.ancestry || { required: [], pending: [], walk: false }
   state.selector = state.engine.normalizeCombinators(state.selector)
+  state.selector = orderGuards(engine, state.selector)
+  const mixed = compileMixed(state)
+  if (mixed !== null) {
+    return mixed
+  }
   if (state.ancestry.reuse && !state.engine.canReuseAncestor(state.selector)) {
     state.ancestry.reuse = ''
   }

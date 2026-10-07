@@ -20,6 +20,8 @@ Budgets live in `scripts/repo/lib/test-budget.mts`. Exceeding a budget fails the
 Unit tests use shared thread workers. Keep DOM state local to each fixture and restore spies and environment changes. Tests that replace CommonJS module exports run in isolated integration processes. Direct Vitest invocations are useful for debugging but do not install the external watchdog; use the package scripts for budget enforcement.
 
 `pnpm run type` checks the engine, adapters, CLI, repository scripts, and tests.
+It runs the pinned `@maschwenk/tsrs` compiler through the same entry point as
+`pnpm run type:check`.
 The local TypeScript configuration uses the same strict checks as Wheelhouse.
 These checks require explicit handling of missing array entries, nullable DOM results, and optional properties.
 They also reject implicit `any` types and unused declarations.
@@ -30,7 +32,7 @@ Type checks run without an incremental cache so they recheck changes to shared d
 
 `test/repo/unit/` covers selector behavior and helpers. `test/repo/integration/` covers the `jsdom` adapter and development commands. `test/repo/e2e/` covers browsers, published packages, and WPT. Reusable DOM fixtures live in `test/repo/common/fixture/`, and fuzz targets live in `test/repo/fuzz/`.
 
-When a suite tests one source module or script, mirror the path after `src/` or `scripts/repo/` inside its test tier. For example, `scripts/repo/check/unicode-es5.mts` has `test/repo/unit/check/unicode-es5.test.mts`. The `src/adapter/dom-selector.mts` adapter has `adapter/dom-selector.test.mts` in both the unit and integration tiers. The separate `adapter/jsdom.test.mts` suite covers `src/adapter/jsdom.mts`, which validates and uses the supplied implementation helpers.
+When a suite tests one source module or script, mirror the path after `src/` or `scripts/repo/` inside its test tier. For example, `scripts/repo/unicode-es5/check.mts` has `test/repo/unit/check/unicode-es5.test.mts`. The `src/adapter/dom-selector.mts` adapter has `adapter/dom-selector.test.mts` in both the unit and integration tiers. The separate `adapter/jsdom.test.mts` suite covers `src/adapter/jsdom.mts`, which validates and uses the supplied implementation helpers.
 
 Keep shared input data and setup helpers in the owning tier's `fixture/` directory. Files ending in `.cases.mts` register additional tests and are part of their importing suite. They are executable test cases, so they stay with that suite. Tests spanning several modules may use a behavior name when no single module owns the contract.
 

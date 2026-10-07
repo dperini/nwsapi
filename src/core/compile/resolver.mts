@@ -1,8 +1,11 @@
 import { compileCacheKey } from './cache-key.mts'
+import { bindResolver } from './factory.mts'
+import { parsePure } from './pure.mts'
 import type {
   EngineState,
   CompiledResolver,
   CompilerAncestry,
+  CompilerContext,
   ElementCallback,
 } from '../state/types.mts'
 
@@ -30,6 +33,7 @@ export function compile(
     filter,
     filtered,
     ancestry: CompilerAncestry,
+    compiler: CompilerContext,
     factory,
     head = '',
     loop = '',
@@ -47,7 +51,10 @@ export function compile(
   }
 
   ancestry = { required: [], pending: [], walk: false }
+  compiler = { nextIdentifier: 0, classes: [] }
   prepareAncestry()
+
+  collectSharedAttributes(selector, compiler)
 
   source = engine.compileSelector(
     relative && !/^[>+~]/.test(selector) ? ' ' + selector : selector,
@@ -55,6 +62,7 @@ export function compile(
     mode,
     callback,
     ancestry,
+    compiler,
   )
 
   if ((mode || mode === null) && !callback && source === macro) {
@@ -80,16 +88,21 @@ export function compile(
 
   finalizeVariables()
 
-  // oxlint-disable-next-line typescript/no-implied-eval -- Selectors compile to resolver functions.
-  factory = Function(
-    's',
-    'a',
-    engine.F_INIT + '{' + head + vars + ';' + loop + 'return r;}',
-  )(engine.Snapshot, filter)
+  factory = bindResolver(
+    engine,
+    '"use strict";' +
+      (compiler.prelude || []).join('') +
+      engine.F_INIT +
+      '{' +
+      head +
+      vars +
+      ';' +
+      loop +
+      'return r;}',
+    filter,
+  )
 
-  if (filtered) {
-    factory.filtered = true
-  }
+  annotateResolver(factory, filtered, ancestry.position)
 
   if (mode || mode === null) {
     engine.selectLambdas.set(cacheKey, factory)
@@ -145,10 +158,46 @@ export function compile(
         break
     }
   }
+
+  function collectSharedAttributes(selector: string, context: CompilerContext) {
+    if (engine.Config.LEGACY || callback) {
+      return
+    }
+    const parsed = parsePure(selector)
+    if (!parsed) {
+      return
+    }
+    for (
+      let compoundIndex = 0, compoundCount = parsed.compounds.length;
+      compoundIndex < compoundCount;
+      ++compoundIndex
+    ) {
+      const compound = parsed.compounds[compoundIndex]!
+      const counts: Record<string, number> =
+        engine.primordials.ObjectCreate(null)
+      const seen: Record<string, boolean> =
+        engine.primordials.ObjectCreate(null)
+      const attributes = attributeSelectors(compound)
+      for (let i = 0, length = attributes.length; i < length; ++i) {
+        const token = attributes[i]!
+        const name = /^\[[\t\n\f\r ]*([_a-zA-Z][\w-]*)/.exec(token)?.[1]
+        if (name && !seen[token]) {
+          seen[token] = true
+          counts[name] = (counts[name] || 0) + 1
+        }
+      }
+      for (const name in counts) {
+        if (counts[name]! > 1) {
+          context.sharedAttributes ||= engine.primordials.ObjectCreate(null)
+          context.sharedAttributes![name] = ''
+        }
+      }
+    }
+  }
   function prepareAncestry() {
     // Cache hits need no parser state or helper-alias bookkeeping.
     if ((mode || mode === null) && !engine.Config.LEGACY) {
-      ancestry.classes = []
+      ancestry.classes = compiler.classes
     }
     if (
       (mode || mode === null) &&
@@ -213,16 +262,19 @@ export function compile(
   }
 
   function finalizeVariables() {
+    if (compiler.variables) {
+      vars += ',' + compiler.variables.join(',')
+    }
     if (ancestry.reuse) {
       vars += ',_pStart=null,_pResult=false'
     }
-    if (ancestry.classes) {
+    if (compiler.classes.length) {
       for (
-        var classesLength = ancestry.classes.length, i = 0;
+        var classesLength = compiler.classes.length, i = 0;
         i < classesLength;
         ++i
       ) {
-        vars += ',_c' + i + '=' + ancestry.classes[i]
+        vars += ',_c' + i + '=' + compiler.classes[i]
       }
     }
     if (engine.Config.LEGACY) {
@@ -230,5 +282,49 @@ export function compile(
       loop = rewritten.source
       vars += rewritten.variables
     }
+  }
+}
+
+function attributeSelectors(compound: string) {
+  const attributes: string[] = []
+  const length = compound.length
+  for (let i = 0; i < length; ++i) {
+    if (compound[i] !== '[') {
+      continue
+    }
+    const start = i
+    let quote = ''
+    let escaped = false
+    for (++i; i < length; ++i) {
+      const character = compound[i]!
+      if (escaped) {
+        escaped = false
+      } else if (character === '\\') {
+        escaped = true
+      } else if (quote) {
+        if (character === quote) {
+          quote = ''
+        }
+      } else if (character === '"' || character === "'") {
+        quote = character
+      } else if (character === ']') {
+        attributes[attributes.length] = compound.slice(start, i + 1)
+        break
+      }
+    }
+  }
+  return attributes
+}
+
+function annotateResolver(
+  resolver: CompiledResolver,
+  filtered: boolean | undefined,
+  position: boolean | undefined,
+) {
+  if (filtered) {
+    resolver.filtered = true
+  }
+  if (position) {
+    resolver.position = true
   }
 }
