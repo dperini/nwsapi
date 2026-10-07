@@ -8,10 +8,10 @@ export const TEST_BUDGET_MS = Object.freeze({
 })
 
 // Instrumentation adds process startup, source transforms, and report writes.
-// Keep the ordinary unit lane at 10s while giving its coverage run measured
-// headroom above the 10.1–11.1s totals observed locally and in CI.
+// Keep the ordinary unit lane at 10s while giving its coverage run headroom
+// for runner variance above the 10.1–16.2s totals observed locally and in CI.
 export const COVERAGE_TEST_BUDGET_MS = Object.freeze({
-  unit: 15_000,
+  unit: 20_000,
   integration: 60_000,
 })
 

@@ -1,98 +1,98 @@
 {
   "metadata": {
-    "timestamp": "2026-09-10T16:47:21.412Z",
-    "node": "v26.5.0",
+    "timestamp": "2026-10-06T18:01:53.427Z",
+    "node": "v26.10.0",
     "platform": "darwin/arm64",
-    "cpu": "Apple M3 Max",
+    "cpu": "Apple M1 Max",
     "candidateVersion": "2.3.0-prerelease",
-    "candidateSha256": "7aa14e270c6223681705026b930fda0d4f2edeb3d30b285a182aef9598201347",
-    "competitorVersion": "9.1.1",
-    "lockfileSha256": "2b09bd1f37adcd1edc9b1c59c5a596b36e62f12e06c7043cd24606d0c486e668",
+    "candidateSha256": "ed06b546de823c979ac78411a1b96e4592daa9be5d6359ba741841aad467ec4f",
+    "competitorVersion": "9.2.4",
+    "lockfileSha256": "d2c9f315d4ba23303ce1622aa86e118cfac4479b259432ebfa72daa99a35be31",
     "runtime": "Chromium 154.0.8037.0",
     "host": "native browser DOM; no jsdom",
     "count": 40,
     "queries": 100,
     "rounds": 5,
     "fixtureSha256": "a2b1e6100a31fc02d3c3bf7011230fb7cd723b3b72752e64fb637f69e5fb0c55",
-    "competitorBundleSha256": "2fbb2ff9dc83bd6e97b9aafa8beaf02867f136f2b1f9aea007a1758e45414c1a",
+    "competitorBundleSha256": "52fe31fd764540a11bd2fed0fd2e94373eea94d3c37842c19cfd5c5d7ffaf422",
     "method": "Incremental retained JS heap per engine after forced GC. DOMs and both loaded libraries exist before baseline. Fresh browser page per engine and round; rotating order. Excludes DOM allocation, shared code, native browser memory and jsdom entirely."
   },
   "rows": [
     {
       "engine": "NWSAPI",
       "initialized": {
-        "median": 7497.4,
-        "min": 7497.4,
-        "max": 7497.4,
+        "median": 11176,
+        "min": 11176,
+        "max": 11176,
         "samples": [
-          7497.4,
-          7497.4,
-          7497.4,
-          7497.4,
-          7497.4
+          11176,
+          11176,
+          11176,
+          11176,
+          11176
         ]
       },
       "queried": {
-        "median": 75861.9,
-        "min": 75841.5,
-        "max": 75900.7,
+        "median": 76727.9,
+        "min": 76727,
+        "max": 76730.5,
         "samples": [
-          75861.9,
-          75861.9,
-          75880.3,
-          75900.7,
-          75841.5
+          76730.5,
+          76727.9,
+          76729.6,
+          76727,
+          76727.9
         ]
       },
       "cacheGrowth": {
-        "median": 68364.5,
-        "min": 68344.1,
-        "max": 68403.3,
+        "median": 65551.9,
+        "min": 65551,
+        "max": 65554.5,
         "samples": [
-          68364.5,
-          68364.5,
-          68382.9,
-          68403.3,
-          68344.1
+          65554.5,
+          65551.9,
+          65553.6,
+          65551,
+          65551.9
         ]
       }
     },
     {
       "engine": "@asamuzakjp/dom-selector",
       "initialized": {
-        "median": 334953.2,
-        "min": 334953.2,
-        "max": 334953.2,
+        "median": 335155,
+        "min": 335155,
+        "max": 335155,
         "samples": [
-          334953.2,
-          334953.2,
-          334953.2,
-          334953.2,
-          334953.2
+          335155,
+          335155,
+          335155,
+          335155,
+          335155
         ]
       },
       "queried": {
-        "median": 562501.4,
-        "min": 562430.9,
-        "max": 562562.8,
+        "median": 559036.2,
+        "min": 559009.7,
+        "max": 559050.5,
         "samples": [
-          562543.9,
-          562498.6,
-          562562.8,
-          562430.9,
-          562501.4
+          559035.8,
+          559036.2,
+          559050.5,
+          559009.7,
+          559050.5
         ]
       },
       "cacheGrowth": {
-        "median": 227548.2,
-        "min": 227477.7,
-        "max": 227609.6,
+        "median": 223881.2,
+        "min": 223854.7,
+        "max": 223895.5,
         "samples": [
-          227590.7,
-          227545.4,
-          227609.6,
-          227477.7,
-          227548.2
+          223880.8,
+          223881.2,
+          223895.5,
+          223854.7,
+          223895.5
         ]
       }
     }

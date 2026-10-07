@@ -1,3 +1,4 @@
+import { neuralPlannerPolicy } from '../select/has/policy.mts'
 import { attributeValueNS, hasAttributeNS } from '../dom/attribute.mts'
 import {
   attrNamesOf,
@@ -8,7 +9,7 @@ import {
   tagOf,
   useLegacy,
 } from '../dom/readers.mts'
-import { byClass } from '../lookup/class.mts'
+import { byClass, hasClass } from '../lookup/class.mts'
 import {
   asciiLower,
   byTag,
@@ -107,11 +108,13 @@ export function initializeRuntime(engine: EngineState) {
     IDS_DUPES: true,
     FORGIVING: true,
     LEGACY: false,
+    NEURAL_PLANNER: true,
     NODE_LIST: false,
     LOGERRORS: true,
     USR_EVENT: true,
     VERBOSITY: true,
   }
+  engine.bulkHasPlanner = neuralPlannerPolicy('chromium')
   engine.createWeakMap = createWeakMap.bind(
     null,
     engine,
@@ -271,6 +274,7 @@ export function initializeRuntime(engine: EngineState) {
   ) as EngineState['collectionCopy']
   engine.asciiLower = asciiLower.bind(null, engine) as EngineState['asciiLower']
   engine.matchesTag = matchesTag.bind(null, engine) as EngineState['matchesTag']
+  engine.hasClass = hasClass.bind(null, engine) as EngineState['hasClass']
   engine.foreignTypeRoots = null
   engine.hasForeignTypes = hasForeignTypes.bind(
     null,

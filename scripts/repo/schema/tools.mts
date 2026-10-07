@@ -81,6 +81,8 @@ export const ToolsSchema = Type.Object(
         opengrep: GithubToolSchema,
         trivy: GithubToolSchema,
         trufflehog: GithubToolSchema,
+        mold: GithubToolSchema,
+        tak: GithubToolSchema,
         agentshield: Type.Object(
           {
             origin: Type.Literal('catalog'),
@@ -117,6 +119,16 @@ export const ToolsSchema = Type.Object(
             repository: Type.Literal('github:NVIDIA/skillspector'),
             version: Type.String({ pattern: '^[a-f0-9]{40}$' }),
             project: Type.Literal('.config/security/skillspector'),
+          },
+          { additionalProperties: false },
+        ),
+        pytorch: Type.Object(
+          {
+            origin: Type.Literal('python-project'),
+            package: Type.Literal('torch'),
+            version: Type.String({ pattern: VERSION }),
+            python: Type.Literal('3.12'),
+            project: Type.Literal('.config/model-training'),
           },
           { additionalProperties: false },
         ),

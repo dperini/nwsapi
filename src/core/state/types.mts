@@ -74,13 +74,16 @@ export interface PrefixSnapshot {
 }
 
 export interface CompiledResolver {
+  cacheSize?: number
   filtered?: boolean
+  position?: boolean
   (
     candidate: Element,
     callback: ElementCallback,
     context: EngineContext | null,
     result: false,
     filtered?: Record<string, FilteredNthState>,
+    position?: FirstPositionState,
   ): boolean
   (
     candidates: ArrayLike<Element>,
@@ -93,6 +96,24 @@ export interface CompiledResolver {
 export interface QueryPlan {
   factory: Array<CompiledResolver | null>
   nodeset: string[]
+  bulkHas?: BulkHasPlan | undefined
+  bulkHasSelector?: string | undefined
+  bulkHasAttempted?: boolean | undefined
+}
+
+export type BulkHasPlanner = (
+  anchors: number,
+  witnesses: number,
+  attributes: number,
+  dense: number,
+  ratio: number,
+) => boolean
+
+export interface BulkHasPlan {
+  plannerMask?: number | undefined
+  anchor: QueryPlan
+  witness: QueryPlan
+  denseInverse: boolean
 }
 
 export interface RelativePlan extends QueryPlan {
@@ -111,6 +132,11 @@ export interface FilteredNthState {
   siblings?: FilteredSiblings
 }
 
+export interface FirstPositionState {
+  element: Element | null
+  index: number
+}
+
 export interface SelectorExtension {
   Expression: RegExp
   Callback(
@@ -127,6 +153,7 @@ export interface SelectorExtension {
 }
 
 export interface PlanCache<Value> {
+  bytes?(): number
   clear(): void
   get(key: string): Value | undefined
   set(key: string, value: Value): Value
@@ -134,11 +161,20 @@ export interface PlanCache<Value> {
 }
 
 export interface CompilerAncestry {
+  position?: boolean
   classes?: string[]
   reuse?: string
   required: string[]
   pending: string[]
   walk: boolean
+}
+
+export interface CompilerContext {
+  nextIdentifier: number
+  classes: string[]
+  sharedAttributes?: Record<string, string>
+  prelude?: string[]
+  variables?: string[]
 }
 
 export interface IdentifierSyntax {

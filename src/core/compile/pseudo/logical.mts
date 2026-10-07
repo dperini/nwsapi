@@ -1,3 +1,7 @@
+import { nextCompileIdentifier } from '../state.mts'
+import { inlineLogical } from '../logical.mts'
+import { inlineRelative } from '../relative.mts'
+import { typeUnionCondition } from './type-union.mts'
 import type { CompileState } from '../state.mts'
 
 export function compilePseudoLogical(
@@ -11,6 +15,9 @@ export function compilePseudoLogical(
   switch (state.match![1]!) {
     case 'is':
     case 'where':
+      if (inlineLogical(state, state.match![2]!, false)) {
+        break
+      }
       {
         compileLogicalCompound()
         if (compileLogicalCompoundDone) {
@@ -25,17 +32,22 @@ export function compilePseudoLogical(
       state.source = 'if(s.match("' + state.expr + '",e)){' + state.source + '}'
       break
     case 'not':
+      if (inlineLogical(state, state.match![2]!, true)) {
+        break
+      }
       if (state.engine.hasPseudoElement(state.match![2]!)) {
         state.engine.emit("'" + state.expression + "'" + state.engine.qsInvalid)
         return ''
       }
       if (state.engine.isCompound((state.argument = state.match![2]!))) {
-        state.flag = '_n' + state.engine.notFlag++
+        state.flag = nextCompileIdentifier(state, '_n')
         state.nested = state.engine.compileSelector(
           state.argument,
           state.flag + '=true;',
           state.mode,
           state.callback,
+          undefined,
+          state.compiler,
         )
         state.source =
           'var ' +
@@ -56,28 +68,7 @@ export function compilePseudoLogical(
       }
       break
     case 'has':
-      state.argument = state.engine.prepareHas(state.match![2]!)
-      if (state.argument === null) {
-        state.engine.emit("'" + state.expression + "'" + state.engine.qsInvalid)
-        return ''
-      }
-      state.match![2] = state.argument
-      if (!state.engine.validateLogical(state.match![2]!, true)) {
-        return ''
-      }
-      var child = /^>[\t\n\f\r ]*([a-z][a-z0-9-]*|\*)$/.exec(state.match![2]!)
-      if (child) {
-        state.source =
-          'if(s.hasChild(e,"' + child[1] + '")){' + state.source + '}'
-        break
-      }
-      state.source =
-        'if(s.has(' +
-        JSON.stringify(state.match![2]!) +
-        ',e)){' +
-        state.source +
-        '}'
-      break
+      return compileHas(state)
     default:
       state.engine.emit("'" + state.expression + "'" + state.engine.qsInvalid)
       break
@@ -95,35 +86,30 @@ export function compilePseudoLogical(
         state.source,
         state.mode,
         state.callback,
+        undefined,
+        state.compiler,
       )
     } else if (
       /^[a-z][a-z0-9-]*(?:[\t\n\f\r ]*,[\t\n\f\r ]*[a-z][a-z0-9-]*)*$/.test(
         state.match![2]!,
       )
     ) {
+      // The local name is invariant across the union, so it is read
+      // once into the shared temp instead of once per member. Hosts
+      // keep the matchesTag fallback for foreign and legacy names.
       state.source =
         'if(' +
-        state.engine
-          .splitList(state.match![2]!)
-          .map(function (tag) {
-            return state.engine.HTML_DOCUMENT
-              ? '(' +
-                  state.read.tag('e') +
-                  '==' +
-                  JSON.stringify(state.engine.asciiLower(tag)) +
-                  '||s.matchesTag(e,' +
-                  JSON.stringify(tag) +
-                  '))'
-              : state.read.tag('e') + '=="' + tag + '"'
-          })
-          .join('||') +
+        typeUnionCondition(state, state.engine.splitList(state.match![2]!)) +
         '){' +
         state.source +
         '}'
     } else if (state.engine.Config.FORGIVING) {
+      var resolverKey = state.engine.forgivingKey(
+        state.engine.splitList(state.match![2]!),
+      )
       state.source =
-        'if(s.matchForgiving(' +
-        JSON.stringify(state.engine.splitList(state.match![2]!)) +
+        'if(s.matchForgivingKey(' +
+        JSON.stringify(resolverKey) +
         ',e)){' +
         state.source +
         '}'
@@ -138,5 +124,32 @@ export function compilePseudoLogical(
       state.source = 'if(s.match("' + state.expr + '",e)){' + state.source + '}'
     }
   }
+  return undefined
+}
+
+function compileHas(state: CompileState) {
+  state.argument = state.engine.prepareHas(state.match![2]!)
+  if (state.argument === null) {
+    state.engine.emit("'" + state.expression + "'" + state.engine.qsInvalid)
+    return ''
+  }
+  state.match![2] = state.argument
+  if (!state.engine.validateLogical(state.match![2]!, true)) {
+    return ''
+  }
+  if (inlineRelative(state, state.match![2]!)) {
+    return undefined
+  }
+  var child = /^>[\t\n\f\r ]*([a-z][a-z0-9-]*|\*)$/.exec(state.match![2]!)
+  if (child) {
+    state.source = 'if(s.hasChild(e,"' + child[1] + '")){' + state.source + '}'
+    return undefined
+  }
+  state.source =
+    'if(s.has(' +
+    JSON.stringify(state.match![2]!) +
+    ',e)){' +
+    state.source +
+    '}'
   return undefined
 }

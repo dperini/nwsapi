@@ -59,9 +59,9 @@ export function auditCandidates(root = REPO_ROOT) {
         ],
         root,
       )
-      reasons = [
-        ...new Set(result.issues.map(issue => issue.reason)),
-      ].toSorted()
+      reasons = [...new Set(result.issues.map(issue => issue.reason))].toSorted(
+        (left, right) => (left < right ? -1 : left > right ? 1 : 0),
+      )
     } catch (error) {
       reasons = [String(error).replaceAll(root + path.sep, '')]
     }
@@ -86,7 +86,7 @@ export function auditCandidates(root = REPO_ROOT) {
 }
 
 export function checkCandidates(write = false) {
-  checkInventory()
+  checkInventory({ quiet: true })
   const report = auditCandidates()
   const filename = path.join(
     REPO_ROOT,

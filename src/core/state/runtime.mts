@@ -1,3 +1,4 @@
+import type { CacheBudget } from '../cache/weighted.mts'
 import type {
   LegacyHooks,
   LegacyReaders,
@@ -51,6 +52,7 @@ export interface RuntimeState {
   reSimpleId: RegExp
   reValidator: RegExp
   Config: {
+    NEURAL_PLANNER: boolean
     [key: string]: boolean
     IDS_DUPES: boolean
     FORGIVING: boolean
@@ -78,7 +80,10 @@ export interface RuntimeState {
   ) => Element[]
   concatList: (list: Element[], nodes: ArrayLike<Element>) => Element[]
   CACHE_LIMIT: number
-  createCache: <Value>(limit?: number) => PlanCache<Value>
+  createCache: <Value>(
+    limit?: number,
+    budget?: CacheBudget<Value>,
+  ) => PlanCache<Value>
   toNodeList: (
     nodeArray: Element[] | NodeListOf<Element>,
   ) => Element[] | NodeListOf<Element>
@@ -137,6 +142,7 @@ export interface RuntimeState {
   ) => Element[]
   asciiLower: (name: string) => string
   matchesTag: (element: Element, name: string) => boolean
+  hasClass: (value: string, name: string) => boolean
   foreignTypeRoots: WeakMap<Node, ForeignTypeState> | null | undefined
   hasForeignTypes: (context: EngineContext) => boolean
   byTag: (
