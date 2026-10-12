@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, test, expect } from 'vitest'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import {
   copyFileSync,
   existsSync,
@@ -36,6 +36,9 @@ beforeAll(() => {
       'src/external/*.js',
       'src/**/*.d.ts',
       'scripts/**/*.mts',
+      'docs/**/*.mts',
+      'docs/**/*.json',
+      'assets/repo/model-guide/**/*.json',
       'test/repo/**/*.mts',
       '.config/*.mts',
       '.config/generated/*.mts',
@@ -47,7 +50,8 @@ beforeAll(() => {
     ],
     { cwd: REPO_ROOT },
   )
-  for (const file of files) {
+  for (let i = 0, length = files.length; i < length; i += 1) {
+    const file = files[i]!
     const destination = path.join(root, file)
     mkdirSync(path.dirname(destination), { recursive: true })
     copyFileSync(path.join(REPO_ROOT, file), destination)
@@ -68,7 +72,7 @@ afterAll(() => {
 })
 
 test('type checks pass without build outputs or an incremental cache', () => {
-  execFileSync(
+  const checked = spawnSync(
     process.execPath,
     [
       TSRS_CLI_PATH,
@@ -78,8 +82,9 @@ test('type checks pass without build outputs or an incremental cache', () => {
       '-p',
       '.config/tsconfig.check.json',
     ],
-    { cwd: root, stdio: 'pipe' },
+    { cwd: root, encoding: 'utf8' },
   )
+  expect(checked.status, checked.stdout + checked.stderr).toBe(0)
 })
 
 test('lint checks pass without build outputs or an incremental cache', () => {

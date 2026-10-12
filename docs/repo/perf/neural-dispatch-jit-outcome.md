@@ -1,12 +1,16 @@
 # What the dispatch experiment measured
 
+New to the terminology? Start with the [beginner's guide to PyTorch and
+`:has()` routing](pytorch-for-beginners.md) and its
+[animated walkthrough](pytorch-has-routing.html).
+
 The split matcher remains an opt-in experiment. Its first speed gain on
 queries without attribute filters did not repeat. Production `nwsapi` code
 and the trained model weights are unchanged.
 
 ## Read the charts
 
-[Open the HTML report](https://nwsapi-model-guide.localhost:1355/neural-dispatch-jit-2026-10-05.html).
+[Open the HTML report](../../../assets/repo/bench/survey-2026-10-03/neural-dispatch-jit-2026-10-05.html).
 Lower bars mean less time and faster queries. Current v3 is 100%. A bar at
 80% means the query takes 20% less time than current v3.
 

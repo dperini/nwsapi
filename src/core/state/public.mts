@@ -1,4 +1,8 @@
-import type { NeuralPlannerHost } from '../select/has/policy.mts'
+import type {
+  EngineConfiguration,
+  Configure,
+} from '../initialize/configuration.mts'
+import type { RoutePlannerHost } from '../select/has/policy.mts'
 import type {
   BulkHasPlanner,
   LegacyHookFactory,
@@ -105,6 +109,7 @@ export interface PublicState {
     ) => boolean | undefined
     isRequired: (node: EngineElement) => boolean
     isDisabled: (element: EngineElement) => boolean
+    isRadioGroupChecked: (element: EngineElement) => boolean
     isOpen: (node: EngineElement) => boolean | undefined
     isClosed: (node: EngineElement) => boolean | undefined
     isModal: (node: EngineElement) => boolean | undefined
@@ -170,32 +175,9 @@ export interface PublicState {
       relative?: boolean,
       existenceOnly?: boolean,
     ) => CompiledResolver | null
-    configure: (
-      option: string | Record<string, unknown>,
-      clear?: boolean,
-    ) =>
-      | boolean
-      | {
-          [key: string]: boolean
-          IDS_DUPES: boolean
-          FORGIVING: boolean
-          LEGACY: boolean
-          NODE_LIST: boolean
-          LOGERRORS: boolean
-          USR_EVENT: boolean
-          VERBOSITY: boolean
-        }
+    configure: Configure
     emit: (message: string, proto?: TypeErrorConstructor | undefined) => void
-    Config: {
-      [key: string]: boolean
-      IDS_DUPES: boolean
-      FORGIVING: boolean
-      LEGACY: boolean
-      NODE_LIST: boolean
-      LOGERRORS: boolean
-      USR_EVENT: boolean
-      VERBOSITY: boolean
-    }
+    Config: EngineConfiguration
     Snapshot: {
       matchesTag: (element: Element, name: string) => boolean
       hasClass: (value: string, name: string) => boolean
@@ -286,6 +268,7 @@ export interface PublicState {
       ) => boolean | undefined
       isRequired: (node: EngineElement) => boolean
       isDisabled: (element: EngineElement) => boolean
+      isRadioGroupChecked: (element: EngineElement) => boolean
       isOpen: (node: EngineElement) => boolean | undefined
       isClosed: (node: EngineElement) => boolean | undefined
       isModal: (node: EngineElement) => boolean | undefined
@@ -308,7 +291,7 @@ export interface PublicState {
     uninstall: () => void
     Operators: Record<string, AttributeOperator>
     Selectors: Record<string, SelectorExtension>
-    useNeuralPlanner: (host: NeuralPlannerHost | null) => void
+    useRoutePlanner: (host: RoutePlannerHost | null) => void
     registerBulkHasPlanner: (planner: BulkHasPlanner | null) => void
     registerLegacyHooks: (factory: LegacyHookFactory) => boolean
     registerCombinator: (

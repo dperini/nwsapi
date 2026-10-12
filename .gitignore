@@ -13,6 +13,7 @@
 !/README.md
 !/THANKS.md
 !/package.json
+!/portless.json
 !/tak.toml
 !/pnpm-lock.yaml
 !/pnpm-workspace.yaml
@@ -22,8 +23,18 @@
 !/.config/**/*.json
 !/.config/**/*.md
 !/.config/**/*.mts
+!/.config/docs-translation/*.toml
+!/.config/docs-translation/uv.lock
+!/.config/guide-speech/*.toml
+!/.config/guide-speech/*.json
+!/.config/guide-speech/uv.lock
+/.config/guide-speech/.venv/
+/.config/docs-translation/.venv/
 !/.config/model-training/**/*.toml
 !/.config/model-training/**/uv.lock
+!/.config/perf-video/Cargo.toml
+!/.config/perf-video/Cargo.lock
+!/.config/perf-video/*.rs
 !/.config/security/**/*.toml
 !/.config/security/**/uv.lock
 !/.config/**/*.ts
@@ -42,9 +53,19 @@
 !/assets/repo/pytorch/model/*.generated.pt
 !/assets/repo/pytorch/model/*-weights.generated.json
 !/assets/repo/pytorch/model/model.txt
+!/assets/repo/model-guide/narration/*.generated.mp3
+!/assets/repo/model-guide/fonts/*.woff2
+!/assets/repo/model-guide/fonts/*-license.txt
 !/bin/nwsapi
 !/bin/*.mts
 !/docs/**/*.md
+!/docs/repo/perf/pytorch-has-routing.html
+!/docs/repo/perf/index.html
+!/docs/repo/perf/pytorch-has-routing.css
+!/docs/repo/perf/pytorch-has-routing.mts
+!/docs/repo/perf/pytorch-has-routing/locales/*.json
+!/docs/repo/perf/pytorch-has-routing/*.mts
+!/docs/repo/perf/pytorch-has-routing/*.css
 !/scripts/**/*.mts
 !/scripts/**/*.py
 !/src/**/*.mts
@@ -64,6 +85,7 @@
 !/test/**/*.md
 !/test/slick/Configuration.js.modular
 !/test/**/*.mts
+!/test/**/*.py
 !/test/w3c/resources/testharness.js.orig
 !/test/**/*.php
 !/test/**/*.png
@@ -94,3 +116,21 @@
 !/src/external/*.js
 !/src/external/*.d.ts
 yarn.lock
+
+# Authored walkthrough assets and rendered deliverables.
+!/assets/repo/video/media/*.ttf
+!/assets/repo/video/*.mp4
+!/assets/repo/video/*.png
+!/assets/repo/video/*.vtt
+!/docs/repo/development/video.html
+
+# Authored shared guidance. Generated aliases and local agent state stay ignored.
+!/.claude/skills/ui-usability/SKILL.md
+!/.claude/skills/developer-flow-usability/SKILL.md
+/CLAUDE.md
+/.agents/
+/.codex/
+/.opencode/
+/.claude/plans/
+/.claude/reports/
+/.claude/cache/

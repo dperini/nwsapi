@@ -10,6 +10,10 @@ vi.mock('@playwright/test', () => ({
   defineConfig: (config: unknown) => config,
 }))
 
+vi.mock('../../../../scripts/repo/browser.mts', () => ({
+  browserLaunchOptions: () => ({}),
+}))
+
 const agentKeys = [
   'AI_AGENT',
   'AUGMENT_AGENT',
@@ -58,6 +62,14 @@ test('a normal terminal, CI, or empty agent flag does not imply an agent', async
   for (const key of agentKeys) {
     vi.stubEnv(key, '')
   }
+  const { isAgent } = await import('../../../../scripts/repo/lib/is-agent.mts')
+  expect(isAgent()).toBe(false)
+})
+
+test('missing path, editor and terminal signatures do not imply an agent', async () => {
+  vi.stubEnv('PATH', undefined)
+  vi.stubEnv('EDITOR', undefined)
+  vi.stubEnv('TERM_PROGRAM', undefined)
   const { isAgent } = await import('../../../../scripts/repo/lib/is-agent.mts')
   expect(isAgent()).toBe(false)
 })

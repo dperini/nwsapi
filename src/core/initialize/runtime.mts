@@ -1,4 +1,4 @@
-import { neuralPlannerPolicy } from '../select/has/policy.mts'
+import { routePlannerPolicy } from '../select/has/policy.mts'
 import { attributeValueNS, hasAttributeNS } from '../dom/attribute.mts'
 import {
   attrNamesOf,
@@ -105,16 +105,18 @@ export function initializeRuntime(engine: EngineState) {
   engine.reNthElem = /(:nth(?:-last)?-child)/i
   engine.reNthType = /(:nth(?:-last)?-of-type)/i
   engine.Config = {
+    CACHE_LIMIT: 4096,
+    CACHE_BYTES: 2 * 1024 * 1024,
     IDS_DUPES: true,
     FORGIVING: true,
     LEGACY: false,
-    NEURAL_PLANNER: true,
+    ROUTE_PLANNER: true,
     NODE_LIST: false,
     LOGERRORS: true,
     USR_EVENT: true,
     VERBOSITY: true,
   }
-  engine.bulkHasPlanner = neuralPlannerPolicy('chromium')
+  engine.bulkHasPlanner = routePlannerPolicy('chromium')
   engine.createWeakMap = createWeakMap.bind(
     null,
     engine,
@@ -191,7 +193,6 @@ export function initializeRuntime(engine: EngineState) {
   }
   engine.concatCall = concatCall.bind(null, engine) as EngineState['concatCall']
   engine.concatList = concatList.bind(null, engine) as EngineState['concatList']
-  engine.CACHE_LIMIT = 4096
   engine.createCache = createCache.bind(
     null,
     engine,
