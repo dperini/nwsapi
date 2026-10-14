@@ -1,13 +1,27 @@
 import { expect, test } from 'vitest'
-import { mkdtempSync, rmSync, statSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import os from 'node:os'
 import path from 'node:path'
 import {
   quotePosix,
   quoteWindows,
   sentinelFor,
+  windowsShim,
   writeFirewallShim,
 } from '../../../../scripts/repo/setup/firewall.mts'
+import {
+  verifiedWrapper,
+  wrapperStatus,
+} from '../../../../scripts/repo/setup/diagnostics.mts'
 
 test('shell arguments escape embedded delimiters and Windows variable expansion', () => {
   expect(quotePosix("a'b $c")).toBe("'a'\\''b $c'")
@@ -54,3 +68,69 @@ test.each([
     }
   },
 )
+
+test('manager launchers resolve Node from the checkout bin on PATH', () => {
+  if (process.platform === 'win32') {
+    return
+  }
+  const root = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-shim-path-'))
+  const directory = path.join(root, 'bin')
+  const firewall = path.join(root, 'sfw')
+  const manager = path.join(root, 'npm')
+  const node = path.join(directory, 'node')
+  try {
+    mkdirSync(directory)
+    writeFileSync(firewall, '#!/bin/bash\nexec "$@"\n', { mode: 0o755 })
+    writeFileSync(manager, '#!/bin/bash\ncommand -v node\n', { mode: 0o755 })
+    writeFileSync(node, '#!/bin/bash\necho pinned-node\n', { mode: 0o755 })
+    const launcher = writeFirewallShim(
+      'npm',
+      firewall,
+      { executable: manager },
+      directory,
+    )
+    const result = execFileSync(launcher, [], {
+      encoding: 'utf8',
+      env: { PATH: '/usr/bin:/bin', HOME: root },
+    })
+    expect(result.trim()).toBe(node)
+    expect(process.env['PATH']).not.toContain(directory)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('Windows shim writer output passes the checkout wrapper verifier', () => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-shim-ready-'))
+  const original = process.platform
+  const node = path.join(directory, 'node.exe')
+  const firewall = path.join(directory, 'sfw.exe')
+  const npm = path.join(directory, 'npm-cli.js')
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  try {
+    writeFileSync(node, 'node executable placeholder')
+    writeFileSync(firewall, 'Firewall executable placeholder')
+    const launcher = writeFirewallShim(
+      'npm',
+      firewall,
+      { executable: realpathSync(node), args: [npm] },
+      directory,
+    )
+
+    const written = readFileSync(launcher, 'utf8')
+    expect(written.endsWith('\r\n')).toBe(true)
+    expect(written).toBe(
+      windowsShim(
+        'npm',
+        firewall,
+        { executable: realpathSync(node), args: [npm] },
+        directory,
+      ).join('\r\n') + '\r\n',
+    )
+    expect(wrapperStatus('npm', directory, firewall, npm)).toBe('verified')
+    expect(verifiedWrapper('npm', directory, firewall, npm)).toBe(true)
+  } finally {
+    Object.defineProperty(process, 'platform', { value: original })
+    rmSync(directory, { recursive: true, force: true })
+  }
+})

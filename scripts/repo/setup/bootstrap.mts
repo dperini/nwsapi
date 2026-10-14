@@ -3,19 +3,30 @@ import { isMainModule } from '../lib/run-node.mts'
 import { executeManaged, setupNotice } from './manager.mts'
 import type { ManagedRun } from './manager.mts'
 import { setupTools } from './tools.mts'
+import { buildReadiness } from './build.mts'
+import { REPO_ROOT, DEVELOPER_MENU_COMMAND } from '../lib/paths.mts'
+import { toolVersions } from '../external-tools.mts'
 import { recordSetupProgress } from './progress.mts'
 import { setupVoiceOver } from './voiceover/run.mts'
 import type { VoiceOverChoice } from './voiceover/run.mts'
 
-async function phase<T>(name: string, action: () => T | Promise<T>) {
+export async function phase<T>(name: string, action: () => T | Promise<T>) {
+  const started = performance.now()
   console.log(name)
   recordSetupProgress(name, 'running')
   try {
     const result = await action()
-    recordSetupProgress(name, 'complete')
+    const outcome =
+      typeof result === 'object' && result !== null && 'status' in result
+        ? (result as { status: number | null; signal?: string | null })
+        : undefined
+    const paused = outcome && (outcome.status !== 0 || Boolean(outcome.signal))
+    const elapsedMs = Math.round(performance.now() - started)
+    recordSetupProgress(name, paused ? 'paused' : 'complete', elapsedMs)
+    console.log(`Finished ${name} in ${elapsedMs}ms.`)
     return result
   } catch (error) {
-    recordSetupProgress(name, 'paused')
+    recordSetupProgress(name, 'paused', Math.round(performance.now() - started))
     throw error
   }
 }
@@ -25,7 +36,7 @@ function completed(name: string, result: Awaited<ReturnType<ManagedRun>>) {
     recordSetupProgress(name, 'paused')
     console.error(`Setup paused at ${name}.`)
     console.error(
-      'Next: run pnpm run setup again. Downloaded tools and dependencies are reused when valid.',
+      'Next: node scripts/repo/setup/bootstrap.mts. Verified downloads and dependencies are reused when valid.',
     )
     return false
   }
@@ -38,6 +49,7 @@ export async function bootstrap(
   run: ManagedRun = executeManaged,
   voiceOverChoice: VoiceOverChoice = 'ask',
   setupOptionalVoiceOver = setupVoiceOver,
+  outputsReady = () => buildReadiness(REPO_ROOT).ready,
 ) {
   const directory = await phase(
     toolsOnly
@@ -47,28 +59,37 @@ export async function bootstrap(
   )
   if (toolsOnly) {
     console.log(
-      'Checkout tools ready. Next: pnpm run setup to install dependencies.',
+      'Checkout tools ready. Next: node scripts/repo/setup/bootstrap.mts to install dependencies.',
     )
     return { status: 0, signal: null }
   }
-  const installation = '2 of 3: Install dependencies'
+  const installation = '2 of 3: Install dependencies and prepare package'
   const result = await phase(installation, () =>
     run(['install', '--frozen-lockfile'], directory),
   )
   if (!completed(installation, result)) {
     return result
   }
-  // Repeat installs may skip lifecycle scripts even when build output is missing.
-  const preparation = '3 of 3: Build package'
-  const prepared = await phase(preparation, () =>
-    run(['run', 'prepare'], directory),
-  )
+  const preparation = '3 of 3: Verify package outputs'
+  const prepared = await phase(preparation, () => {
+    if (outputsReady()) {
+      return { status: 0, signal: null }
+    }
+    console.log('Build outputs are missing. Repairing preparation.')
+    return run(['run', 'prepare'], directory)
+  })
   if (completed(preparation, prepared)) {
     console.log(
-      'Setup complete. Next: pnpm run guide to browse the docs and choose a change.',
+      `Core checkout: ready. Tools: verified. Dependencies: installed. Build: ready.\nWorkflow: pnpm ${toolVersions()['pnpm']}.\nNext: ${DEVELOPER_MENU_COMMAND.join(' ')}`,
     )
     const optional = await setupOptionalVoiceOver({ choice: voiceOverChoice })
     if (optional.status !== 0 || optional.signal) {
+      console.error(
+        'Core checkout: ready. Optional VoiceOver setup: incomplete.',
+      )
+      console.error(
+        'Retry optional setup: node scripts/repo/setup/voiceover/run.mts',
+      )
       return optional
     }
   }
@@ -103,6 +124,8 @@ export async function main(
         choice: setupChoice(values),
       })
       if (optional.status !== 0 || optional.signal) {
+        log('Core checkout: ready. Optional VoiceOver setup: incomplete.')
+        log('Retry optional setup: node scripts/repo/setup/voiceover/run.mts')
         return optional
       }
     }
@@ -112,14 +135,14 @@ export async function main(
       `Setup paused: ${error instanceof Error ? error.message : String(error)}`,
     )
     log(
-      'Next: resolve the error above, then run pnpm run setup again. Check setup tools: pnpm run setup:check --details',
+      'Next: resolve the error above, then run node scripts/repo/setup/bootstrap.mts. Check tools: node scripts/repo/setup/doctor.mts --details',
     )
     return { status: 1, signal: null }
   }
 }
 
 const SETUP_HELP =
-  'Usage: pnpm run setup [--tools-only] [--voiceover|--no-voiceover]\nPrepares checkout tools, installs dependencies, and builds the package.\nVoiceOver is optional and runs after successful core setup.\nBrowser, WPT, and scanner setup are separate tasks.\n-h, --help  Show this help without downloading tools.\n--tools-only  Install the pinned tools without installing dependencies.\n--voiceover  Explicitly opt in to optional macOS VoiceOver setup.\n--no-voiceover  Skip the optional VoiceOver prompt.'
+  'Usage: node scripts/repo/setup/bootstrap.mts [--tools-only] [--voiceover|--no-voiceover]\nPrepares checkout tools, installs dependencies, and builds the package.\nVoiceOver is optional and runs after successful core setup.\nBrowser, WPT, and scanner setup are separate tasks.\n-h, --help  Show this help without downloading tools.\n--tools-only  Install the pinned tools without installing dependencies.\n--voiceover  Explicitly opt in to optional macOS VoiceOver setup.\n--no-voiceover  Skip the optional VoiceOver prompt.'
 
 async function runCoreSetup(toolsOnly = false) {
   return bootstrap(toolsOnly, setupTools, executeManaged, 'no')
@@ -143,7 +166,7 @@ function invalidSetupOptions(
 ) {
   if (values['tools-only'] && values.voiceover) {
     log(
-      '--voiceover requires full setup. Run pnpm run setup without --tools-only.',
+      '--voiceover requires full setup. Run node scripts/repo/setup/bootstrap.mts without --tools-only.',
     )
     return { status: 2, signal: null }
   }

@@ -1,17 +1,18 @@
-import { REPO_ROOT } from '../lib/paths.mts'
+import { REPO_ROOT, DEVELOPER_MENU_COMMAND } from '../lib/paths.mts'
 import { parseArgs } from 'node:util'
 import { toolVersions } from '../external-tools.mts'
 import { isMainModule } from '../lib/run-node.mts'
 import {
   executableOwner,
+  cachedToolchainMatches,
   managedEntry,
   managedReady,
-  managedVersions,
+  managedVersionProbes,
   meetsMinimum,
   realExecutable,
   resolveExecutable,
   toolVersion,
-  verifiedWrapper,
+  wrapperStatus,
 } from './diagnostics.mts'
 import { setupProgress } from './progress.mts'
 import { checkoutReadiness, readinessForTask } from './readiness.mts'
@@ -20,8 +21,14 @@ import { preflightVoiceOver } from './voiceover/preflight.mts'
 const minimums = { node: '22.18.0', npm: '12.2.0', pnpm: '12.12.0' }
 
 export function toolReports() {
-  const versions = managedVersions()
+  const probes = managedVersionProbes()
+  const versions = {
+    node: probes.node.version,
+    npm: probes.npm.version,
+    pnpm: probes.pnpm.version,
+  }
   const ready = managedReady(versions)
+  const cachedStateMatches = cachedToolchainMatches()
   const pins = toolVersions()
   return (['node', 'npm', 'pnpm'] as const).map(name => {
     const resolution = resolveExecutable(name)
@@ -43,13 +50,10 @@ export function toolReports() {
       meetsMinimum: meetsMinimum(version, minimums[name]),
       pin: pins[name],
       managedVersion: versions[name],
+      probe: probes[name],
       managedReady: ready,
-      wrapper:
-        name === 'node'
-          ? 'not applicable'
-          : verifiedWrapper(name)
-            ? 'checkout wrapper verified'
-            : 'checkout wrapper missing or changed',
+      wrapper: name === 'node' ? 'not applicable' : wrapperStatus(name),
+      cachedStateMatches,
     }
   })
 }
@@ -63,6 +67,8 @@ function toolDetails(report: ReturnType<typeof toolReports>[number]) {
     `  version minimum: >=${report.minimum}`,
     `  project pin: ${report.pin}`,
     `  checkout version: ${report.managedVersion ?? 'unavailable'}`,
+    `  version probe: exit=${report.probe.status ?? 'null'} signal=${report.probe.signal ?? 'none'} error=${report.probe.errorCode ?? 'none'} output-lines=${report.probe.outputLines} version-format=${report.probe.outputMatchesVersion ? 'matched' : 'unmatched'}`,
+    `  cached toolchain state: ${report.cachedStateMatches ? 'matches pins' : 'missing or differs from pins'}`,
     `  Firewall: ${report.wrapper}`,
   ]
 }
@@ -76,7 +82,7 @@ export function formatToolReports(
   const lines = [
     ready
       ? 'Toolchain ready. Repository commands can use the pinned checkout tools.'
-      : 'Toolchain setup needed. Run pnpm run setup to prepare this checkout.',
+      : 'Toolchain setup needed. Run node scripts/repo/setup/bootstrap.mts to prepare this checkout.',
   ]
   for (const report of reports) {
     const status = report.meetsMinimum
@@ -93,7 +99,7 @@ export function formatToolReports(
     'Version minimums describe external tools. Repository tasks use the pinned runtime and managers together.',
     'External tools and shell defaults stay under their current manager.',
     ready && readiness?.dependencies.ready
-      ? 'Next: pnpm run dev to choose documentation or review.'
+      ? `Next: ${DEVELOPER_MENU_COMMAND.join(' ')}`
       : 'Next: node scripts/repo/setup/bootstrap.mts',
   )
   const progress = setupProgress()
@@ -101,7 +107,7 @@ export function formatToolReports(
     lines.push(`Last recorded setup: ${progress.phase} — ${progress.state}`)
   }
   if (!details) {
-    lines.push('Details: pnpm run setup:check --details')
+    lines.push('Details: node scripts/repo/setup/doctor.mts --details')
   } else {
     lines.push(
       'Resolution uses PATH. Shell aliases, functions, and external wrapper contents are not inspected.',
@@ -130,7 +136,7 @@ export async function main(
 }
 
 const DOCTOR_HELP =
-  'Usage: pnpm run setup:check [--details] [--task guide|review]\nReports readiness without changing tools or shell settings. Default checks pinned tools and installed dependencies.'
+  'Usage: node scripts/repo/setup/doctor.mts [--details] [--task guide|review]\nReports readiness without changing tools or shell settings. Default checks pinned tools and installed dependencies.'
 
 function parseDoctorArgs(args: string[]) {
   return parseArgs({

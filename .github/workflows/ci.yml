@@ -6,6 +6,7 @@ on:
     branches: [prerelease/3.0.0]
   pull_request:
     branches: [prerelease/3.0.0]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,6 +17,8 @@ concurrency:
 
 jobs:
   runtime:
+    name: checks
+    if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     outputs:
       fullNode: ${{ steps.test-plan.outputs.fullNode }}
       unitShards: ${{ steps.test-plan.outputs.unitShards }}
@@ -48,7 +51,7 @@ jobs:
           git checkout -q --detach "${TRIGGER_SHA}"
       - uses: ./.github/actions/repo/cache-tools
       - name: Install integrity-verified contributor tools
-        run: node scripts/repo/setup/tools.mts --github-path
+        run: node scripts/repo/setup/tools.mts --github-path --full
       - name: Verify the pinned Mold linker
         shell: bash
         run: |
@@ -62,11 +65,10 @@ jobs:
           readelf -p .comment "${RUNNER_TEMP}/mold-smoke" | grep -F mold
       # Use real Git for upstream setup, not the local runner's checkout shim.
       - run: PATH="$(git --exec-path):$PATH" pnpm install --frozen-lockfile --prefer-offline
-      - parallel:
-          - name: Check repository code and generated files
-            run: pnpm run check
-          - name: Audit workflows and agent configuration
-            run: pnpm run security
+      - name: Check repository code and generated files
+        run: pnpm run check
+      - name: Audit workflows and agent configuration
+        run: pnpm run security
       - name: Plan affected runtime tests
         id: test-plan
         env:
@@ -172,8 +174,9 @@ jobs:
           retention-days: 7
 
   node:
+    name: summary
     needs: [runtime, unit]
-    if: always()
+    if: always() && (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -211,10 +214,32 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: >-
-          gh run download "$GITHUB_RUN_ID"
-          --pattern "unit-shard-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-*"
-          --dir "$RUNNER_TEMP/unit-reports"
+        shell: bash
+        run: |
+          set -euo pipefail
+          attempt=1
+          max_attempts=5
+          while true; do
+            rm -rf "$RUNNER_TEMP/unit-reports"
+            mkdir -p "$RUNNER_TEMP/unit-reports"
+            if gh run download "$GITHUB_RUN_ID" \
+              --pattern "unit-shard-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-*" \
+              --dir "$RUNNER_TEMP/unit-reports" \
+              2>"$RUNNER_TEMP/unit-download.err"; then
+              break
+            else
+              status=$?
+            fi
+            cat "$RUNNER_TEMP/unit-download.err" >&2
+            if [ "$attempt" -ge "$max_attempts" ] ||
+              ! grep -Eq 'HTTP (429|502|503)' "$RUNNER_TEMP/unit-download.err"; then
+              exit "$status"
+            fi
+            delay=$((attempt * 10))
+            echo "Artifact service returned a retryable status. Retrying in ${delay}s (attempt $((attempt + 1))/$max_attempts)."
+            sleep "$delay"
+            attempt=$((attempt + 1))
+          done
       - name: Verify complete unit test inventory
         if: needs.runtime.outputs.fullNode == 'true'
         run: >-
@@ -233,3 +258,18 @@ jobs:
           else
             test "$UNIT_RESULT" = skipped
           fi
+
+  onboarding:
+    name: onboarding
+    needs: node
+    if: needs.node.result == 'success'
+    uses: ./.github/workflows/onboarding-v3.yml
+
+  perf:
+    name: 'perf: tak'
+    needs: node
+    if: >-
+      github.event_name == 'push' && needs.node.result == 'success'
+    uses: ./.github/workflows/perf-tak.yml
+    permissions:
+      contents: write
