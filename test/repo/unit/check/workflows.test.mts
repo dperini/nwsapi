@@ -15,7 +15,9 @@ function workflow() {
 test('the required Node gate includes runtime and every unit shard', () => {
   const { jobs } = workflow()
   expect(jobs.node.needs).toEqual(['runtime', 'unit'])
-  expect(jobs.node.if).toBe('always()')
+  expect(jobs.node.if).toBe(
+    "always() && (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')",
+  )
   const gate = jobs.node.steps.at(-1)
   expect(gate.if).toBe('always()')
   expect(gate.env).toEqual({
@@ -31,6 +33,8 @@ test('the required Node gate includes runtime and every unit shard', () => {
   expect(jobs.unit.strategy.matrix.shard).toBe(
     '${{ fromJSON(needs.runtime.outputs.unitShards) }}',
   )
+  expect(jobs.runtime.if).toContain("github.event_name == 'workflow_dispatch'")
+  expect(jobs.node.if).toContain("github.event_name == 'workflow_dispatch'")
 })
 
 test('same-run shard artifacts keep fork permissions read-only', () => {
@@ -52,6 +56,24 @@ test('same-run shard artifacts keep fork permissions read-only', () => {
   )
   expect(upload.with['if-no-files-found']).toBe('error')
   expect(() => checkInlineWorkflows()).not.toThrow()
+})
+
+test('performance measurement remains push-only after the required gates pass', () => {
+  const ci = workflow()
+  const perf = parse(
+    readFileSync(
+      new URL('../../../../.github/workflows/perf-tak.yml', import.meta.url),
+      'utf8',
+    ),
+  )
+
+  expect(ci.jobs.perf.needs).toBe('node')
+  expect(ci.jobs.perf.if).toBe(
+    "github.event_name == 'push' && needs.node.result == 'success'",
+  )
+  expect(ci.jobs.perf.uses).toBe('./.github/workflows/perf-tak.yml')
+  expect(perf.on.workflow_call).toBeDefined()
+  expect(perf.on.push).toBeUndefined()
 })
 
 test('publishing keeps qualification before staging with independent audits in parallel', () => {

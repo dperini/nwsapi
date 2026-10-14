@@ -69,7 +69,9 @@ vi.mock('../../../../../../scripts/repo/bench/footprint/shared.mts', () => ({
 }))
 vi.mock(
   '../../../../../../scripts/repo/bench/planner/has/variants.mts',
-  () => ({ baselinePath: () => '/fixture/baseline' }),
+  () => ({
+    baselinePath: () => '/fixture/baseline',
+  }),
 )
 vi.mock('../../../../../../scripts/repo/bench/planner/has/power.mts', () => ({
   checkedPower: () => 'AC',
@@ -84,7 +86,9 @@ vi.mock('../../../../../../scripts/repo/bench/planner/measure.mts', () => ({
 }))
 vi.mock(
   '../../../../../../scripts/repo/bench/planner/adaptive/variants.mts',
-  () => ({ adaptiveBundle: () => 'bundle' }),
+  () => ({
+    adaptiveBundle: () => 'bundle',
+  }),
 )
 const argv = process.argv.slice()
 beforeEach(() => {
@@ -134,10 +138,10 @@ test.each([false, true])(
       cases: 2,
       decisionDisagreements: 0,
     })
-    const reports = state.write.mock.calls.filter(
-      ([file]) =>
-        file.endsWith('/chromium.json') || file.endsWith('/jsdom.json'),
-    )
+    const reports = state.write.mock.calls.filter(([file]) => {
+      const basename = path.basename(file)
+      return basename === 'chromium.json' || basename === 'jsdom.json'
+    })
     expect(reports).toHaveLength(2)
     expect(
       JSON.parse(reports[0]![1]).rows.map((row: { id: string }) => row.id),
@@ -170,8 +174,8 @@ test('retains failing slow cases in gate summary', async () => {
   await (
     await module()
   ).confirmAdaptive('/fixture/input', state.root, '/fixture/output', false)
-  const report = state.write.mock.calls.find(([file]) =>
-    file.endsWith('/chromium.json'),
+  const report = state.write.mock.calls.find(
+    ([file]) => path.basename(file) === 'chromium.json',
   )!
   expect(JSON.parse(report[1]).summary.passesGate).toBe(false)
 })

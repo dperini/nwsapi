@@ -39,11 +39,12 @@ test('activating Node again through its managed launcher preserves the executabl
   }
 })
 
-test('failed bootstrap replaces existing manager launchers with repair stubs', () => {
+test('failed configuration preflight preserves existing manager launchers', () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-tool-failure-'))
   try {
     const files = [
       'scripts/repo/setup/tools.mts',
+      'scripts/repo/setup/prerequisites.mts',
       'scripts/repo/setup/mise.mts',
       'scripts/repo/setup/firewall.mts',
       'scripts/repo/setup/install.mts',
@@ -53,6 +54,9 @@ test('failed bootstrap replaces existing manager launchers with repair stubs', (
       'scripts/repo/external-tools.mts',
       'scripts/repo/lib/paths.mts',
       'scripts/repo/lib/run-node.mts',
+      'scripts/repo/lib/platform.mts',
+      'scripts/repo/lib/tool-process.mts',
+      'scripts/repo/lib/tool-worker.mts',
       '.config/node-interop.json',
       '.config/generated/external-tools.mts',
     ]
@@ -95,10 +99,11 @@ try {
       const command = path.join(bin, windows ? `${name}.cmd` : name)
       const result = spawnSync(
         windows ? 'cmd.exe' : command,
-        windows ? ['/d', '/c', command] : [],
+        windows ? ['/d', '/c', command, '--version'] : ['--version'],
         { cwd: directory, encoding: 'utf8' },
       )
-      expect(result.status).toBe(127)
+      expect(result.status).toBe(0)
+      expect(result.stdout.trim()).toBe(process.version)
     }
   } finally {
     rmSync(directory, { recursive: true, force: true })

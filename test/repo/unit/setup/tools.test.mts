@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
+import path from 'node:path'
 import * as fs from 'node:fs'
 
 const state = vi.hoisted(() => ({
@@ -33,8 +34,7 @@ vi.mock('node:fs', async original => ({
 }))
 vi.mock('node:child_process', () => ({
   execFileSync: (command: string) => {
-    const name =
-      command === '/verified/node' ? 'npm' : command.split('/').at(-1)!
+    const name = command === '/verified/node' ? 'npm' : path.basename(command)
     if (name === state.invalid) {
       return 'invalid'
     }
@@ -53,6 +53,8 @@ vi.mock('../../../../scripts/repo/external-tools.mts', () => ({
   checkExternalTools: vi.fn(),
   toolchainState: () => '{"manager":"pnpm"}',
   toolVersions: () => state.versions,
+  managedNodeEntry: () =>
+    state.platform === 'win32' ? '/tools/bin/node.exe' : '/tools/bin/node',
   toolPlan: (name: string) => ({ name }),
   toolPlatform: () => state.moldPlatform,
 }))
@@ -61,6 +63,9 @@ vi.mock('../../../../scripts/repo/node.mts', () => ({
   NODE_INTEROP_VERSIONS: ['22.23.2'],
   nodeInteropEnvironment: () => ({}),
   resolveNodeRuntime: () => '/verified/node',
+}))
+vi.mock('../../../../scripts/repo/setup/prerequisites.mts', () => ({
+  checkPrerequisites: vi.fn(),
 }))
 vi.mock('../../../../scripts/repo/setup/install.mts', () => ({
   installTool: state.install,
@@ -136,10 +141,10 @@ test('Linux installs and validates mold for both supported architectures', async
   for (let i = 0, length = platforms.length; i < length; i += 1) {
     state.moldPlatform = platforms[i]!
     const tools = await fixture()
-    await tools.setupTools()
+    await tools.setupTools({ full: true })
     expect(state.install.mock.calls.at(-1)![0].name).toBe('mold')
     state.invalid = 'mold'
-    await expect(tools.setupTools()).rejects.toThrow(Error)
+    await expect(tools.setupTools({ full: true })).rejects.toThrow(Error)
   }
 })
 
@@ -153,6 +158,16 @@ test('a mismatched or unparseable tool version cannot produce a ready marker', a
     await expect(tools.setupTools()).rejects.toThrow(Error)
   }
   expect(fs.writeFileSync).not.toHaveBeenCalled()
+})
+
+test('Windows npm firewall uses the activated managed Node launcher', async () => {
+  state.platform = 'win32'
+  const tools = await fixture()
+  await tools.setupTools()
+  expect(state.shim).toHaveBeenCalledWith('npm', '/verified/sfw', {
+    executable: '/tools/bin/node.exe',
+    args: ['/verified/npm'],
+  })
 })
 
 test('Windows activates native Node bytes and command launchers', async () => {
@@ -195,4 +210,14 @@ test('the CLI appends verified launchers to the Actions path only when requested
   vi.mocked(fs.appendFileSync).mockClear()
   await tools.main([], tools.setupTools, vi.fn(), {})
   expect(fs.appendFileSync).not.toHaveBeenCalled()
+})
+
+test('core setup provisions only the contributor Node version', async () => {
+  state.platform = 'linux'
+  state.moldPlatform = 'linux-x64'
+  const tools = await fixture()
+  await tools.setupTools()
+  expect(state.install.mock.calls.map(([plan]) => plan.name)).not.toContain(
+    'mold',
+  )
 })

@@ -1,7 +1,10 @@
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { installedPackage } from './dependency.mts'
 import { managedReady, managedVersions } from './diagnostics.mts'
-import { packageFiles } from '../../../.config/build.config.mts'
+import { hasLocalCiDockerSocket, localCiStatus } from './local-ci.mts'
+import { buildReadiness } from './build.mts'
+export { buildReadiness } from './build.mts'
 
 interface PackageManifest {
   dependencies?: Record<string, string>
@@ -32,8 +35,6 @@ export interface CheckoutReadiness {
   build: { ready: boolean; issues: string[] }
 }
 
-const BUILD_OUTPUTS = packageFiles.map(file => file.output)
-
 export async function checkoutReadiness(
   root: string,
   verifiedToolsReady?: boolean,
@@ -56,20 +57,24 @@ export async function menuReadiness(root: string) {
   return {
     guide: taskStatus(readiness),
     review: taskStatus(readiness),
+    'ci:local': localCiStatus(readiness, hasLocalCiDockerSocket()),
   }
 }
 
 export async function taskReadiness(taskId: string, root: string) {
-  if (taskId !== 'guide' && taskId !== 'review') {
+  if (taskId !== 'guide' && taskId !== 'review' && taskId !== 'ci:local') {
     return { ready: true, message: '' }
   }
   const readiness = await checkoutReadiness(root)
+  if (taskId === 'ci:local') {
+    return localCiStatus(readiness, hasLocalCiDockerSocket())
+  }
   return readinessForTask(readiness, taskId)
 }
 
 export function readinessForTask(
   readiness: CheckoutReadiness,
-  _taskId: 'guide' | 'review',
+  _taskId: 'guide' | 'review' | 'ci:local',
 ) {
   return taskStatus(readiness)
 }
@@ -91,12 +96,24 @@ function taskStatus(readiness: CheckoutReadiness) {
 
 export async function dependencyReadiness(root: string) {
   const nodeModules = path.join(root, 'node_modules')
-  const marker = path.join(nodeModules, '.modules.yaml')
-  if (!existsSync(marker)) {
+  const pnpmMarker = existsSync(path.join(nodeModules, '.modules.yaml'))
+  const npmMarker = existsSync(path.join(nodeModules, '.package-lock.json'))
+  if (pnpmMarker === npmMarker) {
+    if (pnpmMarker) {
+      return {
+        ready: false,
+        issues: [
+          'Mixed npm and pnpm installation metadata was found. Run setup.',
+        ],
+      }
+    }
     return {
       ready: false,
       issues: ['Dependencies are not installed. Run setup.'],
     }
+  }
+  if (npmMarker) {
+    return npmDependencyReadiness(root, nodeModules)
   }
   try {
     const { parseAllDocuments, parse } = await import('yaml')
@@ -115,14 +132,17 @@ export async function dependencyReadiness(root: string) {
     if (!importer) {
       return { ready: false, issues: ['pnpm lockfile has no root importer.'] }
     }
-    const issues = checkDependencyGroup(
-      root,
-      nodeModules,
-      'dependencies',
-      manifest.dependencies ?? {},
-      importer['dependencies'] ?? {},
-      workspace,
-      lock.catalogs ?? {},
+    const issues = checkManifestCatalog(manifest, workspace)
+    issues.push(
+      ...checkDependencyGroup(
+        root,
+        nodeModules,
+        'dependencies',
+        manifest.dependencies ?? {},
+        importer['dependencies'] ?? {},
+        workspace,
+        lock.catalogs ?? {},
+      ),
     )
     issues.push(
       ...checkDependencyGroup(
@@ -152,6 +172,127 @@ export async function dependencyReadiness(root: string) {
       ],
     }
   }
+}
+
+async function npmDependencyReadiness(root: string, nodeModules: string) {
+  try {
+    const manifest = JSON.parse(
+      readFileSync(path.join(root, 'package.json'), 'utf8'),
+    ) as PackageManifest
+    const lock = JSON.parse(
+      readFileSync(path.join(root, 'package-lock.json'), 'utf8'),
+    ) as {
+      lockfileVersion?: number
+      packages?: Record<string, NpmLockPackage>
+    }
+    const hidden = JSON.parse(
+      readFileSync(path.join(nodeModules, '.package-lock.json'), 'utf8'),
+    ) as NpmLock
+    const rootLock = lock.packages?.['']
+    const issues: string[] = []
+    if (lock.lockfileVersion !== 3 || hidden.lockfileVersion !== 3) {
+      issues.push('npm lock metadata must use lockfileVersion 3.')
+    }
+    const { parse } = await import('yaml')
+    const workspace = parse(
+      readFileSync(path.join(root, 'pnpm-workspace.yaml'), 'utf8'),
+    ) as PnpmWorkspace
+    issues.push(...checkManifestCatalog(manifest, workspace))
+    for (const [group, requested] of [
+      ['dependencies', manifest.dependencies ?? {}],
+      ['devDependencies', manifest.devDependencies ?? {}],
+    ] as const) {
+      issues.push(
+        ...checkNpmDependencyGroup(
+          root,
+          nodeModules,
+          group,
+          requested,
+          lock.packages ?? {},
+          hidden.packages ?? {},
+          rootLock?.[group] ?? {},
+        ),
+      )
+    }
+    if (!rootLock) {
+      issues.push('package-lock.json has no root package entry.')
+    }
+    return { ready: issues.length === 0, issues }
+  } catch (error) {
+    return {
+      ready: false,
+      issues: [
+        `Could not verify npm dependencies: ${error instanceof Error ? error.message : String(error)}`,
+      ],
+    }
+  }
+}
+
+interface NpmLock {
+  lockfileVersion?: number
+  packages?: Record<string, NpmLockPackage>
+}
+
+interface NpmLockPackage {
+  version?: string
+  integrity?: string
+  dev?: boolean
+  dependencies?: Record<string, string>
+  devDependencies?: Record<string, string>
+}
+
+function checkManifestCatalog(
+  manifest: PackageManifest,
+  workspace: PnpmWorkspace,
+) {
+  return Object.entries(manifest.devDependencies ?? {})
+    .filter(
+      ([name, version]) =>
+        !version.startsWith('catalog:') &&
+        workspace.catalog?.[name] !== version,
+    )
+    .map(
+      ([name]) => `${name}: package.json does not match the workspace catalog.`,
+    )
+}
+
+function checkNpmDependencyGroup(
+  root: string,
+  nodeModules: string,
+  group: 'dependencies' | 'devDependencies',
+  requested: Record<string, string>,
+  lockedPackages: Record<string, NpmLockPackage>,
+  installedPackages: Record<string, NpmLockPackage>,
+  rootRequested: Record<string, string>,
+) {
+  const issues: string[] = []
+  const names = Object.keys(requested).toSorted()
+  if (
+    names.length !== Object.keys(rootRequested).length ||
+    names.some(name => rootRequested[name] !== requested[name])
+  ) {
+    issues.push(`package-lock.json ${group} do not match package.json.`)
+  }
+  for (const name of names) {
+    const specifier = requested[name]!
+    const packagePath = `node_modules/${name}`
+    const locked = lockedPackages[packagePath]
+    const installed = installedPackages[packagePath]
+    if (
+      locked?.version !== specifier ||
+      !locked.integrity ||
+      installed?.version !== locked.version ||
+      installed.integrity !== locked.integrity
+    ) {
+      issues.push(`${name}: npm lock metadata does not match.`)
+      continue
+    }
+    const actual = installedPackage(root, nodeModules, name, locked.version)
+    if (!actual.ready) {
+      issues.push(`${name}: ${actual.issue}`)
+    }
+  }
+  return issues
 }
 
 function checkOptionalPeerGroup(
@@ -317,50 +458,4 @@ function catalogEntryMatches(
     return locked.specifier === expected && locked.version === version
   }
   return override === expected && version === expected
-}
-
-function installedPackage(
-  root: string,
-  nodeModules: string,
-  name: string,
-  lockedVersion: string,
-) {
-  try {
-    const packagePath = path.join(nodeModules, name, 'package.json')
-    const actual = JSON.parse(readFileSync(packagePath, 'utf8')) as {
-      version?: string
-      name?: string
-    }
-    if (lockedVersion.startsWith('link:')) {
-      const linkPath = path.resolve(root, lockedVersion.slice('link:'.length))
-      const linkReal = realpathSync(path.join(nodeModules, name))
-      if (linkReal !== realpathSync(linkPath)) {
-        return { ready: false, issue: 'workspace link differs from lockfile.' }
-      }
-      if (actual.name !== name) {
-        return { ready: false, issue: 'workspace package name does not match.' }
-      }
-      return { ready: true, issue: '' }
-    }
-    const expectedVersion = lockedVersion.split('(')[0]
-    if (actual.version !== expectedVersion) {
-      return {
-        ready: false,
-        issue: `expected ${expectedVersion}, found ${actual.version ?? 'missing'}.`,
-      }
-    }
-    return { ready: true, issue: '' }
-  } catch {
-    return { ready: false, issue: 'package is missing or unreadable.' }
-  }
-}
-
-function buildReadiness(root: string) {
-  const issues = BUILD_OUTPUTS.filter(
-    file => !existsSync(path.join(root, file)),
-  )
-  return {
-    ready: issues.length === 0,
-    issues: issues.map(file => `Required build output is missing: ${file}.`),
-  }
 }

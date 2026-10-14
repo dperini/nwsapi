@@ -15,7 +15,17 @@ export const COVERAGE_TEST_BUDGET_MS = Object.freeze({
   integration: 60_000,
 })
 
-export function testBudget(lane: string, coverage: boolean) {
+// Windows onboarding runs the review shard in a clean checkout with no warm cache.
+export const ONBOARDING_TEST_BUDGET_MS = Object.freeze({ unit: 60_000 })
+
+export function testBudget(lane: string, coverage: boolean, env = process.env) {
+  if (
+    env['NWSAPI_ONBOARDING'] === '1' &&
+    env['NWSAPI_ONBOARDING_TEST'] === '1' &&
+    lane === 'unit'
+  ) {
+    return ONBOARDING_TEST_BUDGET_MS.unit
+  }
   if (coverage && lane in COVERAGE_TEST_BUDGET_MS) {
     return COVERAGE_TEST_BUDGET_MS[lane as keyof typeof COVERAGE_TEST_BUDGET_MS]
   }
@@ -27,9 +37,10 @@ export function runBudgeted(
   budgetMs: number,
   label: string,
   env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
 ): Promise<number> {
   return new Promise((resolve, reject) => {
-    const grouped = process.platform !== 'win32'
+    const grouped = platform !== 'win32'
     const child = spawn(process.execPath, args, {
       stdio: 'inherit',
       env,

@@ -6,7 +6,17 @@ Run the bootstrap from the checkout root with Node 22.18 or newer. It imports on
 node scripts/repo/setup/bootstrap.mts
 ```
 
-The direct Node entry point works before the pinned package manager is installed. After setup, use `pnpm` for repository commands. `pnpm run setup` and `npm run setup` also select the manager pinned for this branch and install dependencies with its frozen lockfile. Add `--tools-only` to provision tools without installing dependencies. No shell configuration is required.
+The direct Node entry point works before the pinned package manager is installed. After setup, use `node scripts/repo/develop/run.mts` for guided tasks or `.cache/bin/pnpm` for repository commands (`.cache/bin/pnpm.cmd` on Windows). `pnpm run setup` and `npm run setup` also select the manager pinned for this branch and install dependencies with its frozen lockfile. Add `--tools-only` to provision tools without installing dependencies. No shell configuration is required.
+
+With contributor Node 26.11.0 and either npm 12.2.0 or pnpm 12.12.0 already available, `npm i` and `pnpm i` install dependencies and run preparation directly. Preparation provisions verified checkout tools, refreshes agent aliases, prepares the video source, and builds with the pinned Node runtime. It does not recursively install dependencies. Node 22.18 is the bootstrap minimum, not the supported runtime for a direct npm 12.2 installation.
+
+V3 uses `pnpm` for the managed developer workflow. Starting with `npm i` uses
+npm for that installation, then preparation provisions the checkout tools.
+Setup and shared script-runner handoffs use managed pnpm. The [onboarding
+journeys](onboarding.md) check both entry paths. V2 uses npm and rejects pnpm
+installation.
+
+Exact direct dependency versions and build-script approvals agree across both managers. The workspace catalog supplies the pins. `pnpm-lock.yaml` records the pnpm graph and `package-lock.json` records the native npm graph. The graphs may resolve transitive dependencies differently. Commit both lockfiles when updating dependencies.
 
 The default setup installs checkout tools and dependencies and builds the package. Browser tests and WPT install their additional requirements when invoked. `pnpm run security` prepares its scanners. `pnpm run setup:full` explicitly prepares all these tools. The first run needs network access. Repeated runs reuse verified downloads.
 
@@ -18,11 +28,13 @@ In `pnpm run dev`, choose **VoiceOver controls** to see the current state and co
 
 Unit tests mock screen-reader and operating-system actions. `pnpm run voiceover:status` provides read-only guidance. The separate `pnpm run voiceover:test -- --url <local-api-reader-url>` command requires explicit interactive confirmation before starting narration. See [the narration check](../testing/voiceover.md) for prerequisites, cancellation, and preference recovery.
 
-Setup prints numbered phases and stores its last phase in `.cache/setup-progress.json`. Rerun the same setup command after resolving a failure. Each phase checks its inputs again, so a stale progress record cannot skip required work.
+Setup prints numbered phases and their elapsed times, and stores its last phase in `.cache/setup-progress.json`. Successful installation owns preparation. Bootstrap repairs missing build outputs without repeating a completed preparation step. The final summary names the managed pnpm workflow and a direct Node menu command. Rerun the same setup command after resolving a failure. Each phase checks its inputs again, so a stale progress record cannot skip required work.
 
 Run `pnpm run setup:check` for a short readiness summary. Add `--details` for PATH resolution, inferred ownership, external version minimums, exact project pins, and checkout wrapper verification. It compares the generated Firewall launchers with the expected command and recursion guards. External wrappers, aliases, and shell functions are not inspected. A ready checkout fallback can coexist with an older external manager. The check does not change global defaults.
 
-Doctor reports tools, dependency installation, and build outputs separately. Its exit status checks tools and dependencies. Use `pnpm run setup:check --task guide` or `--task review` to check a specific task. Review prepares its own build outputs. Dependency checks cover the root pnpm importer, catalogs, workspace links, and installed package versions. They do not audit every transitive dependency.
+Doctor reports tools, dependency installation, and build outputs separately. Its exit status checks tools and dependencies. Use `pnpm run setup:check --task guide` or `--task review` to check a specific task. Review prepares its own build outputs. Dependency checks cover the selected manager's lockfile and installation metadata, catalog pins, and installed direct package versions. The pnpm path also checks workspace links. These checks do not audit every transitive dependency.
+
+Run `node scripts/repo/setup/voiceover/run.mts` to retry optional assets and settings without rerunning core setup. Confirmation defaults to skip. `--yes` explicitly opts in without a terminal. Core readiness and an incomplete optional phase are reported separately, and an explicitly requested failure retains its nonzero status.
 
 Normal setup and `prepare` also refresh local agent guidance from `.claude/skills/` and `AGENTS.md`. Run `pnpm run setup:agents` to refresh only those aliases, or add `--check` to inspect them without writing. See [shared agent guidance](agent-guidance.md) for discovery paths and the ignore policy.
 
@@ -36,13 +48,13 @@ The manifest pins platform-specific GitHub release archives for `nub` and `pnpm`
 
 The installer rejects missing platform entries, invalid integrity strings, failed downloads, and mismatched bytes. It verifies a download before extraction and rechecks cached archives on every setup. It compares installed executables and sidecars with a fresh extraction of the verified archive, repairing altered installed files. A corrupt cached archive is discarded and downloaded again using the same pin. A replacement with mismatched bytes stops setup. Symlinks and other nonregular archive entries also stop setup instead of being replaced.
 
-Setup also verifies the pinned `mise` release. It registers the verified `nub` installation with `mise link`, then runs the exact `nub` version through `mise exec` to provision contributor and interoperability Node versions. `nub` verifies Node distribution checksums. All `mise` state stays under `.cache/mise/`, with an isolated configuration that does not read or change global tool selections or enable background updates. The harness checks the resolved executable's exact version and runs stock Node. The [package test guide](../testing/commands.md#test-the-testing-library-consumer-path) describes the interoperability cases.
+Setup also verifies the pinned `mise` release. It registers the verified `nub` installation with `mise link`, then runs the exact `nub` version through `mise exec` to provision the contributor Node version. Full setup also provisions the interoperability runtimes and Linux linker. The package consumer check provisions its interoperability runtimes when invoked. Use `pnpm run setup:node` when you need only those runtimes. `nub` verifies Node distribution checksums. All `mise` state stays under `.cache/mise/`, with an isolated configuration that does not read or change global tool selections or enable background updates. The harness checks the resolved executable's exact version and runs stock Node. The [package test guide](../testing/commands.md#test-the-testing-library-consumer-path) describes the interoperability cases.
 
-`pnpm install` builds the package in `prepare`. `pnpm run setup:tools` verifies and provisions the checkout tools explicitly. Tools and launchers stay under this checkout's ignored `.cache/` directory. Setup does not edit shell configuration or install global shims.
+Both `pnpm install` and `npm install` provision tools and build the package in `prepare`. `pnpm run setup:tools` verifies and provisions the checkout tools explicitly. Tools and launchers stay under this checkout's ignored `.cache/` directory. Setup does not edit shell configuration or install global shims.
 
 The `npm` and `pnpm` launchers use Wheelhouse's Socket Firewall wrapper behavior. Each manager has its own recursion guard, preserves other launchers on `PATH`, and forwards arguments and exit status. The `pnpm` launcher checks its exact version before every invocation. Interactive commands keep their foreground terminal. Noninteractive wrappers clean up the firewall process group when they exit or receive a signal.
 
-Setup installs `sfw` 1.15.2, the latest public release when this pin was updated. The free binary requires no Socket credentials. Its download and cached bytes pass the same integrity checks as the other tools. Missing or failed setup leaves helpful-error stubs that exit 127. Rerun `node scripts/repo/setup/tools.mts` to repair them. Explicit `SFW_CA_CERT_PATH` and `SFW_CA_KEY_PATH` settings are preserved. Otherwise, an existing readable CA pair under `~/.socket/sfw/` is reused. Setup does not create certificates or change the system trust store.
+Setup installs `sfw` 1.15.4 with exact archive digests. Its Windows binary embeds Node 24.21.0, replacing the Node 24.9.0 runtime in `sfw` 1.15.2 that was [reported to crash during shutdown](https://github.com/SocketDev/sfw-free/issues/66). The free binary requires no Socket credentials. Its download and cached bytes pass the same integrity checks as the other tools. Missing or failed setup leaves helpful-error stubs that exit 127. Rerun `node scripts/repo/setup/tools.mts` to repair them. Explicit `SFW_CA_CERT_PATH` and `SFW_CA_KEY_PATH` settings are preserved. Otherwise, an existing readable CA pair under `~/.socket/sfw/` is reused. Setup does not create certificates or change the system trust store.
 
 To update a tool, select its exact upstream release, record each supported asset and its independently obtained digest in `.config/external-tools.json`, and review the manifest diff. For GitHub releases, use the release API's `assets[].digest`. For `npm`, use the exact version's `dist.integrity`. The bootstrap never learns or rewrites the expected digest from the download it is about to execute. Update `.config/node-interop.json` when changing the tested Node matrix.
 
@@ -96,8 +108,8 @@ and a `tasks` array in workflow order. Each task has a stable `id`, `order`,
 `name`, `description`, `detail`, `next`, `persistent`, `optional`, and command argument
 arrays. `command` identifies the underlying package script or direct helper command. `execution`
 invokes the shared runner with JSON results. The IDs are `setup`, `guide`,
-`review`, `setup:check`, and `voiceover`. Discovery never starts a task. `--json` alone
-also selects discovery.
+`review`, `ci:local`, `setup:check`, and `voiceover`. Discovery never starts a
+task. `--json` alone also selects discovery.
 
 A harness can present these choices with its own question or selection UI,
 then execute the selected task. Explicit `--task` works without a TTY and
