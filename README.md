@@ -10,12 +10,12 @@ See the [measured selector compatibility](docs/repo/selector/compatibility.md) a
 
 ## Performance
 
-[![nwsapi vs @asamuzakjp/dom-selector: query time, retained heap, and Brotli size on native Chromium DOMs](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3.0.0/assets/repo/bench/perf-hero.svg?v=9645cd2b6092)](docs/repo/perf/benchmarks.md)
+[![nwsapi vs @asamuzakjp/dom-selector: query time, retained heap, and Brotli size on native Chromium DOMs](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3.0.0/assets/repo/bench/perf-hero.svg?v=ee41c64abf18)](docs/repo/perf/benchmarks.md)
 
 <details>
 <summary>How the benchmarks work</summary>
 
-- **Speed:** 36 selectors, all matches, equal weight. Setup and loading excluded.
+- **Speed:** warm queries returning all matches. Setup and loading excluded.
 - **Memory:** retained heap after 100 distinct queries and garbage collection.
 - **Size:** Brotli-compressed browser libraries. No `jsdom`.
 
@@ -57,7 +57,7 @@ Load `src/nwsapi.js` from the package:
 </script>
 ```
 
-
+To try experimental WebMCP in Chrome, enable `chrome://flags/#enable-webmcp-testing` and relaunch. Playwright enables it by default. This exposes browser tools; it does not connect an agent to a tab.
 
 ## API
 
@@ -67,16 +67,17 @@ See the [full API reference](docs/repo/selector/api.md) for all methods, options
 
 ## Contribute
 
-From the checkout root:
+From the checkout root, install and prepare the checkout:
 
 <!-- onboarding:pnpm-install:start -->
 
 ```sh
 pnpm i
-pnpm run setup
 ```
 
 <!-- onboarding:pnpm-install:end -->
+
+This installs dependencies, prepares pinned tools, and builds the package.
 
 [Make your first change](docs/repo/development/first-change.md) · [Toolchain and setup help](docs/repo/development/toolchain.md)
 
@@ -91,20 +92,25 @@ Setup provisions the pinned tools. With npm, use:
 
 ```sh
 npm i
-npm run setup
 ```
 
 <!-- onboarding:npm-install:end -->
 
-Repair setup:
+Repair setup with pnpm:
 
 <!-- onboarding:bootstrap:start -->
 
 ```sh
-pnpm run setup
+pnpm go
 ```
 
 <!-- onboarding:bootstrap:end -->
+
+With npm, run `npm run go`. If a package-manager command cannot start, run Node directly from the checkout root:
+
+```sh
+node scripts/repo/setup/bootstrap.mts
+```
 
 [Missing tools? Start here](docs/repo/development/toolchain.md).
 

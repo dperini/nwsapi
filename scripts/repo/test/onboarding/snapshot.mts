@@ -14,6 +14,10 @@ import { verifyEntryPath } from './scenario.mts'
 import type { ScenarioOptions } from './scenario.mts'
 import { readJourney } from './readme.mts'
 import type { CommandRunner } from './scenario.mts'
+import {
+  bootstrapNodeIssue,
+  nodeMeetsSecurityFloor,
+} from '../../setup/node-version.mts'
 
 export interface SnapshotContext {
   gitExecutable: string
@@ -79,11 +83,11 @@ type AppendLogger = (
   result: CommandResult,
 ) => Promise<void>
 
-function protectedPath(paths: string[]) {
+export function protectedPath(paths: string[]) {
   return paths.join(path.delimiter)
 }
 
-function absentArtifacts(checkout: string) {
+export function absentArtifacts(checkout: string) {
   for (const name of ['node_modules', 'dist', '.cache']) {
     if (existsSync(path.join(checkout, name))) {
       return name
@@ -298,7 +302,7 @@ export async function copyTrackedTree(
   })
 }
 
-async function createWorkingTreeSnapshot(
+export async function createWorkingTreeSnapshot(
   log: string,
   repo: string,
   snapshot: string,
@@ -364,7 +368,7 @@ async function createWorkingTreeSnapshot(
   return head.stdout.trim()
 }
 
-async function requireReadmeSteps(snapshot: string) {
+export async function requireReadmeSteps(snapshot: string) {
   const steps = await readJourney(snapshot)
   const required = [
     'bootstrap',
@@ -380,14 +384,13 @@ async function requireReadmeSteps(snapshot: string) {
   }
 }
 
-async function requireSupportedNode(
+export async function requireSupportedNode(
   scenario: Scenario,
   version: string,
   snapshot: string,
 ) {
-  const nodeNumber = version.replace(/^v/, '').split('.').map(Number)
-  if (nodeNumber[0]! < 22 || (nodeNumber[0] === 22 && nodeNumber[1]! < 18)) {
-    throw new Error(`Node.js 22.18 or newer is required; got ${version}.`)
+  if (!nodeMeetsSecurityFloor(version)) {
+    throw new Error(bootstrapNodeIssue(version))
   }
   if (scenario !== 'bootstrap') {
     const pin = await externalToolVersion(snapshot, 'node')

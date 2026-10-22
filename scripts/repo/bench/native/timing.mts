@@ -3,7 +3,7 @@ import type { NativeGlobals } from './host.mts'
 
 export interface TimingOptions {
   html: string
-  selectors: Array<{ category: string; selector: string }>
+  selectors: Array<{ category: string; selector: string; root?: string }>
   rounds: number
   iterations: number
   minRoundMs: number
@@ -21,10 +21,40 @@ export async function nativeTiming(page: Page, options: TimingOptions) {
       const rows = []
       const median = (values: number[]) =>
         values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)] ?? null
+      const calibrateBatch = (
+        query: () => void,
+        maximum: number,
+        minimumRoundMs: number,
+      ) => {
+        let batchSize = Math.min(maximum, 4)
+        const start = performance.now()
+        for (let i = 0; i < batchSize; ++i) {
+          query()
+        }
+        const duration = performance.now() - start
+        if (duration > 0) {
+          batchSize = Math.max(
+            1,
+            Math.min(
+              maximum,
+              Math.floor(
+                (batchSize * Math.max(1, minimumRoundMs / 8)) / duration,
+              ),
+            ),
+          )
+        }
+        return batchSize
+      }
       try {
-        for (const { category, selector } of selectors) {
+        for (const { category, selector, root: rootSelector } of selectors) {
+          const oracleRoot = rootSelector
+            ? oracle.document.querySelector(rootSelector)
+            : oracle.document
+          if (!oracleRoot) {
+            throw new Error(`Missing query root: ${rootSelector}`)
+          }
           const expected = Array.from(
-            oracle.document.querySelectorAll(selector),
+            oracleRoot.querySelectorAll(selector),
             node => oracleNodes.indexOf(node),
           )
           const samples: number[][] = [[], []]
@@ -34,6 +64,11 @@ export async function nativeTiming(page: Page, options: TimingOptions) {
           const runEngine = (index: number) => {
             const contexts = Array.from({ length: first ? coldCount : 1 }, () =>
               host.__createContext(html, index),
+            )
+            const roots = contexts.map(context =>
+              rootSelector
+                ? context.document.querySelector(rootSelector)
+                : context.document,
             )
             const expectedNodes = contexts.map(context => {
               const nodes = Array.from(
@@ -67,9 +102,9 @@ export async function nativeTiming(page: Page, options: TimingOptions) {
               const expectedFirst = expectedNodes[0]![0] ?? null
               const verify = () => {
                 if (first) {
-                  return context.first(selector) === expectedFirst
+                  return context.first(selector, roots[0]!) === expectedFirst
                 }
-                const actual = Array.from(context.all(selector))
+                const actual = Array.from(context.all(selector, roots[0]!))
                 return (
                   actual.length === expectedNodes[0]!.length &&
                   actual.every((node, i) => node === expectedNodes[0]![i])
@@ -80,24 +115,25 @@ export async function nativeTiming(page: Page, options: TimingOptions) {
               }
               const query = first
                 ? () => {
-                    consumed += context.first(selector) ? 1 : 0
+                    consumed += context.first(selector, roots[0]!) ? 1 : 0
                   }
                 : () => {
-                    consumed += context.all(selector).length
+                    consumed += context.all(selector, roots[0]!).length
                   }
+              const batchSize = calibrateBatch(query, iterations, minRoundMs)
               const warmupStart = performance.now()
               do {
-                for (let i = 0; i < iterations; i++) {
+                for (let i = 0; i < batchSize; i++) {
                   query()
                 }
               } while (performance.now() - warmupStart < 20)
               let calls = 0
               const start = performance.now()
               do {
-                for (let i = 0; i < iterations; i++) {
+                for (let i = 0; i < batchSize; i++) {
                   query()
                 }
-                calls += iterations
+                calls += batchSize
               } while (performance.now() - start < minRoundMs)
               samples[index]!.push((performance.now() - start) / calls)
               sampleIterations[index]!.push(calls)
@@ -126,6 +162,7 @@ export async function nativeTiming(page: Page, options: TimingOptions) {
           rows.push({
             category,
             selector,
+            ...(rootSelector ? { root: rootSelector } : {}),
             errors,
             samples,
             sampleIterations,

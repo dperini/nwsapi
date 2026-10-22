@@ -34,7 +34,7 @@ if (isolateCleanCheckout && tier !== 'integration') {
   throw new Error('--ci-isolate-clean-checkout requires the integration tier.')
 }
 
-async function runLane(
+export async function runLane(
   lane: string,
   runner: string[],
   runnerArgs: string[],
@@ -62,7 +62,7 @@ async function runLane(
 for (const lane of tier === 'all' ? ['unit', 'integration'] : [tier]) {
   const coverage = args.includes('--coverage')
   if (usesLocalUnitShards(lane, args, coverage)) {
-    runLocalUnitReview()
+    await runLocalUnitReview()
     continue
   }
   const upstream = lane === 'upstream'
