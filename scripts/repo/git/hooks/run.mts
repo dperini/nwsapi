@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { isMainModule } from '../../lib/run-node.mts'
+import { withoutExternalGitContext } from '../../lib/external-git-environment.mts'
 import { REPO_ROOT } from '../../lib/paths.mts'
 import { managedEnvironment } from '../../setup/manager.mts'
 import { checkCode } from '../../check/run.mts'
@@ -62,7 +63,7 @@ export function parsePushRefs(input: string): PushRef[] {
   return refs
 }
 
-function defaultDependencies(): PushHookDependencies {
+export function defaultDependencies(): PushHookDependencies {
   return {
     runGit(args) {
       try {
@@ -89,7 +90,7 @@ function defaultDependencies(): PushHookDependencies {
   }
 }
 
-function gitOutput(
+export function gitOutput(
   dependencies: PushHookDependencies,
   args: string[],
 ): string | undefined {
@@ -133,7 +134,7 @@ export function parseChangedPaths(output: string): ChangedPaths {
   return { files, deleted }
 }
 
-function rawGitOutput(
+export function rawGitOutput(
   dependencies: PushHookDependencies,
   args: string[],
 ): string | undefined {
@@ -141,7 +142,7 @@ function rawGitOutput(
   return result.status === 0 ? result.stdout : undefined
 }
 
-function currentExitStatus() {
+export function currentExitStatus() {
   return typeof process.exitCode === 'number'
     ? process.exitCode
     : process.exitCode
@@ -149,7 +150,7 @@ function currentExitStatus() {
       : 0
 }
 
-function validatePush(
+export function validatePush(
   updates: PushRef[],
   dependencies: PushHookDependencies,
 ): string | undefined {
@@ -187,19 +188,19 @@ function validatePush(
   return head
 }
 
-function addPaths(target: Set<string>, files: string[]) {
+export function addPaths(target: Set<string>, files: string[]) {
   for (const file of files) {
     target.add(file)
   }
 }
 
-function containsDeletedTest(paths: Set<string>) {
+export function containsDeletedTest(paths: Set<string>) {
   return [...paths].some(file =>
     /^test\/repo\/(unit|integration)\/.*\.test\.mts$/.test(file),
   )
 }
 
-function collectRemoteChanges(
+export function collectRemoteChanges(
   remoteBases: string[],
   head: string,
   dependencies: PushHookDependencies,
@@ -234,7 +235,7 @@ function collectRemoteChanges(
   return { files: [...files], deleted: [...deleted] }
 }
 
-async function planPush(
+export async function planPush(
   remoteBases: string[],
   head: string,
   dependencies: PushHookDependencies,
@@ -305,7 +306,7 @@ export async function runPrePush(
     return 1
   }
   try {
-    await dependencies.runNodePlan(plan)
+    await withoutExternalGitContext(() => dependencies.runNodePlan(plan))
   } catch (error) {
     dependencies.error(
       `[hooks] CI Node checks failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -319,7 +320,7 @@ export async function runPrePush(
   return validatePush(updates, dependencies) === head ? 0 : 1
 }
 
-function runPreCommit() {
+export function runPreCommit() {
   const result = spawnSync(
     process.execPath,
     [path.join(REPO_ROOT, 'scripts/repo/git/staged-check.mts')],

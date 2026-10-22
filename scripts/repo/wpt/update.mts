@@ -48,9 +48,9 @@ export function releasePin(
     .replace(/^# no-release-tag: web-platform-tests.*\n?/m, '')
 }
 
-async function github(resource: string) {
+export async function github(resource: string, request: typeof fetch) {
   const token = process.env['GITHUB_TOKEN'] || process.env['GH_TOKEN']
-  const response = await fetch(`${endpoint}/${resource}`, {
+  const response = await request(`${endpoint}/${resource}`, {
     headers: {
       Accept: 'application/vnd.github+json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -63,11 +63,11 @@ async function github(resource: string) {
   return response.json()
 }
 
-export async function updateWpt(check = false) {
-  const release = await github('releases/latest')
+export async function updateWpt(check = false, request: typeof fetch = fetch) {
+  const release = await github('releases/latest', request)
   const tag = releaseTag(release)
   // Resolve the tag itself. target_commitish may name a moving branch.
-  const commit = await github(`commits/${encodeURIComponent(tag)}`)
+  const commit = await github(`commits/${encodeURIComponent(tag)}`, request)
   const sha: string = commit.sha
   if (!/^[a-f0-9]{40}$/.test(sha)) {
     throw new Error('WPT release did not resolve to a commit SHA.')
@@ -95,8 +95,12 @@ export async function updateWpt(check = false) {
   if (check) {
     return
   }
-  runNode(UPSTREAM_HELPER_PATH, ['clone', 'upstream/wpt'])
-  runNode(UPSTREAM_HELPER_PATH, ['verify', 'upstream/wpt'])
+  runNode(UPSTREAM_HELPER_PATH, ['clone', 'upstream/wpt'], {
+    externalGit: true,
+  })
+  runNode(UPSTREAM_HELPER_PATH, ['verify', 'upstream/wpt'], {
+    externalGit: true,
+  })
   if (current !== sha) {
     git([
       '-C',
@@ -120,23 +124,36 @@ export async function updateWpt(check = false) {
     const config = releasePin(readFileSync(configPath, 'utf8'), tag, sha, hash)
     writeFileSync(configPath, config)
     git(['config', '--file', configPath, 'submodule.upstream/wpt.ref', sha])
-    runNode(UPSTREAM_HELPER_PATH, ['clone', 'upstream/wpt'])
-    runNode(UPSTREAM_HELPER_PATH, ['verify', 'upstream/wpt'])
+    runNode(UPSTREAM_HELPER_PATH, ['clone', 'upstream/wpt'], {
+      externalGit: true,
+    })
+    runNode(UPSTREAM_HELPER_PATH, ['verify', 'upstream/wpt'], {
+      externalGit: true,
+    })
   }
   const inventory = path.join(
     REPO_ROOT,
     'test/repo/e2e/upstream/inventory.json',
   )
   if (JSON.parse(readFileSync(inventory, 'utf8')).revision !== sha) {
-    runNode(path.join(REPO_ROOT, 'scripts/repo/wpt/inventory/check.mts'), [
-      '--fetch',
-      '--write',
-    ])
+    runNode(
+      path.join(REPO_ROOT, 'scripts/repo/wpt/inventory/check.mts'),
+      ['--fetch', '--write'],
+      {
+        externalGit: true,
+      },
+    )
   }
-  runNode(path.join(REPO_ROOT, 'scripts/repo/wpt/candidates/check.mts'), [
-    '--write',
-  ])
-  runNode(path.join(REPO_ROOT, 'scripts/repo/wpt/scope/check.mts'), [])
+  runNode(
+    path.join(REPO_ROOT, 'scripts/repo/wpt/candidates/check.mts'),
+    ['--write'],
+    {
+      externalGit: true,
+    },
+  )
+  runNode(path.join(REPO_ROOT, 'scripts/repo/wpt/scope/check.mts'), [], {
+    externalGit: true,
+  })
   console.log(
     'Review the WPT inventory diff and run modern and legacy tests. Failure expectations were not updated.',
   )

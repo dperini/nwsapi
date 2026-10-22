@@ -68,6 +68,11 @@ export interface CollectionSnapshotState extends CollectionState<Element[]> {
   document: WeakRef<Document>
 }
 
+export interface CollectionSnapshotRoots {
+  tags?: CollectionSnapshotState | undefined
+  classes?: CollectionSnapshotState | undefined
+}
+
 export interface PrefixSnapshot {
   nodes: Element[]
   classes: PlanCache<Element[]>
@@ -114,6 +119,7 @@ export interface BulkHasPlan {
   anchor: QueryPlan
   witness: QueryPlan
   denseInverse: boolean
+  directChild?: boolean | undefined
 }
 
 export interface RelativePlan extends QueryPlan {
@@ -130,6 +136,8 @@ export interface FilteredNthState {
   parents?: WeakMap<Node, FilteredSiblings> | undefined
   parent?: Node
   siblings?: FilteredSiblings
+  typeSelector?: string
+  typeNames?: string[] | null
 }
 
 export interface FirstPositionState {

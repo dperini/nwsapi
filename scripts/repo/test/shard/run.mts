@@ -22,7 +22,7 @@ interface ShardOptions {
   directory: string
 }
 
-function parseShardOptions(args: string[]): ShardOptions | undefined {
+export function parseShardOptions(args: string[]): ShardOptions | undefined {
   const { values } = parseArgs({
     args,
     options: {
@@ -53,7 +53,7 @@ function parseShardOptions(args: string[]): ShardOptions | undefined {
   return { index, count, directory: values.directory }
 }
 
-function createOutputDirectory(index: number, directory: string) {
+export function createOutputDirectory(index: number, directory: string) {
   const tempRoot = path.resolve(process.env['RUNNER_TEMP'] ?? os.tmpdir())
   const reportRoot = path.resolve(directory)
   const rootRelative = path.relative(tempRoot, reportRoot)
@@ -64,12 +64,21 @@ function createOutputDirectory(index: number, directory: string) {
   return mkdtempSync(path.join(reportRoot, `nwsapi-unit-shard-${index}-`))
 }
 
-async function executeShard(index: number, count: number, directory: string) {
+export async function executeShard(
+  index: number,
+  count: number,
+  directory: string,
+) {
   const outputDirectory = createOutputDirectory(index, directory)
   const output = path.join(outputDirectory, `unit-shard-${index}.json`)
   const vitestOutput = output.replace(/\.json$/, '.vitest.json')
   const startedAt = new Date().toISOString()
   const startedClock = performance.now()
+  const testEnvironment: NodeJS.ProcessEnv = {
+    ...process.env,
+    NWSAPI_TEST_TIER: 'unit',
+  }
+  delete testEnvironment['NWSAPI_LOCAL_REVIEW_TEST']
   const code = await runBudgeted(
     [
       'node_modules/vitest/vitest.mjs',
@@ -84,9 +93,10 @@ async function executeShard(index: number, count: number, directory: string) {
     testBudget('unit', false, {
       ...process.env,
       NWSAPI_ONBOARDING_TEST: '1',
+      NWSAPI_LOCAL_REVIEW_TEST: '1',
     }),
     `unit shard ${index}/${count}`,
-    { ...process.env, NWSAPI_TEST_TIER: 'unit' },
+    testEnvironment,
   )
   const elapsedMs = performance.now() - startedClock
   const finishedAt = new Date().toISOString()

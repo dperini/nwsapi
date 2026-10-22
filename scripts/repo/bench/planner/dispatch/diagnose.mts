@@ -17,7 +17,7 @@ import { baselinePath } from '../has/variants.mts'
 import { geomean } from '../neural/oracle.mts'
 import { crossedFixtures } from './crossed.mts'
 import { diagnosticFixtures } from './diagnostic.mts'
-import { dispatchBundle } from './variants.mts'
+import { annotatePlannerMask, dispatchBundle } from './variants.mts'
 import type { Override } from './variants.mts'
 import { splitDispatchBundle, unfilteredCertificate } from './specialize.mts'
 
@@ -30,16 +30,13 @@ const labels = [
   'Split rule',
 ]
 
-function variants(
+export function variants(
   baseline: string,
   model: string,
   rule: string,
   instrument = false,
 ) {
-  const annotated = baseline.replace(
-    'anchor: anchor,',
-    'attributeMask: (parts[1].indexOf("[") < 0 ? 0 : 2) + (parts[2].indexOf("[") < 0 ? 0 : 1), anchor: anchor,',
-  )
+  const annotated = annotatePlannerMask(baseline)
   return [
     instrument ? routeBundle(annotated, 'baseline', true) : baseline,
     routeBundle(annotated, 'baseline', instrument),
@@ -55,7 +52,7 @@ function variants(
   ]
 }
 
-function verify(row: Evidence, model: Override, rule: Override) {
+export function verify(row: Evidence, model: Override, rule: Override) {
   for (const [index, trace] of row.traces.entries()) {
     if (!trace.facts) {
       assert.equal(trace.route, 'ineligible', row.id)
@@ -86,7 +83,7 @@ function verify(row: Evidence, model: Override, rule: Override) {
   )
 }
 
-async function evidence(
+export async function evidence(
   host: string,
   entries: ReturnType<typeof diagnosticFixtures>,
   sources: string[],
@@ -105,7 +102,7 @@ async function evidence(
   return rows
 }
 
-function summary(rows: Row[]) {
+export function summary(rows: Row[]) {
   return labels.map((label, index) => ({
     label,
     cases: rows.length,
@@ -120,7 +117,7 @@ function summary(rows: Row[]) {
   }))
 }
 
-function summaries(rows: Row[]) {
+export function summaries(rows: Row[]) {
   const fresh = rows.filter(row => row.family !== 'reproduction')
   return {
     fresh: summary(fresh),

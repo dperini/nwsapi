@@ -17,8 +17,9 @@ import {
 import { setupProgress } from './progress.mts'
 import { checkoutReadiness, readinessForTask } from './readiness.mts'
 import { preflightVoiceOver } from './voiceover/preflight.mts'
+import { nodeMeetsSecurityFloor, nodeSecurityMinimum } from './node-version.mts'
 
-const minimums = { node: '22.18.0', npm: '12.2.0', pnpm: '12.12.0' }
+const minimums = { node: '22.23.4', npm: '12.2.0', pnpm: '12.14.0' }
 
 export function toolReports() {
   const probes = managedVersionProbes()
@@ -46,8 +47,11 @@ export function toolReports() {
       pathEntry: resolution ? resolution.index + 1 : undefined,
       version,
       owner: executableOwner(executable),
-      minimum: minimums[name],
-      meetsMinimum: meetsMinimum(version, minimums[name]),
+      minimum: name === 'node' ? nodeSecurityMinimum(version) : minimums[name],
+      meetsMinimum:
+        name === 'node'
+          ? nodeMeetsSecurityFloor(version)
+          : meetsMinimum(version, minimums[name]),
       pin: pins[name],
       managedVersion: versions[name],
       probe: probes[name],
@@ -58,7 +62,7 @@ export function toolReports() {
   })
 }
 
-function toolDetails(report: ReturnType<typeof toolReports>[number]) {
+export function toolDetails(report: ReturnType<typeof toolReports>[number]) {
   return [
     `  executable: ${report.executable ?? 'not found'}`,
     `  resolved: ${report.resolved ?? 'not found'}`,
@@ -73,6 +77,24 @@ function toolDetails(report: ReturnType<typeof toolReports>[number]) {
   ]
 }
 
+export function toolStatus(
+  report: ReturnType<typeof toolReports>[number],
+  ready: boolean,
+) {
+  const version = report.version ?? 'not found'
+  const pin = report.managedVersion ?? report.pin
+  if (report.executable === managedEntry(report.name)) {
+    return `checkout pin ${pin} active`
+  }
+  if (ready) {
+    return `PATH ${version} (${report.owner}); checkout pin ${pin} ready`
+  }
+  if (report.executable && !report.meetsMinimum) {
+    return `PATH ${version} (${report.owner}) below >=${report.minimum}; setup will install ${pin}`
+  }
+  return `PATH ${version} (${report.owner}); setup will install ${pin}`
+}
+
 export function formatToolReports(
   reports = toolReports(),
   details = false,
@@ -85,12 +107,7 @@ export function formatToolReports(
       : 'Toolchain setup needed. Run node scripts/repo/setup/bootstrap.mts to prepare this checkout.',
   ]
   for (const report of reports) {
-    const status = report.meetsMinimum
-      ? 'meets version minimum'
-      : ready
-        ? 'checkout tools cover repository commands'
-        : 'setup will provide the project version'
-    lines.push(`${report.name}: ${report.version ?? 'unavailable'} — ${status}`)
+    lines.push(`${report.name}: ${toolStatus(report, ready)}`)
     if (details) {
       lines.push(...toolDetails(report))
     }
@@ -138,7 +155,7 @@ export async function main(
 const DOCTOR_HELP =
   'Usage: node scripts/repo/setup/doctor.mts [--details] [--task guide|review]\nReports readiness without changing tools or shell settings. Default checks pinned tools and installed dependencies.'
 
-function parseDoctorArgs(args: string[]) {
+export function parseDoctorArgs(args: string[]) {
   return parseArgs({
     args: args[0] === '--' ? args.slice(1) : args,
     options: {
@@ -149,7 +166,7 @@ function parseDoctorArgs(args: string[]) {
   })
 }
 
-async function reportReadiness(
+export async function reportReadiness(
   taskId: 'guide' | 'review' | undefined,
   details: boolean | undefined,
   log: (message: string) => void,
@@ -190,7 +207,9 @@ if (isMainModule(import.meta.url)) {
   process.exitCode = await main()
 }
 
-function formatVoiceOverStatus(status: ReturnType<typeof preflightVoiceOver>) {
+export function formatVoiceOverStatus(
+  status: ReturnType<typeof preflightVoiceOver>,
+) {
   if (!status.supported) {
     return `Optional VoiceOver: unsupported on ${status.platform}.`
   }

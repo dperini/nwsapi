@@ -10,17 +10,26 @@ type Run = (
   args: string[],
   stdio?: 'inherit' | 'ignore',
 ) => number | null
+type Spawn = (
+  command: string,
+  args: string[],
+  options: { stdio: 'inherit' | 'ignore' },
+) => { status: number | null; error?: Error }
 type AppExists = (name: 'OrbStack' | 'Docker') => boolean
 
-const run: Run = (command, args, stdio = 'inherit') => {
-  const result = spawnSync(command, args, {
-    stdio,
-    shell: process.platform === 'win32',
-  })
+export function runLocalCiCommand(
+  command: string,
+  args: string[],
+  stdio: 'inherit' | 'ignore' = 'inherit',
+  spawn: Spawn = spawnSync,
+) {
+  const result = spawn(command, args, { stdio })
   return result.error ? null : result.status
 }
 
-function appExists(name: 'OrbStack' | 'Docker') {
+const run: Run = runLocalCiCommand
+
+export function appExists(name: 'OrbStack' | 'Docker') {
   const app = `${name}.app`
   return [
     path.join('/Applications', app),
@@ -28,11 +37,11 @@ function appExists(name: 'OrbStack' | 'Docker') {
   ].some(existsSync)
 }
 
-function dockerWorks(execute: Run) {
+export function dockerWorks(execute: Run) {
   return execute('docker', ['info'], 'ignore') === 0
 }
 
-function installMacRuntime(execute: Run, hasApp: AppExists) {
+export function installMacRuntime(execute: Run, hasApp: AppExists) {
   if (hasApp('OrbStack')) {
     console.log('OrbStack is installed. Starting it…')
   } else if (hasApp('Docker')) {
@@ -49,7 +58,7 @@ function installMacRuntime(execute: Run, hasApp: AppExists) {
   return execute('open', ['-a', 'OrbStack'])
 }
 
-function installLinuxRuntime(execute: Run) {
+export function installLinuxRuntime(execute: Run) {
   console.log('Installing Docker Engine with Docker’s official installer…')
   if (execute('sh', ['-c', 'curl -fsSL https://get.docker.com | sh']) !== 0) {
     throw new Error(
@@ -58,7 +67,7 @@ function installLinuxRuntime(execute: Run) {
   }
 }
 
-function installWindowsRuntime(execute: Run) {
+export function installWindowsRuntime(execute: Run) {
   console.log('Installing Docker Desktop with winget…')
   const status = execute('winget', [
     'install',
@@ -117,7 +126,7 @@ export async function ensureLocalCiDockerAvailable(
   )
 }
 
-function delay(milliseconds: number) {
+export function delay(milliseconds: number) {
   return new Promise<void>(resolve => setTimeout(resolve, milliseconds))
 }
 
