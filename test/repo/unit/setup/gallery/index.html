@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NWSAPI v3 Setup Terminal Gallery</title>
+  <style>
+    :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; background: #101319; color: #edf1f8; }
+    body { max-width: 1100px; margin: 0 auto; padding: 40px 24px 64px; }
+    h1 { margin: 0 0 8px; font-size: clamp(1.8rem, 4vw, 2.6rem); }
+    p { color: #aab4c4; margin: 0 0 28px; }
+    figure { max-width: 1000px; margin: 0 0 20px; padding: 14px; border: 1px solid #303846; border-radius: 16px; background: #191e27; }
+    img { display: block; width: 100%; height: auto; border-radius: 10px; }
+    figcaption { padding: 12px 4px 2px; color: #c8d1df; }
+    code { color: #a8d8ff; }
+  </style>
+</head>
+<body>
+  <h1>NWSAPI v3 setup terminal</h1>
+  <p>All six wizard tasks, status states, and command options. Task previews use fixture data and never execute tasks. Help panels use the wizard UI; tests also check the real help commands. Rendered by Termless and optimized by SVGO.</p>
+  <figure><img src="wizard-colors.svg?v=57ed3873b2b8" alt="All six wizard colors with their meanings"><figcaption>Color mockup — all states shown together for comparison.</figcaption></figure>
+
+  <figure><img src="developer-wizard.svg?v=885cb13c06f7" alt="Terminal screenshot of the NWSAPI v3 developer wizard"><figcaption><code>pnpm run dev</code></figcaption></figure>
+  <figure><img src="developer-wizard-optional.svg?v=64be318ec2b8" alt="Optional task selected with Optional shown only in its preview"><figcaption>Optional task highlighted — press 5 to preview troubleshooting.</figcaption></figure>
+  <figure><img loading="lazy" src="task-setup.svg?v=885cb13c06f7" alt="Set up this checkout — pnpm run go"><figcaption>Set up this checkout — pnpm run go</figcaption></figure>
+<figure><img loading="lazy" src="task-guide.svg?v=7465cf251a76" alt="Open documentation — pnpm run guide"><figcaption>Open documentation — pnpm run guide</figcaption></figure>
+<figure><img loading="lazy" src="task-review.svg?v=01ab684a4a8c" alt="Review my changes — pnpm run review"><figcaption>Review my changes — pnpm run review</figcaption></figure>
+<figure><img loading="lazy" src="task-ci-local.svg?v=bddab141ff8d" alt="Run GitHub Actions locally — pnpm run ci:local"><figcaption>Run GitHub Actions locally — pnpm run ci:local</figcaption></figure>
+<figure><img loading="lazy" src="task-setup-check.svg?v=64be318ec2b8" alt="Troubleshoot setup — pnpm run setup:check"><figcaption>Troubleshoot setup — pnpm run setup:check</figcaption></figure>
+<figure><img loading="lazy" src="task-voiceover.svg?v=7dbfc393c845" alt="VoiceOver controls — pnpm run voiceover"><figcaption>VoiceOver controls — pnpm run voiceover</figcaption></figure>
+<figure><img loading="lazy" src="review-review.svg?v=99793d8f2cb5" alt="More checks: Run full review"><figcaption>More checks: Run full review</figcaption></figure>
+<figure><img loading="lazy" src="review-test-unit.svg?v=e3e1175655d9" alt="More checks: Run unit tests"><figcaption>More checks: Run unit tests</figcaption></figure>
+<figure><img loading="lazy" src="review-test-integration.svg?v=46de17b1688a" alt="More checks: Run integration tests"><figcaption>More checks: Run integration tests</figcaption></figure>
+<figure><img loading="lazy" src="review-test-browser.svg?v=0e378bb34ba1" alt="More checks: Run browser tests"><figcaption>More checks: Run browser tests</figcaption></figure>
+<figure><img loading="lazy" src="review-check-nested-selectors.svg?v=8492e2e1dffc" alt="More checks: Check nested selectors"><figcaption>More checks: Check nested selectors</figcaption></figure>
+<figure><img loading="lazy" src="review-check-attributes.svg?v=efbc9721367d" alt="More checks: Check attribute parsing"><figcaption>More checks: Check attribute parsing</figcaption></figure>
+<figure><img loading="lazy" src="review-check-legacy-dom.svg?v=833ce37037bb" alt="More checks: Check legacy DOM support"><figcaption>More checks: Check legacy DOM support</figcaption></figure>
+<figure><img loading="lazy" src="review-snapshot-update.svg?v=f2a48b027457" alt="More checks: Update terminal snapshots"><figcaption>More checks: Update terminal snapshots</figcaption></figure>
+<figure><img loading="lazy" src="status-language-picker.svg?v=2861de96d4d1" alt="Example state: language-picker"><figcaption>Example state: language-picker</figcaption></figure>
+<figure><img loading="lazy" src="status-italian.svg?v=4e62e40be3cd" alt="Example state: italian"><figcaption>Example state: italian</figcaption></figure>
+<figure><img loading="lazy" src="status-attention.svg?v=4b101622d2fd" alt="Example state: attention"><figcaption>Example state: attention</figcaption></figure>
+<figure><img loading="lazy" src="status-error.svg?v=728135b9a9e2" alt="Example state: error"><figcaption>Example state: error</figcaption></figure>
+<figure><img loading="lazy" src="status-disabled.svg?v=464e08bc9b9c" alt="Example state: disabled"><figcaption>Example state: disabled</figcaption></figure>
+<figure><img loading="lazy" src="status-success.svg?v=1a74f2ef9539" alt="Example state: success"><figcaption>Example state: success</figcaption></figure>
+<figure><img loading="lazy" src="status-info.svg?v=f6286a344e53" alt="Example state: info"><figcaption>Example state: info</figcaption></figure>
+<figure><img loading="lazy" src="status-fallback-error.svg?v=7de9b69d8ea8" alt="Example state: fallback-error"><figcaption>Example state: fallback-error</figcaption></figure>
+<figure><img loading="lazy" src="help-setup.svg?v=23e7b3aea1f4" alt="pnpm run go --help"><figcaption>pnpm run go --help</figcaption></figure>
+<figure><img loading="lazy" src="help-dev.svg?v=cade672eeb3f" alt="pnpm run dev --help"><figcaption>pnpm run dev --help</figcaption></figure>
+<figure><img loading="lazy" src="help-guide.svg?v=da1da345bab0" alt="pnpm run guide --help"><figcaption>pnpm run guide --help</figcaption></figure>
+<figure><img loading="lazy" src="help-review.svg?v=337834e747ff" alt="pnpm run review --help"><figcaption>pnpm run review --help</figcaption></figure>
+<figure><img loading="lazy" src="help-ci-local.svg?v=8a3932673f97" alt="pnpm run ci:local --help"><figcaption>pnpm run ci:local --help</figcaption></figure>
+<figure><img loading="lazy" src="help-setup-check.svg?v=652853aebc60" alt="pnpm run setup:check --help"><figcaption>pnpm run setup:check --help</figcaption></figure>
+<figure><img loading="lazy" src="help-voiceover.svg?v=5303efaa9b07" alt="pnpm run voiceover --help"><figcaption>pnpm run voiceover --help</figcaption></figure>
+</body>
+</html>

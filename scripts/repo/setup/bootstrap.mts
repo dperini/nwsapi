@@ -1,4 +1,9 @@
-import { parseArgs } from 'node:util'
+import { object } from '@optique/core/constructs'
+import { withDefault } from '@optique/core/modifiers'
+import { flag } from '@optique/core/primitives'
+import { runParserSync } from '@optique/core/facade'
+import { message } from '@optique/core/message'
+import type { InferValue } from '@optique/core/parser'
 import path from 'node:path'
 import { isMainModule } from '../lib/run-node.mts'
 import { executeManaged, setupNotice } from './manager.mts'
@@ -17,22 +22,54 @@ import {
   toolPlatform,
   toolVersions,
 } from '../external-tools.mts'
+import manifest from '../../../.config/external-tools.json' with { type: 'json' }
 import { recordSetupProgress } from './progress.mts'
 import { setupVoiceOver } from './voiceover/run.mts'
 import type { VoiceOverChoice } from './voiceover/run.mts'
 import { buildRequiredFiles } from './build.mts'
 import { bootstrapNodeIssue } from './node-version.mts'
+import { HELP_SHOWN } from '../lib/cli/parser.mts'
 
 const TOOL_NAMES = ['nub', 'pnpm', 'npm', 'sfw', 'mise'] as const
 
-export function bootstrapPlan(
-  toolsOnly = false,
-  root = REPO_ROOT,
-  platform = process.platform,
-) {
+const bootstrapParser = object({
+  voiceover: withDefault(
+    flag('--voiceover', {
+      description: message`Opt in to optional macOS VoiceOver setup.`,
+    }),
+    false,
+  ),
+  'dry-run': withDefault(
+    flag('--dry-run', {
+      description: message`List planned stages and paths without changes.`,
+    }),
+    false,
+  ),
+  json: withDefault(
+    flag('--json', {
+      description: message`Return a machine-readable result.`,
+    }),
+    false,
+  ),
+  describe: withDefault(
+    flag('--describe', {
+      description: message`Describe this command without setup.`,
+    }),
+    false,
+  ),
+})
+
+type BootstrapOptions = InferValue<typeof bootstrapParser>
+
+export function bootstrapPlan(root = REPO_ROOT, platform = process.platform) {
   const bin = path.join(root, '.cache/bin')
   const cache = path.join(root, '.cache/external-tools')
   const platformName = toolPlatform(platform)
+  const jouet = manifest.tools.jouet?.platforms[
+    platformName as keyof typeof manifest.tools.jouet.platforms
+  ]
+    ? toolPlan('jouet', platformName)
+    : undefined
   const targets = [
     ...TOOL_NAMES.flatMap(name => {
       const plan = toolPlan(name, platformName)
@@ -44,6 +81,15 @@ export function bootstrapPlan(
         ),
       ]
     }),
+    ...(jouet
+      ? [
+          path.relative(root, toolDirectory(jouet, cache)),
+          path.relative(
+            root,
+            path.join(bin, `jouet${platform === 'win32' ? '.cmd' : ''}`),
+          ),
+        ]
+      : []),
     path.relative(root, managedNodeEntry(bin, platform)),
     path.relative(root, path.join(bin, 'toolchain.json')),
   ]
@@ -56,28 +102,28 @@ export function bootstrapPlan(
   }
   const steps = [
     'Download or verify pinned checkout tools',
-    ...(toolsOnly
-      ? []
-      : [
-          'Install locked package dependencies into node_modules/',
-          'Run package preparation and build missing outputs',
-        ]),
+    'Install locked package dependencies into node_modules/',
+    'Run package preparation and build missing outputs',
   ]
   const outputs = [
     '.cache/setup-progress.json',
-    ...(toolsOnly
-      ? []
-      : ['node_modules/', ...buildRequiredFiles().map(file => file.output)]),
+    'node_modules/',
+    ...buildRequiredFiles().map(file => file.output),
   ]
   return {
     schemaVersion: 1,
     type: 'preview',
     command: 'setup/bootstrap',
     root,
-    tools: TOOL_NAMES.map(name => {
-      const plan = toolPlan(name, platformName)
-      return { name, version: plan.version, asset: plan.asset }
-    }),
+    tools: [
+      ...TOOL_NAMES.map(name => {
+        const plan = toolPlan(name, platformName)
+        return { name, version: plan.version, asset: plan.asset }
+      }),
+      ...(jouet
+        ? [{ name: 'jouet', version: jouet.version, asset: jouet.asset }]
+        : []),
+    ],
     steps,
     targets: [...new Set([...targets, ...outputs])].map(target =>
       normalizePath(
@@ -94,7 +140,7 @@ export function describeBootstrap() {
     name: 'setup/bootstrap',
     description:
       'Install pinned tools and dependencies, then prepare the checkout.',
-    options: ['--json', '--describe', '--dry-run', '--tools-only'],
+    options: ['--json', '--describe', '--dry-run', '--voiceover'],
     mutates: true,
   }
 }
@@ -136,25 +182,13 @@ export function completed(
 }
 
 export async function bootstrap(
-  toolsOnly = false,
   setup = setupTools,
   run: ManagedRun = executeManaged,
   voiceOverChoice: VoiceOverChoice = 'ask',
   setupOptionalVoiceOver = setupVoiceOver,
   outputsReady = () => buildReadiness(REPO_ROOT).ready,
 ) {
-  const directory = await phase(
-    toolsOnly
-      ? '1 of 1: Prepare checkout tools'
-      : '1 of 3: Prepare checkout tools',
-    setup,
-  )
-  if (toolsOnly) {
-    console.log(
-      'Checkout tools ready. Next: node scripts/repo/setup/bootstrap.mts to install dependencies.',
-    )
-    return { status: 0, signal: null }
-  }
+  const directory = await phase('1 of 3: Prepare checkout tools', setup)
   const installation = '2 of 3: Install dependencies and prepare package'
   const result = await phase(installation, () =>
     run(
@@ -193,19 +227,12 @@ export async function bootstrap(
 
 export async function main(
   args = process.argv.slice(2),
-  run: (
-    toolsOnly?: boolean,
-  ) => Promise<Awaited<ReturnType<typeof bootstrap>>> = runCoreSetup,
+  run: () => Promise<Awaited<ReturnType<typeof bootstrap>>> = runCoreSetup,
   log = console.log,
   setupOptionalVoiceOver = setupVoiceOver,
 ) {
-  const values = parseSetupOptions(args)
-  const invalid = invalidSetupOptions(values, log)
-  if (invalid) {
-    return invalid
-  }
-  if (values.help) {
-    log(SETUP_HELP)
+  const values = parseSetupOptions(args, log)
+  if (values === HELP_SHOWN) {
     return { status: 0, signal: null }
   }
   const protocolResult = handleBootstrapProtocol(values, log)
@@ -217,8 +244,8 @@ export async function main(
     'Requires network access on the first run. Tools stay in this checkout. Completed downloads are reused on retry.',
   )
   try {
-    const result = await run(values['tools-only'])
-    if (!values['tools-only'] && result.status === 0 && !result.signal) {
+    const result = await run()
+    if (result.status === 0 && !result.signal) {
       const optional = await setupOptionalVoiceOver({
         choice: setupChoice(values),
       })
@@ -241,7 +268,7 @@ export async function main(
 }
 
 export function handleBootstrapProtocol(
-  values: ReturnType<typeof parseSetupOptions>,
+  values: BootstrapOptions,
   log: (message: string) => void,
 ) {
   if (values.describe) {
@@ -253,18 +280,14 @@ export function handleBootstrapProtocol(
     return { status: 0, signal: null }
   }
   if (values['dry-run']) {
-    const plan = bootstrapPlan(values['tools-only'])
+    const plan = bootstrapPlan()
     log(values.json ? JSON.stringify(plan) : formatBootstrapPlan(plan))
     return { status: 0, signal: null }
   }
   return undefined
 }
 
-const SETUP_HELP =
-  'Usage: node scripts/repo/setup/bootstrap.mts [--tools-only] [--voiceover|--no-voiceover] [--dry-run]\nPrepares checkout tools, installs dependencies, and builds the package.\nVoiceOver is optional and runs after successful core setup.\nBrowser, WPT, and scanner setup are separate tasks.\n-h, --help  Show this help without downloading tools.\n--json  Return a machine-readable result.\n--describe  Describe this command without setup.\n--dry-run  List planned stages and paths without changes.\n--tools-only  Install the pinned tools without installing dependencies.\n--voiceover  Explicitly opt in to optional macOS VoiceOver setup.\n--no-voiceover  Skip the optional VoiceOver prompt.'
-
 export async function runCoreSetup(
-  toolsOnly = false,
   runtimeVersion = process.versions.node,
   setup: typeof setupTools = setupTools,
   run: ManagedRun = executeManaged,
@@ -275,45 +298,39 @@ export async function runCoreSetup(
     log(issue)
     return { status: 1, signal: null }
   }
-  return bootstrap(toolsOnly, setup, run, 'no')
+  return bootstrap(setup, run, 'no')
 }
 
-export function parseSetupOptions(args: string[]) {
-  return parseArgs({
-    args: args[0] === '--' ? args.slice(1) : args,
-    options: {
-      help: { type: 'boolean', short: 'h' },
-      'tools-only': { type: 'boolean' },
-      voiceover: { type: 'boolean' },
-      'no-voiceover': { type: 'boolean' },
-      'dry-run': { type: 'boolean' },
-      json: { type: 'boolean' },
-      describe: { type: 'boolean' },
+export function parseSetupOptions(
+  args: string[],
+  stdout = console.log,
+): BootstrapOptions | typeof HELP_SHOWN {
+  return runParserSync(
+    bootstrapParser,
+    'pnpm run go',
+    args[0] === '--' ? args.slice(1) : args,
+    {
+      help: {
+        option: { names: ['-h', '--help'] },
+        onShow: () => HELP_SHOWN,
+      },
+      termWidth: 'auto',
+      maxWidth: process.stdout.columns || 100,
+      stdout: text =>
+        stdout(
+          text.replace(/(NWSAPI v3 setup wizard 🧙)\s*\n(Usage:)/, '$1\n\n$2'),
+        ),
+      brief: message`NWSAPI v3 setup wizard 🧙`,
+      description: message`Prepares checkout tools, installs dependencies, and builds the package. VoiceOver is optional and runs after successful core setup. Browser, WPT, and scanner setup are separate tasks.
+
+Provision checkout tools with pnpm run setup:tools.`,
+      examples: message`pnpm run go --help`,
     },
-  }).values
+  )
 }
 
-export function invalidSetupOptions(
-  values: ReturnType<typeof parseSetupOptions>,
-  log: (message: string) => void,
-) {
-  if (values['tools-only'] && values.voiceover) {
-    log(
-      '--voiceover requires full setup. Run node scripts/repo/setup/bootstrap.mts without --tools-only.',
-    )
-    return { status: 2, signal: null }
-  }
-  if (values.voiceover && values['no-voiceover']) {
-    log('Choose only one of --voiceover or --no-voiceover.')
-    return { status: 2, signal: null }
-  }
-  return undefined
-}
-
-export function setupChoice(
-  values: ReturnType<typeof parseSetupOptions>,
-): VoiceOverChoice {
-  return values.voiceover ? 'yes' : values['no-voiceover'] ? 'no' : 'ask'
+export function setupChoice(values: BootstrapOptions): VoiceOverChoice {
+  return values.voiceover ? 'yes' : 'ask'
 }
 
 if (isMainModule(import.meta.url)) {
