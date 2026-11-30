@@ -1,5 +1,11 @@
 import { firstCandidates } from './candidates.mts'
-import { firstId, firstSimple, notifyFirst } from './simple.mts'
+import {
+  firstId,
+  firstSimple,
+  notifyFirst,
+  syncLookupContext,
+} from './simple.mts'
+import { firstSoa } from '../select/soa.mts'
 import type {
   EngineState,
   CompiledResolver,
@@ -29,6 +35,11 @@ export function first(
     return notifyFirst(simple, callback)
   }
   if (!engine.Config.LEGACY && typeof selectors === 'string' && selectors) {
+    syncLookupContext(engine, lookupContext)
+    const soa = firstSoa(engine, selectors, lookupContext)
+    if (soa !== undefined) {
+      return notifyFirst(soa, callback)
+    }
     return engine.firstCompiled(selectors, context, callback)
   }
   return (

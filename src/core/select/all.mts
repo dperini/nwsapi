@@ -9,6 +9,7 @@ import { selectChainRoutes } from './chain/routes.mts'
 import { groupSelectors } from './group.mts'
 import { prepareBulkHas, selectBulkHas } from './has/match.mts'
 import { selectScopedTypeUnion, splitUnionTypes } from './scoped-union.mts'
+import { selectSoa } from './soa.mts'
 
 export function select(
   engine: EngineState,
@@ -23,6 +24,11 @@ export function select(
   context || (context = engine.doc)
   engine.lastContext !== context &&
     (engine.lastContext = engine.switchContext(context))
+
+  const soa = selectViaSoa(engine, selectors, context, callback)
+  if (soa) {
+    return soa
+  }
 
   if (selectors) {
     const cached = runCachedResolvers(engine, selectors, context, callback)
@@ -66,6 +72,27 @@ export function select(
     : engine.isInstanceOf(nodes)
       ? nodes
       : engine.toNodeList(nodes)
+}
+
+function selectViaSoa(
+  engine: EngineState,
+  selectors: string,
+  context: EngineContext,
+  callback: ElementCallback,
+) {
+  if (
+    callback !== undefined ||
+    typeof selectors !== 'string' ||
+    !selectors ||
+    engine.Config.LEGACY
+  ) {
+    return undefined
+  }
+  const soa = selectSoa(engine, selectors, context)
+  if (!soa) {
+    return undefined
+  }
+  return engine.Config.NODE_LIST ? engine.toNodeList(soa) : soa
 }
 
 export function selectByDescent(
@@ -286,7 +313,9 @@ export function selectTypeUnionBranches(
     tagsLength = tags.length
   for (let index = 0; index < tagsLength; ++index) {
     const selector = prefix + ' ' + tags[index]!
-    const selected = select(engine, selector, context)
+    const selected =
+      selectChainRoutes(engine, selector, context, undefined) ||
+      select(engine, selector, context)
     for (
       let offset = 0, selectedLength = selected.length;
       offset < selectedLength;

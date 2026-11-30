@@ -32,41 +32,7 @@ export function compilePseudoLogical(
       state.source = 'if(s.match("' + state.expr + '",e)){' + state.source + '}'
       break
     case 'not':
-      if (inlineLogical(state, state.match![2]!, true)) {
-        break
-      }
-      if (state.engine.hasPseudoElement(state.match![2]!)) {
-        state.engine.emit("'" + state.expression + "'" + state.engine.qsInvalid)
-        return ''
-      }
-      if (state.engine.isCompound((state.argument = state.match![2]!))) {
-        state.flag = nextCompileIdentifier(state, '_n')
-        state.nested = state.engine.compileSelector(
-          state.argument,
-          state.flag + '=true;',
-          state.mode,
-          state.callback,
-          undefined,
-          state.compiler,
-        )
-        state.source =
-          'var ' +
-          state.flag +
-          '=false;' +
-          state.nested +
-          'if(!' +
-          state.flag +
-          '){' +
-          state.source +
-          '}'
-      } else {
-        if (!state.engine.validateLogical(state.match![2]!, false)) {
-          return ''
-        }
-        state.source =
-          'if(!s.match("' + state.expr + '",e)){' + state.source + '}'
-      }
-      break
+      return compileNot(state)
     case 'has':
       return compileHas(state)
     default:
@@ -124,6 +90,58 @@ export function compilePseudoLogical(
       state.source = 'if(s.match("' + state.expr + '",e)){' + state.source + '}'
     }
   }
+  return undefined
+}
+
+function compileNot(state: CompileState) {
+  if (inlineLogical(state, state.match![2]!, true)) {
+    return undefined
+  }
+  if (
+    !state.engine.QUIRKS_MODE &&
+    state.engine.HTML_DOCUMENT &&
+    /^\.[_a-zA-Z][-\w]*$/.test(state.match![2]!)
+  ) {
+    state.source =
+      'if(!s.hasClass(' +
+      state.read.cls('e') +
+      ',"' +
+      state.match![2]!.slice(1) +
+      '")){' +
+      state.source +
+      '}'
+    return undefined
+  }
+  if (state.engine.hasPseudoElement(state.match![2]!)) {
+    state.engine.emit("'" + state.expression + "'" + state.engine.qsInvalid)
+    return ''
+  }
+  if (state.engine.isCompound((state.argument = state.match![2]!))) {
+    state.flag = nextCompileIdentifier(state, '_n')
+    state.nested = state.engine.compileSelector(
+      state.argument,
+      state.flag + '=true;',
+      state.mode,
+      state.callback,
+      undefined,
+      state.compiler,
+    )
+    state.source =
+      'var ' +
+      state.flag +
+      '=false;' +
+      state.nested +
+      'if(!' +
+      state.flag +
+      '){' +
+      state.source +
+      '}'
+    return undefined
+  }
+  if (!state.engine.validateLogical(state.match![2]!, false)) {
+    return ''
+  }
+  state.source = 'if(!s.match("' + state.expr + '",e)){' + state.source + '}'
   return undefined
 }
 
