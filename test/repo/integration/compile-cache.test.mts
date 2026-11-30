@@ -25,11 +25,14 @@ function fixture(t: TestContext) {
   `,
   )
   return (
-    env: NodeJS.ProcessEnv = Object.create(null) as NodeJS.ProcessEnv,
+    env: NodeJS.ProcessEnv = Object.setPrototypeOf(
+      {},
+      null,
+    ) as NodeJS.ProcessEnv,
     args: string[] = [],
   ) => {
     const environment = Object.assign(
-      Object.create(null) as NodeJS.ProcessEnv,
+      Object.setPrototypeOf({}, null) as NodeJS.ProcessEnv,
       process.env,
       env,
     )

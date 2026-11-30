@@ -13,7 +13,7 @@ import {
 for (const agent of [undefined, 'pnpm/12.3.4', 'aube/1.0.0'] as const) {
   test(`the launcher permits ${agent ?? 'direct Node invocation'}`, () => {
     const env = Object.assign(
-      Object.create(null) as NodeJS.ProcessEnv,
+      Object.setPrototypeOf({}, null) as NodeJS.ProcessEnv,
       process.env,
     )
     if (agent) {
@@ -37,9 +37,12 @@ for (const agent of [undefined, 'pnpm/12.3.4', 'aube/1.0.0'] as const) {
 
 for (const name of ['npm', 'yarn', 'bun', 'vlt', 'aube', 'pnpm'] as const) {
   test(`recognizes ${name} from the leading user-agent token`, () => {
-    const env = Object.assign(Object.create(null) as NodeJS.ProcessEnv, {
-      npm_config_user_agent: `${name}/1.0.0 npm/? node/v26`,
-    })
+    const env = Object.setPrototypeOf(
+      {
+        npm_config_user_agent: `${name}/1.0.0 npm/? node/v26`,
+      },
+      null,
+    ) as NodeJS.ProcessEnv
     expect(invokingPackageManager(env!)).toBe(name)
     expect(invokedByForeignPackageManager(env!)).toBe(
       !['aube', 'pnpm'].includes(name),
@@ -79,7 +82,7 @@ for (const name of ['npm', 'yarn', 'bun', 'vlt', 'cnpm'] as const) {
         cwd: REPO_ROOT,
         encoding: 'utf8',
         env: Object.assign(
-          Object.create(null) as NodeJS.ProcessEnv,
+          Object.setPrototypeOf({}, null) as NodeJS.ProcessEnv,
           process.env,
           {
             npm_config_user_agent: `${name}/1.0.0`,

@@ -7,7 +7,7 @@ import type { BaseCoverageProvider } from 'vitest/node'
 export function createV8CoverageModule(config: {
   readonly untransformedFiles: Iterable<string>
 }) {
-  const cfg = { __proto__: null, ...config }
+  const cfg = Object.setPrototypeOf({ ...config }, null) as typeof config
   const untransformedFiles = new Set(
     Array.from(cfg.untransformedFiles, file => path.resolve(file)),
   )
@@ -38,5 +38,6 @@ export function createV8CoverageModule(config: {
     return new SourceBytesCoverageProvider()
   }
 
-  return { __proto__: null, ...v8, getProvider }
+  const result = { ...v8, getProvider }
+  return Object.setPrototypeOf(result, null) as typeof result
 }

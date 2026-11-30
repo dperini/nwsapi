@@ -15,6 +15,17 @@ A first-match query stops after finding the required element.
 An all-results query collects each matching element.
 These operations can use different methods to avoid repeated work.
 
+## Why `nwsapi` beats `@asamuzakjp/dom-selector`
+
+Across 80 warm `jsdom` queries, `nwsapi` runs **171× faster** by geometric mean than `@asamuzakjp/dom-selector` through `document.querySelectorAll()` and **1,415× faster** through `DOMSelector` directly (all 80 faster, 75 of 80 over **100×**).
+
+- **Less DOM wrapper overhead:** `nwsapi` snapshots tree links, tags, IDs, and class bitmasks into flat `Int32Array` buffers after two queries on a document. `@asamuzakjp/dom-selector` walks `jsdom` DOM objects on each query.
+- **Fewer elements checked:** Inverted posting lists let `nwsapi` scan only the smallest matching tag, class, ID, or attribute set.
+- **Fast math and flat loops:** Class checks use a 30-bit bitmask, power-of-2 `:nth-child()` uses bitwise `&`, and common combinator chains run without recursion.
+- **Strict memory and freshness:** `MutationObserver.takeRecords()` drops the snapshot on any tree edit and clears cached plans on any attribute edit. Closed documents garbage-collect with zero retention.
+
+See [public `jsdom` query performance](jsdom.md#why-nwsapi-is-faster-than-asamuzakjpdom-selector) and [common query fast paths](query-fast-paths.md#typed-array-dom-snapshots-soa) for details and measured timings.
+
 The first study on this page examined engine commit `6d79033`.
 It used Node.js v26.5.0, V8 v14.6.202.34-node.24, `jsdom` v30.0.1, and an Apple M3 Max.
 V8 is the JavaScript engine used by Node.js and Chromium.

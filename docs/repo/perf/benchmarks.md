@@ -11,15 +11,15 @@ The saved reports identify the browser version, CPU, library versions, source ha
 
 ## Latest results
 
-The saved full comparison ran on October 18, 2026, using an Apple M1 Max, Node.js 26.10.0 and Chromium 154.0.8037.0. It measured a V3 prerelease production build (SHA-256 `4f3c2b25`) against `@asamuzakjp/dom-selector` 9.2.4.
+The saved full comparison ran on November 30, 2026, using an Apple M1 Max, Node.js 26.12.0 and Chromium 154.0.8037.0. It measured a V3 prerelease production build (SHA-256 `5aff879f`) with typed-array Structure-of-Arrays (SoA) DOM snapshots against `@asamuzakjp/dom-selector` 10.0.4.
 
-| Measure | Result | How to read it |
-| --- | --- | --- |
-| Warm query time | 4.11× faster geometric mean | The average ratio favors `nwsapi`; individual queries vary. |
-| Retained heap after 100 queries | 79.63 KiB vs. 545.94 KiB | `nwsapi` retained 85.4% less JavaScript heap. |
-| Brotli-compressed browser JavaScript | 48.44 KiB vs. 78.09 KiB | The `nwsapi` core was 38.0% smaller. |
+| Measure                              | Result                        | How to read it                                              |
+| ------------------------------------ | ----------------------------- | ----------------------------------------------------------- |
+| Warm query time                      | 349.44× faster geometric mean | The average ratio favors `nwsapi`; individual queries vary. |
+| Retained heap after 100 queries      | 100.45 KiB vs. 545.96 KiB     | `nwsapi` retained 81.6% less JavaScript heap.               |
+| Brotli-compressed browser JavaScript | 66.43 KiB vs. 78.03 KiB       | The `nwsapi` core was 14.9% smaller.                        |
 
-Lower time, memory and file size are better. The query result is an equal-weight geometric mean over the listed fixtures; it does not mean every selector is 4.11× faster. These numbers describe the saved workloads, not every application. The [query data](../../../assets/repo/bench/results.json), [memory data](../../../assets/repo/bench/memory-footprint.json) and [file-size data](../../../assets/repo/bench/file-size.json) include the run metadata and samples.
+Lower time, memory and file size are better. The query result is an equal-weight geometric mean over the listed fixtures; it does not mean every selector is 349.44× faster. These numbers describe the saved workloads, not every application. The [query data](../../../assets/repo/bench/results.json), [memory data](../../../assets/repo/bench/memory-footprint.json) and [file-size data](../../../assets/repo/bench/file-size.json) include the run metadata and samples.
 
 The curated cases cover component, documentation, and utility-class queries. They represent plausible workloads, not telemetry from websites. Case selection prioritizes distinct behavior and realistic DOM shapes over suite size.
 
@@ -110,7 +110,7 @@ The memory diagnostics enable explicit garbage collection.
 
 ## Component queries
 
-![Component queries](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3.0.0/assets/repo/bench/components-1.svg?v=81d5d71a665a)
+![Component queries](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/repo/bench/components-1.svg?v=0e3155c830a1)
 
 These queries find controls inside repeated cards by combining classes, attributes and parent-child relationships.
 The cases include primary buttons, cards containing inputs, alternatives grouped with `:is()`, and inputs filtered with `:not()`.
@@ -119,7 +119,7 @@ Both engines return every matching control in document order.
 
 ## Documentation queries
 
-![Documentation queries](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3.0.0/assets/repo/bench/documentation/documentation-1.svg?v=49c7b08db1ef)
+![Documentation queries](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/repo/bench/documentation/documentation-1.svg?v=63baf1b94a74)
 
 These queries find content within a large documentation fixture, including list links, definition-description links and table cells.
 The example-content case follows a direct-child path from an example container through a paragraph to an anchor.
@@ -128,7 +128,7 @@ It measures selector execution against the existing document, with parsing and d
 
 ## Utility-class queries
 
-![Utility-class queries](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3.0.0/assets/repo/bench/atomic/atomic-1.svg?v=2162474b2db9)
+![Utility-class queries](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/repo/bench/atomic/atomic-1.svg?v=0c203b3369cb)
 
 These queries follow class-based paths through nested navigation and card content.
 The cases locate sidebar links, links within card rows, badges within content cards, and anchors reached through a chain of direct children.
@@ -137,7 +137,7 @@ The fixture contains static HTML, so the timings exclude framework rendering and
 
 ## Basic selectors
 
-![Basic selectors](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3.0.0/assets/repo/bench/identifiers-1.svg?v=96e248ea156d)
+![Basic selectors](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/repo/bench/identifiers-1.svg?v=d96b900cebf9)
 
 These cases query an ID, a class, a tag and a combined tag/class selector in the component fixture.
 The result sets range from one targeted input to collections of cards or buttons.
@@ -146,7 +146,7 @@ Compare the engines within each query, since different queries return different 
 
 ## Attribute selectors
 
-![Attribute selectors](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3.0.0/assets/repo/bench/attributes-1.svg?v=441453799e62)
+![Attribute selectors](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/repo/bench/attributes-1.svg?v=0335ba66c6a1)
 
 These cases test attribute presence, exact values, value prefixes and whitespace-separated tokens.
 The test-ID queries distinguish finding a specific control from matching a broader set of similarly named controls.
@@ -155,7 +155,7 @@ Together, they compare attribute filtering across several matching rules on the 
 
 ## Relationships
 
-![Relationships](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3.0.0/assets/repo/bench/relationships-1.svg?v=99f5cde753f8)
+![Relationships](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/repo/bench/relationships-1.svg?v=ee7149c3780d)
 
 These queries find elements through descendant, direct-child, adjacent-sibling and general-sibling relationships.
 The descendant and child cases select buttons beneath `div` elements, with different restrictions on nesting depth.
@@ -164,7 +164,7 @@ The comparison measures these traversal patterns while requiring both engines to
 
 ## Position selectors
 
-![Position selectors](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3.0.0/assets/repo/bench/positional-1.svg?v=49e7bee972fb)
+![Position selectors](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/repo/bench/positional-1.svg?v=457483c0c503)
 
 These queries select `div` elements by their positions among element siblings.
 The cases cover the first child, last child, even-numbered children and the third child counted from the end.
@@ -173,7 +173,7 @@ The comparison measures positional filtering in the component fixture, with expe
 
 ## Logical selectors
 
-![Logical selectors](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3.0.0/assets/repo/bench/logical-1.svg?v=30ccd8c138e9)
+![Logical selectors](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/repo/bench/logical-1.svg?v=4ae142b7a3a4)
 
 These queries combine exclusion, selector alternatives and relational conditions through `:not()`, `:is()`, `:where()` and `:has()`.
 The cases exclude buttons with a particular class, select buttons or inputs, and find buttons beneath matching cards.
@@ -181,7 +181,7 @@ The relational case selects a parent based on whether it contains a matching dir
 
 ## Form state selectors
 
-![Form state selectors](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3.0.0/assets/repo/bench/forms-1.svg?v=ebac7228a196)
+![Form state selectors](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/repo/bench/forms-1.svg?v=63f033d309e1)
 
 These queries select enabled, optional and read-write inputs, along with disabled buttons.
 They exercise form-state pseudo-classes using the native controls in the component fixture.
@@ -190,7 +190,7 @@ The comparison measures queries against those existing states, with no user inte
 
 ## First matches
 
-![Direct library cold and warm first-match times](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3.0.0/assets/repo/bench/first-matches.svg?v=cd3e0e1be12c)
+![Direct library cold and warm first-match times](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/repo/bench/first-matches.svg?v=152a8bddefa7)
 
 This chart compares direct `first()` and `querySelector()` calls with cold and warm engines.
 Each library receives its own native document containing identical HTML, and initialization happens before timing starts.
@@ -200,7 +200,7 @@ The [raw report](../../../assets/repo/bench/first-query-states.json) retains all
 
 ## Memory footprint
 
-![Standalone engine retained memory](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3.0.0/assets/repo/bench/memory-footprint.svg?v=2f6d6427e6b3)
+![Standalone engine retained memory](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/repo/bench/memory-footprint.svg?v=1cb506fafe52)
 
 This comparison measures **additional retained JavaScript heap per engine**, not total browser or DOM memory.
 It preallocates 40 native iframe documents and loads both library modules before the baseline reading.
@@ -216,7 +216,7 @@ Claims of lower memory apply to this workload and the listed library versions.
 
 ## File size
 
-![Readable and compressed browser file sizes](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3.0.0/assets/repo/bench/file-size.svg?v=fa2a08cfab3a)
+![Readable and compressed browser file sizes](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/repo/bench/file-size.svg?v=7030c95bbbaf)
 
 This is a file size report, not a timing benchmark.
 `nwsapi` uses its readable `dist/nwsapi.js` core browser file.

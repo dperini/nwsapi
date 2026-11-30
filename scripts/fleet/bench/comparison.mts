@@ -34,18 +34,20 @@ export function summarizeBenchmarkValues(
   const upper = sorted[middle]!
   const lower = sorted[middle - 1] ?? upper
   const sum = lower + upper
-  const summary = {
-    __proto__: null,
-    count: sorted.length,
-    min: sorted[0]!,
-    median:
-      sorted.length % 2
-        ? upper
-        : Number.isFinite(sum)
-          ? sum / 2
-          : lower / 2 + upper / 2,
-    max: sorted.at(-1)!,
-  }
+  const summary = Object.setPrototypeOf(
+    {
+      count: sorted.length,
+      min: sorted[0]!,
+      median:
+        sorted.length % 2
+          ? upper
+          : Number.isFinite(sum)
+            ? sum / 2
+            : lower / 2 + upper / 2,
+      max: sorted.at(-1)!,
+    } satisfies BenchmarkSummary,
+    null,
+  ) as BenchmarkSummary
   return summary
 }
 
@@ -106,26 +108,30 @@ export function compareBenchmarkRounds(
         `Unrepresentable benchmark change. Where: round ${round}. Saw relative change ${relativeChange}, wanted a finite result. Fix: use measurements whose ratio fits a JavaScript number.`,
       )
     }
-    return {
-      __proto__: null,
-      round,
-      baseline: baselineCost,
-      candidate: candidateCost,
-      absoluteChange,
-      relativeChange,
-    }
+    return Object.setPrototypeOf(
+      {
+        round,
+        baseline: baselineCost,
+        candidate: candidateCost,
+        absoluteChange,
+        relativeChange,
+      } satisfies BenchmarkRoundChange,
+      null,
+    ) as BenchmarkRoundChange
   })
-  const comparison = {
-    __proto__: null,
-    rounds,
-    baseline: summarizeBenchmarkValues(rounds.map(round => round.baseline)),
-    candidate: summarizeBenchmarkValues(rounds.map(round => round.candidate)),
-    absoluteChange: summarizeBenchmarkValues(
-      rounds.map(round => round.absoluteChange),
-    ),
-    relativeChange: summarizeBenchmarkValues(
-      rounds.map(round => round.relativeChange),
-    ),
-  }
+  const comparison = Object.setPrototypeOf(
+    {
+      rounds,
+      baseline: summarizeBenchmarkValues(rounds.map(round => round.baseline)),
+      candidate: summarizeBenchmarkValues(rounds.map(round => round.candidate)),
+      absoluteChange: summarizeBenchmarkValues(
+        rounds.map(round => round.absoluteChange),
+      ),
+      relativeChange: summarizeBenchmarkValues(
+        rounds.map(round => round.relativeChange),
+      ),
+    } satisfies BenchmarkComparison,
+    null,
+  ) as BenchmarkComparison
   return comparison
 }

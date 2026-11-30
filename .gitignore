@@ -137,6 +137,12 @@ yarn.lock
 !/.claude/skills/ui-usability/SKILL.md
 !/.claude/skills/developer-flow-usability/SKILL.md
 !/.claude/skills/rust-engineering/SKILL.md
+!/.claude/skills/explicit-state-machines/SKILL.md
+!/.claude/skills/explicit-state-machines/references/
+!/.claude/skills/explicit-state-machines/references/**
+!/.claude/skills/v8-null-prototype/SKILL.md
+!/.claude/skills/v8-null-prototype/references/
+!/.claude/skills/v8-null-prototype/references/**
 /CLAUDE.md
 /.agents/
 /.codex/

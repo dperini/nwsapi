@@ -16,11 +16,11 @@ Never leave `TODO` / `FIXME` / `XXX` / shims / stubs / placeholders. Finish 100%
 
 ## `null` vs `undefined`
 
-Use `undefined`. `null` is allowed only for `__proto__: null` or external API requirements.
+Use `undefined`. `null` is allowed only for null-prototype objects (`Object.setPrototypeOf(..., null)`) or external API requirements.
 
 ## Object literals
 
-`{ __proto__: null, ... }` for config / return / internal-state.
+Use `Object.setPrototypeOf({ ... }, null)` for null-prototype option bags, config objects, and return shapes (keeps null-prototype safety and V8 fast mode). Avoid `{ __proto__: null }` and `Object.create(null)` globally across `src/`, `scripts/`, and `test/` because V8 keeps them in slow dictionary mode (enforced by `nwsapi/no-slow-null-prototype`). For repeated instances on hot paths, use a null-protoed class (`Object.setPrototypeOf(Cls.prototype, null)`), or use a plain object literal for fixed own properties (see `.claude/skills/v8-null-prototype/SKILL.md`).
 
 ## Working directory
 
@@ -111,7 +111,7 @@ See [`inclusive-language.md`](inclusive-language.md) for the substitution table.
 
 ## Sorting
 
-Sort alphanumerically (literal byte order, ASCII before letters). Applies to: object property keys (config + return shapes + internal state, `__proto__: null` first); named imports inside a single statement (`import { a, b, c }`); `Set` / `SafeSet` constructor arguments; allowlists / denylists / config arrays / interface members; **string-equality disjunctions** (`x === 'a' || x === 'b'` and the De Morgan dual `x !== 'a' && x !== 'b'`). Position-bearing arrays (where index matters) keep their meaningful order. Full details in [`sorting.md`](sorting.md). When in doubt, sort.
+Sort alphanumerically (literal byte order, ASCII before letters). Applies to: object property keys (config + return shapes + internal state); named imports inside a single statement (`import { a, b, c }`); `Set` / `SafeSet` constructor arguments; allowlists / denylists / config arrays / interface members; **string-equality disjunctions** (`x === 'a' || x === 'b'` and the De Morgan dual `x !== 'a' && x !== 'b'`). Position-bearing arrays (where index matters) keep their meaningful order. Full details in [`sorting.md`](sorting.md). When in doubt, sort.
 
 ## Env-var checks
 

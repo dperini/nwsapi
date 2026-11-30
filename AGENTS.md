@@ -38,6 +38,8 @@
 - Keep shared instructions about observable product needs. Do not put personal context in implementation, skills, or public reports.
 - Use `.claude/skills/rust-engineering/SKILL.md` for Rust source, Cargo
   manifests, APIs, and unsafe or FFI changes.
+- Use `.claude/skills/explicit-state-machines/SKILL.md` for auditing and refactoring implicit state machines (scattered booleans, nullable phase markers, or multi-step lifecycles). Model new multi-phase lifecycles and execution modes with explicit discriminated unions or transition tables rather than implicit flag combinations.
+- Use `.claude/skills/v8-null-prototype/SKILL.md` when choosing null-prototype object patterns. `nwsapi/no-slow-null-prototype` enforces fast null-prototype patterns in `src/`.
 - Author skills under `.claude/skills/`. Run `pnpm run setup:agents` to refresh ignored Claude and Codex/OpenCode aliases. Keep captures, logs, and downloads in `.cache/`. See [agent guidance](docs/repo/development/agent-guidance.md).
 
 # Style
