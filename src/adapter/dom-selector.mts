@@ -19,7 +19,7 @@ const createNwsapi: (host: {
   hostReaders?: HostReaders | undefined
 }) => Engine = require('../nwsapi.js')
 type QueryOptions = { noexcept?: boolean | undefined }
-type AdapterOptions = Record<string, boolean | number> | { __proto__: null }
+type AdapterOptions = Record<string, boolean | number>
 type State =
   | {
       kind: 'configuring'
@@ -57,7 +57,10 @@ function getState(document: AdapterDocument): StateCell {
   let cell = document[DOCUMENT_STATE] as StateCell | undefined
   if (!cell) {
     cell = {
-      current: { kind: 'configuring', options: { __proto__: null } },
+      current: {
+        kind: 'configuring',
+        options: Object.setPrototypeOf({}, null) as AdapterOptions,
+      },
     }
     Object.defineProperty(document, DOCUMENT_STATE, { value: cell })
   }
@@ -137,12 +140,14 @@ class DOMSelector {
     const cell = getState(document)
     const state = cell.current
     // Copy own options only. Always clear resolvers compiled before setup.
-    const mergedOptions: AdapterOptions = {
-      __proto__: null,
-      ...state.options,
-      ...options,
-      VERBOSITY: true,
-    }
+    const mergedOptions: AdapterOptions = Object.setPrototypeOf(
+      {
+        ...state.options,
+        ...options,
+        VERBOSITY: true,
+      },
+      null,
+    ) as AdapterOptions
     if (state.kind === 'configuring') {
       cell.current = {
         kind: 'configuring',

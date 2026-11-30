@@ -163,21 +163,21 @@ Setup locks on the first query, selector support check, or stylesheet match. Do 
 
 | Method | Result |
 | --- | --- |
-| [`check(selector, input)`](../../../src/adapter/dom-selector.mts#L444) | Returns matching stylesheet branches and their syntax tree. Loads `css-tree` on first use. |
-| [`clear(clearAll = false)`](../../../src/adapter/dom-selector.mts#L377) | Clears compiled selectors and parsed stylesheet selectors when `clearAll` is `true`. |
-| [`closest(selector, node, options)`](../../../src/adapter/dom-selector.mts#L322) | Returns the nearest matching element, or `null`. |
-| [`DOMSelector.configure(window, options)`](../../../src/adapter/dom-selector.mts#L123) | Configures the shared engine before the first query or stylesheet match. |
-| [`constructor(window, document = window.document, options = {})`](../../../src/adapter/dom-selector.mts#L199) | Creates the adapter. `options.idlUtils` supports jsdom implementation nodes. |
-| [`engine`](../../../src/adapter/dom-selector.mts#L218) | Returns the shared engine, creating it on first access. |
-| [`extractSubjects()`](../../../src/adapter/dom-selector.mts#L388) | Returns a wildcard candidate description for stylesheet matching. |
-| [`matches(selector, node, options)`](../../../src/adapter/dom-selector.mts#L309) | Returns whether an element matches. |
-| [`parse(selector)`](../../../src/adapter/dom-selector.mts#L406) | Internal helper that caches stylesheet syntax after `css-tree` is loaded. |
-| [`querySelector(selector, node, options)`](../../../src/adapter/dom-selector.mts#L335) | Returns the first matching descendant, or `null`. |
-| [`querySelectorAll(selector, node, options)`](../../../src/adapter/dom-selector.mts#L356) | Returns matching descendants as an array. |
-| [`run(method, selector, input, options, fallback, elementOnly = false)`](../../../src/adapter/dom-selector.mts#L276) | Internal helper that checks nodes and applies the query error policy. |
-| [`supports(selector)`](../../../src/adapter/dom-selector.mts#L394) | Returns whether the engine accepts a selector. |
-| [`DOMSelector.use(window, engine)`](../../../src/adapter/dom-selector.mts#L163) | Binds an existing engine before jsdom first uses the adapter. Returns the engine. |
-| [`wrap(node)`](../../../src/adapter/dom-selector.mts#L246) | Internal helper that converts jsdom implementation nodes to public nodes. |
+| [`check(selector, input)`](../../../src/adapter/dom-selector.mts#L449) | Returns matching stylesheet branches and their syntax tree. Loads `css-tree` on first use. |
+| [`clear(clearAll = false)`](../../../src/adapter/dom-selector.mts#L382) | Clears compiled selectors and parsed stylesheet selectors when `clearAll` is `true`. |
+| [`closest(selector, node, options)`](../../../src/adapter/dom-selector.mts#L327) | Returns the nearest matching element, or `null`. |
+| [`DOMSelector.configure(window, options)`](../../../src/adapter/dom-selector.mts#L126) | Configures the shared engine before the first query or stylesheet match. |
+| [`constructor(window, document = window.document, options = {})`](../../../src/adapter/dom-selector.mts#L204) | Creates the adapter. `options.idlUtils` supports jsdom implementation nodes. |
+| [`engine`](../../../src/adapter/dom-selector.mts#L223) | Returns the shared engine, creating it on first access. |
+| [`extractSubjects()`](../../../src/adapter/dom-selector.mts#L393) | Returns a wildcard candidate description for stylesheet matching. |
+| [`matches(selector, node, options)`](../../../src/adapter/dom-selector.mts#L314) | Returns whether an element matches. |
+| [`parse(selector)`](../../../src/adapter/dom-selector.mts#L411) | Internal helper that caches stylesheet syntax after `css-tree` is loaded. |
+| [`querySelector(selector, node, options)`](../../../src/adapter/dom-selector.mts#L340) | Returns the first matching descendant, or `null`. |
+| [`querySelectorAll(selector, node, options)`](../../../src/adapter/dom-selector.mts#L361) | Returns matching descendants as an array. |
+| [`run(method, selector, input, options, fallback, elementOnly = false)`](../../../src/adapter/dom-selector.mts#L281) | Internal helper that checks nodes and applies the query error policy. |
+| [`supports(selector)`](../../../src/adapter/dom-selector.mts#L399) | Returns whether the engine accepts a selector. |
+| [`DOMSelector.use(window, engine)`](../../../src/adapter/dom-selector.mts#L168) | Binds an existing engine before jsdom first uses the adapter. Returns the engine. |
+| [`wrap(node)`](../../../src/adapter/dom-selector.mts#L251) | Internal helper that converts jsdom implementation nodes to public nodes. |
 
 </details>
 
