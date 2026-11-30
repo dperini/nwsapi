@@ -17,10 +17,11 @@ From the checkout root, install and prepare the checkout:
 <!-- onboarding:install:start -->
 ```sh
 npm i
+npm run dev
 ```
 <!-- onboarding:install:end -->
 
-This installs the pinned tools and dependencies, then prepares the package.
+This installs the pinned tools and dependencies, prepares the package, and opens the setup wizard.
 [Make your first change](docs/repo/development/first-change.md) · [V2 toolchain notes](docs/repo/development/toolchain.md)
 
 <details>
