@@ -4,6 +4,7 @@ import {
   taskDisplayCommand,
 } from '../../../../scripts/repo/develop/actions.mts'
 import { createHash } from 'node:crypto'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { mkdir, access } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,7 +14,27 @@ import { createXtermBackend } from '@termless/xtermjs'
 import { optimize } from 'svgo'
 import { expect, test } from 'vitest'
 
+function resolvePnpmBinary(root: string): string {
+  const local = path.join(root, '.cache/bin/pnpm')
+  if (existsSync(local)) {
+    return local
+  }
+  const dotGit = path.join(root, '.git')
+  if (existsSync(dotGit) && statSync(dotGit).isFile()) {
+    const match = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'))
+    if (match?.[1]) {
+      const mainRoot = path.resolve(root, match[1].trim(), '../../..')
+      const shared = path.join(mainRoot, '.cache/bin/pnpm')
+      if (existsSync(shared)) {
+        return shared
+      }
+    }
+  }
+  return 'pnpm'
+}
+
 const repoRoot = fileURLToPath(new URL('../../../..', import.meta.url))
+const pnpmBinary = resolvePnpmBinary(repoRoot)
 const gallery = path.join(repoRoot, 'test/repo/unit/setup/gallery')
 const cols = process.stdout.columns || 100
 const rows = process.stdout.rows || 24
@@ -70,7 +91,7 @@ function runSetupHelp(
   }>((resolve, reject) => {
     let output = ''
     let settled = false
-    const child = pty.spawn(path.join(repoRoot, '.cache/bin/pnpm'), args, {
+    const child = pty.spawn(pnpmBinary, args, {
       cwd: repoRoot,
       cols,
       rows: captureRows,
@@ -78,6 +99,8 @@ function runSetupHelp(
         ...process.env,
         TERM: 'xterm-256color',
         NO_COLOR: '1',
+        npm_config_userconfig:
+          process.platform === 'win32' ? 'NUL' : '/dev/null',
         SOCKET_SHIM_ACTIVE_PNPM: '1',
         NWSAPI_WIZARD_ANIMATIONS: '0',
       },
@@ -138,7 +161,7 @@ function runDeveloperWizard(
     let settled = false
     let svg: string | undefined
     const child = pty.spawn(
-      fixture ? process.execPath : path.join(repoRoot, '.cache/bin/pnpm'),
+      fixture ? process.execPath : pnpmBinary,
       fixture
         ? [
             '--experimental-ffi',

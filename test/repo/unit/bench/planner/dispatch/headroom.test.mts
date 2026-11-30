@@ -14,6 +14,27 @@ import { sha256 } from '../../../../../../scripts/repo/bench/footprint/shared.mt
 import { audit } from '../../../../../../scripts/repo/bench/planner/dispatch/headroom.mts'
 import { missingMainArguments } from '../../main-module.mts'
 
+interface HeadroomSummary {
+  cases: number
+  changedCases: number
+  geometricTimePercent: number
+  totalTimePercent: number
+}
+
+interface HeadroomHostResult {
+  anyRoute: HeadroomSummary
+  forwardOnly: HeadroomSummary
+  supportedForwardOnly: HeadroomSummary
+}
+
+interface HeadroomReport {
+  sourceDatasetSha256: string
+  results: {
+    chromium: HeadroomHostResult
+    jsdom: HeadroomHostResult
+  }
+}
+
 test('headroom audits only supported development controls and rejects mismatched provenance', async () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-headroom-'))
   const output = path.join(directory, 'report.json')
@@ -93,7 +114,7 @@ test('headroom audits only supported development controls and rejects mismatched
       JSON.stringify(bounds),
     )
     audit(directory, directory, output)
-    const report = JSON.parse(readFileSync(output, 'utf8'))
+    const report = JSON.parse(readFileSync(output, 'utf8')) as HeadroomReport
     assert.equal(report.sourceDatasetSha256, sha256(dataset))
     assert.deepEqual(report.results.chromium.anyRoute, {
       cases: 4,
@@ -118,7 +139,9 @@ test('headroom audits only supported development controls and rejects mismatched
       JSON.stringify({ datasetSha256: sha256(boundaryDataset) }),
     )
     audit(directory, directory, output)
-    const boundaries = JSON.parse(readFileSync(output, 'utf8'))
+    const boundaries = JSON.parse(
+      readFileSync(output, 'utf8'),
+    ) as HeadroomReport
     assert.equal(boundaries.results.chromium.anyRoute.changedCases, 4)
     assert.equal(
       boundaries.results.chromium.supportedForwardOnly.changedCases,

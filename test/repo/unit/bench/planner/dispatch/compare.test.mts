@@ -1,7 +1,32 @@
 import assert from 'node:assert/strict'
 import { test, vi } from 'vitest'
 import { invokeMainModule, missingMainArguments } from '../../main-module.mts'
-const state = vi.hoisted(() => ({ exists: false, fault: '', writes: vi.fn() }))
+interface CompareSummary {
+  cases: number
+  differentRouteCases: string[]
+  modelTimePercentOfRule: number
+}
+
+interface CompareHostReport {
+  groups: {
+    evaluation: { first: CompareSummary }
+  }
+  evaluationSlices: Record<string, { first: { cases: number } }>
+}
+
+interface CompareReport {
+  format: number
+  hosts: {
+    chromium: CompareHostReport
+    jsdom: CompareHostReport
+  }
+}
+
+const state = vi.hoisted(() => ({
+  exists: false,
+  fault: '',
+  writes: vi.fn<(file: string, content: string) => void>(),
+}))
 vi.mock('node:fs', () => ({
   existsSync: () => state.exists,
   writeFileSync: state.writes,
@@ -59,7 +84,7 @@ async function load() {
 test('saved dispatch comparison preserves route differences, groups and feature slices', async () => {
   const { compare } = await load()
   compare('/first', '/repeat', '/out')
-  const result = JSON.parse(state.writes.mock.calls.at(-1)![1])
+  const result = JSON.parse(state.writes.mock.calls.at(-1)![1]) as CompareReport
   assert.equal(result.format, 1)
   assert.deepEqual(Object.keys(result.hosts), ['chromium', 'jsdom'])
   assert.equal(result.hosts.chromium.groups.evaluation.first.cases, 2)
@@ -72,7 +97,7 @@ test('saved dispatch comparison preserves route differences, groups and feature 
     50,
   )
   assert.equal(
-    result.hosts.chromium.evaluationSlices['filters-0'].first.cases,
+    result.hosts.chromium.evaluationSlices['filters-0']!.first.cases,
     1,
   )
   state.exists = true
