@@ -6,9 +6,8 @@ export type AttrOp = '' | '=' | '^=' | '$=' | '*=' | '~=' | '|='
 
 export interface AttrIndex {
   dense: Int32Array
-  values: string[]
   presence: Uint8Array
-  valuesByDense: Array<string | null>
+  valuesByDense: Array<string | null> | null
   byExact: Map<string, Int32Array> | null
 }
 
@@ -19,7 +18,8 @@ function isCssSpace(c: number): boolean {
 }
 
 /**
- * Builds or retrieves the lazy per-attribute index for `name` on `snap`.
+ * Builds or retrieves the lazy per-attribute presence index for `name` on
+ * `snap`.
  */
 export function getAttrIndex(
   engine: EngineState,
@@ -34,28 +34,19 @@ export function getAttrIndex(
   const { nodes } = snap
   const len = nodes.length
   const denseArr: number[] = []
-  const values: string[] = []
   const presence = new Uint8Array(len)
-  const valuesByDense: Array<string | null> = []
-  valuesByDense.length = len
-  const attrOf = engine.attrOf
+  const hasAttrOf = engine.hasAttrOf
   for (let d = 0; d < len; d++) {
     const el = nodes[d]!
-    const val = attrOf ? attrOf(el, name) : el.getAttribute(name)
-    if (val !== null) {
+    if (hasAttrOf ? hasAttrOf(el, name) : el.hasAttribute(name)) {
       denseArr[denseArr.length] = d
-      values[values.length] = val
       presence[d] = 1
-      valuesByDense[d] = val
-    } else {
-      valuesByDense[d] = null
     }
   }
   const created: AttrIndex = {
     dense: new Int32Array(denseArr),
-    values,
     presence,
-    valuesByDense,
+    valuesByDense: null,
     byExact: null,
   }
   if (!map) {
@@ -64,6 +55,38 @@ export function getAttrIndex(
   }
   map.set(name, created)
   return created
+}
+
+/**
+ * Lazily populates and returns `idx.valuesByDense` for attribute `name` on
+ * `snap`.
+ */
+export function getAttrValues(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  name: string,
+  idx: AttrIndex,
+): Array<string | null> {
+  let valuesByDense = idx.valuesByDense
+  if (valuesByDense !== null) {
+    return valuesByDense
+  }
+  const { nodes } = snap
+  const len = nodes.length
+  valuesByDense = []
+  valuesByDense.length = len
+  for (let d = 0; d < len; d++) {
+    valuesByDense[d] = null
+  }
+  const attrOf = engine.attrOf
+  const { dense } = idx
+  for (let i = 0, dLen = dense.length; i < dLen; i++) {
+    const d = dense[i]!
+    const el = nodes[d]!
+    valuesByDense[d] = attrOf ? attrOf(el, name) : el.getAttribute(name)
+  }
+  idx.valuesByDense = valuesByDense
+  return valuesByDense
 }
 
 /**
@@ -78,16 +101,21 @@ export function getAttrExactBucket(
   const idx = getAttrIndex(engine, snap, name)
   let byExact = idx.byExact
   if (byExact === null) {
+    const valuesByDense = getAttrValues(engine, snap, name, idx)
     const lists = new snap.MapCtor<string, number[]>()
-    const { dense, values } = idx
+    const { dense } = idx
     for (let i = 0, len = dense.length; i < len; i++) {
-      const v = values[i]!
+      const d = dense[i]!
+      const v = valuesByDense[d]
+      if (v === null || v === undefined) {
+        continue
+      }
       let list = lists.get(v)
       if (!list) {
         list = []
         lists.set(v, list)
       }
-      list[list.length] = dense[i]!
+      list[list.length] = d
     }
     byExact = new snap.MapCtor<string, Int32Array>()
     lists.forEach((arr, key) => {
@@ -172,7 +200,7 @@ export function matchesAttrPredicate(
   if (op === '') {
     return attrIdx.presence[idx] === 1
   }
-  const actual = attrIdx.valuesByDense[idx]
+  const actual = getAttrValues(engine, snap, name, attrIdx)[idx]
   if (actual === null || actual === undefined) {
     return false
   }

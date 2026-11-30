@@ -37,23 +37,27 @@ export interface SoaSnapshot {
   formFlags: Uint8Array | null
   childIndex: Int32Array
   childCount: Int32Array
-  nodeToDense: WeakMap<Element, number>
+  nodeToDense: WeakMap<Element, number> | null
   tagBuckets: Array<Int32Array | undefined> | null
   classBuckets: Array<Int32Array | undefined>
   idBuckets: Map<number, Int32Array> | null
   MapCtor: MapConstructor
+  WeakMapCtor: WeakMapConstructor
   resolvedPlans: Map<string, unknown> | null
+  matchedDenseBytes: number
   lastPlanSel: string | null
   lastPlanVal: unknown
 }
 
 export type SoaState =
-  | { kind: 'cold'; queries: number; observer: MutationObserver | null }
+  | { kind: 'warming'; queries: number; observer: MutationObserver }
   | { kind: 'ready'; snapshot: SoaSnapshot; observer: MutationObserver }
 
-let documentStates: WeakMap<Document, SoaState> | null = null
-let lastDoc: Document | null = null
-let lastState: SoaState | undefined = undefined
+export interface SoaStateCell {
+  current: SoaState
+}
+
+let documentStates: WeakMap<Document, SoaStateCell> | null = null
 
 /**
  * Lowercases ASCII uppercase letters in `name` without allocating when clean.
@@ -82,22 +86,38 @@ function internId(idIds: Map<string, number>, el: Element): number {
   return raw ? internName(idIds, raw) : 0
 }
 
-function ensureObserver(
+function createObserver(
   doc: Document,
   ObserverCtor: typeof MutationObserver,
-  observer: MutationObserver | null,
 ): MutationObserver {
-  if (observer) {
-    return observer
-  }
-  const created = new ObserverCtor(records => {
-    const current = documentStates?.get(doc)
-    if (current) {
-      applyMutations(doc, current, records)
+  const observer = new ObserverCtor(records => {
+    const cell = documentStates?.get(doc)
+    if (cell) {
+      applyMutations(cell, records)
     }
   })
-  created.observe(doc, { childList: true, subtree: true, attributes: true })
-  return created
+  observer.observe(doc, { childList: true, subtree: true, attributes: true })
+  return observer
+}
+
+/**
+ * Returns the dense index for `el` in `snap`, lazily building
+ * `snap.nodeToDense`.
+ */
+export function getNodeDense(
+  snap: SoaSnapshot,
+  el: Element,
+): number | undefined {
+  let map = snap.nodeToDense
+  if (map === null) {
+    map = new snap.WeakMapCtor<Element, number>()
+    const { nodes } = snap
+    for (let d = 0, len = nodes.length; d < len; d++) {
+      map.set(nodes[d]!, d)
+    }
+    snap.nodeToDense = map
+  }
+  return map.get(el)
 }
 
 function patchClassAttr(snap: SoaSnapshot, el: Element, d: number): boolean {
@@ -131,6 +151,7 @@ function clearResolvedPlans(snap: SoaSnapshot): void {
   snap.resolvedPlans = null
   snap.lastPlanSel = null
   snap.lastPlanVal = null
+  snap.matchedDenseBytes = 0
 }
 
 function patchAttr(
@@ -156,7 +177,7 @@ function patchAttr(
     return true
   }
   const el = target as Element
-  const d = snap.nodeToDense.get(el)
+  const d = getNodeDense(snap, el)
   if (d === undefined) {
     return false
   }
@@ -171,11 +192,11 @@ function patchAttr(
   return true
 }
 
-function applyMutations(
-  doc: Document,
-  state: SoaState,
+export function applyMutations(
+  cell: SoaStateCell,
   records: MutationRecord[],
-): SoaState {
+): void {
+  const state = cell.current
   for (let i = 0, len = records.length; i < len; i++) {
     const rec = records[i]!
     const invalidate =
@@ -184,23 +205,18 @@ function applyMutations(
         rec.type === 'attributes' &&
         !patchAttr(state.snapshot, rec.target, rec.attributeName))
     if (invalidate) {
-      if (state.kind === 'cold') {
+      if (state.kind === 'warming') {
         state.queries = 0
-        return state
+        return
       }
-      const cold: SoaState = {
-        kind: 'cold',
+      cell.current = {
+        kind: 'warming',
         queries: 0,
         observer: state.observer,
       }
-      documentStates?.set(doc, cold)
-      if (doc === lastDoc) {
-        lastState = cold
-      }
-      return cold
+      return
     }
   }
-  return state
 }
 
 function flushSiblings(
@@ -244,7 +260,6 @@ function buildSoaSnapshot(
     MapCtor,
     hasOverflow: false,
   }
-  const nodeToDense = new WeakMapCtor<Element, number>()
   const openStack: number[] = []
   const sibsAtDepth: number[][] = [[]]
   let depth = 0
@@ -253,7 +268,6 @@ function buildSoaSnapshot(
   while (cur) {
     const d = nodes.length
     nodes[d] = cur
-    nodeToDense.set(cur, d)
     parentArr[d] = openStack.length > 0 ? openStack[openStack.length - 1]! : -1
     firstChildArr[d] = -1
     nextSibArr[d] = -1
@@ -328,61 +342,66 @@ function buildSoaSnapshot(
     formFlags: null,
     childIndex: new Int32Array(childIdxArr),
     childCount: new Int32Array(childCntArr),
-    nodeToDense,
+    nodeToDense: null,
     tagBuckets: null,
     classBuckets,
     idBuckets: null,
     MapCtor,
+    WeakMapCtor,
     resolvedPlans: null,
+    matchedDenseBytes: 0,
     lastPlanSel: null,
     lastPlanVal: null,
   }
 }
 
-function advanceColdState(
+function advanceWarmingState(
   engine: EngineState,
   doc: Document,
-  existing: SoaState | undefined,
   ObserverCtor: typeof MutationObserver,
 ): SoaSnapshot | undefined {
   const states =
     documentStates ||
-    (documentStates = engine.createWeakMap<Document, SoaState>() || null)
+    (documentStates = engine.createWeakMap<Document, SoaStateCell>() || null)
   if (!states) {
     return undefined
   }
-  let state = existing
-  if (!state) {
-    state = { kind: 'cold', queries: 0, observer: null }
-    states.set(doc, state)
-  } else if (state.observer) {
-    const records = state.observer.takeRecords()
+  let cell = states.get(doc)
+  if (!cell) {
+    cell = {
+      current: {
+        kind: 'warming',
+        queries: 0,
+        observer: createObserver(doc, ObserverCtor),
+      },
+    }
+    states.set(doc, cell)
+  } else {
+    const records = cell.current.observer.takeRecords()
     if (records.length > 0) {
-      state = applyMutations(doc, state, records)
+      applyMutations(cell, records)
     }
   }
-  lastDoc = doc
-  lastState = state
+  engine.soaLastDoc = doc
+  engine.soaLastState = cell
+  const state = cell.current
   if (state.kind === 'ready') {
     return state.snapshot
   }
-  state.observer = ensureObserver(doc, ObserverCtor, state.observer)
   if (++state.queries < 2) {
     return undefined
   }
   const { MapCtor, WeakMapCtor } = engine.primordials
   const snapshot = buildSoaSnapshot(doc, MapCtor!, WeakMapCtor!)
   if (snapshot) {
-    lastState = { kind: 'ready', snapshot, observer: state.observer }
-    states.set(doc, lastState)
+    cell.current = { kind: 'ready', snapshot, observer: state.observer }
   }
   return snapshot
 }
 
-function getColdSoaSnapshot(
+function getWarmingSoaSnapshot(
   engine: EngineState,
   doc: Document,
-  existing: SoaState | undefined,
 ): SoaSnapshot | undefined {
   const { MapCtor, WeakMapCtor } = engine.primordials
   const ObserverCtor =
@@ -397,7 +416,25 @@ function getColdSoaSnapshot(
   ) {
     return undefined
   }
-  return advanceColdState(engine, doc, existing, ObserverCtor)
+  return advanceWarmingState(engine, doc, ObserverCtor)
+}
+
+/**
+ * Disconnects the SoA `MutationObserver` for `doc` and clears cached SoA state.
+ */
+export function resetSoaState(engine: EngineState, doc: Document): void {
+  const cell = documentStates?.get(doc)
+  if (cell) {
+    cell.current.observer.disconnect()
+    cell.current = {
+      kind: 'warming',
+      queries: 0,
+      observer: cell.current.observer,
+    }
+    documentStates?.delete(doc)
+  }
+  engine.soaLastDoc = null
+  engine.soaLastState = undefined
 }
 
 /**
@@ -409,23 +446,22 @@ export function getSoaSnapshot(
   doc: Document,
 ): SoaSnapshot | undefined {
   const { MapCtor, WeakMapCtor } = engine.primordials
-  let state: SoaState | undefined
   if (documentStates !== null && MapCtor && WeakMapCtor) {
-    state =
-      doc === lastDoc && lastState !== undefined
-        ? lastState
+    const cell =
+      doc === engine.soaLastDoc
+        ? (engine.soaLastState as SoaStateCell | undefined)
         : documentStates.get(doc)
-    if (state !== undefined && state.kind === 'ready') {
-      const records = state.observer.takeRecords()
+    if (cell !== undefined && cell.current.kind === 'ready') {
+      const records = cell.current.observer.takeRecords()
       if (records.length > 0) {
-        state = applyMutations(doc, state, records)
+        applyMutations(cell, records)
       }
-      if (state.kind === 'ready') {
-        lastDoc = doc
-        lastState = state
-        return state.snapshot
+      if (cell.current.kind === 'ready') {
+        engine.soaLastDoc = doc
+        engine.soaLastState = cell
+        return cell.current.snapshot
       }
     }
   }
-  return getColdSoaSnapshot(engine, doc, state)
+  return getWarmingSoaSnapshot(engine, doc)
 }

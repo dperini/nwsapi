@@ -5,6 +5,7 @@ import factory from '../../../../../dist/nwsapi.js'
 import {
   getClassBucket,
   getIdBucket,
+  getNodeDense,
   getOverflowMembership,
   getSoaSnapshot,
   getTagBucket,
@@ -77,11 +78,11 @@ test('posting lists, DFS sibling/child links, and attribute bucket invalidation'
   assert.equal(getSoaSnapshot(engine, doc), undefined)
   const snap = getSoaSnapshot(engine, doc)!
 
-  const dWrap = snap.nodeToDense.get(doc.getElementById('wrap')!)!
+  const dWrap = getNodeDense(snap, doc.getElementById('wrap')!)!
   const s1 = doc.getElementById('s1')!
-  const dS1 = snap.nodeToDense.get(s1)!
-  const dS2 = snap.nodeToDense.get(doc.getElementById('s2')!)!
-  const dE1 = snap.nodeToDense.get(doc.getElementById('e1')!)!
+  const dS1 = getNodeDense(snap, s1)!
+  const dS2 = getNodeDense(snap, doc.getElementById('s2')!)!
+  const dE1 = getNodeDense(snap, doc.getElementById('e1')!)!
 
   assert.deepEqual(
     [
@@ -247,7 +248,14 @@ test('lazy form-state flags, fieldset/legend semantics, and mutation invalidatio
     'in-ro',
   ])
 
+  eqIds(engine, 'input:read-write', doc, [
+    'in-leg1',
+    'in-leg2',
+    'in-fs1',
+    'in-ro',
+  ])
   doc.designMode = 'on'
+  assert.equal(selectSoa(engine, 'input:read-write', doc), undefined)
   assert.equal(selectSoa(engine, ':read-write', doc), undefined)
   assert.ok(nw.select('#btn1:read-write', doc).length === 1)
 })
@@ -274,7 +282,7 @@ test('Pass C: PreparedSoa cache, overflow tables, attr existence, and 3/4-step f
   const mask30 = getOverflowMembership(snap, c30Id)
   assert.ok(mask30 instanceof Uint8Array)
   assert.equal(getOverflowMembership(snap, 0), undefined)
-  assert.equal(mask30[snap.nodeToDense.get(doc.getElementById('card')!)!], 1)
+  assert.equal(mask30[getNodeDense(snap, doc.getElementById('card')!)!], 1)
 
   for (const [sel, expected] of [
     ['a[href]', ['a1', 'row-a1', 'a2', 'ua1']],
@@ -335,9 +343,10 @@ test('Pass D: matchedDense caching returns fresh arrays and invalidates on attri
   nw.select('div', doc)
   nw.select('div', doc)
 
-  // Multi-match, single-match, and zero-match repeated queries return fresh arrays.
+  // Multi-match, single-match, exact, and zero-match repeated queries return fresh arrays.
   for (const [sel, expected] of [
     ['div > button.btn', ['b1', 'b2']],
+    ['button', ['b1', 'b2']],
     ['[data-foo="on"]', ['b1']],
     ['.missing', []],
   ] as Array<[string, string[]]>) {
@@ -351,6 +360,13 @@ test('Pass D: matchedDense caching returns fresh arrays and invalidates on attri
     assert.deepEqual(ids(selectSoa(engine, sel, doc)), expected)
     assert.equal(firstSoa(engine, sel, doc)?.id ?? null, expected[0] ?? null)
   }
+  // Inline warm hit invalidates immediately on attribute mutation (same lastPlanSel).
+  eqIds(engine, '.btn', doc, ['b1', 'b2'])
+  doc.getElementById('b2')!.className = 'btn alt'
+  assert.deepEqual(ids(selectSoa(engine, '.btn', doc)), ['b1', 'b2'])
+  doc.getElementById('b2')!.className = 'other'
+  eqIds(engine, '.btn', doc, ['b1'])
+  doc.getElementById('b2')!.className = 'btn'
 
   // Element-rooted 1-step slice uses matchedDense accurately.
   eqIds(engine, '[data-foo="on"]', doc.getElementById('root')!, ['b1'])
@@ -379,14 +395,56 @@ test('Pass D: matchedDense caching returns fresh arrays and invalidates on attri
   assert.equal(getSoaSnapshot(engine, doc), snap)
   assert.equal(snap.resolvedPlans, null)
 
-  // childList mutation drops the snapshot and recomputes fresh matches.
+  // childList mutation drops the snapshot immediately even on inline warm hit.
+  eqIds(engine, 'div > button.btn', doc, ['b1', 'b2'])
   const b3 = doc.createElement('button')
   b3.id = 'b3'
   b3.className = 'btn'
   doc.getElementById('root')!.append(b3)
-  assert.equal(getSoaSnapshot(engine, doc), undefined)
-  const snap2 = getSoaSnapshot(engine, doc)!
-  assert.notEqual(snap2, snap)
+  assert.equal(selectSoa(engine, 'div > button.btn', doc), undefined)
   eqIds(engine, 'div > button.btn', doc, ['b1', 'b2', 'b3'])
+  assert.notEqual(getSoaSnapshot(engine, doc), snap)
   nwIds(nw, 'div > button.btn', doc, ['b1', 'b2', 'b3'])
+})
+
+test('lazy nodeToDense stays null on document-rooted exact queries and populates on element-root or patchAttr', () => {
+  const s1 = setup(
+    '<!doctype html><div id="root"><span id="a" class="btn"></span></div>',
+  )
+  const e1 = makeDirectEngine(s1.doc)
+  assert.equal(selectSoa(e1, 'div', s1.doc), undefined)
+  eqIds(e1, 'div', s1.doc, ['root'])
+  eqIds(e1, '.btn', s1.doc, ['a'])
+  eqIds(e1, '#a', s1.doc, ['a'])
+  const snap1 = getSoaSnapshot(e1, s1.doc)!
+  assert.equal(snap1.nodeToDense, null)
+  eqIds(e1, '.btn', s1.doc.getElementById('root')!, ['a'])
+  assert.ok(getSoaSnapshot(e1, s1.doc)!.nodeToDense instanceof WeakMap)
+
+  const s2 = setup(
+    '<!doctype html><div id="root"><span id="a" class="btn"></span></div>',
+  )
+  const e2 = makeDirectEngine(s2.doc)
+  selectSoa(e2, '.btn', s2.doc)
+  const snap2 = getSoaSnapshot(e2, s2.doc)!
+  assert.equal(snap2.nodeToDense, null)
+  s2.doc.getElementById('a')!.className = 'btn active'
+  const snap2After = getSoaSnapshot(e2, s2.doc)!
+  assert.equal(snap2After, snap2)
+  assert.ok(snap2After.nodeToDense instanceof WeakMap)
+})
+
+test('lazy AttrIndex.valuesByDense stays null on [attr] existence and populates on [attr="val"]', () => {
+  const { doc } = setup(
+    '<!doctype html><div><span id="s1" data-k="alpha"></span><span id="s2" data-k="beta"></span></div>',
+  )
+  const engine = makeDirectEngine(doc)
+  selectSoa(engine, 'div', doc)
+  const snap = getSoaSnapshot(engine, doc)!
+  eqIds(engine, '[data-k]', doc, ['s1', 's2'])
+  const idx = snap.attrIndex?.get('data-k')
+  assert.ok(idx)
+  assert.equal(idx.valuesByDense, null)
+  eqIds(engine, '[data-k="alpha"]', doc, ['s1'])
+  assert.ok(Array.isArray(idx.valuesByDense))
 })

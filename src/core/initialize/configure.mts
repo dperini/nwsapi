@@ -1,4 +1,5 @@
 import type { EngineState } from '../state/types.mts'
+import { resetSoaState } from '../cache/soa/snapshot.mts'
 import { validateCacheOptions } from './configuration.mts'
 export function configure(
   engine: EngineState,
@@ -38,6 +39,9 @@ export function configure(
     engine.selectResolvers.clear()
     engine.firstResolvers.clear()
     engine.hasPlans = undefined
+    if (engine.doc) {
+      resetSoaState(engine, engine.doc)
+    }
   }
   engine.useLegacy(engine.Config.LEGACY)
   engine.setIdentifierSyntax()

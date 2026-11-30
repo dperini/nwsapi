@@ -445,6 +445,20 @@ function getCachedPlan(MapCtor: MapConstructor, sel: string): SoaPlan | null {
   return plan
 }
 
+function isRejectedIdPlan(
+  engine: EngineState,
+  docRooted: boolean,
+  plan: SoaPlan,
+): boolean {
+  return (
+    !engine.Config.IDS_DUPES &&
+    docRooted &&
+    plan.arms.length === 1 &&
+    plan.hasId &&
+    !isPureIdPlan(plan)
+  )
+}
+
 /**
  * Returns a cached `SoaPlan` when `sel` and `ctx` are eligible for SoA
  * execution.
@@ -453,25 +467,20 @@ export function getEligiblePlan(
   engine: EngineState,
   sel: string,
   ctx: EngineContext,
+  isDoc?: boolean,
 ) {
   const { MapCtor } = engine.primordials
+  const docRooted = isDoc ?? (ctx === engine.doc || ctx.nodeType === 9)
   if (
     !MapCtor ||
     engine.Config.LEGACY ||
     !engine.HTML_DOCUMENT ||
     engine.QUIRKS_MODE ||
     engine.hasExtensions ||
-    (ctx.nodeType !== 9 && ctx.nodeType !== 1)
+    (!docRooted && ctx.nodeType !== 1)
   ) {
     return undefined
   }
   const plan = getCachedPlan(MapCtor, sel)
-  const reject =
-    !plan ||
-    (!engine.Config.IDS_DUPES &&
-      ctx.nodeType === 9 &&
-      plan.arms.length === 1 &&
-      plan.hasId &&
-      !isPureIdPlan(plan))
-  return reject ? undefined : plan
+  return !plan || isRejectedIdPlan(engine, docRooted, plan) ? undefined : plan
 }

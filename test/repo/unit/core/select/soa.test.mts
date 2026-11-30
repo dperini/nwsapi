@@ -4,6 +4,7 @@ import { JSDOM, type DOMWindow } from 'jsdom'
 import factory from '../../../../../dist/nwsapi.js'
 import {
   getClassBucket,
+  getNodeDense,
   getSoaSnapshot,
 } from '../../../../../src/core/cache/soa/snapshot.mts'
 import {
@@ -80,8 +81,8 @@ test('2nd-query admission gate, childList reset, and attribute patching', () => 
 
   const list = doc.querySelector('ul')!
   assert.equal(
-    snap.subtreeEnd[snap.nodeToDense.get(list)!],
-    snap.nodeToDense.get(doc.getElementById('b')!)! + 1,
+    snap.subtreeEnd[getNodeDense(snap, list)!],
+    getNodeDense(snap, doc.getElementById('b')!)! + 1,
   )
 
   nwIds(nw, 'ul.list > li.item:not(.active)', doc, ['b'])
@@ -153,8 +154,8 @@ test('35+ distinct classes stay in SoA and unsupported selector/context fallback
   eqIds(engine, 'div.c0', doc, ['d1', 'd2'])
   const snap = getSoaSnapshot(engine, doc)!
   assert.equal(snap.classExact, true)
-  const d1 = snap.nodeToDense.get(doc.getElementById('d1')!)!
-  const d2 = snap.nodeToDense.get(doc.getElementById('d2')!)!
+  const d1 = getNodeDense(snap, doc.getElementById('d1')!)!
+  const d2 = getNodeDense(snap, doc.getElementById('d2')!)!
   assert.deepEqual(Array.from(getClassBucket(snap, 34) ?? []), [d1, d2])
   eqIds(engine, 'div.c30', doc, ['d1'])
   eqIds(engine, 'div.c0.c34', doc, ['d1', 'd2'])

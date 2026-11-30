@@ -1,23 +1,16 @@
 import {
-  computeAncestorSpans,
+  applyMutations,
+  getNodeDense,
   getSoaSnapshot,
 } from '../../cache/soa/snapshot.mts'
-import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
-import { getAttrIndex } from '../../cache/soa/attr.mts'
+import type { SoaSnapshot, SoaStateCell } from '../../cache/soa/snapshot.mts'
 import type { AttrIndex } from '../../cache/soa/attr.mts'
-import { getFormFlags } from '../../cache/soa/form.mts'
 import type { EngineContext, EngineState } from '../../state/types.mts'
-import {
-  isAttrOnlyStep,
-  isExactBucketStep,
-  isSimpleStep,
-  pickSmallestBucket,
-  scanHasChildBucket,
-} from './match.mts'
+import { pickSmallestBucket, scanHasChildBucket } from './match.mts'
 import type { SoaExecCtx } from './match.mts'
 import { scanMultiArmBuckets } from './multi.mts'
-import { getEligiblePlan, resolveActiveArms } from './plan.mts'
 import type { Arm, ResolvedStep } from './plan.mts'
+import { buildPreparedSoa } from './prepare.mts'
 import {
   lowerBound,
   scanAttrPresence1,
@@ -28,125 +21,56 @@ import {
   scanSimple1,
 } from './scan.mts'
 
-const ANCESTOR_SPAN_LIMIT = 128
 const RESOLVED_PLAN_LIMIT = 256
+const MAX_MATCHED_DENSE_BYTES = 524288
 
-interface PreparedSoa {
-  arms: Array<Arm<ResolvedStep>>
-  formFlags: Uint8Array | null
-  bucket: Int32Array | null
-  matchedDense: Int32Array | null
-  exact: boolean
-  pureIdSingle: boolean
-  spans: number[] | null
-  singleSimple: boolean
-  attrOnly: AttrIndex | null
-}
-
-function findBestAncestorSpans(
-  engine: EngineState,
-  snap: SoaSnapshot,
-  arm: Arm<ResolvedStep>,
-  bucket: Int32Array,
-): number[] | null {
-  const { steps, combs } = arm
-  if (steps.length <= 1 || bucket.length === 0) {
-    return null
-  }
-  let bestAnc: Int32Array | null = null
-  for (let j = steps.length - 2; j >= 0; j--) {
-    if (combs[j]! <= 1) {
-      const cand = pickSmallestBucket(engine, snap, steps[j]!)
-      if (
-        cand &&
-        cand.length <= ANCESTOR_SPAN_LIMIT &&
-        (!bestAnc || cand.length < bestAnc.length)
-      ) {
-        bestAnc = cand
-        if (bestAnc.length === 0) {
-          break
-        }
-      }
+export type PreparedMode =
+  | { kind: 'empty' }
+  | { kind: 'exact'; bucket: Int32Array; pureIdSingle: boolean }
+  | { kind: 'hasChild'; arm: Arm<ResolvedStep>; bucket: Int32Array | null }
+  | {
+      kind: 'spanned'
+      arm: Arm<ResolvedStep>
+      bucket: Int32Array
+      spans: number[]
     }
-  }
-  if (!bestAnc) {
-    return null
-  }
-  const { spans, total } = computeAncestorSpans(
-    snap,
-    bestAnc,
-    0,
-    snap.nodes.length,
+  | {
+      kind: 'attrOnly'
+      arm: Arm<ResolvedStep>
+      bucket: Int32Array
+      attr: AttrIndex
+    }
+  | { kind: 'simple1'; arm: Arm<ResolvedStep>; bucket: Int32Array }
+  | { kind: 'bucket'; arm: Arm<ResolvedStep>; bucket: Int32Array }
+  | { kind: 'dense'; arm: Arm<ResolvedStep> }
+  | { kind: 'multi'; arms: Array<Arm<ResolvedStep>> }
+
+export interface PreparedSoa {
+  mode: PreparedMode
+  formFlags: Uint8Array | null
+  matchedDense: Int32Array | null
+  matchedNodes: Element[] | null
+}
+
+const EMPTY_NODES: Element[] = []
+let emptyDense: Int32Array | null = null
+
+function getEmptyDense(): Int32Array {
+  return emptyDense || (emptyDense = new Int32Array(0))
+}
+
+function copyNodes(nodes: Element[]): Element[] {
+  const len = nodes.length
+  return len === 0 ? [] : len === 1 ? [nodes[0]!] : nodes.slice()
+}
+
+function isSoaEnabled(engine: EngineState): boolean {
+  return (
+    !engine.Config.LEGACY &&
+    engine.HTML_DOCUMENT &&
+    !engine.QUIRKS_MODE &&
+    !engine.hasExtensions
   )
-  return total < bucket.length ? spans : null
-}
-
-function buildSingleArmPrepared(
-  engine: EngineState,
-  snap: SoaSnapshot,
-  arm: Arm<ResolvedStep>,
-  formFlags: Uint8Array | null,
-  ctx: EngineContext,
-): PreparedSoa {
-  const { steps } = arm
-  const lastStep = steps[steps.length - 1]!
-  const bucket = pickSmallestBucket(engine, snap, lastStep)
-  const single = steps.length === 1
-  const exact = single && bucket !== null && isExactBucketStep(lastStep)
-  const pureIdSingle = exact && lastStep.idId > 0
-  const capOne = pureIdSingle && !engine.Config.IDS_DUPES && ctx.nodeType === 9
-  const matchedDense = exact && !capOne ? bucket : null
-  const singleSimple = single && isSimpleStep(lastStep)
-  const attrOnly =
-    single && isAttrOnlyStep(lastStep)
-      ? getAttrIndex(engine, snap, lastStep.attrPreds![0]!.name)
-      : null
-  const spans =
-    bucket !== null && !exact
-      ? findBestAncestorSpans(engine, snap, arm, bucket)
-      : null
-  return {
-    arms: [arm],
-    formFlags,
-    bucket,
-    matchedDense,
-    exact,
-    pureIdSingle,
-    spans,
-    singleSimple,
-    attrOnly,
-  }
-}
-
-function buildPreparedSoa(
-  engine: EngineState,
-  snap: SoaSnapshot,
-  sel: string,
-  ctx: EngineContext,
-): PreparedSoa | null | undefined {
-  const plan = getEligiblePlan(engine, sel, ctx)
-  if (!plan) {
-    return null
-  }
-  const formFlags = plan.usesForm ? getFormFlags(engine, snap) : null
-  if (plan.usesForm && !formFlags) {
-    return undefined
-  }
-  const arms = resolveActiveArms(engine, plan, snap)
-  if (arms.length === 1) {
-    return buildSingleArmPrepared(engine, snap, arms[0]!, formFlags, ctx)
-  }
-  return {
-    arms,
-    formFlags,
-    bucket: null,
-    matchedDense: arms.length === 0 ? new Int32Array(0) : null,
-    exact: false,
-    pureIdSingle: false,
-    spans: null,
-    singleSimple: false,
-    attrOnly: null,
-  }
 }
 
 function cacheResolvedPlan(
@@ -159,7 +83,17 @@ function cacheResolvedPlan(
     plans = new snap.MapCtor<string, PreparedSoa | null>()
     snap.resolvedPlans = plans
   } else if (plans.size >= RESOLVED_PLAN_LIMIT) {
-    plans.delete(plans.keys().next().value!)
+    const oldestKey = plans.keys().next().value!
+    const oldest = plans.get(oldestKey)
+    if (oldest) {
+      if (oldest.matchedNodes !== null) {
+        snap.matchedDenseBytes -= oldest.matchedNodes.length * 8
+      }
+      if (oldest.matchedDense !== null) {
+        snap.matchedDenseBytes -= oldest.matchedDense.byteLength
+      }
+    }
+    plans.delete(oldestKey)
   }
   plans.set(key, prepared)
   snap.lastPlanSel = key
@@ -169,19 +103,16 @@ function cacheResolvedPlan(
 function getReadySnap(
   engine: EngineState,
   ctx: EngineContext,
+  isDoc: boolean,
 ): SoaSnapshot | undefined {
-  const { nodeType } = ctx
   if (
     !engine.primordials.MapCtor ||
-    engine.Config.LEGACY ||
-    !engine.HTML_DOCUMENT ||
-    engine.QUIRKS_MODE ||
-    engine.hasExtensions ||
-    (nodeType !== 9 && nodeType !== 1)
+    !isSoaEnabled(engine) ||
+    (!isDoc && ctx.nodeType !== 1)
   ) {
     return undefined
   }
-  const doc = nodeType === 9 ? (ctx as Document) : ctx.ownerDocument
+  const doc = isDoc ? (ctx as Document) : ctx.ownerDocument
   return doc ? getSoaSnapshot(engine, doc) : undefined
 }
 
@@ -198,7 +129,7 @@ function getPreparedForSnap(
       ? (snap.lastPlanVal as PreparedSoa | null)
       : (snap.resolvedPlans?.get(key) as PreparedSoa | null | undefined)
   if (prepared === undefined) {
-    prepared = buildPreparedSoa(engine, snap, sel, ctx)
+    prepared = buildPreparedSoa(engine, snap, sel, ctx, docRooted)
     if (prepared === undefined) {
       return undefined
     }
@@ -219,61 +150,34 @@ function getPreparedForSnap(
   return prepared
 }
 
-function tryScanHasChildBucket(
-  ctx: SoaExecCtx,
-  prepared: PreparedSoa,
-  start: number,
-  end: number,
-  firstOnly: boolean,
-): Element[] | Element | null | undefined {
-  const step = prepared.arms[0]!.steps[0]!
-  const childStep = step.hasChild?.[0]
-  if (!childStep || step.hasChild!.length !== 1) {
-    return undefined
-  }
-  const childBucket = pickSmallestBucket(ctx.engine, ctx.snap, childStep)
-  const { bucket } = prepared
-  if (!childBucket || (bucket && childBucket.length >= bucket.length)) {
-    return undefined
-  }
-  const lo = lowerBound(childBucket, start + 1)
-  const hi =
-    end === ctx.snap.nodes.length
-      ? childBucket.length
-      : lowerBound(childBucket, end)
-  return scanHasChildBucket(ctx, step, childBucket, start, lo, hi, firstOnly)
-}
-
-function scanSingleRange(
+function runBucketRangeMode(
   exec: SoaExecCtx,
-  prepared: PreparedSoa,
+  mode: Extract<PreparedMode, { kind: 'attrOnly' | 'simple1' | 'bucket' }>,
   start: number,
   end: number,
   firstOnly: boolean,
 ): Element[] | Element | null {
-  const arm = prepared.arms[0]!
-  const bucket = prepared.bucket!
+  const { arm, bucket } = mode
   const lo = start === 0 ? 0 : lowerBound(bucket, start)
   const hi =
     end === exec.snap.nodes.length ? bucket.length : lowerBound(bucket, end)
-  const results: Element[] | null = firstOnly ? null : []
   if (lo >= hi) {
-    return firstOnly ? null : results!
+    return firstOnly ? null : []
   }
-  const { attrOnly } = prepared
+  const results: Element[] | null = firstOnly ? null : []
   let hit: Element | null
-  if (attrOnly !== null && bucket !== attrOnly.dense) {
+  if (mode.kind === 'attrOnly' && bucket !== mode.attr.dense) {
     hit = scanAttrPresence1(
       exec,
       arm.steps[0]!,
-      attrOnly.presence,
+      mode.attr.presence,
       bucket,
       lo,
       hi,
       firstOnly,
       results,
     )
-  } else if (prepared.singleSimple || attrOnly !== null) {
+  } else if (mode.kind !== 'bucket') {
     hit = scanSimple1(exec, arm.steps[0]!, bucket, lo, hi, firstOnly, results)
   } else {
     hit = scanBucketRange(exec, arm, bucket, lo, hi, firstOnly, results)
@@ -281,99 +185,135 @@ function scanSingleRange(
   return firstOnly ? hit : results!
 }
 
-function scanSingleArm(
+function runHasChildMode(
   exec: SoaExecCtx,
-  prepared: PreparedSoa,
+  arm: Arm<ResolvedStep>,
+  bucket: Int32Array | null,
+  start: number,
+  end: number,
+  firstOnly: boolean,
+): Element[] | Element | null {
+  const step = arm.steps[0]!
+  const childStep = step.hasChild?.[0]
+  if (childStep && step.hasChild!.length === 1) {
+    const childBucket = pickSmallestBucket(exec.engine, exec.snap, childStep)
+    if (childBucket && (!bucket || childBucket.length < bucket.length)) {
+      const lo = lowerBound(childBucket, start + 1)
+      const hi =
+        end === exec.snap.nodes.length
+          ? childBucket.length
+          : lowerBound(childBucket, end)
+      return scanHasChildBucket(
+        exec,
+        step,
+        childBucket,
+        start,
+        lo,
+        hi,
+        firstOnly,
+      )
+    }
+  }
+  if (!bucket) {
+    return scanDenseRange(exec, [arm], start, end, firstOnly)
+  }
+  return runBucketRangeMode(
+    exec,
+    { kind: 'bucket', arm, bucket },
+    start,
+    end,
+    firstOnly,
+  )
+}
+
+function runSoaMode(
+  exec: SoaExecCtx,
+  mode: PreparedMode,
   start: number,
   end: number,
   capOne: boolean,
   firstOnly: boolean,
 ): Element[] | Element | null {
-  const arm = prepared.arms[0]!
-  const { bucket } = prepared
-  if (arm.steps.length === 1 && arm.steps[0]!.hasChild !== null) {
-    const hasHit = tryScanHasChildBucket(exec, prepared, start, end, firstOnly)
-    if (hasHit !== undefined) {
-      return hasHit
+  switch (mode.kind) {
+    case 'empty':
+      return firstOnly ? null : []
+    case 'exact':
+      return scanExactBucket(
+        exec.snap.nodes,
+        mode.bucket,
+        start,
+        end,
+        firstOnly,
+        capOne,
+      )
+    case 'hasChild':
+      return runHasChildMode(exec, mode.arm, mode.bucket, start, end, firstOnly)
+    case 'spanned':
+      return scanBySpans(
+        exec,
+        mode.arm,
+        mode.bucket,
+        mode.spans,
+        start,
+        end,
+        firstOnly,
+      )
+    case 'attrOnly':
+    case 'simple1':
+    case 'bucket':
+      return runBucketRangeMode(exec, mode, start, end, firstOnly)
+    case 'dense':
+      return scanDenseRange(exec, [mode.arm], start, end, firstOnly)
+    case 'multi': {
+      const merged = scanMultiArmBuckets(exec, mode.arms, start, end, firstOnly)
+      return merged !== undefined
+        ? merged
+        : scanDenseRange(exec, mode.arms, start, end, firstOnly)
+    }
+    default: {
+      const exhaustive: never = mode
+      return exhaustive
     }
   }
-  if (!bucket) {
-    return scanDenseRange(exec, prepared.arms, start, end, firstOnly)
-  }
-  if (bucket.length === 0) {
-    return firstOnly ? null : []
-  }
-  if (prepared.exact) {
-    return scanExactBucket(
-      exec.snap.nodes,
-      bucket,
-      start,
-      end,
-      firstOnly,
-      capOne,
-    )
-  }
-  if (prepared.spans !== null) {
-    return scanBySpans(exec, arm, bucket, prepared.spans, start, end, firstOnly)
-  }
-  return scanSingleRange(exec, prepared, start, end, firstOnly)
 }
 
-function materializeDense(
-  nodes: Element[],
-  dense: Int32Array,
-  firstOnly: boolean,
-): Element[] | Element | null {
-  const len = dense.length
-  if (firstOnly) {
-    return len > 0 ? nodes[dense[0]!]! : null
-  }
-  if (len === 0) {
-    return []
-  }
-  if (len === 1) {
-    return [nodes[dense[0]!]!]
-  }
-  // oxlint-disable-next-line unicorn/no-new-array -- pre-sized dense result array
-  const out = new Array<Element>(len)
-  for (let i = 0; i < len; i++) {
-    out[i] = nodes[dense[i]!]!
-  }
-  return out
-}
-
-function cacheMatchedDense(
+function cacheMatchedResult(
+  engine: EngineState,
   snap: SoaSnapshot,
   prepared: PreparedSoa,
   results: Element[],
 ): void {
   const len = results.length
-  const dense = new Int32Array(len)
-  const { nodeToDense } = snap
-  for (let i = 0; i < len; i++) {
-    dense[i] = nodeToDense.get(results[i]!)!
+  const { mode } = prepared
+  const needDense =
+    mode.kind !== 'empty' &&
+    mode.kind !== 'exact' &&
+    mode.kind !== 'multi' &&
+    mode.arm.steps.length === 1
+  if (len === 0) {
+    prepared.matchedNodes = EMPTY_NODES
+    if (needDense) {
+      prepared.matchedDense = getEmptyDense()
+    }
+    return
   }
-  prepared.matchedDense = dense
-}
-
-function runSoaArms(
-  engine: EngineState,
-  snap: SoaSnapshot,
-  prepared: PreparedSoa,
-  start: number,
-  end: number,
-  capOne: boolean,
-  firstOnly: boolean,
-): Element[] | Element | null {
-  const exec: SoaExecCtx = { engine, snap, formFlags: prepared.formFlags }
-  const { arms } = prepared
-  if (arms.length === 1) {
-    return scanSingleArm(exec, prepared, start, end, capOne, firstOnly)
+  const totalBytes = len * (needDense ? 12 : 8)
+  const maxBytes = Math.min(
+    engine.Config.CACHE_BYTES || MAX_MATCHED_DENSE_BYTES,
+    MAX_MATCHED_DENSE_BYTES,
+  )
+  if (totalBytes > maxBytes || snap.matchedDenseBytes + totalBytes > maxBytes) {
+    return
   }
-  const merged = scanMultiArmBuckets(exec, arms, start, end, firstOnly)
-  return merged !== undefined
-    ? merged
-    : scanDenseRange(exec, arms, start, end, firstOnly)
+  prepared.matchedNodes = results.slice()
+  if (needDense) {
+    const dense = new Int32Array(len)
+    for (let i = 0; i < len; i++) {
+      dense[i] = getNodeDense(snap, results[i]!)!
+    }
+    prepared.matchedDense = dense
+  }
+  snap.matchedDenseBytes += totalBytes
 }
 
 function scanDocSoa(
@@ -382,29 +322,40 @@ function scanDocSoa(
   prepared: PreparedSoa,
   firstOnly: boolean,
 ): Element[] | Element | null {
-  const { matchedDense } = prepared
-  if (matchedDense !== null) {
-    return materializeDense(snap.nodes, matchedDense, firstOnly)
-  }
-  const end = snap.nodes.length
-  if (end === 0) {
-    if (!firstOnly) {
-      prepared.matchedDense = new Int32Array(0)
-      return []
+  const { mode, matchedNodes } = prepared
+  if (matchedNodes !== null) {
+    if (firstOnly) {
+      return matchedNodes.length > 0 ? matchedNodes[0]! : null
     }
-    return null
+    return copyNodes(matchedNodes)
   }
-  const out = runSoaArms(
-    engine,
-    snap,
-    prepared,
-    0,
-    end,
-    prepared.pureIdSingle && !engine.Config.IDS_DUPES,
-    firstOnly,
-  )
+  if (mode.kind === 'empty') {
+    if (!firstOnly) {
+      prepared.matchedNodes = EMPTY_NODES
+    }
+    return firstOnly ? null : []
+  }
+  let out: Element[] | Element | null
+  if (mode.kind === 'exact') {
+    const capOne = mode.pureIdSingle && !engine.Config.IDS_DUPES
+    out = scanExactBucket(
+      snap.nodes,
+      mode.bucket,
+      0,
+      snap.nodes.length,
+      firstOnly,
+      capOne,
+    )
+  } else {
+    const end = snap.nodes.length
+    if (end === 0) {
+      return firstOnly ? null : []
+    }
+    const exec: SoaExecCtx = { engine, snap, formFlags: prepared.formFlags }
+    out = runSoaMode(exec, mode, 0, end, false, firstOnly)
+  }
   if (!firstOnly) {
-    cacheMatchedDense(snap, prepared, out as Element[])
+    cacheMatchedResult(engine, snap, prepared, out as Element[])
   }
   return out
 }
@@ -416,20 +367,30 @@ function scanElemSoa(
   ctx: Element,
   firstOnly: boolean,
 ): Element[] | Element | null | undefined {
-  const rootDense = snap.nodeToDense.get(ctx)
+  const rootDense = getNodeDense(snap, ctx)
   if (rootDense === undefined) {
     return undefined
   }
+  const { mode, matchedDense } = prepared
   const start = rootDense + 1
   const end = snap.subtreeEnd[rootDense]!
-  const { arms, matchedDense } = prepared
-  if (start >= end || arms.length === 0) {
+  if (start >= end || mode.kind === 'empty') {
     return firstOnly ? null : []
+  }
+  if (mode.kind === 'exact') {
+    return scanExactBucket(
+      snap.nodes,
+      mode.bucket,
+      start,
+      end,
+      firstOnly,
+      false,
+    )
   }
   if (
     matchedDense !== null &&
-    arms.length === 1 &&
-    arms[0]!.steps.length === 1
+    mode.kind !== 'multi' &&
+    mode.arm.steps.length === 1
   ) {
     return scanExactBucket(
       snap.nodes,
@@ -440,7 +401,8 @@ function scanElemSoa(
       false,
     )
   }
-  return runSoaArms(engine, snap, prepared, start, end, false, firstOnly)
+  const exec: SoaExecCtx = { engine, snap, formFlags: prepared.formFlags }
+  return runSoaMode(exec, mode, start, end, false, firstOnly)
 }
 
 function scanSoa(
@@ -449,18 +411,52 @@ function scanSoa(
   ctx: EngineContext,
   firstOnly: boolean,
 ): Element[] | Element | null | undefined {
-  const snap = getReadySnap(engine, ctx)
+  const isDoc = ctx === engine.doc || ctx.nodeType === 9
+  const snap = getReadySnap(engine, ctx, isDoc)
   if (!snap) {
     return undefined
   }
-  const docRooted = ctx.nodeType === 9
-  const prepared = getPreparedForSnap(engine, snap, sel, docRooted, ctx)
+  const prepared = getPreparedForSnap(engine, snap, sel, isDoc, ctx)
   if (!prepared) {
     return undefined
   }
-  return docRooted
+  return isDoc
     ? scanDocSoa(engine, snap, prepared, firstOnly)
     : scanElemSoa(engine, snap, prepared, ctx as Element, firstOnly)
+}
+
+function getInlinePrepared(
+  engine: EngineState,
+  sel: string,
+  ctx: EngineContext,
+): PreparedSoa | undefined {
+  if (
+    ctx !== engine.doc ||
+    engine.soaLastDoc !== ctx ||
+    !isSoaEnabled(engine)
+  ) {
+    return undefined
+  }
+  const cell = engine.soaLastState as SoaStateCell | undefined
+  if (cell === undefined || cell.current.kind !== 'ready') {
+    return undefined
+  }
+  const records = cell.current.observer.takeRecords()
+  if (records.length > 0) {
+    applyMutations(cell, records)
+    return undefined
+  }
+  const snap = cell.current.snapshot
+  const key = engine.Config.IDS_DUPES ? sel : '\0' + sel
+  if (snap.lastPlanSel !== key) {
+    return undefined
+  }
+  const prepared = snap.lastPlanVal as PreparedSoa | null
+  return prepared &&
+    prepared.matchedNodes !== null &&
+    (prepared.formFlags === null || (ctx as Document).designMode !== 'on')
+    ? prepared
+    : undefined
 }
 
 /**
@@ -471,6 +467,10 @@ export function selectSoa(
   selector: string,
   context: EngineContext,
 ): Element[] | undefined {
+  const prepared = getInlinePrepared(engine, selector, context)
+  if (prepared !== undefined) {
+    return copyNodes(prepared.matchedNodes!)
+  }
   return scanSoa(engine, selector, context, false) as Element[] | undefined
 }
 
@@ -482,5 +482,10 @@ export function firstSoa(
   selector: string,
   context: EngineContext,
 ): Element | null | undefined {
+  const prepared = getInlinePrepared(engine, selector, context)
+  if (prepared !== undefined) {
+    const nodes = prepared.matchedNodes!
+    return nodes.length > 0 ? nodes[0]! : null
+  }
   return scanSoa(engine, selector, context, true) as Element | null | undefined
 }
