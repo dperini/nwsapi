@@ -127,7 +127,7 @@ jobs:
     if: ${{ !cancelled() && needs.runtime.outputs.fullNode == 'true' }}
     runs-on: ubuntu-26.04
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         shard: ${{ fromJSON(needs.runtime.outputs.unitShards) }}
     env:

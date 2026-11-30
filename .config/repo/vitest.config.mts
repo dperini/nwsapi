@@ -19,6 +19,7 @@ export default defineConfig({
         }
       : {}),
     watch: process.argv.includes('--watch'),
+    bail: process.env['CI'] ? 1 : 0,
     include: [
       process.env['NWSAPI_TEST_TIER'] === 'unit'
         ? 'test/repo/unit/**/*.test.mts'
