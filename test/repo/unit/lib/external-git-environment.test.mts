@@ -153,6 +153,8 @@ test('git commands with external context read the explicitly selected repository
         'user.name=Fixture',
         '-c',
         'user.email=fixture@example.invalid',
+        '-c',
+        'commit.gpgsign=false',
         'commit',
         '-m',
         filename,

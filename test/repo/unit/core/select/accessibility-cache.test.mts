@@ -12,10 +12,11 @@ test('issue 261 retains generated-ID accessibility selectors within the default 
       : `label[for="generated-id-${index}"]`,
   )
   const cache = Reflect.get(engine, 'selectResolvers')
+  const fragment = window.document.createDocumentFragment()
 
   for (let pass = 0; pass < 4; ++pass) {
     for (const selector of selectors) {
-      engine.select(selector, window.document)
+      engine.select(selector, fragment)
     }
   }
   expect(selectors.every(selector => cache.has(selector))).toBe(true)

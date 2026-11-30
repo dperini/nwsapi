@@ -5,6 +5,20 @@ import path from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { afterAll, beforeAll, test, vi } from 'vitest'
 import { invokeMainModule, missingMainArguments } from '../../main-module.mts'
+interface ConfirmReport {
+  rows: Array<{ id: string }>
+  metadata: {
+    labels: string[]
+    settings: { milliseconds: number }
+  }
+  traces: unknown[]
+  cachedTraces: unknown[]
+  summaries: {
+    validation: { model: { passesGate: boolean } }
+    evaluation?: unknown
+  }
+}
+
 const state = vi.hoisted(() => ({
   exists: false,
   rules: true,
@@ -13,7 +27,7 @@ const state = vi.hoisted(() => ({
   status: 'validation-passed',
   fault: '',
   slow: false,
-  writes: vi.fn(),
+  writes: vi.fn<(file: string, content: string) => void>(),
   settings: { rounds: 0, milliseconds: 0 },
 }))
 const actualFs = await vi.importActual<typeof NodeFs>('node:fs')
@@ -197,9 +211,9 @@ test('confirmation checks parity, selects qualified holdouts and measures cache 
       index === 2,
     )
     const output = state.writes.mock.calls.find(args =>
-      String(args[0]).endsWith('chromium.json'),
+      args[0].endsWith('chromium.json'),
     )!
-    const report = JSON.parse(output[1])
+    const report = JSON.parse(output[1]) as ConfirmReport
     assert.equal(report.rows.length, index === 3 ? 18 : 27)
     assert.equal(report.metadata.labels.length, index === 1 ? 5 : 3)
     assert.equal(report.metadata.settings.milliseconds, index ? 24 : 20)
@@ -210,7 +224,7 @@ test('confirmation checks parity, selects qualified holdouts and measures cache 
     )
     assert.equal(report.summaries.validation.model.passesGate, index !== 3)
     assert.equal(
-      report.rows[0].id,
+      report.rows[0]!.id,
       index ? (index === 3 ? 'validation-8' : 'evaluation-8') : 'development-0',
     )
     assert.equal(Object.hasOwn(report.summaries, 'evaluation'), index !== 3)

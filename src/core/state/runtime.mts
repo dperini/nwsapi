@@ -120,6 +120,8 @@ export interface RuntimeState {
   ) => Element[] | NodeListOf<Element>
   collectionRoots: WeakMap<Node, CollectionSnapshotRoots> | null | undefined
   collectionStates: WeakMap<object, CollectionSnapshotState> | null | undefined
+  soaLastDoc: Document | null | undefined
+  soaLastState: unknown
   collectionSnapshot: (
     nodes: ArrayLike<Element>,
     context: EngineContext,

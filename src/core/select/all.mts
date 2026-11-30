@@ -9,6 +9,7 @@ import { selectChainRoutes } from './chain/routes.mts'
 import { groupSelectors } from './group.mts'
 import { prepareBulkHas, selectBulkHas } from './has/match.mts'
 import { selectScopedTypeUnion, splitUnionTypes } from './scoped-union.mts'
+import { selectSoa } from './soa/select.mts'
 
 export function select(
   engine: EngineState,
@@ -16,13 +17,25 @@ export function select(
   context: EngineContext | null | undefined,
   callback?: ElementCallback,
 ): Element[] | NodeListOf<Element> {
-  var nodes: Element[], resolver
-
-  arguments.length - 1 == 0 && engine.emit(engine.qsNotArgs, TypeError)
+  selectors === undefined &&
+    arguments.length - 1 == 0 &&
+    engine.emit(engine.qsNotArgs, TypeError)
 
   context || (context = engine.doc)
   engine.lastContext !== context &&
     (engine.lastContext = engine.switchContext(context))
+
+  if (
+    callback === undefined &&
+    typeof selectors === 'string' &&
+    selectors &&
+    !engine.Config.LEGACY
+  ) {
+    const soa = selectSoa(engine, selectors, context)
+    if (soa) {
+      return engine.Config.NODE_LIST ? engine.toNodeList(soa) : soa
+    }
+  }
 
   if (selectors) {
     const cached = runCachedResolvers(engine, selectors, context, callback)
@@ -36,13 +49,22 @@ export function select(
     return shortcut
   }
 
+  return selectCompiled(engine, selectors, context, callback)
+}
+
+function selectCompiled(
+  engine: EngineState,
+  selectors: string,
+  context: EngineContext,
+  callback: ElementCallback,
+): Element[] | NodeListOf<Element> {
   const parsed = engine.parse(selectors, true) as string[]
-  resolver = engine.collect(
+  const resolver = engine.collect(
     callback === undefined && parsed ? groupSelectors(engine, parsed) : parsed,
     context,
     callback,
   )
-  nodes = resolver.results
+  let nodes = resolver.results
 
   // Cache the query plan, never the answer. 'results' is a live list of
   // matched elements, so caching the whole collection would keep a
@@ -286,7 +308,9 @@ export function selectTypeUnionBranches(
     tagsLength = tags.length
   for (let index = 0; index < tagsLength; ++index) {
     const selector = prefix + ' ' + tags[index]!
-    const selected = select(engine, selector, context)
+    const selected =
+      selectChainRoutes(engine, selector, context, undefined) ||
+      select(engine, selector, context)
     for (
       let offset = 0, selectedLength = selected.length;
       offset < selectedLength;

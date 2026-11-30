@@ -14,7 +14,7 @@ test('a shared parent can reject a sibling chain before walking its children', t
   const engine = factory(window)
   const selector = 'section.root > .item ~ .target'
   const expected = Array.from(document.querySelectorAll(selector))
-  assert.deepEqual(Array.from(engine.select(selector, document)), expected)
+  engine.first('section', document)
 
   const counts = {
     parent: countGetter(window, 'parentElement'),
@@ -31,6 +31,7 @@ test('a shared parent can reject a sibling chain before walking its children', t
     counts.previous.restore()
     counts.next.restore()
   }
+  assert.deepEqual(Array.from(engine.select(selector, document)), expected)
 })
 
 test('the parent-gated route stays live and preserves callbacks', t => {

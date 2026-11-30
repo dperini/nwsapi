@@ -5,11 +5,25 @@ import path from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { afterAll, beforeAll, test, vi } from 'vitest'
 import { invokeMainModule, missingMainArguments } from '../../main-module.mts'
+interface DiagnoseReport {
+  metadata: {
+    settings: { milliseconds: number }
+    variants: unknown[]
+  }
+  summaries: {
+    fresh: Array<{ cases: number }>
+    reproduction: Array<{ cases: number }>
+    filtered: Array<{ cases: number }>
+    unfiltered: Array<{ cases: number }>
+  }
+  traces: unknown[]
+}
+
 const state = vi.hoisted(() => ({
   exists: false,
   fault: false,
   choose: true,
-  writes: vi.fn(),
+  writes: vi.fn<(file: string, content: string | Buffer) => void>(),
   settings: { rounds: 0, milliseconds: 0 },
 }))
 const actualFs = await vi.importActual<typeof NodeFs>('node:fs')
@@ -169,19 +183,22 @@ test('diagnosis records fresh and reproduction summaries with verified model and
     await diagnose(modelDirectory, '/output', !!index)
     const entries = JSON.parse(
       gunzipSync(state.writes.mock.calls[0]![1]).toString(),
-    )
+    ) as Array<{ id: string }>
     assert.equal(entries.length, 12)
-    assert.equal(entries[0].id, index ? 'crossed-7-192-2.5-0' : 'diagnostic-0')
+    assert.equal(entries[0]!.id, index ? 'crossed-7-192-2.5-0' : 'diagnostic-0')
     const report = JSON.parse(
-      state.writes.mock.calls.find(args =>
-        String(args[0]).endsWith('chromium.json'),
-      )![1],
-    )
+      String(
+        state.writes.mock.calls.find(args =>
+          args[0].endsWith('chromium.json'),
+        )![1],
+      ),
+    ) as DiagnoseReport
     assert.equal(report.metadata.settings.milliseconds, index ? 24 : 20)
-    assert.equal(report.summaries.fresh[0].cases, 9)
-    assert.equal(report.summaries.reproduction[0].cases, 3)
+    assert.equal(report.summaries.fresh[0]!.cases, 9)
+    assert.equal(report.summaries.reproduction[0]!.cases, 3)
     assert.equal(
-      report.summaries.filtered[0].cases + report.summaries.unfiltered[0].cases,
+      report.summaries.filtered[0]!.cases +
+        report.summaries.unfiltered[0]!.cases,
       9,
     )
     assert.equal(report.metadata.variants.length, 6)

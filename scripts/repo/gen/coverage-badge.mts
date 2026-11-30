@@ -43,7 +43,10 @@ export interface MakeCoverageBadgeConfig {
  * precondition or (under `check`) a stale badge.
  */
 export function makeCoverageBadge(config: MakeCoverageBadgeConfig): number {
-  const cfg = { __proto__: null, check: false, ...config }
+  const cfg = Object.setPrototypeOf(
+    { check: false, ...config },
+    null,
+  ) as MakeCoverageBadgeConfig
   const readmePath = path.join(cfg.repoRoot, 'README.md')
   if (!existsSync(readmePath)) {
     logger.error(

@@ -18,16 +18,28 @@ const installed = path.resolve(
   path.dirname(consumerRequire.resolve('@asamuzakjp/dom-selector')),
   '..',
 )
+interface PackageMetadata {
+  bin: { nwsapi: string }
+  main: string
+  type?: string
+  exports: Record<string, string | { default: string }>
+}
+
+interface NwsapiFactory {
+  (window: Jsdom.DOMWindow): { first: (selector: string) => unknown }
+  DOMSelector: unknown
+}
+
 const metadata = JSON.parse(
   readFileSync(path.resolve(installed, 'package.json'), 'utf8'),
-)
+) as PackageMetadata
 assert.deepEqual(metadata.bin, { nwsapi: './bin/nwsapi.js' })
 const cliOutput = execFileSync(
   process.execPath,
   [path.resolve(installed, metadata.bin.nwsapi), 'compile', '--json', '.card'],
   { cwd: directory, encoding: 'utf8' },
 )
-assert.equal(JSON.parse(cliOutput).selector, '.card')
+assert.equal((JSON.parse(cliOutput) as { selector: string }).selector, '.card')
 assert.equal(metadata.main, './src/nwsapi.js')
 assert.equal(metadata.type, undefined)
 assert.equal(metadata.exports['.'], metadata.main)
@@ -47,7 +59,7 @@ for (const [subpath, target] of Object.entries(metadata.exports)) {
 assert.throws(() => require.resolve('nwsapi/scripts/repo/release/run.mts'), {
   code: 'ERR_PACKAGE_PATH_NOT_EXPORTED',
 })
-const factory = require('nwsapi')
+const factory = require('nwsapi') as NwsapiFactory
 assert.equal(typeof factory, 'function')
 assert.equal(factory, require(path.resolve(installed, 'src/nwsapi.js')))
 assert.equal(
@@ -56,19 +68,41 @@ assert.equal(
 )
 assert.equal(consumerRequire('@asamuzakjp/dom-selector'), factory)
 const packageName: string = 'nwsapi'
-assert.equal((await import(packageName)).default, factory)
-assert.equal((await import(packageName + '/src/nwsapi.js')).default, factory)
-assert.equal((await import(packageName + '/src/nwsapi')).default, factory)
 assert.equal(
-  (await import(packageName + '/src/dom-selector.js')).default,
+  ((await import(packageName)) as { default: unknown }).default,
+  factory,
+)
+assert.equal(
+  ((await import(packageName + '/src/nwsapi.js')) as { default: unknown })
+    .default,
+  factory,
+)
+assert.equal(
+  ((await import(packageName + '/src/nwsapi')) as { default: unknown }).default,
+  factory,
+)
+assert.equal(
+  (
+    (await import(packageName + '/src/dom-selector.js')) as {
+      default: unknown
+    }
+  ).default,
   factory.DOMSelector,
 )
 for (const subpath of ['src/modules/nwsapi-legacy', 'dist/external/unicode']) {
-  const exported = require(packageName + '/' + subpath)
+  const exported: unknown = require(packageName + '/' + subpath)
   assert.equal(require(packageName + '/' + subpath + '.js'), exported)
-  assert.equal((await import(packageName + '/' + subpath)).default, exported)
   assert.equal(
-    (await import(packageName + '/' + subpath + '.js')).default,
+    ((await import(packageName + '/' + subpath)) as { default: unknown })
+      .default,
+    exported,
+  )
+  assert.equal(
+    (
+      (await import(packageName + '/' + subpath + '.js')) as {
+        default: unknown
+      }
+    ).default,
     exported,
   )
 }

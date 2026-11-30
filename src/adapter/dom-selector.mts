@@ -19,13 +19,27 @@ const createNwsapi: (host: {
   hostReaders?: HostReaders | undefined
 }) => Engine = require('../nwsapi.js')
 type QueryOptions = { noexcept?: boolean | undefined }
-type AdapterDocument = Document & { [DOCUMENT_STATE]?: State }
-type State = {
-  engine?: Engine
-  options: Record<string, boolean | number> | { __proto__: null }
-  active: boolean
-  hostReaders?: HostReaders | undefined
-}
+type AdapterOptions = Record<string, boolean | number>
+type State =
+  | {
+      kind: 'configuring'
+      options: AdapterOptions
+      hostReaders?: HostReaders | undefined
+    }
+  | {
+      kind: 'bound'
+      engine: Engine
+      options: AdapterOptions
+      hostReaders?: HostReaders | undefined
+    }
+  | {
+      kind: 'active'
+      engine: Engine
+      options: AdapterOptions
+      hostReaders?: HostReaders | undefined
+    }
+type StateCell = { current: State }
+type AdapterDocument = Document & { [DOCUMENT_STATE]?: StateCell }
 
 // A package override can load a second copy. Versioned, non-enumerable slots
 // share adapter state across those copies without a global window registry.
@@ -33,26 +47,37 @@ const DOCUMENT_STATE = Symbol.for('nwsapi.DOMSelector.document.v1')
 const ENGINE_OWNER = Symbol.for('nwsapi.DOMSelector.owner.v1')
 
 function assertSetup(window: HostWindow, document: AdapterDocument) {
-  const state = document[DOCUMENT_STATE] as State | undefined
-  if (state && state.active) {
+  const cell = document[DOCUMENT_STATE] as StateCell | undefined
+  if (cell && cell.current.kind === 'active') {
     throw new window.TypeError('Configure the adapter before its first use')
   }
 }
 
-function getState(document: AdapterDocument): State {
-  let state = document[DOCUMENT_STATE] as State | undefined
-  if (!state) {
-    state = { options: { __proto__: null }, active: false }
-    Object.defineProperty(document, DOCUMENT_STATE, { value: state })
+function getState(document: AdapterDocument): StateCell {
+  let cell = document[DOCUMENT_STATE] as StateCell | undefined
+  if (!cell) {
+    cell = {
+      current: {
+        kind: 'configuring',
+        options: Object.setPrototypeOf({}, null) as AdapterOptions,
+      },
+    }
+    Object.defineProperty(document, DOCUMENT_STATE, { value: cell })
   }
-  return state
+  return cell
 }
 
 function activate(adapter: DOMSelector) {
   const engine = adapter.engine
-  if (!adapter.state.active) {
+  const state = adapter.state.current
+  if (state.kind !== 'active') {
     assertThrowing(adapter.window, engine)
-    adapter.state.active = true
+    adapter.state.current = {
+      kind: 'active',
+      engine,
+      options: state.options,
+      hostReaders: state.hostReaders,
+    }
   }
   return engine
 }
@@ -83,7 +108,7 @@ class DOMSelector {
   declare window: Window & typeof globalThis
   declare idlUtils: IdlUtils | undefined
   declare document: Document
-  declare state: State
+  declare state: StateCell
   declare css: typeof import('css-tree') | undefined
   declare selectors:
     | Map<
@@ -112,16 +137,31 @@ class DOMSelector {
     ) {
       throw new window.TypeError('The jsdom adapter requires VERBOSITY: true')
     }
-    const state = getState(document)
+    const cell = getState(document)
+    const state = cell.current
     // Copy own options only. Always clear resolvers compiled before setup.
-    state.options = {
-      __proto__: null,
-      ...state.options,
-      ...options,
-      VERBOSITY: true,
-    }
-    if (state.engine) {
-      configureEngine(state.engine, state.options, true)
+    const mergedOptions: AdapterOptions = Object.setPrototypeOf(
+      {
+        ...state.options,
+        ...options,
+        VERBOSITY: true,
+      },
+      null,
+    ) as AdapterOptions
+    if (state.kind === 'configuring') {
+      cell.current = {
+        kind: 'configuring',
+        options: mergedOptions,
+        hostReaders: state.hostReaders,
+      }
+    } else {
+      configureEngine(state.engine, mergedOptions, true)
+      cell.current = {
+        kind: state.kind,
+        engine: state.engine,
+        options: mergedOptions,
+        hostReaders: state.hostReaders,
+      }
     }
   }
 
@@ -144,13 +184,19 @@ class DOMSelector {
     if (owner && owner !== document) {
       throw new window.TypeError('The engine is bound to another document')
     }
-    const state = getState(document)
-    if (state.engine && state.engine !== engine) {
+    const cell = getState(document)
+    const state = cell.current
+    if (state.kind !== 'configuring' && state.engine !== engine) {
       throw new window.TypeError('The document already has an adapter engine')
     }
     assertThrowing(window, engine)
     configureEngine(engine, state.options, true)
-    state.engine = engine
+    cell.current = {
+      kind: 'bound',
+      engine,
+      options: state.options,
+      hostReaders: state.hostReaders,
+    }
     Object.defineProperty(engine, ENGINE_OWNER, { value: document })
     return engine
   }
@@ -164,28 +210,40 @@ class DOMSelector {
     this.idlUtils = options.idlUtils
     this.document = this.wrap(document) as Document
     this.state = getState(this.document)
-    if (!this.state.engine && !this.state.hostReaders) {
-      this.state.hostReaders = createHostReaders(this.document, options)
+    const state = this.state.current
+    if (state.kind === 'configuring' && !state.hostReaders) {
+      this.state.current = {
+        kind: 'configuring',
+        options: state.options,
+        hostReaders: createHostReaders(this.document, options),
+      }
     }
   }
 
   get engine() {
-    if (!this.state.engine) {
-      const engine = createNwsapi({
-        document: this.document,
-        hostReaders: this.state.hostReaders,
-        DOMException: this.window.DOMException,
-      })
-      engine.useRoutePlanner('jsdom')
-      configureEngine(engine, {
-        LOGERRORS: false,
-        ...this.state.options,
-        VERBOSITY: true,
-      })
-      this.state.engine = engine
-      Object.defineProperty(engine, ENGINE_OWNER, { value: this.document })
+    const state = this.state.current
+    if (state.kind !== 'configuring') {
+      return state.engine
     }
-    return this.state.engine
+    const engine = createNwsapi({
+      document: this.document,
+      hostReaders: state.hostReaders,
+      DOMException: this.window.DOMException,
+    })
+    engine.useRoutePlanner('jsdom')
+    configureEngine(engine, {
+      LOGERRORS: false,
+      ...state.options,
+      VERBOSITY: true,
+    })
+    this.state.current = {
+      kind: 'bound',
+      engine,
+      options: state.options,
+      hostReaders: state.hostReaders,
+    }
+    Object.defineProperty(engine, ENGINE_OWNER, { value: this.document })
+    return engine
   }
 
   // The IDL adapter supplies wrappers; public calls already supply DOM nodes.
@@ -254,24 +312,76 @@ class DOMSelector {
   }
 
   matches(selector: string, node: unknown, options?: QueryOptions) {
+    const state = this.state.current
+    if ((!options || !options.noexcept) && state.kind === 'active') {
+      const wrapped = (
+        this.idlUtils ? this.idlUtils.wrapperForImpl(node) : node
+      ) as Node | null | undefined
+      if (wrapped && wrapped.nodeType === 1) {
+        return state.engine.match(selector, wrapped as Element)
+      }
+    }
     return this.run('match', selector, node, options, false, true)
   }
 
   closest(selector: string, node: unknown, options?: QueryOptions) {
+    const state = this.state.current
+    if ((!options || !options.noexcept) && state.kind === 'active') {
+      const wrapped = (
+        this.idlUtils ? this.idlUtils.wrapperForImpl(node) : node
+      ) as Node | null | undefined
+      if (wrapped && wrapped.nodeType === 1) {
+        return state.engine.closest(selector, wrapped as Element)
+      }
+    }
     return this.run('closest', selector, node, options, null, true)
   }
 
   querySelector(selector: string, node: unknown, options?: QueryOptions) {
+    const state = this.state.current
+    if ((!options || !options.noexcept) && state.kind === 'active') {
+      if (node === this.document) {
+        return state.engine.first(selector, node as Document)
+      }
+      const wrapped = (
+        this.idlUtils ? this.idlUtils.wrapperForImpl(node) : node
+      ) as Node | null | undefined
+      if (
+        wrapped &&
+        (wrapped.nodeType === 9 ||
+          wrapped.nodeType === 1 ||
+          wrapped.nodeType === 11)
+      ) {
+        return state.engine.first(selector, wrapped)
+      }
+    }
     return this.run('first', selector, node, options, null)
   }
 
   querySelectorAll(selector: string, node: unknown, options?: QueryOptions) {
+    const state = this.state.current
+    if ((!options || !options.noexcept) && state.kind === 'active') {
+      if (node === this.document) {
+        return state.engine.select(selector, node as Document)
+      }
+      const wrapped = (
+        this.idlUtils ? this.idlUtils.wrapperForImpl(node) : node
+      ) as Node | null | undefined
+      if (
+        wrapped &&
+        (wrapped.nodeType === 9 ||
+          wrapped.nodeType === 1 ||
+          wrapped.nodeType === 11)
+      ) {
+        return state.engine.select(selector, wrapped)
+      }
+    }
     return this.run('select', selector, node, options, [])
   }
 
   clear(clearAll = false) {
     // nwsapi caches compiled selectors, not matching results. DOM changes do
-    // not invalidate them. A full clear explicitly drops compiled selectors.
+    // not invalidate them. A full clear drops compiled selectors and resets SoA state.
     if (clearAll) {
       this.engine.configure({}, true)
       if (this.selectors) {

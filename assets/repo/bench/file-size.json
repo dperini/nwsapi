@@ -1,14 +1,14 @@
 {
   "metadata": {
-    "timestamp": "2026-10-18T04:41:37.660Z",
-    "node": "v26.10.0",
+    "timestamp": "2026-11-30T20:15:04.922Z",
+    "node": "v26.12.0",
     "platform": "darwin/arm64",
     "cpu": "Apple M1 Max",
-    "jsdom": "30.0.1",
-    "candidateVersion": "2.3.0-prerelease",
-    "candidateSha256": "4f3c2b25a773fb84d409480566060b835078156d59dfc330caf5401c39ee36a4",
-    "competitorVersion": "9.2.4",
-    "lockfileSha256": "aa153772d417a9410dcce7f90227f5746087b922a0f4f31f30a183f9e668bbbc",
+    "jsdom": "30.1.3",
+    "candidateVersion": "3.0.0-prerelease",
+    "candidateSha256": "5aff879ff85422cf71cde415a26235c155600de5229f13acfb044bffb1beb0a2",
+    "competitorVersion": "10.0.4",
+    "lockfileSha256": "4c08b50d69b2d5968322b4973ab2113a5dfa397e660ee6ebe09b6f2b4ca9ab22",
     "rolldown": "1.2.13",
     "method": "Readable nwsapi core browser file versus a full readable dom-selector ESM bundle, including runtime dependencies; no minification; full competitor exports; gzip level 9; Brotli quality 11. Excludes jsdom, nwsapi CLI, adapter, optional legacy module and css-tree peer."
   },
@@ -16,24 +16,24 @@
     {
       "engine": "NWSAPI",
       "artifact": "dist/nwsapi.js (readable core browser file)",
-      "bytes": 274160,
-      "gzip": 61529,
-      "brotli": 49599,
-      "sha256": "4f3c2b25a773fb84d409480566060b835078156d59dfc330caf5401c39ee36a4"
+      "bytes": 373202,
+      "gzip": 84518,
+      "brotli": 68022,
+      "sha256": "5aff879ff85422cf71cde415a26235c155600de5229f13acfb044bffb1beb0a2"
     },
     {
       "engine": "@asamuzakjp/dom-selector",
       "artifact": "Full readable runtime bundle",
-      "bytes": 433029,
-      "gzip": 95286,
-      "brotli": 79962,
-      "sha256": "29482f29bfd4af6aff8036518046b7aa353f1b54fd5539ea3f61b867ead5ddd0"
+      "bytes": 432788,
+      "gzip": 94971,
+      "brotli": 79899,
+      "sha256": "98b5031b13c4023176cf27cdb4324030eca0e7488974429ff9d5f43fc4704857"
     }
   ],
   "competitorModules": [
     {
       "file": "@asamuzakjp/dom-selector/src/index.js",
-      "sha256": "1b1e0b0900d8b620c2f64b91341e1a5ebf7b973531c6cae868027356b8c6ce6d"
+      "sha256": "a41a167cb013134c46a170438a4805e6fa25b8842f95270083b58ded3ee18352"
     },
     {
       "file": "@asamuzakjp/dom-selector/src/js/constant.js",
@@ -41,7 +41,7 @@
     },
     {
       "file": "@asamuzakjp/dom-selector/src/js/evaluator.js",
-      "sha256": "e63936c42681d02a69148f84449d1c07c3487637931ab77c199cf4a110e6a320"
+      "sha256": "645014bf4dbcfb73dd285fa24c58d60094b21761b8472ebbec246f0da786d5be"
     },
     {
       "file": "@asamuzakjp/dom-selector/src/js/event.js",
@@ -49,7 +49,7 @@
     },
     {
       "file": "@asamuzakjp/dom-selector/src/js/finder.js",
-      "sha256": "b51b5319186e10d1a6b33f63534c449caa4b1fd55ee6357c8d8a7245aa888bd0"
+      "sha256": "bf6847655d07deeabdd9a7203f627777e02a31b09220f98ec85e3e19145bb70a"
     },
     {
       "file": "@asamuzakjp/dom-selector/src/js/mapper.js",
@@ -57,7 +57,7 @@
     },
     {
       "file": "@asamuzakjp/dom-selector/src/js/matcher.js",
-      "sha256": "02699acc2aef41cc4cb588d135fc4ae9071082ad77096e85cdeeab2dfea5a5d0"
+      "sha256": "729b40978683e51ef852dd0b33e0ac8bdcf2a3b35356971a8bed7334bae1a213"
     },
     {
       "file": "@asamuzakjp/dom-selector/src/js/nwsapi.js",
@@ -65,7 +65,7 @@
     },
     {
       "file": "@asamuzakjp/dom-selector/src/js/parser.js",
-      "sha256": "5b3f17d8c5c0c816f29a17644efa36fa34c067e9bc4be69f20b07b7abc961060"
+      "sha256": "5f3c4ad29190890198faaa193241bb05762e01258bc9a4fcad228ec6e53e1ba6"
     },
     {
       "file": "@asamuzakjp/dom-selector/src/js/processor.js",
@@ -77,7 +77,7 @@
     },
     {
       "file": "@asamuzakjp/dom-selector/src/js/selector.js",
-      "sha256": "c37e782d9d51cebb465a9f4448fe6b762adde32ec97fd7a69b93cae6f882f579"
+      "sha256": "b1eb95ed7a062c00b68ea059aad4c938cafe6f086a6a881e0035b45107d127d6"
     },
     {
       "file": "@asamuzakjp/dom-selector/src/js/shadow.js",
@@ -85,7 +85,7 @@
     },
     {
       "file": "@asamuzakjp/dom-selector/src/js/traverser.js",
-      "sha256": "987c14e001b3ddde3512927755ea4414eccd60b8e5c823d7e183de043c250738"
+      "sha256": "9a445ae92ffc9425ed81a84525c54d2452d6b81bc08e622eff2d08558af28e46"
     },
     {
       "file": "@asamuzakjp/dom-selector/src/js/utility.js",

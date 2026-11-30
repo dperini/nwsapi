@@ -187,7 +187,7 @@ test('replaces an unmeasured badge with coverage and an absolute README image', 
   assert.equal(imageUrl.origin, 'https://raw.githubusercontent.com')
   assert.equal(
     imageUrl.pathname,
-    '/dperini/nwsapi/refs/heads/prerelease/3.0.0/assets/repo/coverage.svg',
+    '/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/repo/coverage.svg',
   )
   assert.equal(image.height, 20)
   assert.equal(image.hasAttribute('width'), false)

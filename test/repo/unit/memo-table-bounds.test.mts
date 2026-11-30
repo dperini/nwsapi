@@ -8,7 +8,7 @@ import factory from '../../../dist/nwsapi.js'
 test('ancestor tag memo stays bounded and recomputes deterministic masks', () => {
   const engine = {
     HTML_DOCUMENT: false,
-    tagBits: Object.create(null) as Record<string, number>,
+    tagBits: Object.setPrototypeOf({}, null) as Record<string, number>,
     tagBitCount: 0,
     primordials: { ObjectCreate: Object.create },
   }

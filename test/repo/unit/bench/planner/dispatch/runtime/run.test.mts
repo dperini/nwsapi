@@ -6,12 +6,27 @@ import {
   invokeMainModule,
   missingMainArguments,
 } from '../../../main-module.mts'
+interface RuntimeReport {
+  metadata: {
+    repeat: boolean
+    settings: { milliseconds: number }
+  }
+  rows: Array<{ costs: number[] }>
+  summaries: {
+    all: unknown[]
+    older: Array<{ cases: number }>
+    crossed: Array<{ cases: number }>
+    diagnostic: Array<{ cases: number }>
+    unfiltered: Array<{ cases: number }>
+  }
+}
+
 const state = vi.hoisted(() => ({
   exists: false,
   mismatch: false,
   missing: false,
   choose: true,
-  writes: vi.fn(),
+  writes: vi.fn<(file: string, content: string | Buffer) => void>(),
   settings: { rounds: 0, milliseconds: 0 },
 }))
 vi.mock('node:fs', () => ({
@@ -140,24 +155,26 @@ test('runtime measurement verifies routing and preserves canonical result order 
       !!index,
     )
     const reports = state.writes.mock.calls.filter(args =>
-      String(args[0]).endsWith('.json'),
+      args[0].endsWith('.json'),
     )
     assert.equal(reports.length, 2)
-    const report = JSON.parse(reports[0]![1])
+    const report = JSON.parse(String(reports[0]![1])) as RuntimeReport
     assert.equal(report.metadata.repeat, !!index)
     assert.equal(report.metadata.settings.milliseconds, index ? 16 : 12)
     assert.equal(report.rows.length, 5)
-    assert.deepEqual(report.rows[0].costs, index ? [1, 2, 3, 4] : [4, 3, 2, 1])
+    assert.deepEqual(report.rows[0]!.costs, index ? [1, 2, 3, 4] : [4, 3, 2, 1])
     assert.equal(report.summaries.all.length, 4)
-    assert.equal(report.summaries.older[0].cases, 1)
-    assert.equal(report.summaries.crossed[0].cases, 3)
-    assert.equal(report.summaries.diagnostic[0].cases, 1)
-    assert.equal(report.summaries.unfiltered[0].cases, 5)
+    assert.equal(report.summaries.older[0]!.cases, 1)
+    assert.equal(report.summaries.crossed[0]!.cases, 3)
+    assert.equal(report.summaries.diagnostic[0]!.cases, 1)
+    assert.equal(report.summaries.unfiltered[0]!.cases, 5)
     const fixtureWrite = state.writes.mock.calls.find(args =>
-      String(args[0]).endsWith('fixtures.json.gz'),
+      args[0].endsWith('fixtures.json.gz'),
     )!
-    const entries = JSON.parse(gunzipSync(fixtureWrite[1]).toString())
-    assert.equal(entries[0].id, index ? 'diagnostic-one' : 'older')
+    const entries = JSON.parse(
+      gunzipSync(fixtureWrite[1]).toString(),
+    ) as Array<{ id: string }>
+    assert.equal(entries[0]!.id, index ? 'diagnostic-one' : 'older')
   }
   state.exists = true
   await assert.rejects(runtime('a', 'b', '/exists'), { code: 'ERR_ASSERTION' })

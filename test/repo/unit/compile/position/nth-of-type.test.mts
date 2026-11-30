@@ -228,14 +228,17 @@ test('wide type snapshots defer rank indexing until an out-of-order lookup', t =
   const { window } = new JSDOM('<main>' + '<i></i>'.repeat(12) + '</main>')
   t.onTestFinished(() => window.close())
   const parent = window.document.querySelector('main')!
-  const snapshot = { parent, types: Object.create(null) }
+  const snapshot = {
+    parent,
+    types: Object.setPrototypeOf({}, null) as Record<string, TypePositions>,
+  }
   const engine = {
     NAMESPACE: 'http://www.w3.org/1999/xhtml',
     firstOf: (node: ParentNode) => node.firstElementChild,
     primordials: { ObjectCreate: Object.create, WeakMapCtor: WeakMap },
   } as unknown as EngineState
   buildSnapshot(snapshot, engine, parent.firstElementChild!)
-  const type = snapshot.types.i!
+  const type = snapshot.types['i']!
   expect(type.nodes).toHaveLength(12)
   expect(type.positions).toBeUndefined()
 })

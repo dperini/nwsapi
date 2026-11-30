@@ -11,12 +11,13 @@ export function compilePositionFormula(state: CompileState) {
   if (state.n[0] == '+') {
     state.a = +1
   }
+  const absA = Math.abs(state.a)
+  const base = state.b
+    ? '(n' + (state.b > 0 ? '-' : '+') + Math.abs(state.b) + ')'
+    : 'n'
   state.test =
-    (state.b
-      ? '(n' + (state.b > 0 ? '-' : '+') + Math.abs(state.b) + ')'
-      : 'n') +
-    '%' +
-    state.a +
-    '==0'
+    absA > 1 && absA <= 0x40000000 && (absA & (absA - 1)) === 0
+      ? '(' + base + '&' + (absA - 1) + ')==0'
+      : base + '%' + state.a + '==0'
   state.test = positionalFormula(state)
 }

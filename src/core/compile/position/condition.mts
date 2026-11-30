@@ -7,13 +7,13 @@ export function compilePositionTest(state: CompileState) {
     state.match![2] == '2n+0' ||
     state.match![2] == '2n'
   ) {
-    state.test = 'n%2==0'
+    state.test = '(n&1)==0'
   } else if (
     state.match![2] == 'odd' ||
     state.match![2] == '2n1' ||
     state.match![2] == '2n+1'
   ) {
-    state.test = 'n%2==1'
+    state.test = '(n&1)==1'
   } else {
     compilePositionFormula(state)
   }

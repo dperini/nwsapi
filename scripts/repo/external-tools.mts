@@ -114,7 +114,7 @@ export function toolchainState() {
 }
 
 export function toolVersions(data: ExternalTools = manifest) {
-  const versions: Record<string, string> = Object.create(null)
+  const versions = Object.setPrototypeOf({}, null) as Record<string, string>
   const origins: Record<string, string> = {
     node: 'nub',
     npm: 'npm',

@@ -163,7 +163,10 @@ export function measureCoverageSource(
   if (untyped.length) {
     report?.(source.fileName, untyped)
   }
-  return { __proto__: null, total: identifiers.length, uncovered }
+  return Object.setPrototypeOf(
+    { total: identifiers.length, uncovered },
+    null,
+  ) as { total: number; uncovered: number }
 }
 
 export function measureNativeTypeCoverage(

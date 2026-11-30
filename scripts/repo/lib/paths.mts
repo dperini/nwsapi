@@ -234,7 +234,10 @@ export function msysDriveToNative(normalized: string): string {
   return normalized
 }
 
-export function normalizedPathPrefix(filepath: string) {
+export function normalizedPathPrefix(filepath: string): {
+  prefix: string
+  start: number
+} {
   const namespaceKind = filepath.charCodeAt(2)
   if (
     filepath.length > 4 &&
@@ -243,13 +246,22 @@ export function normalizedPathPrefix(filepath: string) {
     filepath.charCodeAt(0) === 92 &&
     filepath.charCodeAt(1) === 92
   ) {
-    return { __proto__: null, prefix: '//', start: 2 }
+    return Object.setPrototypeOf({ prefix: '//', start: 2 }, null) as {
+      prefix: string
+      start: number
+    }
   }
   if (hasUncPathPrefix(filepath) && hasUncPathShare(filepath)) {
-    return { __proto__: null, prefix: '//', start: 2 }
+    return Object.setPrototypeOf({ prefix: '//', start: 2 }, null) as {
+      prefix: string
+      start: number
+    }
   }
   const start = skipPathSeparators(filepath, 0)
-  return { __proto__: null, prefix: start ? '/' : '', start }
+  return Object.setPrototypeOf({ prefix: start ? '/' : '', start }, null) as {
+    prefix: string
+    start: number
+  }
 }
 
 export function normalizePath(pathLike: string | Buffer | URL): string {

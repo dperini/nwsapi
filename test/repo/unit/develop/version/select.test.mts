@@ -41,6 +41,7 @@ test('creates a uniquely branched checkout beneath the system temporary director
     git(root, 'init', '-b', 'master')
     git(root, 'config', 'user.email', 'fixture@example.test')
     git(root, 'config', 'user.name', 'Fixture')
+    git(root, 'config', 'commit.gpgsign', 'false')
     writeFileSync(path.join(root, 'file'), 'fixture')
     git(root, 'add', 'file')
     git(root, 'commit', '-m', 'fixture')

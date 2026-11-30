@@ -68,8 +68,7 @@ describe.skipIf(!process.env['NWSAPI_BROWSER'])('chart rendering', () => {
             })),
             uppercasePackage: texts.some(
               ({ text }) =>
-                text?.includes('NWSAPI') &&
-                text !== 'NWSAPI > Fast CSS Selectors API Engine',
+                text?.includes('NWSAPI') && !text.startsWith('NWSAPI vs '),
             ),
             selectors: document.querySelectorAll('text.selector').length,
           }

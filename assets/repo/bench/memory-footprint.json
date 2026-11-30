@@ -1,98 +1,98 @@
 {
   "metadata": {
-    "timestamp": "2026-10-18T04:41:34.521Z",
-    "node": "v26.10.0",
+    "timestamp": "2026-11-30T20:18:11.788Z",
+    "node": "v26.12.0",
     "platform": "darwin/arm64",
     "cpu": "Apple M1 Max",
-    "candidateVersion": "2.3.0-prerelease",
-    "candidateSha256": "4f3c2b25a773fb84d409480566060b835078156d59dfc330caf5401c39ee36a4",
-    "competitorVersion": "9.2.4",
-    "lockfileSha256": "aa153772d417a9410dcce7f90227f5746087b922a0f4f31f30a183f9e668bbbc",
+    "candidateVersion": "3.0.0-prerelease",
+    "candidateSha256": "5aff879ff85422cf71cde415a26235c155600de5229f13acfb044bffb1beb0a2",
+    "competitorVersion": "10.0.4",
+    "lockfileSha256": "4c08b50d69b2d5968322b4973ab2113a5dfa397e660ee6ebe09b6f2b4ca9ab22",
     "runtime": "Chromium 154.0.8037.0",
     "host": "native browser DOM; no jsdom",
     "count": 40,
     "queries": 100,
     "rounds": 5,
     "fixtureSha256": "a2b1e6100a31fc02d3c3bf7011230fb7cd723b3b72752e64fb637f69e5fb0c55",
-    "competitorBundleSha256": "52fe31fd764540a11bd2fed0fd2e94373eea94d3c37842c19cfd5c5d7ffaf422",
+    "competitorBundleSha256": "43f8e2584a780c2502c9b3d27f00e37bd02c3f154415bb982bf5afa51a42799e",
     "method": "Incremental retained JS heap per engine after forced GC. DOMs and both loaded libraries exist before baseline. Fresh browser page per engine and round; rotating order. Excludes DOM allocation, shared code, native browser memory and jsdom entirely."
   },
   "rows": [
     {
       "engine": "NWSAPI",
       "initialized": {
-        "median": 12985.4,
-        "min": 12985.4,
-        "max": 12985.4,
+        "median": 13287.5,
+        "min": 13287.5,
+        "max": 13287.5,
         "samples": [
-          12985.4,
-          12985.4,
-          12985.4,
-          12985.4,
-          12985.4
+          13287.5,
+          13287.5,
+          13287.5,
+          13287.5,
+          13287.5
         ]
       },
       "queried": {
-        "median": 81538,
-        "min": 81517.6,
-        "max": 81538.6,
+        "median": 102864,
+        "min": 102802.8,
+        "max": 102884.4,
         "samples": [
-          81538,
-          81537.7,
-          81538,
-          81517.6,
-          81538.6
+          102864,
+          102884.4,
+          102864,
+          102802.8,
+          102864
         ]
       },
       "cacheGrowth": {
-        "median": 68552.6,
-        "min": 68532.2,
-        "max": 68553.2,
+        "median": 89576.5,
+        "min": 89515.3,
+        "max": 89596.9,
         "samples": [
-          68552.6,
-          68552.3,
-          68552.6,
-          68532.2,
-          68553.2
+          89576.5,
+          89596.9,
+          89576.5,
+          89515.3,
+          89576.5
         ]
       }
     },
     {
       "engine": "@asamuzakjp/dom-selector",
       "initialized": {
-        "median": 335167.3,
-        "min": 335167.3,
-        "max": 335167.3,
+        "median": 335161.8,
+        "min": 335161.8,
+        "max": 335161.8,
         "samples": [
-          335167.3,
-          335167.3,
-          335167.3,
-          335167.3,
-          335167.3
+          335161.8,
+          335161.8,
+          335161.8,
+          335161.8,
+          335161.8
         ]
       },
       "queried": {
-        "median": 559042.2,
-        "min": 559005.5,
-        "max": 559062.7,
+        "median": 559061.5,
+        "min": 559028.7,
+        "max": 559081.3,
         "samples": [
-          559044.2,
-          559005.5,
-          559027.7,
-          559062.7,
-          559042.2
+          559045.7,
+          559028.7,
+          559061.5,
+          559081.3,
+          559081.3
         ]
       },
       "cacheGrowth": {
-        "median": 223874.9,
-        "min": 223838.2,
-        "max": 223895.4,
+        "median": 223899.7,
+        "min": 223866.9,
+        "max": 223919.5,
         "samples": [
-          223876.9,
-          223838.2,
-          223860.4,
-          223895.4,
-          223874.9
+          223883.9,
+          223866.9,
+          223899.7,
+          223919.5,
+          223919.5
         ]
       }
     }

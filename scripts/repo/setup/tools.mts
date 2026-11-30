@@ -86,7 +86,7 @@ export async function setupTools({ full = false } = {}) {
   writeFirewallShim('npm')
   writeFirewallShim('pnpm')
   const versions = toolVersions()
-  const executables = Object.create(null) as Record<
+  const executables = Object.setPrototypeOf({}, null) as Record<
     'nub' | 'pnpm' | 'npm' | 'sfw' | 'mise',
     string
   >

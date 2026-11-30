@@ -27,7 +27,7 @@ test('raw image URLs preserve the supplied ref and tracked v3 asset branch', () 
   )
   expect(
     new URL(rawAssetUrl('owner/project', 'assets/chart.svg')).pathname,
-  ).toBe('/owner/project/refs/heads/prerelease/3.0.0/assets/chart.svg')
+  ).toBe('/owner/project/refs/heads/prerelease/3-ts/assets/chart.svg')
   expect(parseGitHubSlug({ url: 'owner/project' })).toBe('owner/project')
   expect(parseGitHubSlug(undefined)).toBeUndefined()
   expect(parseGitHubSlug({})).toBeUndefined()

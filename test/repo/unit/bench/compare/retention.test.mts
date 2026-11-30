@@ -3,9 +3,26 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test, vi } from 'vitest'
+interface RetentionSample {
+  engine: number
+  initial: number
+  populated: number
+  saturated: number
+  churned: number
+  detached: number
+  cleared: number
+  survivingNodes: number
+}
+
+interface RetentionReport {
+  mode: string
+  fixture: boolean
+  samples: RetentionSample[]
+}
+
 const state = vi.hoisted(() => ({
   config: {} as Record<string, unknown>,
-  write: vi.fn(),
+  write: vi.fn<(file: string, report: RetentionReport) => void>(),
   heap: 0,
 }))
 vi.mock('../../../../../scripts/repo/bench/compare/options.mts', () => ({
@@ -54,21 +71,21 @@ test('retention runner alternates fresh engines and verifies detached nodes befo
     assert.equal(report.fixture, true)
     assert.equal(report.samples.length, 4)
     assert.deepEqual(
-      report.samples.map((sample: { engine: number }) => sample.engine),
+      report.samples.map(sample => sample.engine),
       [0, 1, 1, 0],
     )
     assert.deepEqual(
       [
-        report.samples[0].initial,
-        report.samples[0].populated,
-        report.samples[0].saturated,
-        report.samples[0].churned,
-        report.samples[0].detached,
-        report.samples[0].cleared,
+        report.samples[0]!.initial,
+        report.samples[0]!.populated,
+        report.samples[0]!.saturated,
+        report.samples[0]!.churned,
+        report.samples[0]!.detached,
+        report.samples[0]!.cleared,
       ],
       [1, 2, 3, 4, 5, 6],
     )
-    assert.equal(report.samples[0].survivingNodes, 0)
+    assert.equal(report.samples[0]!.survivingNodes, 0)
     assert.equal(gc.mock.calls.length, 96)
     vi.stubGlobal(
       'WeakRef',

@@ -122,6 +122,7 @@
     "nwsapi/no-map-async-callback": "error",
     "nwsapi/no-spawnsync-code-property": "error",
     "nwsapi/no-minified-bundler-output": "error",
+    "nwsapi/no-slow-null-prototype": "error",
     "nwsapi/max-file-lines": "error"
   },
   "overrides": [
