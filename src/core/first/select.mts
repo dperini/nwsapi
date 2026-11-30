@@ -5,7 +5,7 @@ import {
   notifyFirst,
   syncLookupContext,
 } from './simple.mts'
-import { firstSoa } from '../select/soa.mts'
+import { firstSoa } from '../select/soa/select.mts'
 import type {
   EngineState,
   CompiledResolver,

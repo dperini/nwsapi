@@ -16,7 +16,10 @@ import { expect, test } from 'vitest'
 
 function resolvePnpmBinary(root: string): string {
   const local = path.join(root, '.cache/bin/pnpm')
-  if (existsSync(local)) {
+  if (
+    existsSync(local) &&
+    !readFileSync(local, 'utf8').includes('unavailable until verified')
+  ) {
     return local
   }
   const dotGit = path.join(root, '.git')

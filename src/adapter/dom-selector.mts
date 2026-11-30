@@ -254,18 +254,70 @@ class DOMSelector {
   }
 
   matches(selector: string, node: unknown, options?: QueryOptions) {
+    const state = this.state
+    if ((!options || !options.noexcept) && state.active && state.engine) {
+      const wrapped = (
+        this.idlUtils ? this.idlUtils.wrapperForImpl(node) : node
+      ) as Node | null | undefined
+      if (wrapped && wrapped.nodeType === 1) {
+        return state.engine.match(selector, wrapped as Element)
+      }
+    }
     return this.run('match', selector, node, options, false, true)
   }
 
   closest(selector: string, node: unknown, options?: QueryOptions) {
+    const state = this.state
+    if ((!options || !options.noexcept) && state.active && state.engine) {
+      const wrapped = (
+        this.idlUtils ? this.idlUtils.wrapperForImpl(node) : node
+      ) as Node | null | undefined
+      if (wrapped && wrapped.nodeType === 1) {
+        return state.engine.closest(selector, wrapped as Element)
+      }
+    }
     return this.run('closest', selector, node, options, null, true)
   }
 
   querySelector(selector: string, node: unknown, options?: QueryOptions) {
+    const state = this.state
+    if ((!options || !options.noexcept) && state.active && state.engine) {
+      if (node === this.document) {
+        return state.engine.first(selector, node as Document)
+      }
+      const wrapped = (
+        this.idlUtils ? this.idlUtils.wrapperForImpl(node) : node
+      ) as Node | null | undefined
+      if (
+        wrapped &&
+        (wrapped.nodeType === 9 ||
+          wrapped.nodeType === 1 ||
+          wrapped.nodeType === 11)
+      ) {
+        return state.engine.first(selector, wrapped)
+      }
+    }
     return this.run('first', selector, node, options, null)
   }
 
   querySelectorAll(selector: string, node: unknown, options?: QueryOptions) {
+    const state = this.state
+    if ((!options || !options.noexcept) && state.active && state.engine) {
+      if (node === this.document) {
+        return state.engine.select(selector, node as Document)
+      }
+      const wrapped = (
+        this.idlUtils ? this.idlUtils.wrapperForImpl(node) : node
+      ) as Node | null | undefined
+      if (
+        wrapped &&
+        (wrapped.nodeType === 9 ||
+          wrapped.nodeType === 1 ||
+          wrapped.nodeType === 11)
+      ) {
+        return state.engine.select(selector, wrapped)
+      }
+    }
     return this.run('select', selector, node, options, [])
   }
 

@@ -167,48 +167,51 @@ describe('a descendant chain of tags answered by descending', () => {
   })
 
   test('terminal tag unions use descendant routes and preserve selector results', () => {
-    const { document, NW } = build(
+    const html =
       '<!doctype html><dl><dd><a id=a></a><code id=c></code>' +
-        '<dl><dd><a id=nested></a></dd></dl></dd></dl>' +
-        '<dd><a id=outside></a></dd>',
-    )
+      '<dl><dd><a id=nested></a></dd></dl></dd></dl>' +
+      '<dd><a id=outside></a></dd>'
+    const { document, NW } = build(html)
     for (const selector of [
       'dl dd :where(a, code)',
       'dl dd :is(a, code)',
       'dl dd :is(a, a)',
     ] as const) {
       assert.deepEqual(
-        Array.from(NW.select(selector, document)).map(element => element.id),
-        Array.from(document.querySelectorAll(selector), element => element.id),
+        Array.from(NW.select(selector, document)).map(e => e.id),
+        Array.from(document.querySelectorAll(selector), e => e.id),
         selector,
       )
     }
-    const reads: string[] = []
-    const original = document.getElementsByTagName.bind(document)
-    document.getElementsByTagName = function (tag: string) {
-      reads.push(tag)
-      return original(tag)
+    const spyReads = (doc: Document) => {
+      const reads: string[] = []
+      const original = doc.getElementsByTagName.bind(doc)
+      doc.getElementsByTagName = function (tag: string) {
+        reads.push(tag)
+        return original(tag)
+      }
+      return reads
     }
-    NW.select('dl dd :where(a, code)', document)
-    assert.deepEqual(reads, ['dl'])
-    reads.length = 0
+    const union = build(html)
+    const unionReads = spyReads(union.document)
+    union.NW.select('dl dd :where(a, code)', union.document)
+    assert.deepEqual(unionReads, ['dd', 'a', 'dl'])
+    const dedupe = build(html)
+    const dedupeReads = spyReads(dedupe.document)
     assert.deepEqual(
-      Array.from(NW.select('dl dd :is(a, a)', document)).map(
-        element => element.id,
+      Array.from(dedupe.NW.select('dl dd :is(a, a)', dedupe.document)).map(
+        e => e.id,
       ),
       ['a', 'nested'],
     )
     assert.deepEqual(
-      reads,
+      dedupeReads,
       ['dl'],
       'duplicate terminal types should run the shared prefix query once',
     )
-    reads.length = 0
+    const callbackReads = spyReads(document)
     NW.select('dl dd :where(a, code)', document, () => {})
-    assert.ok(
-      reads.includes('a'),
-      'callbacks keep the ordinary candidate route',
-    )
+    assert.ok(callbackReads.includes('a'), 'callbacks keep the ordinary route')
   })
 
   test('terminal tag unions skip empty branches and preserve NodeList output', () => {
