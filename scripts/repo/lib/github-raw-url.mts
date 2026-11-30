@@ -15,7 +15,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
 // The maintenance branch has no generated assets. Keep README images on v3.
-export const RAW_ASSET_REF = 'refs/heads/prerelease/3.0.0'
+export const RAW_ASSET_REF = 'refs/heads/prerelease/3-ts'
 
 /**
  * The GitHub owner/repo from a package.json `repository` field, which npm lets

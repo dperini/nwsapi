@@ -23,18 +23,18 @@ The reports record browser versions, source hashes, and upstream revisions. The 
 
 <!-- compliance-summary:start -->
 
-![Selector parsing and matching against Chrome](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3.0.0/assets/repo/bench/selector-compliance.svg?v=e74a45a733b8)
+![Selector parsing and matching against Chrome](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/repo/bench/selector-compliance.svg?v=e74a45a733b8)
 
 Of 200 targeted cases, 185 use Chrome as their oracle. In those cases, `nwsapi` agrees with Chrome on **185**, compared with **129** for the local source of `@asamuzakjp/dom-selector` 9.1.1. Agreement means the same ordered results or the same error type. 15 reviewed standard, draft, or library extension cases are reported separately because Chrome rejects their syntax. They count as neither passes nor failures. The raw report retains all 200 outcomes.
 
-| Outcome against Chrome | Cases |
-| --- | ---: |
-| Both libraries agree | 129 |
-| Only `nwsapi` agrees | 56 |
-| Only `@asamuzakjp/dom-selector` agrees | 0 |
-| Neither library agrees | 0 |
+| Outcome against Chrome                 | Cases |
+| -------------------------------------- | ----: |
+| Both libraries agree                   |   129 |
+| Only `nwsapi` agrees                   |    56 |
+| Only `@asamuzakjp/dom-selector` agrees |     0 |
+| Neither library agrees                 |     0 |
 
-![Selected WPT inputs and local regressions](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3.0.0/assets/repo/bench/wpt-compliance.svg?v=4d17c8d7f5f7)
+![Selected WPT inputs and local regressions](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/repo/bench/wpt-compliance.svg?v=4d17c8d7f5f7)
 
 The executed suite passes **7,716 of 7,800 upstream WPT subtests** across 171 pages, plus **77 of 77 local regression cases** across 19 pages. Its 84 known failures remain visible. Adaptations remove rendering checks while preserving selector inputs. This suite measures `nwsapi` only. It does not establish a WPT result for `@asamuzakjp/dom-selector`.
 
@@ -44,14 +44,14 @@ The reports use Chrome **154.0.8037.0** and WPT revision `fd983776a7cd`. The [br
 
 ## Supported behavior
 
-| Area | Behavior |
-| --- | --- |
-| Child positions | Filtered `:nth-child()` and `:nth-last-child()` support lists, nested filters, and DOM mutations. |
-| XML | Element names preserve case. Type positions compare both namespace and local name. Attribute matching respects namespace constraints. |
-| Attributes | HTML value folding applies only in the appropriate HTML context. Explicit `i` and `s` flags override it. Missing IDs and classes do not match the text `null`. |
-| Language and direction | Language follows inherited `lang` and `xml:lang`. The portable direction fallback uses Unicode 17 data. |
-| Shadow trees | Host queries, slots, language inheritance, and focus follow the tested shadow context. |
-| Live state | Queries read changing host state. Dialog and fullscreen matching use native confirmation when public properties cannot establish the answer. |
+| Area                   | Behavior                                                                                                                                                       |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Child positions        | Filtered `:nth-child()` and `:nth-last-child()` support lists, nested filters, and DOM mutations.                                                              |
+| XML                    | Element names preserve case. Type positions compare both namespace and local name. Attribute matching respects namespace constraints.                          |
+| Attributes             | HTML value folding applies only in the appropriate HTML context. Explicit `i` and `s` flags override it. Missing IDs and classes do not match the text `null`. |
+| Language and direction | Language follows inherited `lang` and `xml:lang`. The portable direction fallback uses Unicode 17 data.                                                        |
+| Shadow trees           | Host queries, slots, language inheritance, and focus follow the tested shadow context.                                                                         |
+| Live state             | Queries read changing host state. Dialog and fullscreen matching use native confirmation when public properties cannot establish the answer.                   |
 
 Public `match()` scopes `:scope` to its subject. `closest()` keeps the original subject as its scope while walking ancestors. Named CSS namespace prefixes require a resolver that DOM selector APIs do not provide.
 
@@ -61,11 +61,11 @@ See the [API reference](api.md) for methods and configuration, and [display-stat
 
 The 15 separately reported cases are not all Chrome bugs:
 
-| Cases | Reason |
-| --- | --- |
-| 6 | Chrome lacks tested [Selectors Level 4](https://drafts.csswg.org/selectors/) syntax for quoted or list `:lang()`, attribute `s` flags, and media states. |
-| 8 | [Selectors Level 5](https://drafts.csswg.org/selectors-5/) and [CSS Shadow](https://drafts.csswg.org/css-shadow-1/) describe the tested headings, columns, current elements, and slots. These are draft features. |
-| 1 | `:closed` is a library extension. The current spec only mentions it as a possible future addition. |
+| Cases | Reason                                                                                                                                                                                                            |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 6     | Chrome lacks tested [Selectors Level 4](https://drafts.csswg.org/selectors/) syntax for quoted or list `:lang()`, attribute `s` flags, and media states.                                                          |
+| 8     | [Selectors Level 5](https://drafts.csswg.org/selectors-5/) and [CSS Shadow](https://drafts.csswg.org/css-shadow-1/) describe the tested headings, columns, current elements, and slots. These are draft features. |
+| 1     | `:closed` is a library extension. The current spec only mentions it as a possible future addition.                                                                                                                |
 
 These cases are neither native passes nor native failures. Their results remain in the report. The [classification script](../../../scripts/repo/bench/selector-extensions.mts) records the reviewed syntax and sources. Classification applies equally to both libraries. New Chrome support automatically returns a case to the native comparison. Unreviewed disagreements remain failures.
 

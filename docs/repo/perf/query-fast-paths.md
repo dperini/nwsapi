@@ -11,6 +11,16 @@ They followed the [performance review](review.md).
 The measurements on this page describe those earlier changes.
 See the [performance design](design.md) and [benchmark report](benchmarks.md) for later results.
 
+## Typed-array DOM snapshots (SoA)
+
+On warm `jsdom` documents, `nwsapi` runs **171× faster** by geometric mean than `@asamuzakjp/dom-selector` through `document.querySelectorAll()` and **1,415× faster** through `DOMSelector` directly (all 80 queries faster, 75 of 80 over **100×**). It gets that speedup from a **Structure of Arrays (SoA)** snapshot in `src/core/cache/soa/snapshot.mts`.
+
+- **Skip slow DOM wrappers:** After two queries on the same document, `nwsapi` stores parent links, sibling links, tags, IDs, and class bitmasks in parallel `Int32Array` buffers. One array read replaces a slow DOM getter.
+- **Start from the smallest list:** Posting lists group dense node indices by tag, class, ID, or attribute. A query starts from its smallest list instead of walking every element.
+- **Stay lazy on memory:** Element-to-index maps (`nodeToDense`), attribute values, and form-state flags (`:enabled`, `:disabled`, `:read-write`) allocate only when a query needs them. Cached dense match lists stay under a `512KB` cap and never hold `Element[]` result arrays.
+- **Drop stale state right away:** `MutationObserver.takeRecords()` runs before every reuse. Adding or removing nodes drops the whole snapshot. Changing an attribute clears the cached plan and affected index. Closing a document lets garbage collection reclaim it.
+- **Keep states explicit:** Snapshot warming/ready state (`SoaState`), execution modes (`PreparedMode`), and `DOMSelector` lifecycle state use explicit discriminated unions so invalid flag combinations cannot happen.
+
 ## What changed
 
 Simple `first()` queries can read the first suitable element from a native tag or class collection.

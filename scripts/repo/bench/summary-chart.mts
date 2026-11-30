@@ -42,7 +42,11 @@ export interface SummaryMetric {
   labels: [string, string]
 }
 
-export function summaryChart(metrics: SummaryMetric[], notes: string[]) {
+export function summaryChart(
+  metrics: SummaryMetric[],
+  notes: string[],
+  competitor = '@asamuzakjp/dom-selector',
+) {
   if (
     metrics.length !== 3 ||
     notes.length !== 3 ||
@@ -74,9 +78,10 @@ export function summaryChart(metrics: SummaryMetric[], notes: string[]) {
         `<text x="${index ? 1052 : 48}" y="${index ? 644 + index * 24 : 616}"${index ? ' text-anchor="end"' : ''} class="muted note${index ? ' metadata' : ''}">${packageText(note)}</text>`,
     )
     .join('')
+  const title = `NWSAPI vs ${competitor}`
   return (
     optimiseSvg(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="720" viewBox="0 0 1100 720" role="img"><title>NWSAPI &gt; Fast CSS Selectors API Engine</title><desc>Standalone library comparison. ${escapeText(notes.join(' '))} Each metric has its own zero-based linear scale; shorter bars are better.</desc><defs>${chartBackground}${chartGradients}</defs><style>${chartTextStyles}.tagline{fill:#aabbd0;font-weight:400}.metric-title{font-size:20px;font-weight:700}.engine{font-size:16px}.headline{font-size:30px;font-weight:700;fill:${chartColors[0]![0]}}</style>${chartFrame(720)}<text x="48" y="58" class="chart-title">NWSAPI<tspan class="tagline"> &gt; Fast CSS Selectors API Engine</tspan></text>${body}<path d="M48 582H1052" stroke="#304159"/>${footer}</svg>`,
+      `<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="720" viewBox="0 0 1100 720" role="img"><title>${escapeText(title)}</title><desc>Standalone library comparison. ${escapeText(notes.join(' '))} Each metric has its own zero-based linear scale; shorter bars are better.</desc><defs>${chartBackground}${chartGradients}</defs><style>${chartTextStyles}.tagline{fill:#aabbd0;font-weight:400}.metric-title{font-size:20px;font-weight:700}.engine{font-size:16px}.headline{font-size:30px;font-weight:700;fill:${chartColors[0]![0]}}</style>${chartFrame(720)}<text x="48" y="58" class="chart-title">NWSAPI<tspan class="tagline"> vs ${escapeText(competitor)}</tspan></text>${body}<path d="M48 582H1052" stroke="#304159"/>${footer}</svg>`,
     ) + '\n'
   )
 }

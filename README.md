@@ -1,7 +1,7 @@
 # [NWSAPI](http://dperini.github.io/nwsapi/)
 
 <a href="https://badge.socket.dev/npm/package/nwsapi"><img src="https://badge.socket.dev/npm/package/nwsapi" alt="Socket Badge" height="20"></a>
-<picture><img src="https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3.0.0/assets/repo/coverage.svg?v=d3f1fd881dda" height="20" alt="Coverage" /></picture>
+<picture><img src="https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/repo/coverage.svg?v=d3f1fd881dda" height="20" alt="Coverage" /></picture>
 
 Fast CSS selectors API engine with zero dependencies that works in Node.js and browsers.
 
@@ -10,7 +10,7 @@ See the [measured selector compatibility](docs/repo/selector/compatibility.md) a
 
 ## Performance
 
-[![nwsapi vs @asamuzakjp/dom-selector: query time, retained heap, and Brotli size on native Chromium DOMs](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3.0.0/assets/repo/bench/perf-hero.svg?v=ee41c64abf18)](docs/repo/perf/benchmarks.md)
+[![nwsapi vs @asamuzakjp/dom-selector: query time, retained heap, and Brotli size on native Chromium DOMs](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/repo/bench/perf-hero.svg?v=926cb5443ca9)](docs/repo/perf/benchmarks.md)
 
 <details>
 <summary>How the benchmarks work</summary>
@@ -23,7 +23,7 @@ See the [measured selector compatibility](docs/repo/selector/compatibility.md) a
 
 </details>
 
-[Performance](docs/repo/perf/benchmarks.md) · [Memory](docs/repo/perf/benchmarks.md#memory-footprint) · [File size](docs/repo/perf/benchmarks.md#file-size) · [Compliance](docs/repo/selector/compatibility.md#comparison-results) · [Inside the compiler](docs/repo/perf/design.md)
+[Performance](docs/repo/perf/benchmarks.md) · [Chart SVG](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/repo/bench/perf-hero.svg?v=926cb5443ca9) · [Memory](docs/repo/perf/benchmarks.md#memory-footprint) · [File size](docs/repo/perf/benchmarks.md#file-size) · [Compliance](docs/repo/selector/compatibility.md#comparison-results) · [Inside the compiler](docs/repo/perf/design.md)
 
 ## Install
 
@@ -32,6 +32,8 @@ pnpm add nwsapi
 ```
 
 ## In `jsdom`
+
+`nwsapi` runs **172× faster** by geometric mean than `@asamuzakjp/dom-selector` through `jsdom`'s `document.querySelectorAll()` (all 80 queries faster, 58 of 80 over **100× faster**; and **1,415× faster** through `DOMSelector` directly, 75 of 80 over **100× faster**). It avoids slow DOM wrapper reads by scanning flat typed arrays and drops cached state as soon as the DOM changes.
 
 Use `nwsapi` directly:
 
@@ -43,7 +45,7 @@ const items = nw.select('.item', window.document)
 window.close()
 ```
 
-[Replace the `jsdom` selector engine](docs/repo/perf/jsdom.md#override-and-peer-dependency) · [Query benchmarks](docs/repo/perf/jsdom.md)
+[Why `nwsapi` is faster](docs/repo/perf/jsdom.md#why-nwsapi-is-faster-than-asamuzakjpdom-selector) · [Replace the `jsdom` selector engine](docs/repo/perf/jsdom.md#override-and-peer-dependency) · [Query benchmarks](docs/repo/perf/jsdom.md)
 
 ## In browser
 
@@ -73,11 +75,12 @@ From the checkout root, install and prepare the checkout:
 
 ```sh
 pnpm i
+pnpm run dev
 ```
 
 <!-- onboarding:pnpm-install:end -->
 
-This installs dependencies, prepares pinned tools, and builds the package.
+This installs dependencies, prepares pinned tools, builds the package, and opens the setup wizard.
 
 [Make your first change](docs/repo/development/first-change.md) · [Toolchain and setup help](docs/repo/development/toolchain.md)
 
