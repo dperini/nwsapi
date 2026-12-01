@@ -10,11 +10,11 @@ Reproduce from this worktree with Node.js 26 and `jsdom` 26.1.0:
 
 ```sh
 git worktree add --detach .cache/cache-baseline ffe3bade81732e6d4e1d4993393483871692d28b
-node scripts/repo/bench/cache/scan.mts \
+node scripts/bench/cache/scan.mts \
   .cache/cache-baseline/src/nwsapi.js \
   src/nwsapi.js \
   assets/repo/bench/v2-cache-admission-2026-10-11.json
-node scripts/repo/bench/cache/report.mts \
+node scripts/bench/cache/report.mts \
   assets/repo/bench/v2-cache-admission-2026-10-11.json \
   assets/repo/bench/v2-cache-admission-2026-10-11.md
 ```
