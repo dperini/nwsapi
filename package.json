@@ -82,6 +82,9 @@
   "allowScripts": {
     "node-pty": true
   },
+  "overrides": {
+    "node-pty": "$node-pty"
+  },
   "licenses": [
     {
       "type": "MIT",
