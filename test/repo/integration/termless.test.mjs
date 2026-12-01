@@ -32,6 +32,9 @@ function runWizardPty(args, { cols = 100, rows = 28, onText } = {}) {
     const timeout = setTimeout(() => {
       if (!finished) {
         finished = true
+        if (settleTimer) {
+          clearTimeout(settleTimer)
+        }
         child.kill()
         reject(
           new Error(
@@ -40,6 +43,7 @@ function runWizardPty(args, { cols = 100, rows = 28, onText } = {}) {
         )
       }
     }, 15_000)
+    timeout.unref?.()
 
     child.onData(chunk => {
       terminal.feed(chunk)
@@ -69,7 +73,15 @@ function runWizardPty(args, { cols = 100, rows = 28, onText } = {}) {
   })
 }
 
-test('OpenTUI developer wizard renders in a real PTY via node-pty and termless and supports keyboard navigation', async () => {
+test(
+  'OpenTUI developer wizard renders in a real PTY via node-pty and termless and supports keyboard navigation',
+  {
+    skip:
+      process.platform === 'win32'
+        ? 'OpenTUI PTY rendering is not supported under Windows ConPTY'
+        : false,
+  },
+  async () => {
   let step = 0
   let sawPreviewUpdate = false
   const result = await runWizardPty([], {
@@ -87,8 +99,9 @@ test('OpenTUI developer wizard renders in a real PTY via node-pty and termless a
     },
   })
   assert.equal(result.exitCode, 0)
-  assert.equal(sawPreviewUpdate, true)
-})
+    assert.equal(sawPreviewUpdate, true)
+  },
+)
 
 test('wizard falls back cleanly to plain prompts on small terminals in a real PTY', async () => {
   let sentQuit = false
