@@ -42,6 +42,6 @@
     "selectMs": 0.42012499999998454,
     "timeoutMs": 3000,
     "method": "One select call after engine creation in a fresh Node process. The process limit includes startup. selectMs measures only the selector call.",
-    "command": "node scripts/repo/bench/parser-stall.mts"
+    "command": "node scripts/bench/parser-stall.mts"
   }
 }

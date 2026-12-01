@@ -1710,7 +1710,7 @@
                 "height": 103
               },
               "snippet": "<button type=\"button\" data-file=\"collect\" aria-pressed=\"true\">",
-              "nodeLabel": "Measure both routes\nscripts/repo/bench/planner/dispatch/collect.mts"
+              "nodeLabel": "Measure both routes\nscripts/bench/planner/dispatch/collect.mts"
             },
             "subItems": {
               "type": "subitems",

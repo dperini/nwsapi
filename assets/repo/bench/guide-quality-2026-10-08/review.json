@@ -206,28 +206,28 @@
         ],
         "source": [
           {
-            "text": "Measure both routesscripts/repo/bench/planner/dispatch/collect.mts",
-            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/repo/bench/planner/dispatch/collect.mts",
+            "text": "Measure both routesscripts/bench/planner/dispatch/collect.mts",
+            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/bench/planner/dispatch/collect.mts",
             "codeLength": 910
           },
           {
-            "text": "Train the modelscripts/repo/pytorch/dispatch_train.py",
-            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/repo/pytorch/dispatch_train.py",
+            "text": "Train the modelscripts/pytorch/dispatch_train.py",
+            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/pytorch/dispatch_train.py",
             "codeLength": 4915
           },
           {
-            "text": "Start the pinned Python environmentscripts/repo/pytorch/dispatch-train.mts",
-            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/repo/pytorch/dispatch-train.mts",
+            "text": "Start the pinned Python environmentscripts/pytorch/dispatch-train.mts",
+            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/pytorch/dispatch-train.mts",
             "codeLength": 999
           },
           {
-            "text": "Write the JavaScript exportscripts/repo/pytorch/dispatch_train.py",
-            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/repo/pytorch/dispatch_train.py",
+            "text": "Write the JavaScript exportscripts/pytorch/dispatch_train.py",
+            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/pytorch/dispatch_train.py",
             "codeLength": 2255
           },
           {
-            "text": "Generate the typed runtime modulescripts/repo/gen/has-route-decision.mts",
-            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/repo/gen/has-route-decision.mts",
+            "text": "Generate the typed runtime modulescripts/gen/has-route-decision.mts",
+            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/gen/has-route-decision.mts",
             "codeLength": 3554
           },
           {
@@ -344,28 +344,28 @@
         ],
         "source": [
           {
-            "text": "Measure both routesscripts/repo/bench/planner/dispatch/collect.mts",
-            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/repo/bench/planner/dispatch/collect.mts",
+            "text": "Measure both routesscripts/bench/planner/dispatch/collect.mts",
+            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/bench/planner/dispatch/collect.mts",
             "codeLength": 910
           },
           {
-            "text": "Train the modelscripts/repo/pytorch/dispatch_train.py",
-            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/repo/pytorch/dispatch_train.py",
+            "text": "Train the modelscripts/pytorch/dispatch_train.py",
+            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/pytorch/dispatch_train.py",
             "codeLength": 4915
           },
           {
-            "text": "Start the pinned Python environmentscripts/repo/pytorch/dispatch-train.mts",
-            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/repo/pytorch/dispatch-train.mts",
+            "text": "Start the pinned Python environmentscripts/pytorch/dispatch-train.mts",
+            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/pytorch/dispatch-train.mts",
             "codeLength": 999
           },
           {
-            "text": "Write the JavaScript exportscripts/repo/pytorch/dispatch_train.py",
-            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/repo/pytorch/dispatch_train.py",
+            "text": "Write the JavaScript exportscripts/pytorch/dispatch_train.py",
+            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/pytorch/dispatch_train.py",
             "codeLength": 2255
           },
           {
-            "text": "Generate the typed runtime modulescripts/repo/gen/has-route-decision.mts",
-            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/repo/gen/has-route-decision.mts",
+            "text": "Generate the typed runtime modulescripts/gen/has-route-decision.mts",
+            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/gen/has-route-decision.mts",
             "codeLength": 3554
           },
           {
@@ -482,28 +482,28 @@
         ],
         "source": [
           {
-            "text": "Measure both routesscripts/repo/bench/planner/dispatch/collect.mts",
-            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/repo/bench/planner/dispatch/collect.mts",
+            "text": "Measure both routesscripts/bench/planner/dispatch/collect.mts",
+            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/bench/planner/dispatch/collect.mts",
             "codeLength": 910
           },
           {
-            "text": "Train the modelscripts/repo/pytorch/dispatch_train.py",
-            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/repo/pytorch/dispatch_train.py",
+            "text": "Train the modelscripts/pytorch/dispatch_train.py",
+            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/pytorch/dispatch_train.py",
             "codeLength": 4915
           },
           {
-            "text": "Start the pinned Python environmentscripts/repo/pytorch/dispatch-train.mts",
-            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/repo/pytorch/dispatch-train.mts",
+            "text": "Start the pinned Python environmentscripts/pytorch/dispatch-train.mts",
+            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/pytorch/dispatch-train.mts",
             "codeLength": 999
           },
           {
-            "text": "Write the JavaScript exportscripts/repo/pytorch/dispatch_train.py",
-            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/repo/pytorch/dispatch_train.py",
+            "text": "Write the JavaScript exportscripts/pytorch/dispatch_train.py",
+            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/pytorch/dispatch_train.py",
             "codeLength": 2255
           },
           {
-            "text": "Generate the typed runtime modulescripts/repo/gen/has-route-decision.mts",
-            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/repo/gen/has-route-decision.mts",
+            "text": "Generate the typed runtime modulescripts/gen/has-route-decision.mts",
+            "href": "https://github.com/dperini/nwsapi/blob/prerelease/3.0.0/scripts/gen/has-route-decision.mts",
             "codeLength": 3554
           },
           {
