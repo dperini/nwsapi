@@ -30,6 +30,6 @@ Follow the [coverage guidance](coverage.md) for cumulative reports, thresholds, 
 
 Coverage shows which code ran. It does not prove that the behavior is correct. Verify that required modules appear in the report and follow the [coverage rules](../agents.md/coverage-ratchet.md).
 
-Normalize recorded source locations before merging coverage reports. For example, JSON turns an infinite end-column value into `null`. Merging the original and serialized forms without normalization can count one statement twice. The shared `scripts/fleet/util/coverage-normalize.mts` helper handles this conversion. Check that repeated merges produce the same result and leave their inputs unchanged.
+Normalize recorded source locations before merging coverage reports. For example, JSON turns an infinite end-column value into `null`. Merging the original and serialized forms without normalization can count one statement twice. The shared `scripts/util/coverage-normalize.mts` helper handles this conversion. Check that repeated merges produce the same result and leave their inputs unchanged.
 
 A cached successful type check also needs validation. A declaration-only change must invalidate any earlier result that depended on it. Test a successful check, a declaration change that should fail, and a restored declaration that should pass. Keep compiler versions and reproductions in the repository's testing documents.

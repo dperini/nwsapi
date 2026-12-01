@@ -4,7 +4,7 @@ import {
   functionSource,
   replaceFunction,
   routeBundle,
-} from '../../../../../../scripts/repo/bench/planner/has/instrument.mts'
+} from '../../../../../../scripts/bench/planner/has/instrument.mts'
 
 const source = `
 function shouldDeclineBulkHas(plan, anchors, witnesses) {

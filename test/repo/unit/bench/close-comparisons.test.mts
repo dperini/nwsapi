@@ -13,15 +13,15 @@ vi.mock('node:fs', async original => ({
   readFileSync: () => 'baseline',
   writeFileSync: state.write,
 }))
-vi.mock('../../../../scripts/repo/bench/documents.mts', () => ({
+vi.mock('../../../../scripts/bench/documents.mts', () => ({
   components: () => '<input><button></button>',
   documentation: () => '<a></a>',
 }))
-vi.mock('../../../../scripts/repo/bench/footprint/shared.mts', () => ({
+vi.mock('../../../../scripts/bench/footprint/shared.mts', () => ({
   provenance: () => ({ fixture: true }),
   sha256: () => 'fixture-hash',
 }))
-vi.mock('../../../../scripts/repo/browser.mts', () => ({
+vi.mock('../../../../scripts/browser.mts', () => ({
   browserLaunchOptions: () => ({}),
 }))
 vi.mock('node:module', () => ({
@@ -36,7 +36,7 @@ vi.mock('node:module', () => ({
     },
   }),
 }))
-vi.mock('../../../../scripts/repo/bench/compare/timing.mts', () => ({
+vi.mock('../../../../scripts/bench/compare/timing.mts', () => ({
   compareTiming: async (queries: Array<() => unknown>) => {
     queries.map(query => query())
     return [[1], [2]]
@@ -47,7 +47,7 @@ vi.mock('@playwright/test', () => ({
     launch: async () => ({ close: state.closes, version: () => 'fixture' }),
   },
 }))
-vi.mock('../../../../scripts/repo/bench/native/host.mts', () => ({
+vi.mock('../../../../scripts/bench/native/host.mts', () => ({
   nativeSources: async () => state.source,
   nativePage: async () => ({
     close: state.closes,
@@ -63,7 +63,7 @@ vi.mock('../../../../scripts/repo/bench/native/host.mts', () => ({
     ) => callback(argument),
   }),
 }))
-vi.mock('../../../../scripts/repo/bench/native/timing.mts', () => ({
+vi.mock('../../../../scripts/bench/native/timing.mts', () => ({
   nativeTiming: async (
     _page: unknown,
     options: { selectors: Array<{ selector: string }> },
@@ -101,7 +101,7 @@ afterEach(() => {
 })
 async function run(...args: string[]) {
   process.argv.push(...args)
-  await import('../../../../scripts/repo/bench/close-comparisons.mts')
+  await import('../../../../scripts/bench/close-comparisons.mts')
 }
 test.each([
   { args: [] },

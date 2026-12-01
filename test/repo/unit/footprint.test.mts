@@ -1,12 +1,12 @@
 import { expect, test } from 'vitest'
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
-import { fileSizes } from '../../../scripts/repo/bench/filesize.mts'
+import { fileSizes } from '../../../scripts/bench/filesize.mts'
 import {
   median,
   positiveInteger,
   summarize,
-} from '../../../scripts/repo/bench/footprint/shared.mts'
-import { fuzzInvocation } from '../../../scripts/repo/fuzz.mts'
+} from '../../../scripts/bench/footprint/shared.mts'
+import { fuzzInvocation } from '../../../scripts/fuzz.mts'
 
 test('memory summaries retain noise and compute even-sample medians without changing samples', () => {
   const values = [9, -2, 5, 1]

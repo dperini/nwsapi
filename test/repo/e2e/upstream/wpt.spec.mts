@@ -35,11 +35,11 @@ import { getSection } from './sections.mts'
 import {
   pageContentType,
   pageSource,
-} from '../../../../scripts/repo/check/wpt/source/inspect.mts'
-import { isAgent } from '../../../../scripts/repo/lib/is-agent.mts'
+} from '../../../../scripts/check/wpt/source/inspect.mts'
+import { isAgent } from '../../../../scripts/lib/is-agent.mts'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-import { REPO_ROOT as repoRoot } from '../../../../scripts/repo/lib/paths.mts'
+import { REPO_ROOT as repoRoot } from '../../../../scripts/lib/paths.mts'
 const nwsapiSource = readFileSync(path.join(repoRoot, 'dist/nwsapi.js'), 'utf8')
 const legacyModule = readFileSync(
   path.join(repoRoot, 'dist/modules/nwsapi-legacy.js'),
@@ -243,7 +243,7 @@ for (const entry of manifest) {
     expect(response, `no HTTP response for ${entry.path}`).not.toBeNull()
     expect(
       response!.ok(),
-      `HTTP ${response!.status()} for ${entry.path} — is scripts/repo/serve.mts the server on port 8000?`,
+      `HTTP ${response!.status()} for ${entry.path} — is scripts/serve.mts the server on port 8000?`,
     ).toBe(true)
 
     // Installation is verified by method identity, independently of the

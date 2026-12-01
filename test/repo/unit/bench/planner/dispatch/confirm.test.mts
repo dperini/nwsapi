@@ -98,30 +98,29 @@ vi.mock('node:fs', () => ({
     return 'build'
   },
 }))
-vi.mock('../../../../../../scripts/repo/bench/footprint/shared.mts', () => ({
+vi.mock('../../../../../../scripts/bench/footprint/shared.mts', () => ({
   provenance: () => ({ jsdom: 'fixture' }),
   sha256: () => 'hash',
 }))
-vi.mock('../../../../../../scripts/repo/bench/planner/has/power.mts', () => ({
+vi.mock('../../../../../../scripts/bench/planner/has/power.mts', () => ({
   checkedPower: () => 'AC',
 }))
+vi.mock('../../../../../../scripts/bench/planner/has/variants.mts', () => ({
+  baselinePath: () => '/baseline',
+}))
 vi.mock(
-  '../../../../../../scripts/repo/bench/planner/has/variants.mts',
-  () => ({ baselinePath: () => '/baseline' }),
-)
-vi.mock(
-  '../../../../../../scripts/repo/bench/planner/dispatch/variants.mts',
+  '../../../../../../scripts/bench/planner/dispatch/variants.mts',
   () => ({ dispatchBundle: () => 'dispatch' }),
 )
 vi.mock(
-  '../../../../../../scripts/repo/bench/planner/dispatch/specialize.mts',
+  '../../../../../../scripts/bench/planner/dispatch/specialize.mts',
   () => ({ splitDispatchBundle: () => 'split' }),
 )
 vi.mock(
-  '../../../../../../scripts/repo/bench/planner/dispatch/fixtures.mts',
+  '../../../../../../scripts/bench/planner/dispatch/fixtures.mts',
   () => ({ split: (family: string) => family }),
 )
-vi.mock('../../../../../../scripts/repo/bench/planner/measure.mts', () => {
+vi.mock('../../../../../../scripts/bench/planner/measure.mts', () => {
   const measure = async (
     selected: Array<{ id: string; family: string }>,
     sources: string[],
@@ -139,7 +138,7 @@ vi.mock('../../../../../../scripts/repo/bench/planner/measure.mts', () => {
     measureJsdom: measure,
   }
 })
-vi.mock('../../../../../../scripts/repo/bench/planner/has/evidence.mts', () => {
+vi.mock('../../../../../../scripts/bench/planner/has/evidence.mts', () => {
   function routeFor(index: number) {
     if (state.fault === 'route') {
       return 'bad'
@@ -192,7 +191,7 @@ vi.mock('../../../../../../scripts/repo/bench/planner/has/evidence.mts', () => {
   }
 })
 async function load() {
-  return import('../../../../../../scripts/repo/bench/planner/dispatch/confirm.mts')
+  return import('../../../../../../scripts/bench/planner/dispatch/confirm.mts')
 }
 
 test('confirmation checks parity, selects qualified holdouts and measures cache and split variants independently', async () => {

@@ -14,7 +14,7 @@ vi.mock('@vitest/coverage-v8/dist/provider.js', () => ({
     }
   },
 }))
-import { createV8CoverageModule } from '../../../../scripts/fleet/cover/v8-provider.mts'
+import { createV8CoverageModule } from '../../../../scripts/cover/v8-provider.mts'
 
 test('coverage of original bytes disables Vite transformations for file URLs and relative paths', async () => {
   const file = path.resolve('fixture/runtime.js')

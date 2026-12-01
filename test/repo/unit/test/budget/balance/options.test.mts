@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 import {
   parseBalanceArgs,
   parseDuration,
-} from '../../../../../../scripts/fleet/test/budget/balance/options.mts'
+} from '../../../../../../scripts/test/budget/balance/options.mts'
 
 const base = ['-r', 'results.json', '--budget', '10s', '--elapsed', '69.08s']
 

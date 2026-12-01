@@ -26,20 +26,20 @@ vi.mock('node:fs', async importOriginal => ({
 vi.mock('node:child_process', () => ({
   spawnSync: vi.fn(() => state.spawnResult),
 }))
-vi.mock('../../../../scripts/repo/external-tools.mts', () => ({
+vi.mock('../../../../scripts/external-tools.mts', () => ({
   TOOL_BIN: '/tools/bin',
   managedNodeEntry: () => '/tools/bin/node.exe',
   toolExecutable: (name: string) => `/tools/${name}`,
   toolVersions: () => ({ node: '26.12.1', pnpm: '12.14.0' }),
 }))
-vi.mock('../../../../scripts/repo/lib/paths.mts', () => ({
+vi.mock('../../../../scripts/lib/paths.mts', () => ({
   REPO_ROOT: '/repo',
 }))
-vi.mock('../../../../scripts/repo/setup/firewall.mts', () => ({
+vi.mock('../../../../scripts/setup/firewall.mts', () => ({
   posixShim: state.wrapper,
   windowsShim: state.wrapper,
 }))
-vi.mock('../../../../scripts/repo/setup/manager.mts', () => ({
+vi.mock('../../../../scripts/setup/manager.mts', () => ({
   cachedToolchain: vi.fn(() => true),
   managedEnvironment: vi.fn(() => ({})),
 }))
@@ -49,7 +49,7 @@ import {
   verifiedWrapper,
   wrapperStatus,
   wrapperDifference,
-} from '../../../../scripts/repo/setup/diagnostics.mts'
+} from '../../../../scripts/setup/diagnostics.mts'
 
 afterEach(() => {
   vi.unstubAllGlobals()

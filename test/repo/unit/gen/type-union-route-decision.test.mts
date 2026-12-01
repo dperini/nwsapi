@@ -7,7 +7,7 @@ import { transformSync } from '@swc/core'
 import {
   renderTypeUnionRouteDecision,
   writeTypeUnionRouteDecision,
-} from '../../../../scripts/repo/gen/type-union-route-decision.mts'
+} from '../../../../scripts/gen/type-union-route-decision.mts'
 
 const repository = path.resolve('.')
 const input = path.join(
@@ -114,7 +114,7 @@ test('generation rejects model data without a guarded route expression', async (
 
 test('CLI rejects invalid formatting without writing an output', async () => {
   vi.resetModules()
-  vi.doMock('../../../../scripts/repo/lib/run-node.mts', () => ({
+  vi.doMock('../../../../scripts/lib/run-node.mts', () => ({
     isMainModule: () => true,
   }))
   vi.doMock('oxfmt', () => ({
@@ -122,10 +122,10 @@ test('CLI rejects invalid formatting without writing an output', async () => {
   }))
   try {
     await expect(
-      import('../../../../scripts/repo/gen/type-union-route-decision.mts'),
+      import('../../../../scripts/gen/type-union-route-decision.mts'),
     ).rejects.toThrow()
   } finally {
     vi.doUnmock('oxfmt')
-    vi.doUnmock('../../../../scripts/repo/lib/run-node.mts')
+    vi.doUnmock('../../../../scripts/lib/run-node.mts')
   }
 })

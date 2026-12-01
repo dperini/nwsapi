@@ -3,7 +3,7 @@
 New to these measurements? Start with the [performance work guide](guide.md)
 for the meaning of baseline, candidate build, warm query, and memory mode.
 
-Use the harnesses in `scripts/repo/bench/compare/` to compare two saved engine builds. Both variants use the same fixture, measurement code, and installed dependencies within each runtime. Node uses `jsdom`. Chromium uses its native DOM. Compare variants within a runtime, and report Node and browser results separately.
+Use the harnesses in `scripts/bench/compare/` to compare two saved engine builds. Both variants use the same fixture, measurement code, and installed dependencies within each runtime. Node uses `jsdom`. Chromium uses its native DOM. Compare variants within a runtime, and report Node and browser results separately.
 
 The repository pins `mitata` through the dependency catalog. Existing selector and cache benchmarks already use it. The earlier `result-arrays` experiments used custom timing loops. Their records remain useful historical evidence, but their measurement settings differ from these harnesses.
 
@@ -12,10 +12,10 @@ The repository pins `mitata` through the dependency catalog. Existing selector a
 Save the baseline build under `os.tmpdir()` before changing the source. Build the candidate into `dist/`. Supply absolute paths for saved builds. The examples use `/tmp/before.cjs` as a placeholder for that saved baseline.
 
 ```sh
-node scripts/repo/bench/compare/node.mts --baseline /tmp/before.cjs --output assets/repo/bench/comparison-node-timing.json
-node scripts/repo/bench/compare/browser/timing.mts --baseline /tmp/before.cjs --output assets/repo/bench/comparison-browser-timing.json
-node --expose-gc scripts/repo/bench/compare/node.mts --baseline /tmp/before.cjs --mode memory --output assets/repo/bench/comparison-node-memory.json
-node scripts/repo/bench/compare/browser/timing.mts --baseline /tmp/before.cjs --mode memory --output assets/repo/bench/comparison-browser-memory.json
+node scripts/bench/compare/node.mts --baseline /tmp/before.cjs --output assets/repo/bench/comparison-node-timing.json
+node scripts/bench/compare/browser/timing.mts --baseline /tmp/before.cjs --output assets/repo/bench/comparison-browser-timing.json
+node --expose-gc scripts/bench/compare/node.mts --baseline /tmp/before.cjs --mode memory --output assets/repo/bench/comparison-node-memory.json
+node scripts/bench/compare/browser/timing.mts --baseline /tmp/before.cjs --mode memory --output assets/repo/bench/comparison-browser-memory.json
 ```
 
 Run these commands serially. Timing and memory probes belong in separate processes because heap reads, forced collections, and allocation sampling change the workload. Browser memory mode enables exposed GC and precise heap information only for that run. All browser resources are served through local Playwright routes, without fetching a benchmark dependency from a CDN.
@@ -40,8 +40,8 @@ The ancestor scenario keeps 256 candidate elements under a shared ancestor. Its 
 Run the retention commands separately from timing and allocation measurements:
 
 ```sh
-node --expose-gc scripts/repo/bench/compare/retention.mts --baseline /tmp/before.cjs --rounds 3 --output assets/repo/bench/retention-node.json
-node scripts/repo/bench/has/memory.mts --baseline /tmp/before.cjs --rounds 3 --output assets/repo/bench/retention-browser.json
+node --expose-gc scripts/bench/compare/retention.mts --baseline /tmp/before.cjs --rounds 3 --output assets/repo/bench/retention-node.json
+node scripts/bench/has/memory.mts --baseline /tmp/before.cjs --rounds 3 --output assets/repo/bench/retention-browser.json
 ```
 
 Both commands retain an engine while populating 512 relative plans, adding 8192 plans, and adding another 8192 plans. They then remove the anchor, release the most recent public query scope, and check weak references to the anchor and a child. Four forced collections cross task boundaries before each heap reading. The final stage clears the engine caches. Node reads whole-process V8 heap, while Chromium reads whole-page V8 heap. Absolute totals include the runtime and DOM implementation.
@@ -86,4 +86,4 @@ Use `--baseline` and `--candidate` with the same path for a control run. That me
 
 Store generated reports under `assets/repo/bench/` and record conclusions in the performance journal. Preserve noisy and unfavorable results. Changing the harness, timer isolation, GC mode, fixture, or batch size starts a new comparison series. Do not silently replace older custom-loop measurements with `mitata` values on existing charts.
 
-Generate `assets/repo/bench/validation-summary.json` with `node scripts/repo/bench/compare/report.mts`. It reads the saved `validation-*-timing.json` files and uses the shared comparison helper. It preserves round IDs and input hashes. The paired relative change is `(candidate - baseline) / baseline`. Negative values mean lower cost. The median paired change can differ from the ratio of the two aggregate medians.
+Generate `assets/repo/bench/validation-summary.json` with `node scripts/bench/compare/report.mts`. It reads the saved `validation-*-timing.json` files and uses the shared comparison helper. It preserves round IDs and input hashes. The paired relative change is `(candidate - baseline) / baseline`. Negative values mean lower cost. The median paired change can differ from the ratio of the two aggregate medians.

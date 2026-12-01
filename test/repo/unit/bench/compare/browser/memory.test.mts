@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import type { CDPSession, Page } from '@playwright/test'
 import { test, vi } from 'vitest'
-import { profileBrowserMemory } from '../../../../../../scripts/repo/bench/compare/browser/memory.mts'
+import { profileBrowserMemory } from '../../../../../../scripts/bench/compare/browser/memory.mts'
 
 test('browser memory sampling rotates queries, includes discarded objects and groups repeated allocation frames', async () => {
   const calls = [0, 0]

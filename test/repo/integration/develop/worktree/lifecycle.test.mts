@@ -14,13 +14,13 @@ import { afterEach, expect, test } from 'vitest'
 import {
   claimWorktree,
   lockWorktree,
-} from '../../../../../scripts/repo/develop/worktree/lease.mts'
+} from '../../../../../scripts/develop/worktree/lease.mts'
 import {
   parseWorktreeInventory,
   sweepWorktrees,
-} from '../../../../../scripts/repo/develop/worktree/sweep.mts'
-import { foldPathForCompare } from '../../../../../scripts/repo/lib/paths.mts'
-import { createVersionCheckout } from '../../../../../scripts/repo/develop/version/select.mts'
+} from '../../../../../scripts/develop/worktree/sweep.mts'
+import { foldPathForCompare } from '../../../../../scripts/lib/paths.mts'
+import { createVersionCheckout } from '../../../../../scripts/develop/version/select.mts'
 
 interface ManagedCheckout {
   root: string

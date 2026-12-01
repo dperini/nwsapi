@@ -7,10 +7,10 @@ const state = vi.hoisted(() => ({
   argv: [] as string[],
   exitCode: 0,
 }))
-vi.mock('../../../scripts/repo/review/unit.mts', () => ({
+vi.mock('../../../scripts/review/unit.mts', () => ({
   runLocalUnitReview: state.localUnit,
 }))
-vi.mock('../../../scripts/repo/lib/test-budget.mts', () => ({
+vi.mock('../../../scripts/lib/test-budget.mts', () => ({
   runBudgeted: state.run,
   testBudget: state.budget,
 }))
@@ -51,7 +51,7 @@ afterEach(() => {
 })
 
 test('the default command runs the full local unit shard plan', async () => {
-  await import('../../../scripts/repo/test.mts')
+  await import('../../../scripts/test.mts')
   expect(state.localUnit).toHaveBeenCalledOnce()
   expect(state.budget).not.toHaveBeenCalled()
   expect(state.run).not.toHaveBeenCalled()
@@ -59,7 +59,7 @@ test('the default command runs the full local unit shard plan', async () => {
 
 test('the all command shards unit tests before its normal integration lane', async () => {
   state.argv.push('all')
-  await import('../../../scripts/repo/test.mts')
+  await import('../../../scripts/test.mts')
   expect(state.localUnit).toHaveBeenCalledOnce()
   expect(state.budget).toHaveBeenCalledExactlyOnceWith('integration', false)
   expect(state.run).toHaveBeenCalledExactlyOnceWith(
@@ -77,7 +77,7 @@ test('the all command shards unit tests before its normal integration lane', asy
 
 test('all coverage runs isolate tier reports and forward runner options', async () => {
   state.argv.push('all', '--coverage', '--reporter=dot')
-  await import('../../../scripts/repo/test.mts')
+  await import('../../../scripts/test.mts')
   expect(state.run.mock.calls.map(call => call[2])).toEqual([
     'unit',
     'integration',
@@ -93,7 +93,7 @@ test('all coverage runs isolate tier reports and forward runner options', async 
 
 test('upstream selects Playwright and does not add Vitest coverage flags', async () => {
   state.argv.push('upstream', '--coverage')
-  await import('../../../scripts/repo/test.mts')
+  await import('../../../scripts/test.mts')
   expect(state.run.mock.calls[0]![0]).toEqual([
     'node_modules/@playwright/test/cli.js',
     'test',
@@ -106,14 +106,14 @@ test('upstream selects Playwright and does not add Vitest coverage flags', async
 test('a failed tier sets the exit status and stops following tiers', async () => {
   state.argv.push('all')
   state.run.mockResolvedValue(7)
-  await import('../../../scripts/repo/test.mts')
+  await import('../../../scripts/test.mts')
   expect(state.exitCode).toBe(7)
   expect(state.run).toHaveBeenCalledOnce()
 })
 
 test('unsupported tiers fail before starting a runner', async () => {
   state.argv.push('unknown')
-  await expect(import('../../../scripts/repo/test.mts')).rejects.toBeInstanceOf(
+  await expect(import('../../../scripts/test.mts')).rejects.toBeInstanceOf(
     Error,
   )
   expect(state.run).not.toHaveBeenCalled()
@@ -127,9 +127,9 @@ test.each(['--help', '-h'])(
     const exit = vi.spyOn(process, 'exit').mockImplementation(() => {
       throw Object.assign(new Error('exit fixture'), { code: 'ERR_TEST_EXIT' })
     })
-    await expect(
-      import('../../../scripts/repo/test.mts'),
-    ).rejects.toMatchObject({ code: 'ERR_TEST_EXIT' })
+    await expect(import('../../../scripts/test.mts')).rejects.toMatchObject({
+      code: 'ERR_TEST_EXIT',
+    })
     expect(exit).toHaveBeenCalledWith(0)
     expect(state.run).not.toHaveBeenCalled()
   },
@@ -141,7 +141,7 @@ test('describes the runner as structured JSON without starting tests', async () 
   vi.spyOn(process, 'exit').mockImplementation(() => {
     throw Object.assign(new Error('exit fixture'), { code: 'ERR_TEST_EXIT' })
   })
-  await expect(import('../../../scripts/repo/test.mts')).rejects.toMatchObject({
+  await expect(import('../../../scripts/test.mts')).rejects.toMatchObject({
     code: 'ERR_TEST_EXIT',
   })
   expect(JSON.parse(log.mock.calls[0]![0] as string)).toMatchObject({
@@ -154,6 +154,6 @@ test('describes the runner as structured JSON without starting tests', async () 
 
 test('JSON test output selects the runner JSON reporter', async () => {
   state.argv.push('integration', '--json')
-  await import('../../../scripts/repo/test.mts')
+  await import('../../../scripts/test.mts')
   expect(state.run.mock.calls[0]![0]).toContain('--reporter=json')
 })

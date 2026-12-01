@@ -63,7 +63,7 @@ test('allocation profiler accounts for compiler descendant allocations and close
       '--sampling-interval',
       '256',
     ]
-    await import('../../../../scripts/repo/bench/allocation-profile.mts')
+    await import('../../../../scripts/bench/allocation-profile.mts')
     const report = JSON.parse(
       readFileSync(path.join(directory, 'summary.json'), 'utf8'),
     )
@@ -97,12 +97,12 @@ test('allocation profiler accounts for compiler descendant allocations and close
       '1',
     ]
     await assert.rejects(
-      import('../../../../scripts/repo/bench/allocation-profile.mts'),
+      import('../../../../scripts/bench/allocation-profile.mts'),
     )
     assert.equal(state.disconnect.mock.calls.length, 2)
     vi.resetModules()
     process.argv = [original[0]!, 'allocation-profile.mts', '--iterations', '1']
-    await import('../../../../scripts/repo/bench/allocation-profile.mts')
+    await import('../../../../scripts/bench/allocation-profile.mts')
     const defaults = JSON.parse(log.mock.calls.at(-1)![0] as string)
     assert.equal(defaults.sampling.samplingInterval, 512)
     assert.equal(defaults.iterations, 1)
@@ -115,7 +115,7 @@ test('allocation profiler accounts for compiler descendant allocations and close
       vi.resetModules()
       process.argv = [original[0]!, 'allocation-profile.mts', options[index]!]
       await assert.rejects(
-        import('../../../../scripts/repo/bench/allocation-profile.mts'),
+        import('../../../../scripts/bench/allocation-profile.mts'),
         { code: 'FIXTURE_EXIT' },
       )
     }

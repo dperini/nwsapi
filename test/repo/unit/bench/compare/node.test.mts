@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test, vi } from 'vitest'
-import type * as Fixture from '../../../../../scripts/repo/bench/compare/fixture.mts'
+import type * as Fixture from '../../../../../scripts/bench/compare/fixture.mts'
 const state = vi.hoisted(() => ({
   badFixture: false,
   config: {} as Record<string, unknown>,
@@ -29,7 +29,7 @@ const state = vi.hoisted(() => ({
   ),
 }))
 vi.mock(
-  '../../../../../scripts/repo/bench/compare/fixture.mts',
+  '../../../../../scripts/bench/compare/fixture.mts',
   async importOriginal => {
     const actual = await importOriginal<typeof Fixture>()
     return {
@@ -39,15 +39,15 @@ vi.mock(
     }
   },
 )
-vi.mock('../../../../../scripts/repo/bench/compare/options.mts', () => ({
+vi.mock('../../../../../scripts/bench/compare/options.mts', () => ({
   options: () => state.config,
   metadata: () => ({ fixture: true }),
   writeReport: state.write,
 }))
-vi.mock('../../../../../scripts/repo/bench/compare/timing.mts', () => ({
+vi.mock('../../../../../scripts/bench/compare/timing.mts', () => ({
   compareTiming: state.timing,
 }))
-vi.mock('../../../../../scripts/repo/bench/ancestor/memory.mts', () => ({
+vi.mock('../../../../../scripts/bench/ancestor/memory.mts', () => ({
   profileAncestorMemory: state.memory,
 }))
 
@@ -73,7 +73,7 @@ test('Node comparison checks native result identities and keeps memory work sepa
   vi.spyOn(console, 'log').mockImplementation(() => {})
   const load = async () => {
     vi.resetModules()
-    await import('../../../../../scripts/repo/bench/compare/node.mts')
+    await import('../../../../../scripts/bench/compare/node.mts')
   }
   try {
     await load()

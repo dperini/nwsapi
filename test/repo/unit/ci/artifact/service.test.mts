@@ -5,7 +5,7 @@ import {
   artifactPost,
   readArtifactService,
   requireHttps,
-} from '../../../../../scripts/repo/ci/artifact/service.mts'
+} from '../../../../../scripts/ci/artifact/service.mts'
 
 const token =
   'header.' +

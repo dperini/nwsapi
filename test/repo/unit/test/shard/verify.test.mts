@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { parseUnitShardVerifyArgs } from '../../../../../scripts/repo/test/shard/verify.mts'
+import { parseUnitShardVerifyArgs } from '../../../../../scripts/test/shard/verify.mts'
 
 test('shard verification accepts its report directory', () => {
   expect(parseUnitShardVerifyArgs(['--directory', 'reports'])).toEqual({

@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { main } from '../../../../../scripts/repo/git/followup/run.mts'
+import { main } from '../../../../../scripts/git/followup/run.mts'
 
 test('help exits without scheduling work', async () => {
   const log = vi.spyOn(console, 'log').mockImplementation(() => {})

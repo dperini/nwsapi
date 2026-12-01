@@ -5,13 +5,13 @@ vi.mock('node:fs', async importOriginal => ({
   ...(await importOriginal()),
   readFileSync: state.read,
 }))
-vi.mock('../../../../../scripts/repo/lib/run-node.mts', () => ({
+vi.mock('../../../../../scripts/lib/run-node.mts', () => ({
   isMainModule: () => state.main,
 }))
 import {
   main,
   runBalance,
-} from '../../../../../scripts/fleet/test/budget/balance.mts'
+} from '../../../../../scripts/test/budget/balance.mts'
 
 const originalArgs = process.argv
 const originalExitCode = process.exitCode
@@ -113,13 +113,13 @@ test.each(['--help', '-h'])(
     vi.resetModules()
     state.main = true
     process.argv = ['node', 'balance.mts', flag]
-    await import('../../../../../scripts/fleet/test/budget/balance.mts')
+    await import('../../../../../scripts/test/budget/balance.mts')
     expect(state.read).not.toHaveBeenCalled()
   },
 )
 test('CLI assigns the measured exit status', async () => {
   vi.resetModules()
   state.main = true
-  await import('../../../../../scripts/fleet/test/budget/balance.mts')
+  await import('../../../../../scripts/test/budget/balance.mts')
   expect(process.exitCode).toBe(0)
 })

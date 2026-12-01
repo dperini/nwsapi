@@ -5,7 +5,7 @@ import { afterEach, test, vi } from 'vitest'
 import type {
   NativeContext,
   NativeGlobals,
-} from '../../../../../scripts/repo/bench/native/host.mts'
+} from '../../../../../scripts/bench/native/host.mts'
 
 const state = vi.hoisted(() => ({
   values: {
@@ -20,7 +20,7 @@ const state = vi.hoisted(() => ({
   launch: vi.fn(),
   page: vi.fn(),
 }))
-vi.mock('../../../../../scripts/repo/lib/cli/arguments.mts', () => ({
+vi.mock('../../../../../scripts/lib/cli/arguments.mts', () => ({
   parseCliArgs: () => ({ values: state.values, positionals: [] }),
 }))
 vi.mock('node:fs', async importOriginal => ({
@@ -29,10 +29,10 @@ vi.mock('node:fs', async importOriginal => ({
   mkdirSync: state.mkdir,
 }))
 vi.mock('@playwright/test', () => ({ chromium: { launch: state.launch } }))
-vi.mock('../../../../../scripts/repo/browser.mts', () => ({
+vi.mock('../../../../../scripts/browser.mts', () => ({
   browserLaunchOptions: () => ({ executablePath: '/fixture/chrome' }),
 }))
-vi.mock('../../../../../scripts/repo/bench/native/host.mts', () => ({
+vi.mock('../../../../../scripts/bench/native/host.mts', () => ({
   nativeSources: async () => ({ competitorBundleSha256: 'bundle' }),
   nativePage: state.page,
 }))
@@ -114,7 +114,7 @@ async function run(failure: 'none' | 'heap' | 'query' | 'roots' = 'none') {
   vi.stubGlobal('window', host)
   vi.spyOn(console, 'log').mockImplementation(() => {})
   try {
-    await import('../../../../../scripts/repo/bench/native/memory.mts')
+    await import('../../../../../scripts/bench/native/memory.mts')
     return { close, page, session }
   } finally {
     assert.equal(close.mock.calls.length, state.values.help ? 0 : 1)

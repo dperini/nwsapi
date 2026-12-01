@@ -2,19 +2,16 @@ import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import { test, vi } from 'vitest'
 
-vi.mock(
-  '../../../../../../scripts/repo/bench/planner/has/instrument.mts',
-  () => ({
-    replaceFunction: (source: string) => source,
-    routeBundle: (
-      source: string,
-      _route: string,
-      _instrument: boolean,
-      decision: string,
-    ) => `${source}\nfunction route(anchors,witnesses) { return ${decision}; }`,
-  }),
-)
-import { dispatchBundle } from '../../../../../../scripts/repo/bench/planner/dispatch/variants.mts'
+vi.mock('../../../../../../scripts/bench/planner/has/instrument.mts', () => ({
+  replaceFunction: (source: string) => source,
+  routeBundle: (
+    source: string,
+    _route: string,
+    _instrument: boolean,
+    decision: string,
+  ) => `${source}\nfunction route(anchors,witnesses) { return ${decision}; }`,
+}))
+import { dispatchBundle } from '../../../../../../scripts/bench/planner/dispatch/variants.mts'
 
 const source = `var plan={plannerMask:0,denseInverse:false};
 function plannerMask(engine, anchor, witness) { return 0; }

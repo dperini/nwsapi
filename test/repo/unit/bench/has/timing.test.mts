@@ -69,7 +69,7 @@ vi.mock('node:inspector/promises', () => ({
     }
   },
 }))
-vi.mock('../../../../../scripts/repo/bench/timing.mts', () => ({
+vi.mock('../../../../../scripts/bench/timing.mts', () => ({
   median: (values: number[]) => values[0],
 }))
 const argv = process.argv.slice()
@@ -87,7 +87,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 async function run() {
-  await import('../../../../../scripts/repo/bench/has/timing.mts')
+  await import('../../../../../scripts/bench/has/timing.mts')
 }
 test.each(['none', 'present', 'empty'])(
   'records real ordered existence queries and profile %s',

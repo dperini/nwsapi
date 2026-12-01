@@ -38,7 +38,7 @@ test('Node heap runner validates retained query workloads, writes snapshots and 
   const run = async (args: string[]) => {
     vi.resetModules()
     process.argv = [original[0]!, 'heap-snapshot.mts', ...args]
-    await import('../../../../scripts/repo/bench/heap-snapshot.mts')
+    await import('../../../../scripts/bench/heap-snapshot.mts')
   }
   try {
     await run([

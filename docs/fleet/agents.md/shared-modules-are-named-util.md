@@ -14,6 +14,6 @@ The [code-style rules](code-style.md) explain how to name exported symbols. The 
 
 ## Enforcement
 
-The check is `scripts/fleet/check/shared-modules-are-named-util.mts`. It checks repeated directory names, helper suffixes, and mixed utility spellings. It reads the full tracked tree to detect mixed spellings even when other checks use a changed-file scope.
+The check is `scripts/check/shared-modules-are-named-util.mts`. It checks repeated directory names, helper suffixes, and mixed utility spellings. It reads the full tracked tree to detect mixed spellings even when other checks use a changed-file scope.
 
 Review the purpose of a module before renaming it. Update its imports and callers with the move. The check does not choose between a specific subject name and a utility filename.

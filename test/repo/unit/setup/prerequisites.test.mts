@@ -3,8 +3,8 @@ import {
   requiredCommands,
   checkPrerequisites,
   resolvePowerShell,
-} from '../../../../scripts/repo/setup/prerequisites.mts'
-import type { PrerequisiteProbe } from '../../../../scripts/repo/setup/prerequisites.mts'
+} from '../../../../scripts/setup/prerequisites.mts'
+import type { PrerequisiteProbe } from '../../../../scripts/setup/prerequisites.mts'
 
 test('prerequisites match archive formats and native extraction commands', () => {
   expect(requiredCommands(['tool', 'npm.tgz'], 'linux')).toEqual(['git', 'tar'])
@@ -71,7 +71,7 @@ test('PowerShell timeout reports a retry without suggesting installation', () =>
     }),
   }))
   expect(() => checkPrerequisites([resolvePowerShell()], run)).toThrow(
-    'timed out after 30000ms. Retry node scripts/repo/setup/bootstrap.mts.',
+    'timed out after 30000ms. Retry node scripts/setup/bootstrap.mts.',
   )
 })
 

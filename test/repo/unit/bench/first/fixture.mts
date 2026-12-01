@@ -43,11 +43,11 @@ vi.mock('node:os', async original => {
     },
   }
 })
-vi.mock('../../../../../scripts/repo/bench/documents.mts', () => ({
+vi.mock('../../../../../scripts/bench/documents.mts', () => ({
   components: () =>
     '<div class="card"><button class="primary" data-testid="button"></button><input class="input"></div><div class="card"><button></button></div>',
 }))
-vi.mock('../../../../../scripts/repo/bench/timing.mts', () => ({
+vi.mock('../../../../../scripts/bench/timing.mts', () => ({
   sample: state.sample,
   sampleFresh: state.fresh,
   timingEngine: { name: 'fixture', version: '1' },
@@ -114,7 +114,7 @@ export async function invoke(name: string, args: string[]) {
   const argv = process.argv
   process.argv = [argv[0]!, `/first/${name}.mts`, ...args]
   try {
-    await import(`../../../../../scripts/repo/bench/first/${name}.mts`)
+    await import(`../../../../../scripts/bench/first/${name}.mts`)
   } finally {
     process.argv = argv
   }

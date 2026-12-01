@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { collectPackumentFailures } from '../../../../scripts/repo/lib/taze-output.mts'
+import { collectPackumentFailures } from '../../../../scripts/lib/taze-output.mts'
 test('registry failure formats deduplicate and sort package identities', () => {
   expect(
     collectPackumentFailures(

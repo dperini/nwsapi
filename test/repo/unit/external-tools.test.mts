@@ -25,11 +25,11 @@ import {
   managedNodeEntry,
   toolExecutable,
   resolveToolRoot,
-} from '../../../scripts/repo/external-tools.mts'
-import { writeFirewallShim } from '../../../scripts/repo/setup/firewall.mts'
-import { verifiedWrapper } from '../../../scripts/repo/setup/diagnostics.mts'
-import type { ExternalTools } from '../../../scripts/repo/external-tools.mts'
-import { normalizePath } from '../../../scripts/repo/lib/paths.mts'
+} from '../../../scripts/external-tools.mts'
+import { writeFirewallShim } from '../../../scripts/setup/firewall.mts'
+import { verifiedWrapper } from '../../../scripts/setup/diagnostics.mts'
+import type { ExternalTools } from '../../../scripts/external-tools.mts'
+import { normalizePath } from '../../../scripts/lib/paths.mts'
 
 test('tool identities and state metadata use deterministic pinned paths', () => {
   const state = JSON.parse(toolchainState())
@@ -98,10 +98,10 @@ test('symlink-preserved module imports derive canonical Windows tool paths', () 
   symlinkSync(repository, alias, symlinkType)
   try {
     const pathsUrl = pathToFileURL(
-      path.join(alias, 'scripts/repo/lib/paths.mts'),
+      path.join(alias, 'scripts/lib/paths.mts'),
     ).href
     const toolsUrl = pathToFileURL(
-      path.join(alias, 'scripts/repo/external-tools.mts'),
+      path.join(alias, 'scripts/external-tools.mts'),
     ).href
     const script = [
       "Object.defineProperty(process, 'platform', { value: 'win32' })",
@@ -243,7 +243,7 @@ test('semantic pins remain checked independently of schema validation', async ()
   vi.resetModules()
   try {
     const { checkExternalTools: check } =
-      await import('../../../scripts/repo/external-tools.mts')
+      await import('../../../scripts/external-tools.mts')
     for (const field of ['origin', 'package', 'python', 'project'] as const) {
       const data = structuredClone(manifest)
       data.tools.pytorch[field] = 'invalid'
@@ -259,18 +259,18 @@ test('semantic pins remain checked independently of schema validation', async ()
 })
 
 test('direct tool configuration verification prints pinned versions', async () => {
-  vi.doMock('../../../scripts/repo/lib/run-node.mts', () => ({
+  vi.doMock('../../../scripts/lib/run-node.mts', () => ({
     isMainModule: (url: string) => url.endsWith('/external-tools.mts'),
   }))
   vi.resetModules()
   const log = vi.spyOn(console, 'log').mockImplementation(() => {})
   try {
-    await import('../../../scripts/repo/external-tools.mts')
+    await import('../../../scripts/external-tools.mts')
     expect(JSON.parse(log.mock.calls[0]?.[0] as string).node).toBe(
       manifest.tools.node.version,
     )
   } finally {
-    vi.doUnmock('../../../scripts/repo/lib/run-node.mts')
+    vi.doUnmock('../../../scripts/lib/run-node.mts')
     vi.resetModules()
   }
 })

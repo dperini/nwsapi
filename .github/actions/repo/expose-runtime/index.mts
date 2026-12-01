@@ -1,3 +1,3 @@
-import { exposeRuntime } from '../../../../scripts/repo/ci/runtime.mts'
+import { exposeRuntime } from '../../../../scripts/ci/runtime.mts'
 
 exposeRuntime()

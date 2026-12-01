@@ -7,8 +7,8 @@ import {
   stageRelease,
   reserveBurn,
   STAGE_OPERATIONS,
-} from '../../../../scripts/repo/release/pipeline.mts'
-import type { CommandRunner } from '../../../../scripts/repo/lib/command.mts'
+} from '../../../../scripts/release/pipeline.mts'
+import type { CommandRunner } from '../../../../scripts/lib/command.mts'
 import {
   COMMIT,
   RECEIPT,

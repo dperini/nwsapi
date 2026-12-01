@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, rmSync, readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test } from 'vitest'
-import { markTransformedProcess } from '../../../../scripts/fleet/cover/process.mts'
+import { markTransformedProcess } from '../../../../scripts/cover/process.mts'
 
 test('only coverage sessions mark their transformed test processes', () => {
   expect(markTransformedProcess(undefined)).toBeUndefined()

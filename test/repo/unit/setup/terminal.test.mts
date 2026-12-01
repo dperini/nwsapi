@@ -2,7 +2,7 @@ import {
   TASKS,
   REVIEW_TASKS,
   taskDisplayCommand,
-} from '../../../../scripts/repo/develop/actions.mts'
+} from '../../../../scripts/develop/actions.mts'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { mkdir, access } from 'node:fs/promises'
@@ -282,7 +282,7 @@ test('v3 setup help and wizard match the optimized terminal gallery snapshots', 
     expect(screen).toContain('Usage: pnpm run go [')
     expect(screen).toContain('pnpm run go --help')
     expect(screen).toContain('pnpm run setup:tools')
-    expect(screen).toContain('scripts/repo/setup/bootstrap.mts')
+    expect(screen).toContain('scripts/setup/bootstrap.mts')
     expect(screen).toContain('\n\n  --voiceover')
     expect(screen).toMatch(/--voiceover\s+Opt in/)
     expect(screen).toMatch(/--dry-run\s+List planned/)

@@ -1,18 +1,18 @@
 import { JSDOM } from 'jsdom'
 import type * as Fs from 'node:fs'
-import type * as SummaryChart from '../../../../scripts/repo/bench/summary-chart.mts'
+import type * as SummaryChart from '../../../../scripts/bench/summary-chart.mts'
 import { expect, test, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({ write: vi.fn(), refresh: vi.fn() }))
 vi.mock('node:fs', async original => ({
   ...(await original<typeof Fs>()),
   writeFileSync: mocks.write,
 }))
-vi.mock('../../../../scripts/repo/gen/chart-references.mts', () => ({
+vi.mock('../../../../scripts/gen/chart-references.mts', () => ({
   refreshChartReferences: mocks.refresh,
 }))
 
 test('hero and first-match charts use aligned production measurements', async () => {
-  await import('../../../../scripts/repo/gen/readme-performance.mts')
+  await import('../../../../scripts/gen/readme-performance.mts')
   expect(mocks.write).toHaveBeenCalledTimes(2)
   expect(
     mocks.write.mock.calls.map(([url]) => url.pathname.split('/').at(-1)),
@@ -44,7 +44,7 @@ test('rejects non-browser measurements before publishing charts', async () => {
     },
   }))
   await expect(
-    import('../../../../scripts/repo/gen/readme-performance.mts'),
+    import('../../../../scripts/gen/readme-performance.mts'),
   ).rejects.toThrow()
   expect(mocks.write).not.toHaveBeenCalled()
   vi.doUnmock('node:fs')
@@ -68,14 +68,11 @@ test('charts honestly represent a slower, larger candidate', async () => {
       return JSON.stringify(data)
     },
   }))
-  vi.doMock(
-    '../../../../scripts/repo/bench/summary-chart.mts',
-    async original => ({
-      ...(await original<typeof SummaryChart>()),
-      geometricSpeedup: () => 0.5,
-    }),
-  )
-  await import('../../../../scripts/repo/gen/readme-performance.mts')
+  vi.doMock('../../../../scripts/bench/summary-chart.mts', async original => ({
+    ...(await original<typeof SummaryChart>()),
+    geometricSpeedup: () => 0.5,
+  }))
+  await import('../../../../scripts/gen/readme-performance.mts')
   const dom = new JSDOM(mocks.write.mock.calls[1]![1], {
     contentType: 'image/svg+xml',
   })
@@ -84,5 +81,5 @@ test('charts honestly represent a slower, larger candidate', async () => {
   )
   dom.window.close()
   vi.doUnmock('node:fs')
-  vi.doUnmock('../../../../scripts/repo/bench/summary-chart.mts')
+  vi.doUnmock('../../../../scripts/bench/summary-chart.mts')
 })

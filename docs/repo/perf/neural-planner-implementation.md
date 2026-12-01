@@ -105,7 +105,7 @@ if (
 }
 ```
 
-`scripts/repo/bench/planner/has/variants.mts` currently substitutes `true` for
+`scripts/bench/planner/has/variants.mts` currently substitutes `true` for
 only `witnesses.length > anchors.length * 2`. For a dense plain-class case
 inside the retained bounds, the remaining expression is false. The supposed
 forward variant therefore continues into inverse marking. This contaminates
@@ -169,25 +169,25 @@ Follow the existing naming, complexity, formatting, and test-tier conventions.
 | `src/core/compile/guards.mts`                     | Existing fixed predicate ordering                      |
 | `src/core/compile/resolver.mts`                   | Resolver compilation and cache integration             |
 | `src/core/state/types.mts`                        | `BulkHasPlan` and query plan types                     |
-| `scripts/repo/bench/planner/has/variants.mts`     | Benchmark bundle modification                          |
-| `scripts/repo/bench/planner/has/run.mts`          | Collection orchestration and provenance                |
-| `scripts/repo/bench/planner/has/fixtures.mts`     | Existing synthetic and page fixtures                   |
-| `scripts/repo/bench/planner/measure.mts`          | Shared browser and `jsdom` timing                      |
-| `scripts/repo/bench/planner/compare.mts`          | New pure evaluation math, if needed                    |
-| `scripts/repo/bench/planner/has/contract.mts`     | New benchmark route contract and vectors               |
-| `scripts/repo/bench/planner/has/instrument.mts`   | New AST edits and untimed route evidence               |
-| `scripts/repo/bench/planner/neural/export.mts`    | Measurement to training dataset conversion             |
-| `scripts/repo/pytorch/neural_train.py`     | Retired PyTorch training entrypoint                    |
-| `scripts/repo/pytorch/adaptive_data.py`    | Training data loading and feature encoding             |
-| `scripts/repo/pytorch/adaptive_policy.py`  | PyTorch model and JavaScript export                    |
-| `scripts/repo/bench/planner/neural/evaluate.py`   | New metrics and model selection helpers                |
-| `scripts/repo/bench/planner/neural/oracle.mts`    | New diagnostics using recorded measurements            |
-| `scripts/repo/pytorch/neural_parity.py`   | PyTorch versus JavaScript parity check                 |
-| `scripts/repo/bench/planner/neural/parity.mts`    | JavaScript parity check                                |
-| `scripts/repo/bench/planner/neural/inference.mts` | Standalone decision overhead diagnostic                |
-| `scripts/repo/bench/planner/neural/confirm.mts`   | New integrated candidate confirmation                  |
-| `scripts/repo/bench/planner/neural/report.mts`    | Generated HTML from recorded results                   |
-| `scripts/repo/bench/planner/adaptive/`            | Experimental continuation collection and evaluation  |
+| `scripts/bench/planner/has/variants.mts`     | Benchmark bundle modification                          |
+| `scripts/bench/planner/has/run.mts`          | Collection orchestration and provenance                |
+| `scripts/bench/planner/has/fixtures.mts`     | Existing synthetic and page fixtures                   |
+| `scripts/bench/planner/measure.mts`          | Shared browser and `jsdom` timing                      |
+| `scripts/bench/planner/compare.mts`          | New pure evaluation math, if needed                    |
+| `scripts/bench/planner/has/contract.mts`     | New benchmark route contract and vectors               |
+| `scripts/bench/planner/has/instrument.mts`   | New AST edits and untimed route evidence               |
+| `scripts/bench/planner/neural/export.mts`    | Measurement to training dataset conversion             |
+| `scripts/pytorch/neural_train.py`     | Retired PyTorch training entrypoint                    |
+| `scripts/pytorch/adaptive_data.py`    | Training data loading and feature encoding             |
+| `scripts/pytorch/adaptive_policy.py`  | PyTorch model and JavaScript export                    |
+| `scripts/bench/planner/neural/evaluate.py`   | New metrics and model selection helpers                |
+| `scripts/bench/planner/neural/oracle.mts`    | New diagnostics using recorded measurements            |
+| `scripts/pytorch/neural_parity.py`   | PyTorch versus JavaScript parity check                 |
+| `scripts/bench/planner/neural/parity.mts`    | JavaScript parity check                                |
+| `scripts/bench/planner/neural/inference.mts` | Standalone decision overhead diagnostic                |
+| `scripts/bench/planner/neural/confirm.mts`   | New integrated candidate confirmation                  |
+| `scripts/bench/planner/neural/report.mts`    | Generated HTML from recorded results                   |
+| `scripts/bench/planner/adaptive/`            | Experimental continuation collection and evaluation  |
 | `docs/repo/perf/journal.md`                       | Commands, outcomes, limitations, commit references     |
 
 Do not create every proposed file immediately. Create each when its owning
@@ -452,10 +452,10 @@ Existing commands can be used with an explicit new directory after repair:
 ```sh
 pnpm run build
 NWSAPI_REQUIRE_AC=1 NWSAPI_PLANNER_ROUNDS=11 NWSAPI_PLANNER_MILLISECONDS=20 \
-  node scripts/repo/run.mts scripts/repo/bench/planner/has/run.mts \
+  node scripts/run.mts scripts/bench/planner/has/run.mts \
   collect assets/repo/bench/planner-has-2026-10-05-r1
 
-node scripts/repo/run.mts scripts/repo/bench/planner/neural/export.mts \
+node scripts/run.mts scripts/bench/planner/neural/export.mts \
   assets/repo/bench/planner-has-2026-10-05-r1 \
   assets/repo/bench/planner-neural-2026-10-05-r1
 ```
@@ -877,7 +877,7 @@ that lookup or discover that forward work is expensive enough to justify it.
 The possible gain comes from a different execution sequence as well as a
 better choice. Measure both contributions independently.
 
-Implement the first prototype under `scripts/repo/bench/planner/adaptive/`
+Implement the first prototype under `scripts/bench/planner/adaptive/`
 as an experimental bundle. Use the AST variant builder to install the
 experimental bulk implementation and any narrowly required helpers. Preserve
 the unmodified build as the baseline. Keep all candidate source and generation
@@ -1162,7 +1162,7 @@ Example focused invocation for existing tests:
 
 ```sh
 pnpm run build
-node scripts/repo/run.mts node_modules/vitest/vitest.mjs run \
+node scripts/run.mts node_modules/vitest/vitest.mjs run \
   --config .config/repo/vitest.config.mts \
   test/repo/unit/has-plans.test.mts \
   test/repo/unit/optimizer-nesting.test.mts

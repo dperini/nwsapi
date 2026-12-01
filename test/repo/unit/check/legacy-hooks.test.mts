@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { checkLegacyHooks } from '../../../../scripts/repo/check/legacy-hooks.mts'
+import { checkLegacyHooks } from '../../../../scripts/check/legacy-hooks.mts'
 
 const legacy = `
 function createLegacyHooks() {}

@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { loadHybridCarrier } from '../../../../../../scripts/repo/cli/ui/native/carrier.mts'
+import { loadHybridCarrier } from '../../../../../../scripts/cli/ui/native/carrier.mts'
 
 const target = { platform: 'linux', arch: 'x64', libc: 'glibc' } as const
 

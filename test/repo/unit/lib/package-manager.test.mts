@@ -3,7 +3,7 @@ import {
   invokingPackageManager,
   invokedByForeignPackageManager,
   foreignPackageManagerMessage,
-} from '../../../../scripts/repo/lib/package-manager.mts'
+} from '../../../../scripts/lib/package-manager.mts'
 
 afterEach(() => vi.unstubAllEnvs())
 test.each(['npm', 'pnpm', 'aube', 'bun', 'vlt', 'yarn'])(

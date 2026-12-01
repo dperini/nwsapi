@@ -1,4 +1,4 @@
-import { browserLaunchOptions } from '../../../scripts/repo/browser.mts'
+import { browserLaunchOptions } from '../../../scripts/browser.mts'
 /* global document, window */
 // ^ the page.evaluate() callbacks below run inside Chromium, not in Node.
 import fs from 'node:fs'

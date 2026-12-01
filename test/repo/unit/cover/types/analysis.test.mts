@@ -107,7 +107,7 @@ vi.mock('@maschwenk/tsrs/unstable/sync', () => ({
     }
   },
 }))
-import { measureNativeTypeCoverage } from '../../../../../scripts/repo/cover/types/analysis.mts'
+import { measureNativeTypeCoverage } from '../../../../../scripts/cover/types/analysis.mts'
 function type(flags = 0, error = false): FixtureType {
   return { flags, isErrorType: () => error }
 }

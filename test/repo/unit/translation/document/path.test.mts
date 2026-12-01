@@ -13,7 +13,7 @@ import {
   documentAliases,
   isTranslatableDocument,
   resolveTranslationDocument,
-} from '../../../../../scripts/repo/translation/document/path.mts'
+} from '../../../../../scripts/translation/document/path.mts'
 
 test('translatable document predicate accepts only source repository Markdown', () => {
   expect(isTranslatableDocument('README.md')).toBe(true)

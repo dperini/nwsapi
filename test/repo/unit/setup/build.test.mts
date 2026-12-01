@@ -4,8 +4,8 @@ import type { existsSync } from 'node:fs'
 import {
   buildReadiness,
   buildRequiredFiles,
-} from '../../../../scripts/repo/setup/build.mts'
-import { currentOpenTuiTarget } from '../../../../scripts/repo/cli/ui/target.mts'
+} from '../../../../scripts/setup/build.mts'
+import { currentOpenTuiTarget } from '../../../../scripts/cli/ui/target.mts'
 
 test('build readiness checks code and host assets with native paths', () => {
   const exists = vi.fn<typeof existsSync>(() => true)

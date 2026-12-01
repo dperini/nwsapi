@@ -1,19 +1,19 @@
 import { expect, test } from 'vitest'
-import { discoverTasks } from '../../../scripts/repo/lib/task.mts'
-import { checkCode } from '../../../scripts/repo/check.mts'
-import { fixCode } from '../../../scripts/repo/fix.mts'
+import { discoverTasks } from '../../../scripts/lib/task.mts'
+import { checkCode } from '../../../scripts/check.mts'
+import { fixCode } from '../../../scripts/fix.mts'
 import {
   updateArgs,
   updateDependencies,
-} from '../../../scripts/repo/dependency/update.mts'
-import { collectPackumentFailures } from '../../../scripts/repo/lib/taze-output.mts'
+} from '../../../scripts/dependency/update.mts'
+import { collectPackumentFailures } from '../../../scripts/lib/taze-output.mts'
 import {
   toForwardSlashes,
   SVG_CHECK_SCRIPT_PATH,
   FORMAT_SCRIPT_PATH,
   LINT_SCRIPT_PATH,
   TAZE_CLI_PATH,
-} from '../../../scripts/repo/lib/paths.mts'
+} from '../../../scripts/lib/paths.mts'
 
 function recorder() {
   const calls: Array<[string, string[]]> = []

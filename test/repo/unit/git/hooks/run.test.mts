@@ -1,13 +1,13 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import path from 'node:path'
-import { TOOL_BIN } from '../../../../../scripts/repo/external-tools.mts'
+import { TOOL_BIN } from '../../../../../scripts/external-tools.mts'
 import {
   configureHookEnvironment,
   parseChangedPaths,
   parsePushRefs,
   runPrePush,
   type PushHookDependencies,
-} from '../../../../../scripts/repo/git/hooks/run.mts'
+} from '../../../../../scripts/git/hooks/run.mts'
 
 function pushHarness(
   responses: Record<string, { status: number; stdout: string }>,

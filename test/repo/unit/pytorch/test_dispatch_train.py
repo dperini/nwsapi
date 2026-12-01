@@ -171,5 +171,5 @@ class DispatchTrainTests(unittest.TestCase):
     def test_entrypoint_reports_missing_required_arguments_by_exit_code(self):
         with patch.object(sys, "argv", ["dispatch_train.py"]), contextlib.redirect_stderr(io.StringIO()):
             with self.assertRaises(SystemExit) as error:
-                runpy.run_path(str(ROOT / "scripts/repo/pytorch/dispatch_train.py"), run_name="__main__")
+                runpy.run_path(str(ROOT / "scripts/pytorch/dispatch_train.py"), run_name="__main__")
         self.assertEqual(error.exception.code, 2)

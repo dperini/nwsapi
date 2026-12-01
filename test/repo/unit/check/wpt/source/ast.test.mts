@@ -2,14 +2,14 @@ import { parse } from 'acorn'
 import { JSDOM } from 'jsdom'
 import path from 'node:path'
 import { expect, test } from 'vitest'
-import { normalizePath } from '../../../../../../scripts/repo/lib/paths.mts'
+import { normalizePath } from '../../../../../../scripts/lib/paths.mts'
 import {
   namedTest,
   scriptPage,
   testName,
   walkAst,
   wptFile,
-} from '../../../../../../scripts/repo/check/wpt/source/ast.mts'
+} from '../../../../../../scripts/check/wpt/source/ast.mts'
 
 test.each(['/checkout', 'checkout', path.resolve('checkout')])(
   'resolves repository and upstream resources under %s and rejects traversal',

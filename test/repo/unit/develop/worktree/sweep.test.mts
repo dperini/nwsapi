@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import {
   candidatePathsMatch,
   parseWorktreeInventory,
-} from '../../../../../scripts/repo/develop/worktree/sweep.mts'
+} from '../../../../../scripts/develop/worktree/sweep.mts'
 
 test('parses Git worktree records with Windows line endings, spaces, and locked or detached checkouts', () => {
   expect(

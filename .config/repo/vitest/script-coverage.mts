@@ -1,3 +1,3 @@
-import { markTransformedProcess } from '../../../scripts/fleet/cover/process.mts'
+import { markTransformedProcess } from '../../../scripts/cover/process.mts'
 
 markTransformedProcess(process.env['NWSAPI_SCRIPT_COVERAGE_TRANSFORMED'])

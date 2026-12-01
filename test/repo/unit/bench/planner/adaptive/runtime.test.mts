@@ -9,7 +9,7 @@ import {
   adaptiveHas,
   forwardTo,
   inverseSuffix,
-} from '../../../../../../scripts/repo/bench/planner/adaptive/runtime.mts'
+} from '../../../../../../scripts/bench/planner/adaptive/runtime.mts'
 
 function plan(filtered: boolean): BulkHasPlan {
   return {

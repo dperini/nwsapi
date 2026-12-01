@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { parse } from 'css-tree'
 import { test } from 'vitest'
-import defaults, { presets } from '../../../../scripts/repo/bench/presets.mts'
+import defaults, { presets } from '../../../../scripts/bench/presets.mts'
 
 test('legacy benchmark presets remain valid selector lists across every named group', () => {
   assert.equal(defaults, presets)

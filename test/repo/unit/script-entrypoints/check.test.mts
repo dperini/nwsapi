@@ -14,7 +14,7 @@ import {
   inspectEntrypointSource,
   runnerTargets,
   unexportedTopLevelFunctions,
-} from '../../../../scripts/repo/script-entrypoints/check.mts'
+} from '../../../../scripts/script-entrypoints/check.mts'
 
 const directories: string[] = []
 afterEach(() => {
@@ -22,20 +22,20 @@ afterEach(() => {
     rmSync(directory, { recursive: true, force: true }),
   )
   directories.length = 0
-  vi.doUnmock('../../../../scripts/repo/lib/paths.mts')
-  vi.doUnmock('../../../../scripts/repo/lib/run-node.mts')
+  vi.doUnmock('../../../../scripts/lib/paths.mts')
+  vi.doUnmock('../../../../scripts/lib/run-node.mts')
   vi.doUnmock('@ultrathink/acorn.rs.wasm')
   vi.resetModules()
 })
 function fixture(scripts: Record<string, string> | undefined) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-entrypoint-'))
   directories.push(root)
-  mkdirSync(path.join(root, 'scripts/repo/nested'), { recursive: true })
+  mkdirSync(path.join(root, 'scripts/nested'), { recursive: true })
   writeFileSync(path.join(root, 'package.json'), JSON.stringify({ scripts }))
   return root
 }
 function source(root: string, file: string, content: string) {
-  writeFileSync(path.join(root, 'scripts/repo', file), content)
+  writeFileSync(path.join(root, 'scripts', file), content)
 }
 test('AST inspection distinguishes structural help and guarded execution', () => {
   expect(
@@ -67,15 +67,13 @@ test('script helpers must be exported for direct tests', () => {
 test('shell command tokenization preserves quoting and detects unfinished quotes', () => {
   expect(
     runnerTargets(
-      "node 'scripts/repo/run.mts' \"scripts/repo/a.mts\"; echo ignored && node scripts/repo/run.mts 'scripts/repo/b.mts'",
+      "node 'scripts/run.mts' \"scripts/a.mts\"; echo ignored && node scripts/run.mts 'scripts/b.mts'",
     ),
-  ).toEqual(['scripts/repo/a.mts', 'scripts/repo/b.mts'])
-  expect(
-    runnerTargets('node scripts/repo/run.mts "scripts/repo/a\\\"b.mts"'),
-  ).toEqual(['scripts/repo/a"b.mts'])
-  expect(() =>
-    runnerTargets('node scripts/repo/run.mts "scripts/repo/a\\'),
-  ).toThrow()
+  ).toEqual(['scripts/a.mts', 'scripts/b.mts'])
+  expect(runnerTargets('node scripts/run.mts "scripts/a\\\"b.mts"')).toEqual([
+    'scripts/a"b.mts',
+  ])
+  expect(() => runnerTargets('node scripts/run.mts "scripts/a\\')).toThrow()
   expect(runnerTargets('echo ')).toEqual([])
 })
 
@@ -101,7 +99,7 @@ test('inspection tolerates missing AST properties and reports non-Error parse fa
   }))
   vi.resetModules()
   const module =
-    await import('../../../../scripts/repo/script-entrypoints/check.mts')
+    await import('../../../../scripts/script-entrypoints/check.mts')
   expect(module.inspectEntrypointSource('fixture')).toEqual({
     guarded: false,
     help: false,
@@ -113,13 +111,13 @@ test('inspection tolerates missing AST properties and reports non-Error parse fa
 
 test('CLI reports invalid targets and returns a failing status', async () => {
   const root = fixture({
-    missing: 'node scripts/repo/run.mts scripts/repo/missing.mts',
+    missing: 'node scripts/run.mts scripts/missing.mts',
   })
-  vi.doMock('../../../../scripts/repo/lib/paths.mts', async original => ({
+  vi.doMock('../../../../scripts/lib/paths.mts', async original => ({
     ...(await original<object>()),
     REPO_ROOT: root,
   }))
-  vi.doMock('../../../../scripts/repo/lib/run-node.mts', () => ({
+  vi.doMock('../../../../scripts/lib/run-node.mts', () => ({
     isMainModule: (url: string) =>
       url.endsWith('/script-entrypoints/check.mts'),
   }))
@@ -130,7 +128,7 @@ test('CLI reports invalid targets and returns a failing status', async () => {
   const error = vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.resetModules()
   try {
-    await import('../../../../scripts/repo/script-entrypoints/check.mts')
+    await import('../../../../scripts/script-entrypoints/check.mts')
     expect(error).toHaveBeenCalledOnce()
     expect(process.exitCode).toBe(1)
   } finally {
@@ -140,8 +138,8 @@ test('CLI reports invalid targets and returns a failing status', async () => {
 })
 test('package targets and otherwise guarded scripts share a sorted inventory', () => {
   const root = fixture({
-    z: 'node scripts/repo/run.mts scripts/repo/a.mts',
-    a: 'node scripts/repo/run.mts scripts/repo/a.mts',
+    z: 'node scripts/run.mts scripts/a.mts',
+    a: 'node scripts/run.mts scripts/a.mts',
   })
   source(root, 'a.mts', 'export const a=1')
   source(
@@ -151,19 +149,19 @@ test('package targets and otherwise guarded scripts share a sorted inventory', (
   )
   source(root, 'notes.txt', 'not code')
   symlinkSync(
-    path.join(root, 'scripts/repo/a.mts'),
-    path.join(root, 'scripts/repo/alias.mts'),
+    path.join(root, 'scripts/a.mts'),
+    path.join(root, 'scripts/alias.mts'),
   )
   expect(checkScriptEntrypoints(root)).toEqual({
     entrypoints: [
       {
-        file: 'scripts/repo/a.mts',
+        file: 'scripts/a.mts',
         packageScripts: ['a', 'z'],
         guarded: false,
         help: false,
       },
       {
-        file: 'scripts/repo/nested/b.mts',
+        file: 'scripts/nested/b.mts',
         packageScripts: [],
         guarded: true,
         help: true,
@@ -174,10 +172,10 @@ test('package targets and otherwise guarded scripts share a sorted inventory', (
 })
 test('missing, escaping and invalid modules produce discovery failures', () => {
   const root = fixture({
-    missing: 'node scripts/repo/run.mts scripts/repo/missing.mts',
-    escape: 'node scripts/repo/run.mts ../outside.mts',
-    dependency: 'node scripts/repo/run.mts node_modules/tool.mts',
-    other: 'node scripts/repo/run.mts script.js',
+    missing: 'node scripts/run.mts scripts/missing.mts',
+    escape: 'node scripts/run.mts ../outside.mts',
+    dependency: 'node scripts/run.mts node_modules/tool.mts',
+    other: 'node scripts/run.mts script.js',
   })
   source(root, 'bad.mts', 'const =')
   expect(discoverScriptEntrypoints(root).errors).toHaveLength(3)
@@ -194,17 +192,17 @@ test.each([
   { args: [] },
   { args: ['--check'] },
 ])('CLI accepts options %j', async ({ args }) => {
-  const root = fixture({ a: 'node scripts/repo/run.mts scripts/repo/a.mts' })
+  const root = fixture({ a: 'node scripts/run.mts scripts/a.mts' })
   source(
     root,
     'a.mts',
     "if(isMainModule(import.meta.url)){args.includes('--help')}",
   )
-  vi.doMock('../../../../scripts/repo/lib/paths.mts', async original => ({
+  vi.doMock('../../../../scripts/lib/paths.mts', async original => ({
     ...(await original<object>()),
     REPO_ROOT: root,
   }))
-  vi.doMock('../../../../scripts/repo/lib/run-node.mts', () => ({
+  vi.doMock('../../../../scripts/lib/run-node.mts', () => ({
     isMainModule: (url: string) =>
       url.endsWith('/script-entrypoints/check.mts'),
   }))
@@ -213,7 +211,7 @@ test.each([
   const log = vi.spyOn(console, 'log').mockImplementation(() => {})
   vi.resetModules()
   try {
-    await import('../../../../scripts/repo/script-entrypoints/check.mts')
+    await import('../../../../scripts/script-entrypoints/check.mts')
     expect(log).toHaveBeenCalledOnce()
   } finally {
     process.argv = argv

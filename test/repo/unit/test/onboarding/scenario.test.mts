@@ -10,14 +10,14 @@ import {
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { managedPnpmLauncherPath } from '../../../../../scripts/repo/test/onboarding/readme/commands.mts'
+import { managedPnpmLauncherPath } from '../../../../../scripts/test/onboarding/readme/commands.mts'
 import {
   runJourney,
   runPlainSetupPreview,
   verifyBuildOutputs,
   type BuildInventory,
   type CommandOutput,
-} from '../../../../../scripts/repo/test/onboarding/scenario.mts'
+} from '../../../../../scripts/test/onboarding/scenario.mts'
 
 const fixtureBuildInventory: BuildInventory = async checkout => {
   const { packageFiles } = await import(
@@ -32,37 +32,27 @@ const discovery = {
   tasks: [
     {
       id: 'setup',
-      execution: ['node', 'scripts/repo/develop/run.mts', '--task', 'setup'],
+      execution: ['node', 'scripts/develop/run.mts', '--task', 'setup'],
     },
     {
       id: 'guide',
-      execution: ['node', 'scripts/repo/develop/run.mts', '--task', 'guide'],
+      execution: ['node', 'scripts/develop/run.mts', '--task', 'guide'],
     },
     {
       id: 'review',
-      execution: ['node', 'scripts/repo/develop/run.mts', '--task', 'review'],
+      execution: ['node', 'scripts/develop/run.mts', '--task', 'review'],
     },
     {
       id: 'ci:local',
-      execution: ['node', 'scripts/repo/develop/run.mts', '--task', 'ci:local'],
+      execution: ['node', 'scripts/develop/run.mts', '--task', 'ci:local'],
     },
     {
       id: 'setup:check',
-      execution: [
-        'node',
-        'scripts/repo/develop/run.mts',
-        '--task',
-        'setup:check',
-      ],
+      execution: ['node', 'scripts/develop/run.mts', '--task', 'setup:check'],
     },
     {
       id: 'voiceover',
-      execution: [
-        'node',
-        'scripts/repo/develop/run.mts',
-        '--task',
-        'voiceover',
-      ],
+      execution: ['node', 'scripts/develop/run.mts', '--task', 'voiceover'],
     },
   ],
 }
@@ -142,7 +132,7 @@ test('expected pre-setup failure preserves its required exit code without extra 
 
   expect(phases).toEqual([
     'harness task discovery',
-    'scripts/repo/develop/run.mts --task setup:check',
+    'scripts/develop/run.mts --task setup:check',
   ])
   expect(beforeSetup).toHaveBeenCalledOnce()
 })
@@ -259,7 +249,7 @@ test.each([true, false])(
       ).toHaveLength(installed ? 1 : 0)
       expect(
         phases.filter(
-          phase => phase === 'scripts/repo/develop/run.mts --task setup',
+          phase => phase === 'scripts/develop/run.mts --task setup',
         ),
       ).toHaveLength(installed ? 0 : 1)
       expect(phases).toContain('package manifest and export check')

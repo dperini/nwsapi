@@ -1,13 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { expect, test, vi } from 'vitest'
-import { REPO_ROOT } from '../../../../scripts/repo/lib/paths.mts'
+import { REPO_ROOT } from '../../../../scripts/lib/paths.mts'
 import {
   bootstrapPlan,
   describeBootstrap,
   main,
   runCoreSetup,
-} from '../../../../scripts/repo/setup/bootstrap.mts'
+} from '../../../../scripts/setup/bootstrap.mts'
 
 test('bootstrap dry-run lists tool, install, preparation, and output paths', () => {
   const result = bootstrapPlan()
@@ -59,17 +59,17 @@ test('bootstrap setup rejects Node versions below the applicable security releas
 
 test('zero-dependency onboarding and discovery entrypoints avoid static node_modules runtime imports', () => {
   const entrypoints = [
-    'scripts/repo/setup/bootstrap.mts',
-    'scripts/repo/setup/tools.mts',
-    'scripts/repo/setup/doctor.mts',
-    'scripts/repo/setup/prepare.mts',
-    'scripts/repo/setup/node-preflight.mts',
-    'scripts/repo/develop/run.mts',
-    'scripts/repo/develop/voiceover.mts',
-    'scripts/repo/clean.mts',
-    'scripts/repo/run.mts',
-    'scripts/repo/test/onboarding/ci.mts',
-    'scripts/repo/test/onboarding/plan.mts',
+    'scripts/setup/bootstrap.mts',
+    'scripts/setup/tools.mts',
+    'scripts/setup/doctor.mts',
+    'scripts/setup/prepare.mts',
+    'scripts/setup/node-preflight.mts',
+    'scripts/develop/run.mts',
+    'scripts/develop/voiceover.mts',
+    'scripts/clean.mts',
+    'scripts/run.mts',
+    'scripts/test/onboarding/ci.mts',
+    'scripts/test/onboarding/plan.mts',
   ]
   const importPattern =
     /^\s*(?:import|export)\s+(?!type\b)[\s\S]*?\sfrom\s+['"]([^'"]+)['"]/gm

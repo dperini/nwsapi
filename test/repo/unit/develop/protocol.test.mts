@@ -1,14 +1,14 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { TASKS, ALL_TASKS } from '../../../../scripts/repo/develop/actions.mts'
+import { TASKS, ALL_TASKS } from '../../../../scripts/develop/actions.mts'
 import {
   developerDescription,
   parseOptions,
   printJsonTasks,
   runTask,
-} from '../../../../scripts/repo/develop/protocol.mts'
+} from '../../../../scripts/develop/protocol.mts'
 
 const execute = vi.hoisted(() => vi.fn())
-vi.mock('../../../../scripts/repo/develop/execute.mts', () => ({
+vi.mock('../../../../scripts/develop/execute.mts', () => ({
   executeTask: execute,
 }))
 
@@ -103,7 +103,7 @@ test('VoiceOver helper is a direct explicit control command', () => {
   const log = vi.spyOn(console, 'log').mockImplementation(() => {})
   printJsonTasks()
   const result = JSON.parse(log.mock.calls[0]![0])
-  expect(task.command).toEqual(['node', 'scripts/repo/develop/voiceover.mts'])
+  expect(task.command).toEqual(['node', 'scripts/develop/voiceover.mts'])
   const voiceover = result.tasks.find(
     (candidate: { id: string }) => candidate.id === 'voiceover',
   )

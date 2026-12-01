@@ -3,7 +3,7 @@ import { compileFunction } from 'node:vm'
 import { JSDOM } from 'jsdom'
 import { test, vi } from 'vitest'
 const state = vi.hoisted(() => ({ closed: vi.fn() }))
-vi.mock('../../../../../../scripts/repo/browser.mts', () => ({
+vi.mock('../../../../../../scripts/browser.mts', () => ({
   browserLaunchOptions: () => ({ executablePath: '/fixture/chrome' }),
 }))
 vi.mock('@playwright/test', () => ({
@@ -28,7 +28,7 @@ vi.mock('@playwright/test', () => ({
     },
   },
 }))
-import { browserEvidence } from '../../../../../../scripts/repo/bench/planner/has/evidence.mts'
+import { browserEvidence } from '../../../../../../scripts/bench/planner/has/evidence.mts'
 const source =
   'let calls=0;function factory(){return{select:(selector,document)=>{calls+=1;return Array.from(document.querySelectorAll(selector))}}}factory.resetTrace=()=>{calls=0};factory.trace=()=>({entries:0,inverse:0,forward:0,resolver:0,empty:0,decisions:0,facts:null,features:null,route:"ineligible",calls});module.exports=factory;'
 const entry = {

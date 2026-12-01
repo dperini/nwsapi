@@ -1,14 +1,14 @@
 import { PassThrough } from 'node:stream'
 import type * as ChildProcess from 'node:child_process'
 import { afterEach, expect, test, vi } from 'vitest'
-import { normalizePath } from '../../../../../scripts/repo/lib/paths.mts'
+import { normalizePath } from '../../../../../scripts/lib/paths.mts'
 import {
   setupVoiceOver,
   main,
   voiceOverSetupPlan,
-} from '../../../../../scripts/repo/setup/voiceover/run.mts'
-import type { VoiceOverPreflight } from '../../../../../scripts/repo/setup/voiceover/preflight.mts'
-import type { VoiceOverRun } from '../../../../../scripts/repo/setup/voiceover/run.mts'
+} from '../../../../../scripts/setup/voiceover/run.mts'
+import type { VoiceOverPreflight } from '../../../../../scripts/setup/voiceover/preflight.mts'
+import type { VoiceOverRun } from '../../../../../scripts/setup/voiceover/run.mts'
 
 const hostCommand = vi.hoisted(() =>
   vi.fn(() => {
@@ -148,7 +148,7 @@ test('asset failure stops before machine setup and reports retry path', async ()
   expect(result.status).toBe(7)
   expect(run).toHaveBeenCalledTimes(1)
   expect(log.mock.calls.flat().join('\n')).toContain(
-    'node scripts/repo/setup/voiceover/run.mts',
+    'node scripts/setup/voiceover/run.mts',
   )
 })
 

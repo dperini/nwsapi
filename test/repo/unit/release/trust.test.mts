@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { RELEASE } from '../../../../scripts/repo/release/config.mts'
+import { RELEASE } from '../../../../scripts/release/config.mts'
 import {
   configureTrust,
   environmentPlan,
@@ -9,9 +9,9 @@ import {
   parsePublishers,
   setupEnvironment,
   trustArguments,
-} from '../../../../scripts/repo/release/trust.mts'
-import type { CommandRunner } from '../../../../scripts/repo/lib/command.mts'
-import type { Publisher } from '../../../../scripts/repo/release/trust.mts'
+} from '../../../../scripts/release/trust.mts'
+import type { CommandRunner } from '../../../../scripts/lib/command.mts'
+import type { Publisher } from '../../../../scripts/release/trust.mts'
 
 const publisher: Publisher = {
   id: 'v3',

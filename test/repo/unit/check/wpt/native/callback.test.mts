@@ -3,9 +3,9 @@ import { expect, test } from 'vitest'
 import {
   analyzeCallback,
   signalCategory,
-} from '../../../../../../scripts/repo/check/wpt/native/callback.mts'
-import { callable } from '../../../../../../scripts/repo/check/wpt/native/signals.mts'
-import { walkAst } from '../../../../../../scripts/repo/check/wpt/source/ast.mts'
+} from '../../../../../../scripts/check/wpt/native/callback.mts'
+import { callable } from '../../../../../../scripts/check/wpt/native/signals.mts'
+import { walkAst } from '../../../../../../scripts/check/wpt/source/ast.mts'
 
 function callback(source: string, helpers = '', followCalls = true) {
   const ast = parse(helpers + '\nfunction main() {' + source + '}', {

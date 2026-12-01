@@ -96,7 +96,7 @@ test('neural report applies decision overhead only to model-handled measurements
             : inference,
         ),
       )
-      await import('../../../../../../scripts/repo/bench/planner/neural/report.mts')
+      await import('../../../../../../scripts/bench/planner/neural/report.mts')
       const dom = new JSDOM(state.write.mock.calls.at(-1)![1])
       try {
         assert.equal(dom.window.document.querySelectorAll('.host').length, 2)

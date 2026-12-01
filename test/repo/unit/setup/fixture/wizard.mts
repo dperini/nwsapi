@@ -1,7 +1,7 @@
-import { REVIEW_TASKS } from '../../../../../scripts/repo/develop/actions.mts'
+import { REVIEW_TASKS } from '../../../../../scripts/develop/actions.mts'
 import { createCliRenderer } from '@opentui/core'
-import { menuContent } from '../../../../../scripts/repo/develop/menu.mts'
-import type { MenuState } from '../../../../../scripts/repo/develop/actions.mts'
+import { menuContent } from '../../../../../scripts/develop/menu.mts'
+import type { MenuState } from '../../../../../scripts/develop/actions.mts'
 
 // Fixture-only state. No task execution, tool probes, or VoiceOver calls.
 const selected = Number(process.argv[2] ?? 0)

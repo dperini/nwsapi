@@ -97,9 +97,9 @@ made. They have **not** been landed, pushed, or fully qualified:
 | `src/core/lookup/tag.mts`                | `byTags()` uses `collectionCopy()` instead of `sliceCall()` when copying each type collection | Mutation, fallback, retention, cold, and two-host confirmation |
 | `src/core/compile/type-union.mts`        | New compiler helper emits all literal type checks before namespace folding fallbacks          | Correctness coverage and two-host confirmation                 |
 | `src/core/compile/pseudo/logical.mts`    | Calls that helper for simple `:is()` / `:where()` type lists                                  | Same qualification as the helper                               |
-| `scripts/repo/bench/survey/coverage.mts` | Extends 36 comparison selectors to 68                                                         | Static checks and future workload expansion                    |
-| `scripts/repo/bench/survey/run.mts`      | Adds `--expanded`, actual power records, and refusal to overwrite existing output             | Static checks and audit of CLI compatibility                   |
-| `scripts/repo/bench/survey/union.mts`    | Measures four variants on 86 cases in both hosts                                              | Static checks, complete run, and independent repeat            |
+| `scripts/bench/survey/coverage.mts` | Extends 36 comparison selectors to 68                                                         | Static checks and future workload expansion                    |
+| `scripts/bench/survey/run.mts`      | Adds `--expanded`, actual power records, and refusal to overwrite existing output             | Static checks and audit of CLI compatibility                   |
+| `scripts/bench/survey/union.mts`    | Measures four variants on 86 cases in both hosts                                              | Static checks, complete run, and independent repeat            |
 
 The new files above are currently untracked. The built `dist/nwsapi.js`
 contains the experimental combined candidate, not the last committed runtime.
@@ -155,7 +155,7 @@ export PATH=/Users/jdalton/.nvm/versions/node/v26.10.0/bin:$PATH
 ```
 
 The system Node previously failed with a CPU-architecture mismatch. Use
-`node scripts/repo/run.mts ...` for repository scripts. The Vitest config is
+`node scripts/run.mts ...` for repository scripts. The Vitest config is
 `.config/repo/vitest.config.mts`, not `.config/vitest.config.mts`.
 
 The external comparison installation is:
@@ -467,11 +467,11 @@ After static checks and the authorized correctness checks, build once and
 freeze the candidate. These are future execution commands:
 
 ```sh
-node scripts/repo/run.mts scripts/repo/build/run.mts
-NWSAPI_REQUIRE_AC=1 node scripts/repo/run.mts scripts/repo/bench/survey/union.mts \
+node scripts/run.mts scripts/build/run.mts
+NWSAPI_REQUIRE_AC=1 node scripts/run.mts scripts/bench/survey/union.mts \
   assets/repo/bench/selector-gaps-2026-10-05-r1/baseline.cjs.gz \
   assets/repo/bench/selector-union-2026-10-05-r2
-NWSAPI_REQUIRE_AC=1 node scripts/repo/run.mts scripts/repo/bench/survey/union.mts \
+NWSAPI_REQUIRE_AC=1 node scripts/run.mts scripts/bench/survey/union.mts \
   assets/repo/bench/selector-gaps-2026-10-05-r1/baseline.cjs.gz \
   assets/repo/bench/selector-union-2026-10-05-r3 repeat
 ```
@@ -801,7 +801,7 @@ PyTorch weights can remain an experiment artifact without adding query cost.
 
 Create a new versioned dataset for multi-family decisions. Do not feed the
 old six-pipeline adaptive data into a new route schema or reinterpret its
-labels. Suggested tooling directory: `scripts/repo/bench/planner/selector/`.
+labels. Suggested tooling directory: `scripts/bench/planner/selector/`.
 
 Each row must include:
 
@@ -936,7 +936,7 @@ Keep the unchanged baseline report. After freezing a retained candidate, run
 the expanded survey against the same pinned competitor into a new file:
 
 ```sh
-NWSAPI_REQUIRE_AC=1 node scripts/repo/run.mts scripts/repo/bench/survey/run.mts \
+NWSAPI_REQUIRE_AC=1 node scripts/run.mts scripts/bench/survey/run.mts \
   --dependencies /tmp/nwsapi-audit-deps-20261003 \
   --output assets/repo/bench/selector-gaps-new/candidate-chromium.json \
   --power AC --expanded
@@ -1016,7 +1016,7 @@ Existing relevant coverage to inspect and reuse:
 Example focused command after execution/verification is authorized:
 
 ```sh
-node scripts/repo/run.mts node_modules/vitest/vitest.mjs run \
+node scripts/run.mts node_modules/vitest/vitest.mjs run \
   --config .config/repo/vitest.config.mts \
   test/repo/unit/selective-child-chain.test.mts \
   test/repo/unit/collection-snapshots.test.mts \
@@ -1029,8 +1029,8 @@ Static checks, outside timing windows:
 
 ```sh
 node node_modules/typescript/bin/tsc --project .config/tsconfig.check.json --noEmit
-node scripts/repo/run.mts scripts/repo/lint.mts
-node scripts/repo/run.mts scripts/repo/script-entrypoints/check.mts
+node scripts/run.mts scripts/lint.mts
+node scripts/run.mts scripts/script-entrypoints/check.mts
 git diff --check
 ```
 

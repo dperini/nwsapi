@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { createRoot } from 'solid-js/dist/solid.js'
-import { createLanguageTransition } from '../../../../../scripts/repo/develop/flipboard/transition.mts'
-import { FLIP_TOTAL_DURATION } from '../../../../../scripts/repo/develop/flipboard/text.mts'
+import { createLanguageTransition } from '../../../../../scripts/develop/flipboard/transition.mts'
+import { FLIP_TOTAL_DURATION } from '../../../../../scripts/develop/flipboard/text.mts'
 
 afterEach(() => {
   vi.useRealTimers()

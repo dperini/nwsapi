@@ -2,9 +2,9 @@ import { expect, test, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { runReadmeHarnessSteps } from '../../../../../../scripts/repo/test/onboarding/readme/harness.mts'
-import { managedPnpmLauncherPath } from '../../../../../../scripts/repo/test/onboarding/readme/commands.mts'
-import type { CommandOutput } from '../../../../../../scripts/repo/test/onboarding/scenario.mts'
+import { runReadmeHarnessSteps } from '../../../../../../scripts/test/onboarding/readme/harness.mts'
+import { managedPnpmLauncherPath } from '../../../../../../scripts/test/onboarding/readme/commands.mts'
+import type { CommandOutput } from '../../../../../../scripts/test/onboarding/scenario.mts'
 
 test('failed literal README readiness records doctor details before assertion', async () => {
   const checkout = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-readiness-'))
@@ -18,7 +18,7 @@ test('failed literal README readiness records doctor details before assertion', 
     ): Promise<CommandOutput> => {
       phases.push(phase)
       if (phase === 'setup diagnostics detail after readiness failure') {
-        expect(args).toEqual(['scripts/repo/setup/doctor.mts', '--details'])
+        expect(args).toEqual(['scripts/setup/doctor.mts', '--details'])
         return { code: 1, stdout: 'managed npm diagnostic', stderr: '' }
       }
       if (phase === 'literal README readiness') {

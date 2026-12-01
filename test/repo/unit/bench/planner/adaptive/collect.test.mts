@@ -14,26 +14,24 @@ vi.mock('node:fs', () => ({
   readFileSync: () => 'baseline',
   writeFileSync: state.write,
 }))
-vi.mock('../../../../../../scripts/repo/lib/run-node.mts', () => ({
+vi.mock('../../../../../../scripts/lib/run-node.mts', () => ({
   isMainModule: (url: string) =>
     state.main && url.endsWith('/adaptive/collect.mts'),
 }))
-vi.mock('../../../../../../scripts/repo/bench/footprint/shared.mts', () => ({
+vi.mock('../../../../../../scripts/bench/footprint/shared.mts', () => ({
   provenance: () => ({ jsdom: 'fixture' }),
   sha256: () => 'hash',
 }))
-vi.mock(
-  '../../../../../../scripts/repo/bench/planner/has/fixtures.mts',
-  () => ({ fixtures: () => [{ id: 'one', family: 'class', split: 'train' }] }),
-)
-vi.mock(
-  '../../../../../../scripts/repo/bench/planner/has/variants.mts',
-  () => ({ baselinePath: () => '/fixture/baseline' }),
-)
-vi.mock('../../../../../../scripts/repo/bench/planner/has/power.mts', () => ({
+vi.mock('../../../../../../scripts/bench/planner/has/fixtures.mts', () => ({
+  fixtures: () => [{ id: 'one', family: 'class', split: 'train' }],
+}))
+vi.mock('../../../../../../scripts/bench/planner/has/variants.mts', () => ({
+  baselinePath: () => '/fixture/baseline',
+}))
+vi.mock('../../../../../../scripts/bench/planner/has/power.mts', () => ({
   checkedPower: () => 'AC',
 }))
-vi.mock('../../../../../../scripts/repo/bench/planner/measure.mts', () => ({
+vi.mock('../../../../../../scripts/bench/planner/measure.mts', () => ({
   settings: state.settings,
   measureBrowser: async (...args: unknown[]) => ({
     rows: await state.measure(...args),
@@ -42,14 +40,14 @@ vi.mock('../../../../../../scripts/repo/bench/planner/measure.mts', () => ({
   measureJsdom: state.measure,
 }))
 vi.mock(
-  '../../../../../../scripts/repo/bench/planner/adaptive/variants.mts',
+  '../../../../../../scripts/bench/planner/adaptive/variants.mts',
   () => ({
     adaptiveNames: ['baseline', 'adaptive'],
     adaptiveVariants: () => ['baseline', 'adaptive'],
   }),
 )
 vi.mock(
-  '../../../../../../scripts/repo/bench/planner/adaptive/evidence.mts',
+  '../../../../../../scripts/bench/planner/adaptive/evidence.mts',
   () => ({
     nativeObservations: async () => [{ features: [1] }],
     nodeObservations: () => [{ features: state.disagree ? [2] : [1] }],
@@ -70,7 +68,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 async function module() {
-  return import('../../../../../../scripts/repo/bench/planner/adaptive/collect.mts')
+  return import('../../../../../../scripts/bench/planner/adaptive/collect.mts')
 }
 test('freezes fixtures variants and matching host observations', async () => {
   await (await module()).collectAdaptive('/fixture/output', 4)

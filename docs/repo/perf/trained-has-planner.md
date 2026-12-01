@@ -145,12 +145,12 @@ mkdir "$ac_output"
 for file in fixtures.json.gz shared-model.json chromium-training.json jsdom-training.json; do
   cp "$battery_input/$file" "$ac_output/$file"
 done
-node scripts/repo/run.mts scripts/repo/bench/planner/has/run.mts preflight "$ac_output"
-node scripts/repo/run.mts scripts/repo/bench/planner/has/run.mts confirm "$ac_output"
-node scripts/repo/run.mts scripts/repo/bench/planner/has/run.mts confirm "$ac_output" repeat
-node scripts/repo/run.mts scripts/repo/bench/planner/has/cold.mts "$NWSAPI_PLANNER_BASELINE" "$ac_output"
-node scripts/repo/run.mts scripts/repo/bench/planner/has/summary.mts "$ac_output" "$NWSAPI_PLANNER_BASELINE"
-node scripts/repo/run.mts scripts/repo/bench/planner/report.mts "$ac_output" assets/repo/bench/survey-2026-10-03/has-implementation-ac.html confirmation-repeat
+node scripts/run.mts scripts/bench/planner/has/run.mts preflight "$ac_output"
+node scripts/run.mts scripts/bench/planner/has/run.mts confirm "$ac_output"
+node scripts/run.mts scripts/bench/planner/has/run.mts confirm "$ac_output" repeat
+node scripts/run.mts scripts/bench/planner/has/cold.mts "$NWSAPI_PLANNER_BASELINE" "$ac_output"
+node scripts/run.mts scripts/bench/planner/has/summary.mts "$ac_output" "$NWSAPI_PLANNER_BASELINE"
+node scripts/run.mts scripts/bench/planner/report.mts "$ac_output" assets/repo/bench/survey-2026-10-03/has-implementation-ac.html confirmation-repeat
 ```
 
 </details>
@@ -240,17 +240,17 @@ eligibility gates and callback exclusion still apply before model dispatch.
 ```sh
 # Build f4bee05 in a separate worktree and save dist/nwsapi.js first.
 export NWSAPI_PLANNER_BASELINE=/absolute/path/to/before.cjs
-node scripts/repo/run.mts scripts/repo/bench/planner/has/run.mts collect assets/repo/bench/planner-has-2026-10-03
-node scripts/repo/run.mts scripts/repo/bench/planner/has/run.mts evaluate assets/repo/bench/planner-has-2026-10-03
-node scripts/repo/run.mts scripts/repo/bench/planner/has/run.mts preflight assets/repo/bench/planner-has-2026-10-03
+node scripts/run.mts scripts/bench/planner/has/run.mts collect assets/repo/bench/planner-has-2026-10-03
+node scripts/run.mts scripts/bench/planner/has/run.mts evaluate assets/repo/bench/planner-has-2026-10-03
+node scripts/run.mts scripts/bench/planner/has/run.mts preflight assets/repo/bench/planner-has-2026-10-03
 # Build the candidate, then compare its actual emitted runtime.
-node scripts/repo/run.mts scripts/repo/build/run.mts
-node scripts/repo/run.mts scripts/repo/bench/planner/has/run.mts confirm assets/repo/bench/planner-has-2026-10-03
-node scripts/repo/run.mts scripts/repo/bench/planner/has/run.mts confirm assets/repo/bench/planner-has-2026-10-03 repeat
-node scripts/repo/run.mts scripts/repo/bench/planner/has/cold.mts "$NWSAPI_PLANNER_BASELINE" assets/repo/bench/planner-has-2026-10-03
-node scripts/repo/run.mts scripts/repo/bench/planner/has/summary.mts assets/repo/bench/planner-has-2026-10-03 "$NWSAPI_PLANNER_BASELINE"
-node scripts/repo/run.mts scripts/repo/bench/planner/report.mts assets/repo/bench/planner-has-2026-10-03 assets/repo/bench/survey-2026-10-03/has-planner.html
-node scripts/repo/run.mts scripts/repo/bench/planner/report.mts assets/repo/bench/planner-has-2026-10-03 assets/repo/bench/survey-2026-10-03/has-implementation.html confirmation-repeat
+node scripts/run.mts scripts/build/run.mts
+node scripts/run.mts scripts/bench/planner/has/run.mts confirm assets/repo/bench/planner-has-2026-10-03
+node scripts/run.mts scripts/bench/planner/has/run.mts confirm assets/repo/bench/planner-has-2026-10-03 repeat
+node scripts/run.mts scripts/bench/planner/has/cold.mts "$NWSAPI_PLANNER_BASELINE" assets/repo/bench/planner-has-2026-10-03
+node scripts/run.mts scripts/bench/planner/has/summary.mts assets/repo/bench/planner-has-2026-10-03 "$NWSAPI_PLANNER_BASELINE"
+node scripts/run.mts scripts/bench/planner/report.mts assets/repo/bench/planner-has-2026-10-03 assets/repo/bench/survey-2026-10-03/has-planner.html
+node scripts/run.mts scripts/bench/planner/report.mts assets/repo/bench/planner-has-2026-10-03 assets/repo/bench/survey-2026-10-03/has-implementation.html confirmation-repeat
 ```
 
 Seven rounds rotate variant order. Each Chromium round batches 16 queries

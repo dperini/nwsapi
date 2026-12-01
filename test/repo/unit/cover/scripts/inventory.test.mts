@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { expect, test } from 'vitest'
-import { scriptInventory } from '../../../../../scripts/repo/cover/scripts/inventory.mts'
+import { scriptInventory } from '../../../../../scripts/cover/scripts/inventory.mts'
 import { fixture } from './fixture/input.mts'
 
 test('inventory includes nested Node scripts, generated scripts and Python trainers', () => {

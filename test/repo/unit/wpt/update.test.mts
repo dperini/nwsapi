@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type * as NodeFs from 'node:fs'
 import path from 'node:path'
-import { REPO_ROOT } from '../../../../scripts/repo/lib/paths.mts'
+import { REPO_ROOT } from '../../../../scripts/lib/paths.mts'
 import {
   releasePin,
   releaseTag,
   updateWpt,
-} from '../../../../scripts/repo/wpt/update.mts'
-import { updateDependencies } from '../../../../scripts/repo/dependency/update.mts'
-import { toForwardSlashes } from '../../../../scripts/repo/lib/paths.mts'
+} from '../../../../scripts/wpt/update.mts'
+import { updateDependencies } from '../../../../scripts/dependency/update.mts'
+import { toForwardSlashes } from '../../../../scripts/lib/paths.mts'
 
 const state = vi.hoisted(() => ({
   main: false,
@@ -45,9 +45,9 @@ vi.mock('node:fs', async importOriginal => {
     writeFileSync: state.write,
   }
 })
-vi.mock('../../../../scripts/repo/lib/run-node.mts', () => ({
+vi.mock('../../../../scripts/lib/run-node.mts', () => ({
   isMainModule: (url: string) =>
-    state.main && url.endsWith('/scripts/repo/wpt/update.mts'),
+    state.main && url.endsWith('/scripts/wpt/update.mts'),
   runNode: state.run,
 }))
 
@@ -259,7 +259,7 @@ test('the WPT update entrypoint accepts preview mode and rejects unrelated optio
   vi.resetModules()
   const request = github()
   vi.stubGlobal('fetch', request)
-  await import('../../../../scripts/repo/wpt/update.mts')
+  await import('../../../../scripts/wpt/update.mts')
   expect(request).toHaveBeenCalledTimes(2)
   expect(state.run).not.toHaveBeenCalled()
   vi.stubGlobal(
@@ -274,6 +274,6 @@ test('the WPT update entrypoint accepts preview mode and rejects unrelated optio
   )
   vi.resetModules()
   await expect(
-    import('../../../../scripts/repo/wpt/update.mts'),
+    import('../../../../scripts/wpt/update.mts'),
   ).rejects.toBeInstanceOf(Error)
 })

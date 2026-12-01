@@ -6,7 +6,7 @@ import {
   provenance,
   sha256,
   summarize,
-} from '../../../../../scripts/repo/bench/footprint/shared.mts'
+} from '../../../../../scripts/bench/footprint/shared.mts'
 
 test('memory summaries preserve finite raw samples and calculate median for even and odd rounds', () => {
   assert.equal(median([10, 1, 5]), 5)

@@ -16,7 +16,7 @@ import {
   translatePassages,
   validateModel,
   runTranslations,
-} from '../../../../scripts/repo/translation/engine.mts'
+} from '../../../../scripts/translation/engine.mts'
 
 const roots: string[] = []
 afterEach(() => {

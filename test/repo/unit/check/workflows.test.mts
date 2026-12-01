@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { parse } from 'yaml'
-import { checkInlineWorkflows } from '../../../../scripts/repo/check/workflows.mts'
+import { checkInlineWorkflows } from '../../../../scripts/check/workflows.mts'
 
 interface WorkflowStep {
   if?: string

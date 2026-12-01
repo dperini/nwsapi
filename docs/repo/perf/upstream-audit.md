@@ -30,7 +30,7 @@ The [performance journal](journal.md) preserves measurements, rejected experimen
 
 The state profile exposed disagreement with the saved `jsdom` matcher. The [reproduction report](../../../assets/repo/bench/fieldset-validity.json) resolves it: `nwsapi` agrees with Chromium. Required controls disabled by a fieldset match neither `:valid` nor `:invalid`. A populated required control inside the first legend remains enabled and matches `:valid`. The saved host matcher incorrectly includes the two disabled controls in its `:valid` result for this fixture.
 
-Run `node scripts/repo/bench/fieldset-validity.mts` to regenerate the report and assert the expected Chromium and engine identities. It records the browser version and engine hash. This closes the observed discrepancy without changing correct engine behavior or claiming a timing gain.
+Run `node scripts/bench/fieldset-validity.mts` to regenerate the report and assert the expected Chromium and engine identities. It records the browser version and engine hash. This closes the observed discrepancy without changing correct engine behavior or claiming a timing gain.
 
 ## Stopping point
 

@@ -31,7 +31,7 @@ Keep the existing promotion requirements. A synthetic improvement alone does not
 From the v3 worktree, use the pinned tools:
 
 ```sh
-PATH="$PWD/.cache/bin:$PATH" NWSAPI_REQUIRE_AC=1 node scripts/repo/run.mts scripts/repo/bench/planner/dispatch/collect.mts assets/repo/bench/planner-dispatch-crossed-2026-10-05-r1 crossed
+PATH="$PWD/.cache/bin:$PATH" NWSAPI_REQUIRE_AC=1 node scripts/run.mts scripts/bench/planner/dispatch/collect.mts assets/repo/bench/planner-dispatch-crossed-2026-10-05-r1 crossed
 ```
 
 If collection stops, use the same directory with `resume-crossed`. The collector checks that the engine, fixtures and measurement settings match before it resumes.

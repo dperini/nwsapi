@@ -19,8 +19,8 @@
 
 # Developer workflow
 
-- Discover guided tasks with `node scripts/repo/develop/run.mts --list --json`. Present the ordered choices through the harness's own interface when the user needs guidance.
-- Run a selected task with `node scripts/repo/develop/run.mts --task <id> --json`. Capture stdout as JSON and stderr as progress. Use the reported exit status and preserve existing authorization requirements.
+- Discover guided tasks with `node scripts/develop/run.mts --list --json`. Present the ordered choices through the harness's own interface when the user needs guidance.
+- Run a selected task with `node scripts/develop/run.mts --task <id> --json`. Capture stdout as JSON and stderr as progress. Use the reported exit status and preserve existing authorization requirements.
 - Keep persistent tasks in a managed session. See [the harness contract](docs/repo/development/toolchain.md#agent-harnesses) for task IDs, results, and shutdown behavior.
 - Run CI jobs and monitor their results asynchronously. Keep foreground time for implementation and bounded local checks; do not wait or poll idly for remote jobs.
 
@@ -46,7 +46,7 @@
 
 - Keep internal authored types in `.mts` files. Use `import type` and colocate types with their implementation when practical. Under `src/`, reserve `.d.ts` declarations for JavaScript loaders in `src/external/`.
 - Mirror the owning source or script path beneath the test tier. For example, `src/adapter/jsdom.mts` uses `test/repo/integration/adapter/jsdom.test.mts`. Use a behavior name for suites that cover several modules without a single owner.
-- Group repeated script prefixes under a singular directory. Keep the subject first, then name the environment or measurement. `scripts/repo/naming/check.mts` enforces the source and script layouts.
+- Group repeated script prefixes under a singular directory. Keep the subject first, then name the environment or measurement. `scripts/naming/check.mts` enforces the source and script layouts.
 
 - Follow [code style practices](docs/fleet/style/practices.md) and [comment practices](docs/fleet/style/comments.md).
 - Use braces and multiline bodies for conditionals and loops. Keep function complexity at or below 15 unless an existing, documented compatibility exception applies.

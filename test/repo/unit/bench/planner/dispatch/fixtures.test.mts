@@ -3,7 +3,7 @@ import { test } from 'vitest'
 import {
   fixtures,
   split,
-} from '../../../../../../scripts/repo/bench/planner/dispatch/fixtures.mts'
+} from '../../../../../../scripts/bench/planner/dispatch/fixtures.mts'
 import { checkFixtures } from './fixture-contract.mts'
 
 test('dispatch templates preserve observed counts and keep training families separate', () => {

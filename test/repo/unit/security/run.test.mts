@@ -17,10 +17,10 @@ import {
   scanAgentConfiguration,
   skillDirectories,
   main,
-} from '../../../../scripts/repo/security/run.mts'
-import type * as Paths from '../../../../scripts/repo/lib/paths.mts'
-import type { CommandRunner } from '../../../../scripts/repo/lib/command.mts'
-import { scannerExecutable } from '../../../../scripts/repo/setup/security.mts'
+} from '../../../../scripts/security/run.mts'
+import type * as Paths from '../../../../scripts/lib/paths.mts'
+import type { CommandRunner } from '../../../../scripts/lib/command.mts'
+import { scannerExecutable } from '../../../../scripts/setup/security.mts'
 
 test('security findings fail closed and severity matching ignores case', () => {
   expect(
@@ -53,18 +53,18 @@ test.each([false, true])(
   async available => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-security-cli-'))
     const actual = await vi.importActual<typeof Paths>(
-      '../../../../scripts/repo/lib/paths.mts',
+      '../../../../scripts/lib/paths.mts',
     )
     vi.resetModules()
-    vi.doMock('../../../../scripts/repo/lib/paths.mts', () => ({
+    vi.doMock('../../../../scripts/lib/paths.mts', () => ({
       ...actual,
       REPO_ROOT: root,
     }))
-    vi.doMock('../../../../scripts/repo/lib/command.mts', () => ({
+    vi.doMock('../../../../scripts/lib/command.mts', () => ({
       checked: () => '',
       execute: () => ({ status: 0, stdout: '{"findings":[]}', stderr: '' }),
     }))
-    vi.doMock('../../../../scripts/repo/lib/run-node.mts', () => ({
+    vi.doMock('../../../../scripts/lib/run-node.mts', () => ({
       isMainModule: (url: string) => url.endsWith('/security/run.mts'),
     }))
     const scanner = scannerExecutable(root)
@@ -80,7 +80,7 @@ test.each([false, true])(
     vi.spyOn(console, 'log').mockImplementation(() => {})
     try {
       if (available) {
-        await import('../../../../scripts/repo/security/run.mts')
+        await import('../../../../scripts/security/run.mts')
         expect(
           JSON.parse(
             readFileSync(
@@ -91,15 +91,15 @@ test.each([false, true])(
         ).toEqual({ findings: [] })
       } else {
         await expect(
-          import('../../../../scripts/repo/security/run.mts'),
+          import('../../../../scripts/security/run.mts'),
         ).rejects.toThrow()
       }
     } finally {
       process.argv = argv
       rmSync(root, { recursive: true, force: true })
-      vi.doUnmock('../../../../scripts/repo/lib/paths.mts')
-      vi.doUnmock('../../../../scripts/repo/lib/command.mts')
-      vi.doUnmock('../../../../scripts/repo/lib/run-node.mts')
+      vi.doUnmock('../../../../scripts/lib/paths.mts')
+      vi.doUnmock('../../../../scripts/lib/command.mts')
+      vi.doUnmock('../../../../scripts/lib/run-node.mts')
     }
   },
 )

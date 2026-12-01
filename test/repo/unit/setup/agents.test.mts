@@ -12,7 +12,7 @@ import {
   agentAliasPlan,
   describeAgentSetup,
   main,
-} from '../../../../scripts/repo/setup/agents.mts'
+} from '../../../../scripts/setup/agents.mts'
 
 test('agent alias plan names generated guidance destinations', () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-agent-plan-'))

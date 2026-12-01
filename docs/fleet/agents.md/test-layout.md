@@ -1,6 +1,6 @@
 # Test ownership and enforcement
 
-Each repository owns its tests under `test/repo/`. Wheelhouse distributes shared runners under `scripts/fleet/` and shared setup and helpers under `test/fleet/`. The [test layout](../testing/layout.md) explains the directories. The [testing practices](../testing/practices.md) explain how to choose assertions and fixtures.
+Each repository owns its tests under `test/repo/`. Wheelhouse distributes shared runners under `scripts/` and shared setup and helpers under `test/fleet/`. The [test layout](../testing/layout.md) explains the directories. The [testing practices](../testing/practices.md) explain how to choose assertions and fixtures.
 
 ## Keep test cases with their owner
 
@@ -26,7 +26,7 @@ Build a child's environment in this order:
 
 Run availability probes with the same isolation as the commands they precede. A version or help command may initialize caches. Verify that the required tool still runs after changing its environment. Do not accept an unexpected skip as a successful test.
 
-The module `scripts/fleet/prose/test-isolation-law.mts` defines the shared isolation clauses and `ISOLATED_ENV_VARS`. Use that module when implementing or reviewing a helper. Tools can read variables that take precedence over `HOME`, so a temporary home alone is insufficient.
+The module `scripts/prose/test-isolation-law.mts` defines the shared isolation clauses and `ISOLATED_ENV_VARS`. Use that module when implementing or reviewing a helper. Tools can read variables that take precedence over `HOME`, so a temporary home alone is insufficient.
 
 ## Use the existing enforcers
 

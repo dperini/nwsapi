@@ -4,7 +4,7 @@ import {
   hookBody,
   installGitHooks,
   type HookSetupDependencies,
-} from '../../../../scripts/repo/setup/hooks.mts'
+} from '../../../../scripts/setup/hooks.mts'
 
 type FileEntry = { body: string; symlink: boolean; regular: boolean }
 

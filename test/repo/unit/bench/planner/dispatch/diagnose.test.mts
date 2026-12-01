@@ -61,49 +61,44 @@ vi.mock('node:fs', () => ({
         })
       : 'build',
 }))
-vi.mock('../../../../../../scripts/repo/bench/footprint/shared.mts', () => ({
+vi.mock('../../../../../../scripts/bench/footprint/shared.mts', () => ({
   provenance: () => ({ jsdom: 'fixture' }),
   sha256: () => 'hash',
 }))
-vi.mock('../../../../../../scripts/repo/bench/planner/has/power.mts', () => ({
+vi.mock('../../../../../../scripts/bench/planner/has/power.mts', () => ({
   checkedPower: () => 'AC',
 }))
+vi.mock('../../../../../../scripts/bench/planner/has/variants.mts', () => ({
+  baselinePath: () => '/baseline',
+}))
+vi.mock('../../../../../../scripts/bench/planner/has/instrument.mts', () => ({
+  routeBundle: () => 'route',
+}))
 vi.mock(
-  '../../../../../../scripts/repo/bench/planner/has/variants.mts',
-  () => ({ baselinePath: () => '/baseline' }),
-)
-vi.mock(
-  '../../../../../../scripts/repo/bench/planner/has/instrument.mts',
-  () => ({ routeBundle: () => 'route' }),
-)
-vi.mock(
-  '../../../../../../scripts/repo/bench/planner/dispatch/variants.mts',
+  '../../../../../../scripts/bench/planner/dispatch/variants.mts',
   () => ({
     annotatePlannerMask: (source: string) => source,
     dispatchBundle: () => 'dispatch',
   }),
 )
 vi.mock(
-  '../../../../../../scripts/repo/bench/planner/dispatch/specialize.mts',
+  '../../../../../../scripts/bench/planner/dispatch/specialize.mts',
   () => ({
     splitDispatchBundle: () => 'split',
     unfilteredCertificate: () => ({ anchorUpperBound: 192 }),
   }),
 )
+vi.mock('../../../../../../scripts/bench/planner/dispatch/crossed.mts', () => ({
+  crossedFixtures: () =>
+    [
+      'crossed-7-192-4-0',
+      'crossed-7-96-4-0',
+      'crossed-7-192-2.5-0',
+      'crossed-unused',
+    ].map(id => ({ id, family: 'crossed' })),
+}))
 vi.mock(
-  '../../../../../../scripts/repo/bench/planner/dispatch/crossed.mts',
-  () => ({
-    crossedFixtures: () =>
-      [
-        'crossed-7-192-4-0',
-        'crossed-7-96-4-0',
-        'crossed-7-192-2.5-0',
-        'crossed-unused',
-      ].map(id => ({ id, family: 'crossed' })),
-  }),
-)
-vi.mock(
-  '../../../../../../scripts/repo/bench/planner/dispatch/diagnostic.mts',
+  '../../../../../../scripts/bench/planner/dispatch/diagnostic.mts',
   () => ({
     diagnosticFixtures: () =>
       Array.from({ length: 9 }, (_, index) => ({
@@ -112,7 +107,7 @@ vi.mock(
       })),
   }),
 )
-vi.mock('../../../../../../scripts/repo/bench/planner/measure.mts', () => {
+vi.mock('../../../../../../scripts/bench/planner/measure.mts', () => {
   const measure = async (entries: Array<{ id: string; family: string }>) =>
     entries.map((entry, index) => ({
       ...entry,
@@ -128,7 +123,7 @@ vi.mock('../../../../../../scripts/repo/bench/planner/measure.mts', () => {
     measureJsdom: measure,
   }
 })
-vi.mock('../../../../../../scripts/repo/bench/planner/has/evidence.mts', () => {
+vi.mock('../../../../../../scripts/bench/planner/has/evidence.mts', () => {
   const evidence = (
     entries: Array<{ id: string }>,
     _sources: string[],
@@ -171,7 +166,7 @@ vi.mock('../../../../../../scripts/repo/bench/planner/has/evidence.mts', () => {
   }
 })
 async function load() {
-  return import('../../../../../../scripts/repo/bench/planner/dispatch/diagnose.mts')
+  return import('../../../../../../scripts/bench/planner/dispatch/diagnose.mts')
 }
 
 test('diagnosis records fresh and reproduction summaries with verified model and split routing', async () => {

@@ -6,8 +6,8 @@ import {
   expression,
   guardedExpression,
   train,
-} from '../../../../../scripts/repo/bench/planner/model.mts'
-import type { Observation } from '../../../../../scripts/repo/bench/planner/model.mts'
+} from '../../../../../scripts/bench/planner/model.mts'
+import type { Observation } from '../../../../../scripts/bench/planner/model.mts'
 
 test('cost training separates workloads only when both children have evidence', () => {
   const rows: Observation[] = Array.from({ length: 24 }, (_, index) => ({

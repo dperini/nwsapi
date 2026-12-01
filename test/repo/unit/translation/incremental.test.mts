@@ -12,7 +12,7 @@ import {
   DOCUMENT_CATALOG,
   STRING_CATALOG,
   translateIncremental,
-} from '../../../../scripts/repo/translation/incremental.mts'
+} from '../../../../scripts/translation/incremental.mts'
 
 const roots: string[] = []
 export function fixture() {

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test } from 'vitest'
-import { REPO_ROOT } from '../../../scripts/repo/lib/paths.mts'
+import { REPO_ROOT } from '../../../scripts/lib/paths.mts'
 
 test('process rules distinguish discarded array work and sync exit-status access', t => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-process-lint-'))

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { positiveInteger } from '../../../../scripts/repo/lib/positive-integer.mts'
+import { positiveInteger } from '../../../../scripts/lib/positive-integer.mts'
 
 test.each(['0', '-1', '1.5', 'NaN', 'Infinity', '10001', '9007199254740992'])(
   'rejects invalid integer %s',

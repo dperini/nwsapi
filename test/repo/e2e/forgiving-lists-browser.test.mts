@@ -1,4 +1,4 @@
-import { browserLaunchOptions } from '../../../scripts/repo/browser.mts'
+import { browserLaunchOptions } from '../../../scripts/browser.mts'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { chromium } from '@playwright/test'

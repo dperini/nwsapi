@@ -12,10 +12,10 @@ vi.mock('node:fs', () => ({
   readFileSync: state.read,
   writeFileSync: state.write,
 }))
-vi.mock('../../../../scripts/repo/bench/footprint/shared.mts', () => ({
+vi.mock('../../../../scripts/bench/footprint/shared.mts', () => ({
   provenance: () => ({ node: 'fixture' }),
 }))
-import { probeParser } from '../../../../scripts/repo/bench/parser-stall.mts'
+import { probeParser } from '../../../../scripts/bench/parser-stall.mts'
 
 test('parser probe transmits selectors through stdin and preserves coded process failures', () => {
   state.spawn.mockReturnValue({
@@ -46,7 +46,7 @@ test('parser report verifies rejection before persisting the fresh measurements'
     stdout: JSON.stringify({ outcome: 'SyntaxError', selectMs: 1.25 }),
   })
   vi.spyOn(console, 'log').mockImplementation(() => {})
-  const load = () => import('../../../../scripts/repo/bench/parser-stall.mts')
+  const load = () => import('../../../../scripts/bench/parser-stall.mts')
   const subject = '/bench/parser-stall.mts'
   await invokeMainModule(load, [], subject)
   const report = JSON.parse(state.write.mock.calls[0]![1])

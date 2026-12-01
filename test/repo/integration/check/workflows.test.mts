@@ -14,8 +14,8 @@ import { expect, test } from 'vitest'
 import {
   actionReferences,
   checkInlineWorkflows,
-} from '../../../../scripts/repo/check/workflows.mts'
-import { REPO_ROOT } from '../../../../scripts/repo/lib/paths.mts'
+} from '../../../../scripts/check/workflows.mts'
+import { REPO_ROOT } from '../../../../scripts/lib/paths.mts'
 
 test('all workflow and nested composite action references remain local', () => {
   expect(() => checkInlineWorkflows()).not.toThrow()

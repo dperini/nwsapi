@@ -3,7 +3,7 @@ import {
   consoleMessage,
   consoleSymbols,
   supportsConsoleUnicode,
-} from '../../../../scripts/repo/develop/console-symbols.mts'
+} from '../../../../scripts/develop/console-symbols.mts'
 
 test.each([true, false])(
   'message aliases share the Vowen symbols with Unicode=%s',

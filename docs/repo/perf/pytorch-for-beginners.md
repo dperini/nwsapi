@@ -84,8 +84,8 @@ code as a general performance win.
 
 ## Where the files live
 
-- Training code: `scripts/repo/pytorch/dispatch_train.py`
-- Training entry point: `scripts/repo/pytorch/dispatch-train.mts`
+- Training code: `scripts/pytorch/dispatch_train.py`
+- Training entry point: `scripts/pytorch/dispatch-train.mts`
 - Saved checkpoints and exported weights: `assets/repo/pytorch/model/`
 - Generated runtime policy:
   `src/core/select/has/route-decision.generated.mts`
@@ -169,7 +169,7 @@ translation uses the pinned native Node addon. Models are cached under `.cache/`
 For a small documentation move or edit, refresh only the affected reader entries:
 
 ```sh
-node scripts/repo/run.mts scripts/repo/translation/refresh.mts docs/repo/selector/selector-cache.md
+node scripts/run.mts scripts/translation/refresh.mts docs/repo/selector/selector-cache.md
 ```
 
 Pass both old and new paths when moving a document. This reuses complete cached

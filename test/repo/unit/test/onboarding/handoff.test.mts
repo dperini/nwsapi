@@ -3,9 +3,9 @@ import {
   bootstrapNextCommand,
   MINIMUM_NODE_BOOTSTRAP_COMMAND,
   verifyMinimumNodeBootstrap,
-} from '../../../../../scripts/repo/test/onboarding/handoff.mts'
-import { DEVELOPER_MENU_COMMAND } from '../../../../../scripts/repo/lib/paths.mts'
-import type { CommandRunner } from '../../../../../scripts/repo/test/onboarding/scenario.mts'
+} from '../../../../../scripts/test/onboarding/handoff.mts'
+import { DEVELOPER_MENU_COMMAND } from '../../../../../scripts/lib/paths.mts'
+import type { CommandRunner } from '../../../../../scripts/test/onboarding/scenario.mts'
 
 test('bootstrap next action uses the pnpm menu command', () => {
   expect(

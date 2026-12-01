@@ -3,12 +3,12 @@
 Run the bootstrap from the checkout root with a patched Node release: 22.23.4, 24.22.1, or 26.12.1, or a later supported release. These are the minimums in the [October 2026 Node.js security release](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases). The bootstrap imports only Node built-ins and tracked `.mts` and JSON files, so it works before `node_modules` exists.
 
 ```sh
-node scripts/repo/setup/bootstrap.mts
+node scripts/setup/bootstrap.mts
 ```
 
 The direct Node entry point works before the pinned package manager is installed. After setup, use `pnpm run wiz` for guided tasks and `pnpm` for repository commands. `pnpm run go` reruns checkout setup with the manager pinned for this branch and its frozen lockfile. Run `pnpm run setup:tools` to provision the checkout toolchain without installing package dependencies. No shell configuration is required.
 
-> **Using `bash`:** After installing `pnpm` globally, `bash` does not reload startup files or clear its command cache automatically. Run `source ~/.bashrc` (or `source ~/.bash_profile`) and `hash -r`, or exit and reopen your terminal / login shell before running `pnpm`. You can also skip global `pnpm` and use the checkout's pinned binary directly at `.cache/bin/pnpm` (after `node scripts/repo/setup/bootstrap.mts`).
+> **Using `bash`:** After installing `pnpm` globally, `bash` does not reload startup files or clear its command cache automatically. Run `source ~/.bashrc` (or `source ~/.bash_profile`) and `hash -r`, or exit and reopen your terminal / login shell before running `pnpm`. You can also skip global `pnpm` and use the checkout's pinned binary directly at `.cache/bin/pnpm` (after `node scripts/setup/bootstrap.mts`).
 
 With contributor Node 26.12.1 and either npm 12.2.0 or pnpm 12.14.0 already available, `npm i` and `pnpm i` install dependencies and run preparation directly. Preparation provisions verified checkout tools, refreshes agent aliases, prepares the video source, and builds with the pinned Node runtime. It does not recursively install dependencies. Node 22.23.4 is the bootstrap minimum, not the supported runtime for a direct npm installation.
 
@@ -26,7 +26,7 @@ VoiceOver assets and current-user settings are an opt-in setup step after core s
 
 The optional setup never starts VoiceOver or narration and never edits TCC databases. It installs local Guidepup assets under `.cache/guidepup`. Machine configuration runs only when local VoiceOver preferences are readable and present. It may enable AppleScript control, disable the welcome splash and Dictation auto-enable, and ask you to enable AppleScript control in VoiceOver Utility. If preferences or settings cannot be verified, setup reports that state and skips machine configuration. Installed assets and detected settings do not verify macOS privacy permissions or prove VoiceOver is operational. Use the developer menu's VoiceOver controls to start or stop it explicitly.
 
-In `pnpm run wiz`, choose **VoiceOver controls** to see the current state and confirm Start or Stop. `pnpm run voiceover` opens the same prompt. For a direct action, use `pnpm run voiceover:start` or `pnpm run voiceover:stop`. These actions do not run Guidepup configuration. The Stop command also works before dependency installation as `node scripts/repo/develop/voiceover.mts --stop`. Command-F5 is the macOS toggle if you need to stop narration outside the menu.
+In `pnpm run wiz`, choose **VoiceOver controls** to see the current state and confirm Start or Stop. `pnpm run voiceover` opens the same prompt. For a direct action, use `pnpm run voiceover:start` or `pnpm run voiceover:stop`. These actions do not run Guidepup configuration. The Stop command also works before dependency installation as `node scripts/develop/voiceover.mts --stop`. Command-F5 is the macOS toggle if you need to stop narration outside the menu.
 
 Unit tests mock screen-reader and operating-system actions. `pnpm run voiceover:status` provides read-only guidance. The separate `pnpm run voiceover:test -- --url <local-api-reader-url>` command requires explicit interactive confirmation before starting narration. See [the narration check](../testing/voiceover.md) for prerequisites, cancellation, and preference recovery.
 
@@ -56,11 +56,11 @@ Both `pnpm install` and `npm install` provision tools and build the package in `
 
 The `npm` and `pnpm` launchers use Wheelhouse's Socket Firewall wrapper behavior. Each manager has its own recursion guard, preserves other launchers on `PATH`, and forwards arguments and exit status. The `pnpm` launcher checks its exact version before every invocation. Interactive commands keep their foreground terminal. Noninteractive wrappers clean up the firewall process group when they exit or receive a signal.
 
-Setup installs `sfw` 1.15.4 with exact archive digests. Its Windows binary embeds Node 24.21.0, replacing the Node 24.9.0 runtime in `sfw` 1.15.2 that was [reported to crash during shutdown](https://github.com/SocketDev/sfw-free/issues/66). The free binary requires no Socket credentials. Its download and cached bytes pass the same integrity checks as the other tools. Missing or failed setup leaves helpful-error stubs that exit 127. Rerun `node scripts/repo/setup/tools.mts` to repair them. Explicit `SFW_CA_CERT_PATH` and `SFW_CA_KEY_PATH` settings are preserved. Otherwise, an existing readable CA pair under `~/.socket/sfw/` is reused. Setup does not create certificates or change the system trust store.
+Setup installs `sfw` 1.15.4 with exact archive digests. Its Windows binary embeds Node 24.21.0, replacing the Node 24.9.0 runtime in `sfw` 1.15.2 that was [reported to crash during shutdown](https://github.com/SocketDev/sfw-free/issues/66). The free binary requires no Socket credentials. Its download and cached bytes pass the same integrity checks as the other tools. Missing or failed setup leaves helpful-error stubs that exit 127. Rerun `node scripts/setup/tools.mts` to repair them. Explicit `SFW_CA_CERT_PATH` and `SFW_CA_KEY_PATH` settings are preserved. Otherwise, an existing readable CA pair under `~/.socket/sfw/` is reused. Setup does not create certificates or change the system trust store.
 
 To update a tool, select its exact upstream release, record each supported asset and its independently obtained digest in `.config/external-tools.json`, and review the manifest diff. For GitHub releases, use the release API's `assets[].digest`. For `npm`, use the exact version's `dist.integrity`. The bootstrap never learns or rewrites the expected digest from the download it is about to execute. Update `.config/node-interop.json` when changing the tested Node matrix.
 
-Validate a new pin with `node scripts/repo/setup/tools.mts`, `pnpm install --frozen-lockfile`, `pnpm run check`, and `pnpm run test:package`. Test the bootstrap in a disposable checkout without `node_modules` or a tool cache when changing installation code.
+Validate a new pin with `node scripts/setup/tools.mts`, `pnpm install --frozen-lockfile`, `pnpm run check`, and `pnpm run test:package`. Test the bootstrap in a disposable checkout without `node_modules` or a tool cache when changing installation code.
 
 The [security tooling guide](contributor-tools.md) covers scanner setup, generated schemas, catalog validation, and the agent browser favicon. The [release guide](releases.md) covers staged npm publication and OIDC configuration.
 
@@ -114,7 +114,7 @@ pnpm --silent run wiz --task setup:check --json
 ```
 
 Before package managers or dependencies are installed, use
-`node scripts/repo/develop/run.mts` with the same arguments. This direct Node
+`node scripts/develop/run.mts` with the same arguments. This direct Node
 entry point also avoids package-manager banners when parsing stdout.
 
 Discovery returns one JSON object with `schemaVersion: 1`, `type: "tasks"`,
@@ -165,7 +165,7 @@ implementation and native UI load only when needed. JSON output is written
 once per invocation, and task logs stream directly without being buffered
 in memory.
 
-Use `node scripts/repo/develop/run.mts --version v2` or `--version v3` to select
+Use `node scripts/develop/run.mts --version v2` or `--version v3` to select
 the 2.x or 3.x product checkout. If the current checkout has the selected
 version's guided runner, it runs there so local edits remain available.
 Otherwise, the selector creates a uniquely named worktree under
@@ -182,7 +182,7 @@ matching release token, then removes the pulse. A crash leaves its pulse and
 the sweep retains that checkout for review. These records are local to the
 temporary worktree and are not a central registry.
 
-Use `node scripts/repo/develop/run.mts --sweep --json` to preview eligible
+Use `node scripts/develop/run.mts --sweep --json` to preview eligible
 cleanup. Add `--apply` to remove eligible worktrees. The sweep only considers
 helper-marked worktrees under the canonical system temporary directory. It
 requires source commits beyond the recorded starting point and proves the

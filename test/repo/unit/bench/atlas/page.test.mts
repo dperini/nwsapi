@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
 import { test } from 'vitest'
-import { atlasPage } from '../../../../../scripts/repo/bench/atlas/page.mts'
-import type { Report } from '../../../../../scripts/repo/bench/atlas/model.mts'
+import { atlasPage } from '../../../../../scripts/bench/atlas/page.mts'
+import type { Report } from '../../../../../scripts/bench/atlas/model.mts'
 
 test('atlas page filters measured cases by category and selector without network access', () => {
   const report: Report = {

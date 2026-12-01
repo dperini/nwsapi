@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { lintBinary } from '../../../../scripts/repo/lint/binary.mts'
+import { lintBinary } from '../../../../scripts/lint/binary.mts'
 
 test('uses tsrslint binaries on its supported platforms', () => {
   const resolve = vi.fn(() => '/checkout/node_modules/tsrslint')

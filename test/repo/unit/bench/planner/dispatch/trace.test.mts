@@ -15,7 +15,7 @@ const state = vi.hoisted(() => ({
   close: vi.fn(),
   pageClose: vi.fn(),
 }))
-vi.mock('../../../../../../scripts/repo/browser.mts', () => ({
+vi.mock('../../../../../../scripts/browser.mts', () => ({
   browserLaunchOptions: () => ({}),
 }))
 vi.mock('node:fs', () => ({
@@ -38,32 +38,28 @@ vi.mock('node:child_process', () => ({
     }
   },
 }))
-vi.mock('../../../../../../scripts/repo/bench/footprint/shared.mts', () => ({
+vi.mock('../../../../../../scripts/bench/footprint/shared.mts', () => ({
   provenance: () => ({ revision: 'fixture' }),
   sha256: () => 'hash',
 }))
+vi.mock('../../../../../../scripts/bench/planner/has/variants.mts', () => ({
+  baselinePath: () => '/baseline',
+}))
 vi.mock(
-  '../../../../../../scripts/repo/bench/planner/has/variants.mts',
-  () => ({ baselinePath: () => '/baseline' }),
-)
-vi.mock(
-  '../../../../../../scripts/repo/bench/planner/dispatch/variants.mts',
+  '../../../../../../scripts/bench/planner/dispatch/variants.mts',
   () => ({ dispatchBundle: () => 'model' }),
 )
 vi.mock(
-  '../../../../../../scripts/repo/bench/planner/dispatch/specialize.mts',
+  '../../../../../../scripts/bench/planner/dispatch/specialize.mts',
   () => ({ splitDispatchBundle: () => 'split' }),
 )
+vi.mock('../../../../../../scripts/bench/planner/dispatch/crossed.mts', () => ({
+  crossedFixtures: () => [
+    { id: 'crossed-7-192-4-0', html: '<p></p><p></p>', selector: 'p' },
+  ],
+}))
 vi.mock(
-  '../../../../../../scripts/repo/bench/planner/dispatch/crossed.mts',
-  () => ({
-    crossedFixtures: () => [
-      { id: 'crossed-7-192-4-0', html: '<p></p><p></p>', selector: 'p' },
-    ],
-  }),
-)
-vi.mock(
-  '../../../../../../scripts/repo/bench/planner/dispatch/diagnostic.mts',
+  '../../../../../../scripts/bench/planner/dispatch/diagnostic.mts',
   () => ({
     diagnosticFixtures: () => [
       { id: 'diagnostic', html: '<p></p>', selector: 'p' },
@@ -115,7 +111,7 @@ vi.mock('@playwright/test', () => ({
   },
 }))
 async function load() {
-  return import('../../../../../../scripts/repo/bench/planner/dispatch/trace.mts')
+  return import('../../../../../../scripts/bench/planner/dispatch/trace.mts')
 }
 
 test('trace archives logs, filters routing diagnostics and records isolated or mixed capture scope', async () => {

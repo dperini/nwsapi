@@ -10,8 +10,8 @@ import {
 import os from 'node:os'
 import path from 'node:path'
 import { parse, stringify } from 'yaml'
-import { checkCatalog } from '../../../../scripts/repo/check/catalog.mts'
-import { REPO_ROOT } from '../../../../scripts/repo/lib/paths.mts'
+import { checkCatalog } from '../../../../scripts/check/catalog.mts'
+import { REPO_ROOT } from '../../../../scripts/lib/paths.mts'
 
 test('dependency pins agree with the tool manifest and reject Socket library dependencies', () => {
   checkCatalog()

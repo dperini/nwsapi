@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import path from 'node:path'
-import { runJouetHook } from '../../../../scripts/repo/hooks/jouet.mts'
+import { runJouetHook } from '../../../../scripts/hooks/jouet.mts'
 
 test('an unavailable Jouet install leaves the Claude hook inactive', () => {
   const run = vi.fn()

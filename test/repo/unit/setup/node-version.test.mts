@@ -3,7 +3,7 @@ import {
   bootstrapNodeIssue,
   nodeMeetsSecurityFloor,
   nodeSecurityMinimum,
-} from '../../../../scripts/repo/setup/node-version.mts'
+} from '../../../../scripts/setup/node-version.mts'
 
 test.each([
   ['22.23.4', true],

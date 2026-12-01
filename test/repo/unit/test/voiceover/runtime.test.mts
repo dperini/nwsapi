@@ -1,8 +1,8 @@
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { afterEach, expect, test, vi } from 'vitest'
-import { createRuntime } from '../../../../../scripts/repo/test/voiceover/runtime.mts'
-import type { PreferenceSnapshot } from '../../../../../scripts/repo/test/voiceover/snapshot.mts'
+import { createRuntime } from '../../../../../scripts/test/voiceover/runtime.mts'
+import type { PreferenceSnapshot } from '../../../../../scripts/test/voiceover/snapshot.mts'
 
 const commands = vi.hoisted(() => ({
   spawn: vi.fn(),

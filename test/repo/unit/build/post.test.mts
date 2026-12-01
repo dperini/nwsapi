@@ -26,16 +26,16 @@ vi.mock('../../../../.config/build.config.mts', () => ({
   browserOutputs: new Set(['./dist/nwsapi.js']),
   obsoleteOutputs: ['./dist/old.js'],
 }))
-vi.mock('../../../../scripts/repo/lib/run-node.mts', () => ({
+vi.mock('../../../../scripts/lib/run-node.mts', () => ({
   isMainModule: () => state.main,
 }))
-vi.mock('../../../../scripts/repo/check/legacy-hooks.mts', () => ({
+vi.mock('../../../../scripts/check/legacy-hooks.mts', () => ({
   checkLegacyHooks: state.hooks,
 }))
-vi.mock('../../../../scripts/repo/build/post/annotate-cjs-exports.mts', () => ({
+vi.mock('../../../../scripts/build/post/annotate-cjs-exports.mts', () => ({
   annotateCommonJsExports: () => '/* annotation */',
 }))
-vi.mock('../../../../scripts/repo/build/post/format.mts', () => ({
+vi.mock('../../../../scripts/build/post/format.mts', () => ({
   formatOutput: async (_file: string, code: string) => code.trim() + '\n',
 }))
 beforeEach(() => {
@@ -58,7 +58,7 @@ beforeEach(() => {
   state.hooks.mockClear()
 })
 test('post processing is idempotent and validates browser syntax and legacy hooks', async () => {
-  const { postBuild } = await import('../../../../scripts/repo/build/post.mts')
+  const { postBuild } = await import('../../../../scripts/build/post.mts')
   await postBuild()
   expect(state.copy).toHaveBeenCalledOnce()
   expect(state.hooks).toHaveBeenCalledOnce()
@@ -69,6 +69,6 @@ test('post processing is idempotent and validates browser syntax and legacy hook
 })
 test('direct invocation runs post processing', async () => {
   state.main = true
-  await import('../../../../scripts/repo/build/post.mts')
+  await import('../../../../scripts/build/post.mts')
   expect(state.hooks).toHaveBeenCalledOnce()
 })

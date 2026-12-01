@@ -5,13 +5,13 @@ import {
   nubRequest,
   registerNub,
   MISE_ROOT,
-} from '../../../../scripts/repo/setup/mise.mts'
+} from '../../../../scripts/setup/mise.mts'
 import {
   toolExecutable,
   toolVersions,
   toolDirectory,
   toolPlan,
-} from '../../../../scripts/repo/external-tools.mts'
+} from '../../../../scripts/external-tools.mts'
 
 test('mise uses checkout-local state and removes ambient tool overrides', () => {
   const env = miseEnvironment(

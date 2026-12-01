@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { assertReportIdentity } from '../../../../../scripts/repo/bench/report/identity.mts'
+import { assertReportIdentity } from '../../../../../scripts/bench/report/identity.mts'
 
 const identity = {
   candidateVersion: '2.3.0',

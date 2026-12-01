@@ -18,7 +18,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { REPO_ROOT as repoRoot } from '../../../../scripts/repo/lib/paths.mts'
+import { REPO_ROOT as repoRoot } from '../../../../scripts/lib/paths.mts'
 
 const nwsapiSource = readFileSync(
   path.join(repoRoot, 'dist', 'nwsapi.js'),

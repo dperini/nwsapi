@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
 import { test } from 'vitest'
-import { fixtures } from '../../../../../scripts/repo/bench/planner/fixtures.mts'
+import { fixtures } from '../../../../../scripts/bench/planner/fixtures.mts'
 
 test('planner fixture families keep independent evaluation layouts and exact selected tags', () => {
   const entries = fixtures()

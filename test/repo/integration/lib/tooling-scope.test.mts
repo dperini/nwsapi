@@ -3,13 +3,13 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { REPO_ROOT } from '../../../../scripts/repo/lib/paths.mts'
-import { toolingFiles } from '../../../../scripts/repo/lib/tooling-scope.mts'
+import { REPO_ROOT } from '../../../../scripts/lib/paths.mts'
+import { toolingFiles } from '../../../../scripts/lib/tooling-scope.mts'
 
 test('the lint runner includes source, tests, scripts, and config', () => {
   const files = execFileSync(
     process.execPath,
-    ['scripts/repo/lint.mts', '--debug', 'files'],
+    ['scripts/lint.mts', '--debug', 'files'],
     {
       cwd: REPO_ROOT,
       encoding: 'utf8',
@@ -25,8 +25,8 @@ test('the lint runner includes source, tests, scripts, and config', () => {
     'src/external/unicode.d.ts',
     'src/adapter/dom-selector.mts',
     'src/extension/jquery/register.mts',
-    'scripts/repo/lint.mts',
-    'scripts/repo/gen/coverage-badge.mts',
+    'scripts/lint.mts',
+    'scripts/gen/coverage-badge.mts',
     'test/repo/integration/lib/tooling-scope.test.mts',
     'test/repo/e2e/jsdom-adapter-package.mts',
     'test/repo/e2e/upstream/wpt.spec.mts',
@@ -47,7 +47,7 @@ test('the lint runner includes source, tests, scripts, and config', () => {
 test('lint and format share a scope that excludes generated and upstream files', () => {
   const files = toolingFiles()
   expect(files).toContain('src/core/initialize/load.mts')
-  expect(files).toContain('scripts/repo/format.mts')
+  expect(files).toContain('scripts/format.mts')
   expect(files).toContain('.config/runtime.d.ts')
   expect(files).toContain('src/external/unicode.js')
   expect(files).toContain('src/external/unicode.d.ts')

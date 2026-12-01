@@ -7,8 +7,8 @@ import {
   git,
   prepareRelease,
   remoteRef,
-} from '../../../../scripts/repo/release/git.mts'
-import type { CommandRunner } from '../../../../scripts/repo/lib/command.mts'
+} from '../../../../scripts/release/git.mts'
+import type { CommandRunner } from '../../../../scripts/lib/command.mts'
 import {
   COMMIT,
   VERSION,

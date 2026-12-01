@@ -1,9 +1,9 @@
 import { expect, test, vi } from 'vitest'
-import { checkUnicodeEs5 } from '../../../../scripts/repo/unicode-es5/check.mts'
-import type * as NodeRunner from '../../../../scripts/repo/lib/run-node.mts'
+import { checkUnicodeEs5 } from '../../../../scripts/unicode-es5/check.mts'
+import type * as NodeRunner from '../../../../scripts/lib/run-node.mts'
 
 const state = vi.hoisted(() => ({ main: false }))
-vi.mock('../../../../scripts/repo/lib/run-node.mts', async importOriginal => ({
+vi.mock('../../../../scripts/lib/run-node.mts', async importOriginal => ({
   ...(await importOriginal<typeof NodeRunner>()),
   isMainModule: (url: string) =>
     state.main && url.endsWith('/unicode-es5/check.mts'),
@@ -13,7 +13,7 @@ test('the Unicode checker can execute as a direct repository command', async () 
   state.main = true
   try {
     vi.resetModules()
-    await import('../../../../scripts/repo/unicode-es5/check.mts')
+    await import('../../../../scripts/unicode-es5/check.mts')
   } finally {
     state.main = false
   }

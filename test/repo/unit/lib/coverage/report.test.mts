@@ -4,7 +4,7 @@ import {
   combineCoverage,
   checkCoverageThresholds,
   coverageReporters,
-} from '../../../../../scripts/repo/lib/coverage/report.mts'
+} from '../../../../../scripts/lib/coverage/report.mts'
 import { coverageThresholds } from '../../../../../.config/coverage.config.mts'
 
 const root = path.resolve('coverage-fixture')

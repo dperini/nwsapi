@@ -2,10 +2,10 @@ import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { REPO_ROOT } from '../../../../scripts/repo/lib/paths.mts'
+import { REPO_ROOT } from '../../../../scripts/lib/paths.mts'
 
 const runner = new URL(
-  '../../../../scripts/repo/develop/process.mts',
+  '../../../../scripts/develop/process.mts',
   import.meta.url,
 ).href
 

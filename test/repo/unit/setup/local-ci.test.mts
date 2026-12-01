@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
-import { localCiStatus } from '../../../../scripts/repo/setup/local-ci.mts'
-import type { CheckoutReadiness } from '../../../../scripts/repo/setup/readiness.mts'
+import { localCiStatus } from '../../../../scripts/setup/local-ci.mts'
+import type { CheckoutReadiness } from '../../../../scripts/setup/readiness.mts'
 
 const ready: CheckoutReadiness = {
   tools: { ready: true, detail: 'ready' },
@@ -30,8 +30,6 @@ test('reports setup requirements before checking Docker availability', () => {
   }
   expect(localCiStatus(unready, false)).toMatchObject({
     ready: false,
-    message: expect.stringContaining(
-      'Run node scripts/repo/setup/bootstrap.mts',
-    ),
+    message: expect.stringContaining('Run node scripts/setup/bootstrap.mts'),
   })
 })

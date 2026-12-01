@@ -1,11 +1,11 @@
 import { JSDOM } from 'jsdom'
 import { expect, test } from 'vitest'
-import { compileProbe } from '../../../../../scripts/repo/bench/planner/has/evidence.mts'
-import { fixtures } from '../../../../../scripts/repo/bench/planner/has/fixtures.mts'
+import { compileProbe } from '../../../../../scripts/bench/planner/has/evidence.mts'
+import { fixtures } from '../../../../../scripts/bench/planner/has/fixtures.mts'
 import {
   adaptiveBundle,
   adaptiveVariants,
-} from '../../../../../scripts/repo/bench/planner/adaptive/variants.mts'
+} from '../../../../../scripts/bench/planner/adaptive/variants.mts'
 
 test('adaptive continuations preserve ordered results across shapes and mutation', () => {
   const selected = fixtures().filter(entry =>

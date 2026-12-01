@@ -12,7 +12,7 @@ vi.mock('node:fs', () => ({
   readFileSync: () => 'engine',
   writeFileSync: state.write,
 }))
-vi.mock('../../../../scripts/repo/browser.mts', () => ({
+vi.mock('../../../../scripts/browser.mts', () => ({
   browserLaunchOptions: (
     _extraArgs: string[] = [],
     executablePath = '/managed-browser',
@@ -89,7 +89,7 @@ async function invoke(args: string[]) {
   const argv = process.argv
   process.argv = [argv[0]!, '/browser-syntax.mts', ...args]
   try {
-    await import('../../../../scripts/repo/bench/browser-syntax.mts')
+    await import('../../../../scripts/bench/browser-syntax.mts')
   } finally {
     process.argv = argv
   }

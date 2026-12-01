@@ -2,7 +2,7 @@ import path from 'node:path'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
-import { optimiseSvg } from '../scripts/repo/gen/svg-optimize.mts'
+import { optimiseSvg } from '../scripts/gen/svg-optimize.mts'
 import {
   READING_MODE_KEY,
   COLOR_MODE_KEY,

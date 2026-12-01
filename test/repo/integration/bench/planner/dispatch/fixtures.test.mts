@@ -3,11 +3,11 @@ import { expect, test } from 'vitest'
 
 test('native dispatch and has fixture generators preserve unique layouts and integer feature counts', () => {
   const dispatch = new URL(
-    '../../../../../../scripts/repo/bench/planner/dispatch/fixtures.mts',
+    '../../../../../../scripts/bench/planner/dispatch/fixtures.mts',
     import.meta.url,
   ).href
   const has = new URL(
-    '../../../../../../scripts/repo/bench/planner/has/fixtures.mts',
+    '../../../../../../scripts/bench/planner/has/fixtures.mts',
     import.meta.url,
   ).href
   const code = `

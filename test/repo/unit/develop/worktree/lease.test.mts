@@ -13,7 +13,7 @@ import {
   claimWorktree,
   inspectPulse,
   withCurrentWorktreeLease,
-} from '../../../../../scripts/repo/develop/worktree/lease.mts'
+} from '../../../../../scripts/develop/worktree/lease.mts'
 
 function metadata(root: string) {
   return {

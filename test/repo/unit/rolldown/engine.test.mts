@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 const build = vi.hoisted(() => vi.fn())
 vi.mock('rolldown', () => ({ build }))
-import { bundleEngine } from '../../../../scripts/repo/rolldown/engine.mts'
+import { bundleEngine } from '../../../../scripts/rolldown/engine.mts'
 beforeEach(() => {
   build.mockReset()
 })

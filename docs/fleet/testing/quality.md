@@ -28,7 +28,7 @@ Regular expressions remain appropriate for testing an actual text or pattern con
 
 ## Review consolidation candidates
 
-Run `node scripts/fleet/review-test-quality.mts <test-file> [test-file...]` on an explicit selection. The report compares parsed test callbacks while ignoring source positions and formatting. It also lists imports from `-stable` packages for review. It never rewrites or deletes tests.
+Run `node scripts/review-test-quality.mts <test-file> [test-file...]` on an explicit selection. The report compares parsed test callbacks while ignoring source positions and formatting. It also lists imports from `-stable` packages for review. It never rewrites or deletes tests.
 
 Matching callbacks are candidates, not proof of duplicate behavior. The same callback can run against different fixtures, setup hooks, parameters, platforms, imports, or package builds. Review those conditions before merging cases. The report does not resolve bindings, aliases, dynamic imports, or the actual value passed to an assertion. It recognizes conventional `test` and `it` calls and named Vitest imports, including aliases. Generated tests and custom wrappers need manual review.
 

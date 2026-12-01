@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import {
   fixtures,
   parseArgs,
-} from '../../../../../scripts/repo/bench/position/nth-of-type.mts'
+} from '../../../../../scripts/bench/position/nth-of-type.mts'
 
 test('generates nth-of-type cases at the requested sizes and layouts', () => {
   const entries = fixtures()

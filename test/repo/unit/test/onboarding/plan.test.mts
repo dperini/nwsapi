@@ -4,7 +4,7 @@ import {
   onboardingInput,
   planOnboarding,
   discoverOnboardingPlan,
-} from '../../../../../scripts/repo/test/onboarding/plan.mts'
+} from '../../../../../scripts/test/onboarding/plan.mts'
 
 const block = '<!-- <onboarding> -->\nsetup\n<!-- </onboarding> -->'
 
@@ -70,14 +70,14 @@ test('ordinary source changes are ignored while onboarding runtime inputs run', 
     'pnpm-lock.yaml',
     'pnpm-workspace.yaml',
     '.npmrc',
-    'scripts/repo/node.mts',
-    'scripts/repo/external-tools.mts',
-    'scripts/repo/lib/paths.mts',
-    'scripts/repo/lib/run-node.mts',
-    'scripts/repo/lib/external-git-environment.mts',
-    'scripts/repo/setup/bootstrap.mts',
-    'scripts/repo/develop/run.mts',
-    'scripts/repo/test/onboarding/plan.mts',
+    'scripts/node.mts',
+    'scripts/external-tools.mts',
+    'scripts/lib/paths.mts',
+    'scripts/lib/run-node.mts',
+    'scripts/lib/external-git-environment.mts',
+    'scripts/setup/bootstrap.mts',
+    'scripts/develop/run.mts',
+    'scripts/test/onboarding/plan.mts',
     'package.json',
   ]) {
     expect(planOnboarding([file, 'README.md'], '', '').run).toBe(true)

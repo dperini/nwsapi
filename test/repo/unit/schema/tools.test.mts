@@ -5,7 +5,7 @@ import {
   checkExternalTools,
   GITHUB_TOOLS,
   toolPlan,
-} from '../../../../scripts/repo/external-tools.mts'
+} from '../../../../scripts/external-tools.mts'
 
 test('the compiled tool schema rejects extra properties, unknown platforms and unsafe paths', () => {
   expect(validate(manifest).valid).toBe(true)

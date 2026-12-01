@@ -3,13 +3,13 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { parseOptions } from '../../../../../scripts/repo/develop/protocol.mts'
+import { parseOptions } from '../../../../../scripts/develop/protocol.mts'
 import {
   createVersionCheckout,
   resolveVersion,
-} from '../../../../../scripts/repo/develop/version/select.mts'
-import { externalGitEnvironment } from '../../../../../scripts/repo/lib/external-git-environment.mts'
-import { normalizePath } from '../../../../../scripts/repo/lib/paths.mts'
+} from '../../../../../scripts/develop/version/select.mts'
+import { externalGitEnvironment } from '../../../../../scripts/lib/external-git-environment.mts'
+import { normalizePath } from '../../../../../scripts/lib/paths.mts'
 
 function git(root: string, ...args: string[]) {
   return execFileSync('git', args, {

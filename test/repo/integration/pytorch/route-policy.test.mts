@@ -12,7 +12,7 @@ test('the Python trainer emits guarded, low complexity route helpers', () => {
       [
         'import json, sys',
         'from pathlib import Path',
-        'sys.path.insert(0, str(Path("scripts/repo/pytorch").resolve()))',
+        'sys.path.insert(0, str(Path("scripts/pytorch").resolve()))',
         'from route_policy import input_guard_lines',
         'domain = [[32, 80, 0, 0, 2.5], [192, 768, 3, 1, 4]]',
         'print(json.dumps(input_guard_lines(domain, [[1, 0], [2, 0]])))',

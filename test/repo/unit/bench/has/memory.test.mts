@@ -11,7 +11,7 @@ vi.mock('node:fs', () => ({
   readFileSync: () => 'fixture',
   writeFileSync: state.write,
 }))
-vi.mock('../../../../../scripts/repo/browser.mts', () => ({
+vi.mock('../../../../../scripts/browser.mts', () => ({
   browserLaunchOptions: () => ({}),
 }))
 vi.mock('@playwright/test', () => ({
@@ -123,7 +123,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 async function run() {
-  await import('../../../../../scripts/repo/bench/has/memory.mts')
+  await import('../../../../../scripts/bench/has/memory.mts')
 }
 test('records rotating retained heap stages and nested allocation sites', async () => {
   await run()

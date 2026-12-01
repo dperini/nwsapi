@@ -13,7 +13,7 @@ import { test, vi } from 'vitest'
 import {
   checkParity,
   parityInputs,
-} from '../../../../../../scripts/repo/bench/planner/neural/parity.mts'
+} from '../../../../../../scripts/bench/planner/neural/parity.mts'
 import { invokeMainModule } from '../../main-module.mts'
 
 function models(
@@ -70,7 +70,7 @@ test('scalar parity proves deterministic randomized and boundary cases in both h
         (entry: { input: number[] }) => entry.input[0]! > 0,
       ),
     )
-    const script = path.resolve('scripts/repo/bench/planner/neural/parity.mts')
+    const script = path.resolve('scripts/bench/planner/neural/parity.mts')
     assert.equal(spawnSync(process.execPath, [script, '--help']).status, 0)
     assert.equal(spawnSync(process.execPath, [script]).status, 1)
     assert.equal(spawnSync(process.execPath, [script, valid]).status, 0)
@@ -78,21 +78,21 @@ test('scalar parity proves deterministic randomized and boundary cases in both h
     try {
       await invokeMainModule(
         () =>
-          import('../../../../../../scripts/repo/bench/planner/neural/parity.mts'),
+          import('../../../../../../scripts/bench/planner/neural/parity.mts'),
         ['--help'],
         '/planner/neural/parity.mts',
       )
       await assert.rejects(
         invokeMainModule(
           () =>
-            import('../../../../../../scripts/repo/bench/planner/neural/parity.mts'),
+            import('../../../../../../scripts/bench/planner/neural/parity.mts'),
           [],
           '/planner/neural/parity.mts',
         ),
       )
       await invokeMainModule(
         () =>
-          import('../../../../../../scripts/repo/bench/planner/neural/parity.mts'),
+          import('../../../../../../scripts/bench/planner/neural/parity.mts'),
         [valid],
         '/planner/neural/parity.mts',
       )

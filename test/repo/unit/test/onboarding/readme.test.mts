@@ -5,7 +5,7 @@ import { expect, test } from 'vitest'
 import {
   parseJourney,
   readJourney,
-} from '../../../../../scripts/repo/test/onboarding/readme.mts'
+} from '../../../../../scripts/test/onboarding/readme.mts'
 
 test('README commands are read only from its balanced onboarding section', async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-readme-'))

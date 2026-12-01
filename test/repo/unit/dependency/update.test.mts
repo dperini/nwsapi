@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import path from 'node:path'
-import {
-  REPO_ROOT,
-  TAZE_CLI_PATH,
-} from '../../../../scripts/repo/lib/paths.mts'
+import { REPO_ROOT, TAZE_CLI_PATH } from '../../../../scripts/lib/paths.mts'
 
 const state = vi.hoisted(() => ({
   main: false,
@@ -18,15 +15,15 @@ vi.mock('node:child_process', () => ({
   spawnSync: state.spawn,
   execFileSync: state.execute,
 }))
-vi.mock('../../../../scripts/repo/lib/run-node.mts', () => ({
+vi.mock('../../../../scripts/lib/run-node.mts', () => ({
   isMainModule: (url: string) =>
     state.main && url.endsWith('/dependency/update.mts'),
   runNode: state.runNode,
 }))
-vi.mock('../../../../scripts/repo/lib/taze-output.mts', () => ({
+vi.mock('../../../../scripts/lib/taze-output.mts', () => ({
   collectPackumentFailures: state.failures,
 }))
-vi.mock('../../../../scripts/repo/soak.mts', async importOriginal => ({
+vi.mock('../../../../scripts/soak.mts', async importOriginal => ({
   ...(await importOriginal()),
   checkSoak: state.check,
   refreshSoak: state.refresh,
@@ -35,7 +32,7 @@ import {
   updateArgs,
   updateDependencies,
   updateReferences,
-} from '../../../../scripts/repo/dependency/update.mts'
+} from '../../../../scripts/dependency/update.mts'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -64,8 +61,8 @@ test('dependency updates honor maturity and exclude the reviewed toolchain', () 
 test('reference check mode reaches both pinned upstream tools', () => {
   updateReferences(true)
   expect(state.runNode.mock.calls).toEqual([
-    [path.join(REPO_ROOT, 'scripts/repo/wpt/update.mts'), ['--check']],
-    [path.join(REPO_ROOT, 'scripts/repo/chrome/update.mts'), ['--check']],
+    [path.join(REPO_ROOT, 'scripts/wpt/update.mts'), ['--check']],
+    [path.join(REPO_ROOT, 'scripts/chrome/update.mts'), ['--check']],
   ])
   state.runNode.mockClear()
   updateReferences(false)
@@ -116,7 +113,7 @@ test('npm lock generation is isolated from the pnpm installation tree', async ()
       writeFileSync(path.join(cwd, 'package-lock.json'), lock)
     })
     const { refreshNpmLock } =
-      await import('../../../../scripts/repo/dependency/update.mts')
+      await import('../../../../scripts/dependency/update.mts')
     refreshNpmLock(root, run)
     expect(run).toHaveBeenCalledOnce()
     expect(readFileSync(path.join(root, 'package-lock.json'), 'utf8')).toBe(
@@ -139,7 +136,7 @@ test('failed npm lock generation does not replace the existing lock', async () =
     writeFileSync(path.join(root, '.npmrc'), '')
     writeFileSync(path.join(root, 'package-lock.json'), 'previous')
     const { refreshNpmLock } =
-      await import('../../../../scripts/repo/dependency/update.mts')
+      await import('../../../../scripts/dependency/update.mts')
     expect(() =>
       refreshNpmLock(root, () => {
         throw new Error('fixture')
@@ -202,7 +199,7 @@ test('manifest synchronization copies exact catalog and lifecycle policy values'
       JSON.stringify({ devDependencies: {}, scripts: {} }),
     )
     const { syncPackageManifest } =
-      await import('../../../../scripts/repo/dependency/update.mts')
+      await import('../../../../scripts/dependency/update.mts')
     syncPackageManifest(root)
     const pkg = JSON.parse(
       readFileSync(path.join(root, 'package.json'), 'utf8'),
@@ -223,7 +220,7 @@ test('CLI check updates dependencies without re-running upstream tasks', async (
   const original = process.argv
   process.argv = ['node', 'update.mts', '--check']
   try {
-    await import('../../../../scripts/repo/dependency/update.mts')
+    await import('../../../../scripts/dependency/update.mts')
     expect(state.spawn).toHaveBeenCalledOnce()
     expect(state.runNode).not.toHaveBeenCalled()
   } finally {
@@ -238,7 +235,7 @@ test('CLI rejects unsupported flags before policy preparation', async () => {
   process.argv = ['node', 'update.mts', '--unknown']
   try {
     await expect(
-      import('../../../../scripts/repo/dependency/update.mts'),
+      import('../../../../scripts/dependency/update.mts'),
     ).rejects.toBeInstanceOf(Error)
     expect(state.check).not.toHaveBeenCalled()
   } finally {

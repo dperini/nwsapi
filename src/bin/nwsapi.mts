@@ -4,22 +4,22 @@ import { realpathSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createInterface } from 'node:readline/promises'
-import { runCli } from '../../scripts/repo/cli.mts'
-import { interactiveActions } from '../../scripts/repo/cli/ui/actions.mts'
-import { nativeAssetAvailable } from '../../scripts/repo/cli/ui/native/cache.mts'
-import { currentOpenTuiTarget } from '../../scripts/repo/cli/ui/target.mts'
+import { runCli } from '../../scripts/cli.mts'
+import { interactiveActions } from '../../scripts/cli/ui/actions.mts'
+import { nativeAssetAvailable } from '../../scripts/cli/ui/native/cache.mts'
+import { currentOpenTuiTarget } from '../../scripts/cli/ui/target.mts'
 import {
   canStartTui,
   launchTui,
   selectTuiRuntime,
-} from '../../scripts/repo/cli/ui/launcher.mts'
-import type { TuiRuntime } from '../../scripts/repo/cli/ui/launcher.mts'
+} from '../../scripts/cli/ui/launcher.mts'
+import type { TuiRuntime } from '../../scripts/cli/ui/launcher.mts'
 import {
   formatCliOutput,
   isCompatibleNodeVersion,
   jsonArguments,
   shouldUseColor,
-} from '../../scripts/repo/cli/ui/terminal.mts'
+} from '../../scripts/cli/ui/terminal.mts'
 
 export const ACTIONS = interactiveActions
 

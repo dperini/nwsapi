@@ -1,14 +1,14 @@
 import { spawnSync } from 'node:child_process'
 import { expect, test } from 'vitest'
-import { REPO_ROOT } from '../../../../scripts/repo/lib/paths.mts'
-import { discoverScriptEntrypoints } from '../../../../scripts/repo/script-entrypoints/check.mts'
+import { REPO_ROOT } from '../../../../scripts/lib/paths.mts'
+import { discoverScriptEntrypoints } from '../../../../scripts/script-entrypoints/check.mts'
 import {
   commandResult,
   describeScript,
   DRY_RUN_ENTRIES,
   formatScriptDescription,
   parseCommandJson,
-} from '../../../../scripts/repo/run/contract.mts'
+} from '../../../../scripts/run/contract.mts'
 
 const { entrypoints, errors } = discoverScriptEntrypoints()
 
@@ -46,7 +46,7 @@ test.each([
 
 test('command results preserve command identity, output, and process status', () => {
   expect(
-    commandResult('scripts/repo/check/run.mts', ['--all'], {
+    commandResult('scripts/check/run.mts', ['--all'], {
       status: 1,
       signal: null,
       stdout: '{"failed":["lint"]}',
@@ -56,7 +56,7 @@ test('command results preserve command identity, output, and process status', ()
     schemaVersion: 1,
     type: 'result',
     command: {
-      entry: 'scripts/repo/check/run.mts',
+      entry: 'scripts/check/run.mts',
       args: ['--all'],
     },
     exitCode: 1,
@@ -69,14 +69,14 @@ test('command results preserve command identity, output, and process status', ()
 test('runner emits JSON for a script that only prints human or native output', () => {
   const result = spawnSync(
     process.execPath,
-    ['scripts/repo/run.mts', 'scripts/repo/external-tools.mts', '--json'],
+    ['scripts/run.mts', 'scripts/external-tools.mts', '--json'],
     { cwd: REPO_ROOT, encoding: 'utf8' },
   )
   expect(result.status).toBe(0)
   expect(JSON.parse(result.stdout)).toMatchObject({
     schemaVersion: 1,
     type: 'result',
-    command: { entry: 'scripts/repo/external-tools.mts', args: [] },
+    command: { entry: 'scripts/external-tools.mts', args: [] },
     exitCode: 0,
     output: expect.objectContaining({ node: expect.any(String) }),
   })

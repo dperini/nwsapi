@@ -33,7 +33,7 @@ class NeuralParityTests(unittest.TestCase):
             (directory / "parity-reference.json").write_text(json.dumps(data))
             with patch.object(sys, "argv", ["neural_parity.py", str(directory)]), contextlib.redirect_stdout(io.StringIO()):
                 if entry:
-                    runpy.run_path(str(ROOT / "scripts/repo/pytorch/neural_parity.py"), run_name="__main__")
+                    runpy.run_path(str(ROOT / "scripts/pytorch/neural_parity.py"), run_name="__main__")
                 else:
                     parity.main()
             return json.loads((directory / "python-parity.json").read_text())
@@ -59,4 +59,4 @@ class NeuralParityTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 retired.main()
             with self.assertRaises(SystemExit):
-                runpy.run_path(str(ROOT / "scripts/repo/pytorch/neural_train.py"), run_name="__main__")
+                runpy.run_path(str(ROOT / "scripts/pytorch/neural_train.py"), run_name="__main__")

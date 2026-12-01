@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { REPO_ROOT } from '../../../../scripts/repo/lib/paths.mts'
+import { REPO_ROOT } from '../../../../scripts/lib/paths.mts'
 
 const state = vi.hoisted(() => ({
   execute: vi.fn(),
@@ -11,7 +11,7 @@ const state = vi.hoisted(() => ({
 }))
 vi.mock('node:child_process', () => ({ execFileSync: state.execute }))
 const { execute } = state
-vi.mock('../../../../scripts/repo/lib/tool-process.mts', () => ({
+vi.mock('../../../../scripts/lib/tool-process.mts', () => ({
   toolProcess: (args: string[]) => ({
     command: process.execPath,
     args,
@@ -19,10 +19,7 @@ vi.mock('../../../../scripts/repo/lib/tool-process.mts', () => ({
     dispose() {},
   }),
 }))
-import {
-  isMainModule,
-  runNode,
-} from '../../../../scripts/repo/lib/run-node.mts'
+import { isMainModule, runNode } from '../../../../scripts/lib/run-node.mts'
 
 beforeEach(() => {
   vi.clearAllMocks()

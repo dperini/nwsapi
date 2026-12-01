@@ -1,10 +1,10 @@
-import { browserLaunchOptions } from '../../../../scripts/repo/browser.mts'
+import { browserLaunchOptions } from '../../../../scripts/browser.mts'
 import { chromium } from '@playwright/test'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import type { Browser } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { chartBaseUrl } from '../../../../scripts/repo/gen/chart-references.mts'
-import { chart } from '../../../../scripts/repo/bench/charts.mts'
+import { chartBaseUrl } from '../../../../scripts/gen/chart-references.mts'
+import { chart } from '../../../../scripts/bench/charts.mts'
 
 let browser: Browser
 beforeAll(async () => {

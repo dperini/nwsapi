@@ -7,7 +7,7 @@ import {
   git,
   regularFiles,
   assertAllowedChanges,
-} from '../../../../../scripts/repo/git/followup/git.mts'
+} from '../../../../../scripts/git/followup/git.mts'
 
 const roots: string[] = []
 export function fixture() {

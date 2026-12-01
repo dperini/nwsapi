@@ -1,12 +1,12 @@
 import { expect, test, vi } from 'vitest'
 import path from 'node:path'
-import { normalizePath } from '../../../../../../scripts/repo/lib/paths.mts'
+import { normalizePath } from '../../../../../../scripts/lib/paths.mts'
 import {
   nativeAssetAvailable,
   nativeAssetPath,
   prepareNativeCache,
-} from '../../../../../../scripts/repo/cli/ui/native/cache.mts'
-import type { NativeFileSystem } from '../../../../../../scripts/repo/cli/ui/native/cache.mts'
+} from '../../../../../../scripts/cli/ui/native/cache.mts'
+import type { NativeFileSystem } from '../../../../../../scripts/cli/ui/native/cache.mts'
 
 const target = { platform: 'linux', arch: 'x64', libc: 'glibc' } as const
 

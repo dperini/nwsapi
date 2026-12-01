@@ -6,7 +6,7 @@ import {
   readSurveySummary,
   summarizeFiles,
   summarizeSurvey,
-} from '../../../../../scripts/repo/bench/survey/summary.mts'
+} from '../../../../../scripts/bench/survey/summary.mts'
 
 const measurement = {
   metadata: {

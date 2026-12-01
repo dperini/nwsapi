@@ -1,17 +1,13 @@
 import { spawnSync } from 'node:child_process'
 import { expect, test } from 'vitest'
-import { REPO_ROOT } from '../../../../scripts/repo/lib/paths.mts'
+import { REPO_ROOT } from '../../../../scripts/lib/paths.mts'
 
 function invoke(args: string[]) {
-  return spawnSync(
-    process.execPath,
-    ['scripts/repo/develop/run.mts', ...args],
-    {
-      cwd: REPO_ROOT,
-      encoding: 'utf8',
-      timeout: 5000,
-    },
-  )
+  return spawnSync(process.execPath, ['scripts/develop/run.mts', ...args], {
+    cwd: REPO_ROOT,
+    encoding: 'utf8',
+    timeout: 5000,
+  })
 }
 
 test('noninteractive discovery emits one JSON object with no terminal escapes', () => {
@@ -38,7 +34,7 @@ test('noninteractive discovery emits one JSON object with no terminal escapes', 
   })
   expect(tasks[0]!.execution).toEqual([
     'node',
-    'scripts/repo/develop/run.mts',
+    'scripts/develop/run.mts',
     '--task',
     'setup',
     '--json',

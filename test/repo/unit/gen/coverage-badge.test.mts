@@ -9,8 +9,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { JSDOM } from 'jsdom'
 import { expect, test, vi } from 'vitest'
-import type * as Paths from '../../../../scripts/repo/lib/paths.mts'
-import { makeCoverageBadge } from '../../../../scripts/repo/gen/coverage-badge.mts'
+import type * as Paths from '../../../../scripts/lib/paths.mts'
+import { makeCoverageBadge } from '../../../../scripts/gen/coverage-badge.mts'
 
 test('missing README fails without creating an asset', t => {
   const repoRoot = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-badge-empty-'))
@@ -37,19 +37,15 @@ test.each([
     JSON.stringify({ total: { lines: { pct: 99 } } }),
   )
   const manager = {
-    argv: [
-      'node',
-      path.resolve('scripts/repo/gen/coverage-badge.mts'),
-      ...args,
-    ],
+    argv: ['node', path.resolve('scripts/gen/coverage-badge.mts'), ...args],
     exitCode: 0,
   }
   const actual = await vi.importActual<typeof Paths>(
-    '../../../../scripts/repo/lib/paths.mts',
+    '../../../../scripts/lib/paths.mts',
   )
   vi.resetModules()
   vi.doMock('node:process', () => ({ default: manager }))
-  vi.doMock('../../../../scripts/repo/lib/paths.mts', () => ({
+  vi.doMock('../../../../scripts/lib/paths.mts', () => ({
     ...actual,
     REPO_ROOT: root,
     COVERAGE_SUMMARY_PATH: path.join(root, 'coverage/coverage-summary.json'),
@@ -57,8 +53,7 @@ test.each([
   vi.spyOn(console, 'log').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})
   try {
-    const module =
-      await import('../../../../scripts/repo/gen/coverage-badge.mts')
+    const module = await import('../../../../scripts/gen/coverage-badge.mts')
     expect(manager.exitCode).toBe(code)
     if (!code) {
       const dom = new JSDOM(
@@ -73,7 +68,7 @@ test.each([
     }
   } finally {
     vi.doUnmock('node:process')
-    vi.doUnmock('../../../../scripts/repo/lib/paths.mts')
+    vi.doUnmock('../../../../scripts/lib/paths.mts')
     rmSync(root, { recursive: true, force: true })
   }
 })

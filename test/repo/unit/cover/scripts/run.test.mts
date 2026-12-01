@@ -22,22 +22,22 @@ const state = vi.hoisted(() => ({
 }))
 vi.mock('node:child_process', () => ({ execFileSync: state.execute }))
 vi.mock('node:fs', () => ({ mkdirSync: state.mkdir, rmSync: state.remove }))
-vi.mock('../../../../../scripts/repo/lib/run-node.mts', () => ({
+vi.mock('../../../../../scripts/lib/run-node.mts', () => ({
   isMainModule: () => state.main,
 }))
-vi.mock('../../../../../scripts/repo/cover/scripts/report.mts', () => ({
+vi.mock('../../../../../scripts/cover/scripts/report.mts', () => ({
   collectScriptCoverage: state.collect,
   writeScriptCoverage: state.write,
   checkScriptCoverage: state.check,
 }))
-vi.mock('../../../../../scripts/repo/cover/scripts/python.mts', () => ({
+vi.mock('../../../../../scripts/cover/scripts/python.mts', () => ({
   runPythonScriptTests: state.python,
   checkPythonScriptCoverage: state.checkPython,
 }))
 import {
   main,
   runScriptTests,
-} from '../../../../../scripts/repo/cover/scripts/run.mts'
+} from '../../../../../scripts/cover/scripts/run.mts'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -132,7 +132,7 @@ test('the command entrypoint performs both language checks after collecting test
   state.main = true
   vi.resetModules()
   try {
-    await import('../../../../../scripts/repo/cover/scripts/run.mts')
+    await import('../../../../../scripts/cover/scripts/run.mts')
     expect(state.execute).toHaveBeenCalledTimes(2)
     expect(state.checkPython).toHaveBeenCalledOnce()
   } finally {

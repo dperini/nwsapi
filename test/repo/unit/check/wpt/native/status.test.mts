@@ -2,17 +2,14 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test, vi } from 'vitest'
-import { nativeStatus } from '../../../../../../scripts/repo/check/wpt/native/status.mts'
-import type * as NodeRunner from '../../../../../../scripts/repo/lib/run-node.mts'
+import { nativeStatus } from '../../../../../../scripts/check/wpt/native/status.mts'
+import type * as NodeRunner from '../../../../../../scripts/lib/run-node.mts'
 
 const cli = vi.hoisted(() => ({ active: false }))
-vi.mock(
-  '../../../../../../scripts/repo/lib/run-node.mts',
-  async importOriginal => ({
-    ...(await importOriginal<typeof NodeRunner>()),
-    isMainModule: (url: string) => cli.active && url.endsWith('/status.mts'),
-  }),
-)
+vi.mock('../../../../../../scripts/lib/run-node.mts', async importOriginal => ({
+  ...(await importOriginal<typeof NodeRunner>()),
+  isMainModule: (url: string) => cli.active && url.endsWith('/status.mts'),
+}))
 
 test('status CLI requires an artifact directory and publishes parsed progress', async t => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-native-status-'))
@@ -28,11 +25,11 @@ test('status CLI requires an artifact directory and publishes parsed progress', 
     process.argv = ['node', 'status.mts']
     vi.resetModules()
     await expect(
-      import('../../../../../../scripts/repo/check/wpt/native/status.mts'),
+      import('../../../../../../scripts/check/wpt/native/status.mts'),
     ).rejects.toThrow()
     process.argv = ['node', 'status.mts', '--directory', directory]
     vi.resetModules()
-    await import('../../../../../../scripts/repo/check/wpt/native/status.mts')
+    await import('../../../../../../scripts/check/wpt/native/status.mts')
     expect(JSON.parse(log.mock.calls[0]![0])).toMatchObject({
       browser: '154',
       completed: 0,

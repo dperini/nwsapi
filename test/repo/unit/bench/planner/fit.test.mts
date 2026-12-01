@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'vitest'
-import { fit } from '../../../../../scripts/repo/bench/planner/fit.mts'
+import { fit } from '../../../../../scripts/bench/planner/fit.mts'
 
 test('fit records input provenance and produces a bounded executable model', async () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-fit-'))
@@ -51,7 +51,7 @@ test('fit records input provenance and produces a bounded executable model', asy
     }
     assert.equal(generated.chooseBroad(10, 100, 2), true)
     assert.equal(generated.chooseBroad(1, 100, 2), false)
-    const script = path.resolve('scripts/repo/bench/planner/fit.mts')
+    const script = path.resolve('scripts/bench/planner/fit.mts')
     const validRun = spawnSync(process.execPath, [script, directory], {
       encoding: 'utf8',
     })

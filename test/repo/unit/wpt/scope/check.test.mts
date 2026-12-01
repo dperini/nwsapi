@@ -6,12 +6,12 @@ import {
   inspectScript,
   inspectWptScope,
   resourceUrl,
-} from '../../../../../scripts/repo/wpt/scope/check.mts'
+} from '../../../../../scripts/wpt/scope/check.mts'
 import {
   adaptDomOnly,
   scriptPage,
   wptFile,
-} from '../../../../../scripts/repo/check/wpt/source/inspect.mts'
+} from '../../../../../scripts/check/wpt/source/inspect.mts'
 
 test.each([
   'assert_equals(getComputedStyle(el).color, "red")',

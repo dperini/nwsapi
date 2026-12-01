@@ -26,7 +26,7 @@ Each installation receives identical component, documentation, and utility-class
 
 `mitata` measures nine rounds, rotating engine order, with a 50ms minimum measurement period and batches of 16 calls. Each query receives 100 warmup calls. Reported times are the median of the nine round medians. The raw report retains each round's samples and call counts. Package installation, document construction, engine initialization, warmup, and correctness checks are outside the measured calls. Garbage collection during queries remains part of their cost.
 
-The [recorded data](../../../assets/repo/bench/jsdom-override.json) contains the measured cases. Run `node scripts/repo/gen/jsdom-benchmark.mts` to regenerate the chart and summary from that report without repeating installation or measurement. These results do not measure document loading, stylesheet calculation, retained memory, or every downstream application's workload.
+The [recorded data](../../../assets/repo/bench/jsdom-override.json) contains the measured cases. Run `node scripts/gen/jsdom-benchmark.mts` to regenerate the chart and summary from that report without repeating installation or measurement. These results do not measure document loading, stylesheet calculation, retained memory, or every downstream application's workload.
 
 </details>
 
@@ -48,7 +48,7 @@ These four examples cover class lookup, attribute presence, form state, and a re
 
 ### Recorded 80-case `jsdom` highlights
 
-Measured by `pnpm run bench:jsdom` through public `document.querySelectorAll()` against `@asamuzakjp/dom-selector` 10.0.4 across all 80 cases in `scripts/repo/bench/cases.mts` (**171.7×** geometric mean, all 80 faster, **58/80** over **100×**, **3.15×** minimum, **4,458×** maximum):
+Measured by `pnpm run bench:jsdom` through public `document.querySelectorAll()` against `@asamuzakjp/dom-selector` 10.0.4 across all 80 cases in `scripts/bench/cases.mts` (**171.7×** geometric mean, all 80 faster, **58/80** over **100×**, **3.15×** minimum, **4,458×** maximum):
 
 | Selector                      | `nwsapi` | `@asamuzakjp/dom-selector` |    Speedup |
 | ----------------------------- | -------: | -------------------------: | ---------: |

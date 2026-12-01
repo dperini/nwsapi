@@ -15,7 +15,7 @@ import {
   parseIntegrity,
   cachedArchive,
   verifyIntegrity,
-} from '../../../../scripts/repo/setup/download.mts'
+} from '../../../../scripts/setup/download.mts'
 
 const directories: string[] = []
 function fixture() {

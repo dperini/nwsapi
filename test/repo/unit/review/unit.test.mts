@@ -6,8 +6,8 @@ import { test } from 'vitest'
 import {
   runLocalUnitShards,
   type LocalUnitShardIdentity,
-} from '../../../../scripts/repo/review/unit.mts'
-import { UNIT_CI_SHARD_COUNT } from '../../../../scripts/repo/test/shard/report.mts'
+} from '../../../../scripts/review/unit.mts'
+import { UNIT_CI_SHARD_COUNT } from '../../../../scripts/test/shard/report.mts'
 
 const identity: LocalUnitShardIdentity = {
   revision: 'revision-a',

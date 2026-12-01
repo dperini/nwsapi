@@ -51,7 +51,7 @@ jobs:
           git checkout -q --detach "${TRIGGER_SHA}"
       - uses: ./.github/actions/repo/cache-tools
       - name: Install integrity-verified contributor tools
-        run: node scripts/repo/setup/tools.mts --github-path --full
+        run: node scripts/setup/tools.mts --github-path --full
       - name: Verify the pinned Mold linker
         shell: bash
         run: |
@@ -157,14 +157,14 @@ jobs:
           git checkout -q --detach refs/remotes/origin/ci-trigger
       - uses: ./.github/actions/repo/cache-tools
       - name: Install integrity-verified contributor tools
-        run: node scripts/repo/setup/tools.mts --github-path
+        run: node scripts/setup/tools.mts --github-path
       - run: PATH="$(git --exec-path):$PATH" pnpm install --frozen-lockfile --prefer-offline
       - name: Run unit shard within its normal budget
         env:
           SHARD_INDEX: ${{ matrix.shard }}
           SHARD_COUNT: ${{ needs.runtime.outputs.unitShardCount }}
         run: >-
-          node scripts/repo/test/shard/run.mts
+          node scripts/test/shard/run.mts
           --index "$SHARD_INDEX" --count "$SHARD_COUNT"
           --directory "$RUNNER_TEMP/unit-reports"
       - name: Upload unit shard diagnostics
@@ -242,7 +242,7 @@ jobs:
       - name: Verify complete unit test inventory
         if: needs.runtime.outputs.fullNode == 'true'
         run: >-
-          node scripts/repo/test/shard/verify.mts
+          node scripts/test/shard/verify.mts
           --directory "$RUNNER_TEMP/unit-reports"
       - name: Require all runtime and unit gates
         if: always()

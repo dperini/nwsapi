@@ -1,9 +1,9 @@
 import { expect, test, vi } from 'vitest'
-import type { NativeSpawn } from '../../../../../scripts/repo/build/native/host.mts'
+import type { NativeSpawn } from '../../../../../scripts/build/native/host.mts'
 import {
   nativeCacheSize,
   runNativeCommand,
-} from '../../../../../scripts/repo/build/native/host.mts'
+} from '../../../../../scripts/build/native/host.mts'
 
 test('runs a native packaging command with its working directory and merged environment', () => {
   const spawn = vi.fn<NativeSpawn>(() => ({

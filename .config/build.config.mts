@@ -1,5 +1,5 @@
 import type { FormatConfig } from 'oxfmt'
-import { assetFiles } from '../scripts/repo/cli/ui/asset-manifest.mts'
+import { assetFiles } from '../scripts/cli/ui/asset-manifest.mts'
 
 // Generated files use tabs and wider lines to keep readable output compact.
 // Measurements are recorded in assets/repo/bench/build-compression.json.

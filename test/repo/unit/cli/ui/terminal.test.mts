@@ -5,7 +5,7 @@ import {
   jsonArguments,
   shouldUseColor,
   supportsTuiPlatform,
-} from '../../../../../scripts/repo/cli/ui/terminal.mts'
+} from '../../../../../scripts/cli/ui/terminal.mts'
 
 test('colors only terminal output when NO_COLOR and TERM allow it', () => {
   expect(shouldUseColor({ isTTY: true, env: {} })).toBe(true)

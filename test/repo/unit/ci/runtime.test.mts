@@ -5,7 +5,7 @@ import { expect, test, vi } from 'vitest'
 import {
   escapeWorkflowValue,
   exposeRuntime,
-} from '../../../../scripts/repo/ci/runtime.mts'
+} from '../../../../scripts/ci/runtime.mts'
 
 test('runtime credentials are masked before being exported with independent delimiters', () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-runtime-'))
