@@ -6,9 +6,9 @@ import { message } from '@optique/core/message'
 import { optional, withDefault } from '@optique/core/modifiers'
 import { flag, option } from '@optique/core/primitives'
 import { string } from '@optique/core/valueparser'
-import { HELP_SHOWN, runCli } from '../lib/cli/parser.mts'
-import { REPO_ROOT } from '../lib/paths.mts'
-import { isMainModule } from '../lib/run-node.mts'
+import { HELP_SHOWN, runCli } from '../../lib/cli/parser.mts'
+import { REPO_ROOT } from '../../lib/paths.mts'
+import { isMainModule } from '../../lib/run-node.mts'
 
 const parser = object({
   port: optional(option('--port', string())),

@@ -236,8 +236,7 @@ export function main() {
   if (values.compare !== undefined) {
     const comparePath = path.resolve(values.compare)
     engines.push([
-      path.relative(path.resolve(here, '..', '..'), comparePath) ||
-        comparePath,
+      path.relative(path.resolve(here, '..', '..'), comparePath) || comparePath,
       createRequire(import.meta.url)(comparePath),
     ])
   }
