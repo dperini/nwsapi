@@ -6,7 +6,7 @@ Run the bootstrap from the checkout root with a patched Node release: 22.23.4, 2
 node scripts/repo/setup/bootstrap.mts
 ```
 
-The direct Node entry point works before the pinned package manager is installed. After setup, use `pnpm run dev` for guided tasks and `pnpm` for repository commands. `pnpm run go` reruns checkout setup with the manager pinned for this branch and its frozen lockfile. Run `pnpm run setup:tools` to provision the checkout toolchain without installing package dependencies. No shell configuration is required.
+The direct Node entry point works before the pinned package manager is installed. After setup, use `pnpm run wiz` for guided tasks and `pnpm` for repository commands. `pnpm run go` reruns checkout setup with the manager pinned for this branch and its frozen lockfile. Run `pnpm run setup:tools` to provision the checkout toolchain without installing package dependencies. No shell configuration is required.
 
 With contributor Node 26.12.1 and either npm 12.2.0 or pnpm 12.14.0 already available, `npm i` and `pnpm i` install dependencies and run preparation directly. Preparation provisions verified checkout tools, refreshes agent aliases, prepares the video source, and builds with the pinned Node runtime. It does not recursively install dependencies. Node 22.23.4 is the bootstrap minimum, not the supported runtime for a direct npm installation.
 
@@ -24,7 +24,7 @@ VoiceOver assets and current-user settings are an opt-in setup step after core s
 
 The optional setup never starts VoiceOver or narration and never edits TCC databases. It installs local Guidepup assets under `.cache/guidepup`. Machine configuration runs only when local VoiceOver preferences are readable and present. It may enable AppleScript control, disable the welcome splash and Dictation auto-enable, and ask you to enable AppleScript control in VoiceOver Utility. If preferences or settings cannot be verified, setup reports that state and skips machine configuration. Installed assets and detected settings do not verify macOS privacy permissions or prove VoiceOver is operational. Use the developer menu's VoiceOver controls to start or stop it explicitly.
 
-In `pnpm run dev`, choose **VoiceOver controls** to see the current state and confirm Start or Stop. `pnpm run voiceover` opens the same prompt. For a direct action, use `pnpm run voiceover:start` or `pnpm run voiceover:stop`. These actions do not run Guidepup configuration. The Stop command also works before dependency installation as `node scripts/repo/develop/voiceover.mts --stop`. Command-F5 is the macOS toggle if you need to stop narration outside the menu.
+In `pnpm run wiz`, choose **VoiceOver controls** to see the current state and confirm Start or Stop. `pnpm run voiceover` opens the same prompt. For a direct action, use `pnpm run voiceover:start` or `pnpm run voiceover:stop`. These actions do not run Guidepup configuration. The Stop command also works before dependency installation as `node scripts/repo/develop/voiceover.mts --stop`. Command-F5 is the macOS toggle if you need to stop narration outside the menu.
 
 Unit tests mock screen-reader and operating-system actions. `pnpm run voiceover:status` provides read-only guidance. The separate `pnpm run voiceover:test -- --url <local-api-reader-url>` command requires explicit interactive confirmation before starting narration. See [the narration check](../testing/voiceover.md) for prerequisites, cancellation, and preference recovery.
 
@@ -64,7 +64,7 @@ The [security tooling guide](contributor-tools.md) covers scanner setup, generat
 
 ## Developer menu
 
-`pnpm run dev` opens a guided terminal menu. `@opentui/core` renders the
+`pnpm run wiz` opens a guided terminal menu. `@opentui/core` renders the
 terminal, `@opentui/react` composes the wizard, and `@opentui/keymap` handles
 task shortcuts. These packages are pinned together at 0.6.6 in `package.json`,
 the workspace catalog, and `pnpm-lock.yaml`. Core's platform-specific native
@@ -75,7 +75,7 @@ Task names stay short. A colored dot expands into a status hint for the highligh
 
 Highlight **Review my changes** and press **m** for **More checks**. That menu includes full review, unit, integration, browser, nested-selector, attribute-parsing, legacy-DOM, and snapshot-update tasks. Each preview explains when to use the check and shows its command. Escape returns to the main menu; q quits.
 
-Specialized checks remain available to automation through `pnpm run dev --task check:nested-selectors`, `check:attributes`, and `check:legacy-dom`. Use `--list --json` to discover all task IDs. Duplicate package aliases were consolidated: use `release:*` instead of `npm:*` or `publish:*`, subject-first names such as `api:check` and `wpt-native-pool:generate` instead of `check:*`, `setup:check` instead of `doctor:tools`, and `type:check` instead of `type`.
+Specialized checks remain available to automation through `pnpm run wiz --task check:nested-selectors`, `check:attributes`, and `check:legacy-dom`. Use `--list --json` to discover all task IDs. Duplicate package aliases were consolidated: use `release:*` instead of `npm:*` or `publish:*`, subject-first names such as `api:check` and `wpt-native-pool:generate` instead of `check:*`, `setup:check` instead of `doctor:tools`, and `type:check` instead of `type`.
 
 Set `NWSAPI_WIZARD_ANIMATIONS=0` for a static mascot in terminal captures. Values `0`, `no`, `n`, and `false` disable animations; `1`, `yes`, `y`, and `true` enable them, ignoring case and surrounding whitespace. Unset or unrecognized values use the enabled default.
 
@@ -94,7 +94,7 @@ Each action runs from the repository root with inherited terminal output.
 Finishing returns control to the menu after the user has read the output.
 Use the numbered keys or arrow keys to preview a task, then Enter to run it. Ctrl+C
 stops the docs server and offers to return to the menu. During other tasks,
-Ctrl+C stops the task and exits. Reopen with `pnpm run dev`.
+Ctrl+C stops the task and exits. Reopen with `pnpm run wiz`.
 
 The visual menu shows task readiness beside each task and keeps the exact
 command above the keyboard hints. Use Page Up and Page Down to read longer
@@ -107,8 +107,8 @@ Codex, Claude Code, and OpenCode can discover the same ordered tasks and run
 one without terminal interaction. Run these commands from the repository root:
 
 ```sh
-pnpm --silent run dev --list --json
-pnpm --silent run dev --task setup:check --json
+pnpm --silent run wiz --list --json
+pnpm --silent run wiz --task setup:check --json
 ```
 
 Before package managers or dependencies are installed, use

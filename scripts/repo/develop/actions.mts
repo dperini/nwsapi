@@ -192,7 +192,7 @@ export function taskDetails(
 
 export function taskDisplayCommand(task: Task) {
   return task.viaWizard
-    ? `pnpm run dev --task ${task.script}`
+    ? `pnpm run wiz --task ${task.script}`
     : `pnpm run ${task.script === 'setup' ? 'go' : task.script}`
 }
 

@@ -26,7 +26,7 @@ test('failed literal README readiness records doctor details before assertion', 
         expect(args).toEqual([
           '--silent',
           'run',
-          'dev',
+          'wiz',
           '--task',
           'setup:check',
           '--json',
@@ -47,7 +47,7 @@ test('failed literal README readiness records doctor details before assertion', 
   )
   writeFileSync(
     path.join(checkout, 'README.md'),
-    '<!-- <onboarding> -->\n<!-- onboarding:readiness:start -->\n```sh\npnpm --silent run dev --task setup:check --json\n```\n<!-- onboarding:readiness:end -->\n<!-- </onboarding> -->',
+    '<!-- <onboarding> -->\n<!-- onboarding:readiness:start -->\n```sh\npnpm --silent run wiz --task setup:check --json\n```\n<!-- onboarding:readiness:end -->\n<!-- </onboarding> -->',
   )
   mkdirSync(path.join(checkout, '.cache', 'bin'), { recursive: true })
   writeFileSync(managedPnpmLauncherPath(checkout), '')

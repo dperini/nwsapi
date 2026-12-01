@@ -41,7 +41,7 @@ Ask any supported harness to use the named skill. In Codex, use `$ui-usability` 
 
 Each implementation agent uses its own branch and worktree under `os.tmpdir()`. Each PR uses a separate branch. Record where the work should merge, integrate it explicitly, and sweep the temporary worktree after confirming that merge. Existing worktrees are not migrated or deleted merely because this policy changed. See the [worktree lifecycle](../../fleet/development/worktrees.md).
 
-The current `pnpm run dev` menu does not yet create, switch, or sweep worktrees. These rules define the behavior required of that future helper and of agents creating worktrees now.
+The current `pnpm run wiz` menu does not yet create, switch, or sweep worktrees. These rules define the behavior required of that future helper and of agents creating worktrees now.
 
 ## Keep local state local
 

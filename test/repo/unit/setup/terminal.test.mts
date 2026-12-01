@@ -153,7 +153,7 @@ function runDeveloperWizard(
     cols,
     rows,
   })
-  const wizardCommand = 'pnpm run dev'
+  const wizardCommand = 'pnpm run wiz'
   terminal.feed(`\u001b[1;32m❯\u001b[0m ${wizardCommand}\r\n`)
 
   return new Promise<{
@@ -172,7 +172,7 @@ function runDeveloperWizard(
             String(fixture.selected),
             fixture.scenario,
           ]
-        : ['run', 'dev'],
+        : ['run', 'wiz'],
       {
         cwd: repoRoot,
         cols,
@@ -378,7 +378,7 @@ test('v3 setup help and wizard match the optimized terminal gallery snapshots', 
   }
   for (const script of [
     'setup',
-    'dev',
+    'wiz',
     'guide',
     'review',
     'ci:local',
@@ -472,7 +472,7 @@ test('v3 setup help and wizard match the optimized terminal gallery snapshots', 
   <p>All six wizard tasks, status states, and command options. Task previews use fixture data and never execute tasks. Help panels use the wizard UI; tests also check the real help commands. Rendered by Termless and optimized by SVGO.</p>
   <figure><img src="wizard-colors.svg?v=${createHash('sha256').update(optimizedPalette).digest('hex').slice(0, 12)}" alt="All six wizard colors with their meanings"><figcaption>Color mockup — all states shown together for comparison.</figcaption></figure>
 
-  <figure><img src="developer-wizard.svg?v=${createHash('sha256').update(optimizedWizard).digest('hex').slice(0, 12)}" alt="Terminal screenshot of the NWSAPI v3 developer wizard"><figcaption><code>pnpm run dev</code></figcaption></figure>
+  <figure><img src="developer-wizard.svg?v=${createHash('sha256').update(optimizedWizard).digest('hex').slice(0, 12)}" alt="Terminal screenshot of the NWSAPI v3 developer wizard"><figcaption><code>pnpm run wiz</code></figcaption></figure>
   <figure><img src="developer-wizard-optional.svg?v=${createHash('sha256').update(optimizedOptional).digest('hex').slice(0, 12)}" alt="Optional task selected with Optional shown only in its preview"><figcaption>Optional task highlighted — press 5 to preview troubleshooting.</figcaption></figure>
   ${captures.map(capture => `<figure><img loading="lazy" src="${capture.file}?v=${createHash('sha256').update(capture.svg).digest('hex').slice(0, 12)}" alt="${capture.title}"><figcaption>${capture.title}</figcaption></figure>`).join('\n')}
 </body>

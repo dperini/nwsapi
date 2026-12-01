@@ -93,7 +93,7 @@ export function developerDescription() {
   return {
     schemaVersion: 1,
     type: 'command',
-    name: 'dev',
+    name: 'wiz',
     description:
       'Guide checkout setup, documentation, review, and diagnostics.',
     options: ['--json', '--describe', '--dry-run'],

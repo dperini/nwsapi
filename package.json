@@ -209,7 +209,7 @@
     "cover:types": "node scripts/repo/run.mts scripts/repo/cover/types/run.mts",
     "coverage:check": "node scripts/repo/run.mts scripts/repo/coverage/check.mts",
     "dependency:update": "node scripts/repo/run.mts scripts/repo/dependency/update.mts",
-    "dev": "node scripts/repo/develop/run.mts",
+    "wiz": "node scripts/repo/develop/run.mts",
     "docs:translate": "node scripts/repo/run.mts scripts/repo/translation/document/run.mts",
     "docs:translate:check": "node scripts/repo/run.mts scripts/repo/translation/check.mts",
     "docs:translate:it": "pnpm run docs:translate:prepare && node scripts/repo/run.mts scripts/repo/translation/run.mts && node scripts/repo/run.mts scripts/repo/translation/publish.mts && pnpm run docs:translate:check",

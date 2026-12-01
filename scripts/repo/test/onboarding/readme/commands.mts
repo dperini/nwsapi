@@ -16,9 +16,9 @@ export function resolveReadmeHarnessCommand(
 ): ResolvedReadmeHarnessCommand {
   const expected =
     step.id === 'task-discovery'
-      ? ['pnpm', '--silent', 'run', 'dev', '--list', '--json']
+      ? ['pnpm', '--silent', 'run', 'wiz', '--list', '--json']
       : step.id === 'readiness'
-        ? ['pnpm', '--silent', 'run', 'dev', '--task', 'setup:check', '--json']
+        ? ['pnpm', '--silent', 'run', 'wiz', '--task', 'setup:check', '--json']
         : undefined
   if (!expected || JSON.stringify(step.command) !== JSON.stringify(expected)) {
     throw new Error(`README ${step.id} must use its pinned pnpm task command.`)

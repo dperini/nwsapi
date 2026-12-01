@@ -75,7 +75,7 @@ From the checkout root, install and prepare the checkout:
 
 ```sh
 pnpm i
-pnpm run dev
+pnpm run wiz
 ```
 
 <!-- onboarding:pnpm-install:end -->
@@ -131,7 +131,7 @@ List tasks:
 <!-- onboarding:task-discovery:start -->
 
 ```sh
-pnpm --silent run dev --list --json
+pnpm --silent run wiz --list --json
 ```
 
 <!-- onboarding:task-discovery:end -->
@@ -141,7 +141,7 @@ Check setup:
 <!-- onboarding:readiness:start -->
 
 ```sh
-pnpm --silent run dev --task setup:check --json
+pnpm --silent run wiz --task setup:check --json
 ```
 
 <!-- onboarding:readiness:end -->

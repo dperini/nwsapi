@@ -29,10 +29,10 @@ test('README commands are read only from its balanced onboarding section', async
 test('multiline quick starts preserve separate executable commands', () => {
   expect(
     parseJourney(
-      '<!-- onboarding:pnpm-install:start -->\n```sh\npnpm i\npnpm run dev\n```\n<!-- onboarding:pnpm-install:end -->',
+      '<!-- onboarding:pnpm-install:start -->\n```sh\npnpm i\npnpm run wiz\n```\n<!-- onboarding:pnpm-install:end -->',
     ),
   ).toEqual([
     { id: 'pnpm-install', command: ['pnpm', 'i'] },
-    { id: 'pnpm-install-2', command: ['pnpm', 'run', 'dev'] },
+    { id: 'pnpm-install-2', command: ['pnpm', 'run', 'wiz'] },
   ])
 })

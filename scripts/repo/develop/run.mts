@@ -35,7 +35,7 @@ import {
   runTask,
 } from './protocol.mts'
 
-const HELP = `Usage: pnpm run dev [--plain | --list | --task <id>] [--json]
+const HELP = `Usage: pnpm run wiz [--plain | --list | --task <id>] [--json]
 
 Guides setup, documentation, review, optional setup help, and VoiceOver controls.
 ${menuHelp(TASKS.length)}
@@ -49,7 +49,7 @@ ${menuHelp(TASKS.length)}
 --sweep [--apply]  Preview or perform conservative helper-owned cleanup.
 -h, --help  Show this help.
 
-For machine output: pnpm --silent run dev --list --json. JSON without --task lists tasks.
+For machine output: pnpm --silent run wiz --list --json. JSON without --task lists tasks.
 
 The visual menu uses @opentui/core with Node.js 26.4+. Older runtimes use text prompts.`
 

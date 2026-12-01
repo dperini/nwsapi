@@ -19,9 +19,9 @@ export const COMMAND_HELP: Record<string, CommandHelp> = {
       ['-h, --help', 'Show help.'],
     ],
   },
-  dev: {
+  wiz: {
     title: 'Developer wizard',
-    command: 'pnpm run dev',
+    command: 'pnpm run wiz',
     description: 'Choose a task, preview it, then run it.',
     options: [
       ['--plain', 'Use numbered text prompts.'],

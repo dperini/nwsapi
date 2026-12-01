@@ -18,7 +18,7 @@ test('bootstrap next action uses the pnpm menu command', () => {
 test('missing or unsupported next actions fail handoff verification', () => {
   for (const output of [
     'Core ready',
-    'Next: npm run dev',
+    'Next: npm run wiz',
     'Next: node other.mts',
   ]) {
     expect(() => bootstrapNextCommand(output)).toThrow('pnpm')

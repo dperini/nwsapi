@@ -24,7 +24,7 @@ test.each([
       const resolved = resolveReadmeHarnessCommand(
         {
           id: 'task-discovery',
-          command: ['pnpm', '--silent', 'run', 'dev', '--list', '--json'],
+          command: ['pnpm', '--silent', 'run', 'wiz', '--list', '--json'],
         },
         checkout,
         { PATH: '/staged/bin' },
@@ -32,7 +32,7 @@ test.each([
       )
       expect(resolved).toEqual({
         executable: path.join(bin, name),
-        args: ['--silent', 'run', 'dev', '--list', '--json'],
+        args: ['--silent', 'run', 'wiz', '--list', '--json'],
         env: { PATH: `${bin}${path.delimiter}/staged/bin` },
       })
     } finally {
