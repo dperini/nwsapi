@@ -17,7 +17,7 @@ From the checkout root, install and prepare the checkout:
 <!-- onboarding:install:start -->
 ```sh
 npm i
-npm run dev
+npm run wiz
 ```
 <!-- onboarding:install:end -->
 

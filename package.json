@@ -34,7 +34,7 @@
   "scripts": {
     "preinstall": "node scripts/package-manager.mjs",
     "clean": "node scripts/clean.mts",
-    "dev": "node scripts/develop/run.mts",
+    "wiz": "node scripts/develop/run.mts",
     "docs": "node scripts/develop/docs.mts",
     "lint": "eslint ./src/nwsapi.js",
     "npm:approve": "node scripts/publish/npm/approve.mjs",

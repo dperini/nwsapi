@@ -52,9 +52,9 @@ with `node scripts/develop/run.mts`.
 
 ## 3. Choose a task
 
-Run `npm run dev` for the guided menu. It offers setup,
+Run `npm run wiz` for the guided menu. It offers setup,
 documentation, review, and setup diagnostics. Use 1–4 or the arrow keys to
-preview a task, then press Enter to run it. Use `npm run dev -- --plain` for
+preview a task, then press Enter to run it. Use `npm run wiz -- --plain` for
 numbered prompts. You can leave the menu and return between tasks.
 
 | Task                   | Start here                                                   | While editing                             |

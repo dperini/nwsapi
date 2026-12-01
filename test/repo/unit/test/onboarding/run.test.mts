@@ -135,7 +135,7 @@ test('printed setup and doctor next commands run through direct Node', async () 
     ['pinned-node', 'scripts/develop/run.mts'],
   ])
   assert.throws(
-    () => nextCommandArgs('Next command: npm run dev', 'Next command: '),
+    () => nextCommandArgs('Next command: npm run wiz', 'Next command: '),
     /direct Node/,
   )
 })
