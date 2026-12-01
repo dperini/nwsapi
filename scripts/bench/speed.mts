@@ -24,13 +24,13 @@ export function contentTypeFor(filePath: string) {
 
 export function resolveSpeedAsset(urlPath: string, root: string) {
   const clean = urlPath.split('?')[0] ?? '/'
-  const rel = clean === '/' ? 'index.html' : clean.replace(/^\/+/, '')
+  const rel = clean === '/' ? 'browser/index.html' : clean.replace(/^\/+/, '')
   if (rel.split('/').includes('..')) {
     return undefined
   }
   const base = rel.startsWith('src/')
     ? path.join(root, 'src')
-    : path.join(root, 'test/speed')
+    : path.join(root, 'bench')
   const sub = rel.startsWith('src/') ? rel.slice('src/'.length) : rel
   const resolved = path.resolve(base, sub)
   if (!resolved.startsWith(path.resolve(base) + path.sep)) {
@@ -70,7 +70,7 @@ if (values.help) {
   console.log('Usage: node scripts/bench/speed.mts [--port <number>] [--dry-run]')
 } else if (values['dry-run']) {
   console.log(
-    `Would serve ${path.join(REPO_ROOT, 'test/speed')} at http://127.0.0.1:${Number(values.port)}/`,
+    `Would serve ${path.join(REPO_ROOT, 'bench')} at http://127.0.0.1:${Number(values.port)}/`,
   )
 } else {
   startSpeedServer(REPO_ROOT, Number(values.port))

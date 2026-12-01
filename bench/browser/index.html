@@ -2,16 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>NWSAPI Benchmark Tool</title>
-<link rel="shortcut icon" href="images/favicon.ico">
-<link rel="stylesheet" media="screen" href="speed.css">
-<script type="text/javascript" src="assets/benchmark.js"></script>
-<script type="text/javascript" src="presets/presets.js"></script>
+<title>NWSAPI Browser Benchmark</title>
+<link rel="stylesheet" media="screen" href="./speed.css">
 </head>
 <body>
 <div class="heading">
 	<div class="headcenter control">
-		<h1 class="title">NWSAPI Benchmark Tool</h1>
+		<h1 class="title">NWSAPI Browser Benchmark</h1>
 		<div class="controls">
 			<select id="presets" name="presets"><option hidden disabled selected>Choose a preset selector group</option></select>
 		</div>
@@ -25,8 +22,7 @@
 			<li>Every selector engine gets its own isolated iframe</li>
 			<li>Each iframe is destroyed and reset after being used</li>
 			<li>Tests are performed on a copy of W3C Selectors page</li>
-			<li>Based on ideas & concepts seen in Mootools Slickspeed</li>
-			<li>Uses the awesome <a href="http://benchmarkjs.com">Benchmark.js</a> benchmarking library</li>
+			<li>Uses high-resolution performance.now() multi-round median timing</li>
 		</ul>
 	</div>
 </div>
@@ -44,15 +40,15 @@
 			<th>different result</th>
 		</tr></thead>
 		<tbody><tr>
-			<td class="green" >&nbsp;</td>
-			<td class="red"   >&nbsp;</td>
-			<td class="black" >&nbsp;</td>
+			<td class="green">&nbsp;</td>
+			<td class="red">&nbsp;</td>
+			<td class="black">&nbsp;</td>
 			<td class="yellow">&nbsp;</td>
 		</tr></tbody>
 	</table>
 	<div id="message">&nbsp;</div>
 </div>
 
-<script type="text/javascript" src="speed.js"></script>
+<script type="module" src="./runner.mjs"></script>
 </body>
 </html>
