@@ -8,7 +8,7 @@ import { validate as validateReceipt } from '../../../.config/generated/release-
 export const RELEASE = Object.freeze({
   package: 'nwsapi',
   repository: 'dperini/nwsapi',
-  branch: 'prerelease/3.0.0',
+  branch: 'prerelease/3-ts',
   workflow: 'publish-npm.yml',
   environment: 'publish-npm',
   registry: 'https://registry.npmjs.org/',

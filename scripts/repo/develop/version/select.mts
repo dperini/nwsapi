@@ -9,7 +9,7 @@ export type ProductVersion = 'v2' | 'v3'
 
 const BRANCHES: Record<ProductVersion, string> = {
   v2: 'master',
-  v3: 'prerelease/3.0.0',
+  v3: 'prerelease/3-ts',
 }
 
 export function resolveVersion(version: ProductVersion) {

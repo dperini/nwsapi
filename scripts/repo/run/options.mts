@@ -1,8 +1,4 @@
-import { object } from '@optique/core/constructs'
-import { optional, withDefault } from '@optique/core/modifiers'
-import { argument, flag } from '@optique/core/primitives'
-import { HELP_SHOWN, runCli } from '../lib/cli/parser.mts'
-import { string } from '@optique/core/valueparser'
+import type { runCli as OptiqueRunCli } from '../lib/cli/parser.mts'
 
 export const RUN_HELP = `Usage: node scripts/repo/run.mts <entry> [arguments]
 
@@ -16,12 +12,75 @@ Examples:
 
 -h, --help  Show runner help. Put help after <entry> to show that script's help.`
 
-const entryParser = object({ entry: optional(argument(string())) })
-const controlsParser = object({
-  json: withDefault(flag('--json'), false),
-  describe: withDefault(flag('--describe'), false),
-  dryRun: withDefault(flag('--dry-run'), false),
-})
+let optiqueRun:
+  | {
+      runCli: typeof OptiqueRunCli
+      entryParser: unknown
+      controlsParser: unknown
+    }
+  | undefined
+
+try {
+  const [
+    { object },
+    { optional, withDefault },
+    { argument, flag },
+    { runCli },
+    { string },
+  ] = await Promise.all([
+    import('@optique/core/constructs'),
+    import('@optique/core/modifiers'),
+    import('@optique/core/primitives'),
+    import('../lib/cli/parser.mts'),
+    import('@optique/core/valueparser'),
+  ])
+  optiqueRun = {
+    runCli,
+    entryParser: object({ entry: optional(argument(string())) }),
+    controlsParser: object({
+      json: withDefault(flag('--json'), false),
+      describe: withDefault(flag('--describe'), false),
+      dryRun: withDefault(flag('--dry-run'), false),
+    }),
+  }
+} catch {
+  // Zero-dependency fallback before node_modules is installed.
+}
+
+export function parseEntryValue(args: string[]) {
+  if (!optiqueRun) {
+    return { help: false as const, entry: args[0] }
+  }
+  const parsedEntry = optiqueRun.runCli(
+    optiqueRun.entryParser as Parameters<typeof optiqueRun.runCli>[0],
+    'nwsapi-run',
+    args.slice(0, 1),
+  ) as { entry?: string } | symbol
+  if (typeof parsedEntry === 'symbol') {
+    return { help: true as const, entry: undefined }
+  }
+  return { help: false as const, entry: parsedEntry.entry }
+}
+
+export function parseControlValues(controlArgs: string[]) {
+  if (!optiqueRun) {
+    return {
+      help: false as const,
+      json: controlArgs.includes('--json'),
+      describe: controlArgs.includes('--describe'),
+      dryRun: controlArgs.includes('--dry-run'),
+    }
+  }
+  const values = optiqueRun.runCli(
+    optiqueRun.controlsParser as Parameters<typeof optiqueRun.runCli>[0],
+    'nwsapi-run',
+    controlArgs,
+  ) as { json: boolean; describe: boolean; dryRun: boolean } | symbol
+  if (typeof values === 'symbol') {
+    return { help: true as const, json: false, describe: false, dryRun: false }
+  }
+  return { help: false as const, ...values }
+}
 
 export function parseRunArgs(args: string[]) {
   if (args[0] === '--help' || args[0] === '-h') {
@@ -30,8 +89,8 @@ export function parseRunArgs(args: string[]) {
     }
     return { help: true as const }
   }
-  const parsedEntry = runCli(entryParser, 'nwsapi-run', args.slice(0, 1))
-  if (parsedEntry === HELP_SHOWN) {
+  const parsedEntry = parseEntryValue(args)
+  if (parsedEntry.help) {
     return { help: true as const }
   }
   const { entry } = parsedEntry
@@ -59,8 +118,8 @@ export function parseRunArgs(args: string[]) {
       forwarded.push(arg)
     }
   }
-  const values = runCli(controlsParser, 'nwsapi-run', controlArgs)
-  if (values === HELP_SHOWN) {
+  const values = parseControlValues(controlArgs)
+  if (values.help) {
     return { help: true as const }
   }
   if (values.describe && values.dryRun) {

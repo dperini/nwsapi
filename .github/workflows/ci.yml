@@ -3,9 +3,9 @@ run-name: 'ci: gates'
 
 on:
   push:
-    branches: [prerelease/3.0.0]
+    branches: [prerelease/3-ts]
   pull_request:
-    branches: [prerelease/3.0.0]
+    branches: [prerelease/3-ts]
   workflow_dispatch:
 
 permissions:

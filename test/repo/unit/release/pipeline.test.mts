@@ -37,7 +37,7 @@ test('CI reserves artifacts before staging and never approves them', async () =>
     setupEnvironment: () => ({
       create: false,
       addBranch: false,
-      branch: 'prerelease/3.0.0',
+      branch: 'prerelease/3-ts',
     }),
     publishedVersion: async () => undefined,
     packRelease: async () => ({
@@ -76,7 +76,7 @@ test('CI reserves artifacts before staging and never approves them', async () =>
       setupEnvironment: () => ({
         create: true,
         addBranch: true,
-        branch: 'prerelease/3.0.0',
+        branch: 'prerelease/3-ts',
       }),
     }),
   ).rejects.toThrow('restricted')
@@ -189,7 +189,7 @@ test.each([1, 2])(
       setupEnvironment: () => ({
         create: false,
         addBranch: false,
-        branch: 'prerelease/3.0.0',
+        branch: 'prerelease/3-ts',
       }),
       publishedVersion: async () => undefined,
       packRelease: async () => ({
@@ -300,7 +300,7 @@ test.each(['none', 'published', 'summary'])(
       setupEnvironment: () => ({
         create: false,
         addBranch: false,
-        branch: 'prerelease/3.0.0',
+        branch: 'prerelease/3-ts',
       }),
       publishedVersion: async () =>
         mode === 'published' ? { version: VERSION } : undefined,

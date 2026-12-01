@@ -23,7 +23,7 @@ function metadata(root: string) {
     version: 'v3' as const,
     sourceBranch: 'agent/v3-test',
     sourceHead: 'abc123',
-    targetBranch: 'prerelease/3.0.0',
+    targetBranch: 'prerelease/3-ts',
     owner: 'test',
   }
 }

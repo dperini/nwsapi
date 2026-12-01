@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { parseArgs as parseNodeArgs } from 'node:util'
 import {
   appendFileSync,
   copyFileSync,
@@ -299,33 +300,70 @@ export async function main(
     })
   }
 
-  const [
-    { object },
-    { message: optiqueMessage },
-    { withDefault },
-    { flag },
-    { runCli },
-  ] = await Promise.all([
-    import('@optique/core/constructs'),
-    import('@optique/core/message'),
-    import('@optique/core/modifiers'),
-    import('@optique/core/primitives'),
-    import('../lib/cli/parser.mts'),
-  ])
-  const values = runCli(
-    object({
-      'github-path': withDefault(flag('--github-path'), false),
-      full: withDefault(flag('--full'), false),
-      'dry-run': withDefault(flag('--dry-run'), false),
-      json: withDefault(flag('--json'), false),
-      describe: withDefault(flag('--describe'), false),
-    }),
-    'setup:tools',
-    args,
-    {
-      brief: optiqueMessage`Install and activate pinned tools in the checkout cache.`,
-    },
-  )
+  let values:
+    | {
+        'github-path': boolean
+        full: boolean
+        'dry-run': boolean
+        json: boolean
+        describe: boolean
+      }
+    | symbol
+  try {
+    const [
+      { object },
+      { message: optiqueMessage },
+      { withDefault },
+      { flag },
+      { runCli },
+    ] = await Promise.all([
+      import('@optique/core/constructs'),
+      import('@optique/core/message'),
+      import('@optique/core/modifiers'),
+      import('@optique/core/primitives'),
+      import('../lib/cli/parser.mts'),
+    ])
+    values = runCli(
+      object({
+        'github-path': withDefault(flag('--github-path'), false),
+        full: withDefault(flag('--full'), false),
+        'dry-run': withDefault(flag('--dry-run'), false),
+        json: withDefault(flag('--json'), false),
+        describe: withDefault(flag('--describe'), false),
+      }),
+      'setup:tools',
+      args,
+      {
+        brief: optiqueMessage`Install and activate pinned tools in the checkout cache.`,
+      },
+    )
+  } catch {
+    const parsed = parseNodeArgs({
+      args,
+      options: {
+        help: { type: 'boolean', short: 'h', default: false },
+        'github-path': { type: 'boolean', default: false },
+        full: { type: 'boolean', default: false },
+        'dry-run': { type: 'boolean', default: false },
+        json: { type: 'boolean', default: false },
+        describe: { type: 'boolean', default: false },
+      },
+      strict: true,
+    }).values
+    if (parsed.help) {
+      log(
+        'Usage: node scripts/repo/setup/tools.mts [--full] [--dry-run] [--json] [--describe] [--github-path]',
+      )
+      return TOOL_BIN
+    }
+    values = {
+      'github-path': parsed['github-path'],
+      full: parsed.full,
+      'dry-run': parsed['dry-run'],
+      json: parsed.json,
+      describe: parsed.describe,
+    }
+  }
   if (typeof values === 'symbol') {
     return TOOL_BIN
   }

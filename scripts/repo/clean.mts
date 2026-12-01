@@ -1,11 +1,6 @@
 import { rm } from 'node:fs/promises'
 import path from 'node:path'
-import { object } from '@optique/core/constructs'
-import { message } from '@optique/core/message'
-import { withDefault } from '@optique/core/modifiers'
-import { flag, option } from '@optique/core/primitives'
-import { choice } from '@optique/core/valueparser'
-import { HELP_SHOWN, runCli } from './lib/cli/parser.mts'
+import { parseArgs as parseNodeArgs } from 'node:util'
 import { REPO_ROOT } from './lib/paths.mts'
 import { isMainModule } from './lib/run-node.mts'
 
@@ -21,6 +16,90 @@ export const scopes = {
 } as const
 
 type Scope = keyof typeof scopes
+
+interface CleanArgs {
+  scope: Scope
+  apply: boolean
+  dryRun: boolean
+  json: boolean
+  describe: boolean
+}
+
+const FALLBACK_HELP: unique symbol = Symbol('clean help shown')
+
+export async function parseCleanArgs(
+  args: string[],
+  log: (text: string) => void,
+): Promise<CleanArgs | symbol> {
+  const normalized = args.filter(arg => arg !== '--')
+  try {
+    const [
+      { object },
+      { message },
+      { withDefault },
+      { flag, option },
+      { choice },
+      { HELP_SHOWN, runCli },
+    ] = await Promise.all([
+      import('@optique/core/constructs'),
+      import('@optique/core/message'),
+      import('@optique/core/modifiers'),
+      import('@optique/core/primitives'),
+      import('@optique/core/valueparser'),
+      import('./lib/cli/parser.mts'),
+    ])
+    const parser = object({
+      scope: withDefault(
+        option('--scope', choice(['outputs', 'dependencies', 'tools'])),
+        'outputs',
+      ),
+      apply: withDefault(flag('--apply'), false),
+      dryRun: withDefault(flag('--dry-run'), false),
+      json: withDefault(flag('--json'), false),
+      describe: withDefault(flag('--describe'), false),
+    })
+    const values = runCli(parser, 'clean', normalized, {
+      brief: message`Remove generated outputs or preview a dependency/tool reset.`,
+      showDefault: true,
+    })
+    return values === HELP_SHOWN ? HELP_SHOWN : values
+  } catch {
+    const parsed = parseNodeArgs({
+      args: normalized,
+      options: {
+        help: { type: 'boolean', short: 'h', default: false },
+        scope: { type: 'string', default: 'outputs' },
+        apply: { type: 'boolean', default: false },
+        'dry-run': { type: 'boolean', default: false },
+        json: { type: 'boolean', default: false },
+        describe: { type: 'boolean', default: false },
+      },
+      strict: true,
+    }).values
+    if (parsed.help) {
+      log(
+        'Usage: node scripts/repo/clean.mts [--scope outputs|dependencies|tools] [--apply] [--dry-run] [--json] [--describe]',
+      )
+      return FALLBACK_HELP
+    }
+    if (
+      parsed.scope !== 'outputs' &&
+      parsed.scope !== 'dependencies' &&
+      parsed.scope !== 'tools'
+    ) {
+      throw new Error(
+        `Invalid scope ${JSON.stringify(parsed.scope)}. Expected outputs, dependencies, or tools.`,
+      )
+    }
+    return {
+      scope: parsed.scope,
+      apply: parsed.apply,
+      dryRun: parsed['dry-run'],
+      json: parsed.json,
+      describe: parsed.describe,
+    }
+  }
+}
 
 export function cleanPlan(scope: Scope, root = REPO_ROOT) {
   return {
@@ -50,26 +129,8 @@ export async function main(
   log = console.log,
   root = REPO_ROOT,
 ) {
-  const parser = object({
-    scope: withDefault(
-      option('--scope', choice(['outputs', 'dependencies', 'tools'])),
-      'outputs',
-    ),
-    apply: withDefault(flag('--apply'), false),
-    dryRun: withDefault(flag('--dry-run'), false),
-    json: withDefault(flag('--json'), false),
-    describe: withDefault(flag('--describe'), false),
-  })
-  const values = runCli(
-    parser,
-    'clean',
-    args.filter(arg => arg !== '--'),
-    {
-      brief: message`Remove generated outputs or preview a dependency/tool reset.`,
-      showDefault: true,
-    },
-  )
-  if (values === HELP_SHOWN) {
+  const values = await parseCleanArgs(args, log)
+  if (typeof values === 'symbol') {
     return
   }
   if (values.describe) {

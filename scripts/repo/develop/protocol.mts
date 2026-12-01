@@ -1,7 +1,11 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import path from 'node:path'
 import { consoleMessage } from './console-symbols.mts'
 import { parseCliArgs as parseArgs } from '../lib/cli/arguments.mts'
 import { taskDisplayCommand, ALL_TASKS } from './actions.mts'
 import type { TaskResult } from './execute.mts'
+import { printTasks } from './plain.mts'
 import { bootstrapPlan } from '../setup/bootstrap.mts'
 
 export function parseOptions(args: string[]) {
@@ -228,5 +232,68 @@ export async function runTask(id: string, json: boolean) {
         result.message,
       ),
     )
+  }
+}
+
+export function printVersionDiscovery(
+  version: 'v2' | 'v3',
+  json: boolean,
+  repository: string,
+) {
+  const branch = version === 'v2' ? 'master' : 'prerelease/3-ts'
+  const runner =
+    version === 'v2'
+      ? 'scripts/develop/run.mts'
+      : 'scripts/repo/develop/run.mts'
+  const sourceBranch = execFileSync('git', ['branch', '--show-current'], {
+    cwd: repository,
+    encoding: 'utf8',
+  }).trim()
+  const currentVersion =
+    sourceBranch === 'master'
+      ? 'v2'
+      : sourceBranch === 'prerelease/3-ts'
+        ? 'v3'
+        : existsSync(path.join(repository, 'scripts/develop/run.mts')) !==
+            existsSync(path.join(repository, 'scripts/repo/develop/run.mts'))
+          ? existsSync(path.join(repository, 'scripts/develop/run.mts'))
+            ? 'v2'
+            : 'v3'
+          : undefined
+  const currentRunner = existsSync(path.join(repository, runner))
+  if (currentVersion === version && currentRunner) {
+    if (json) {
+      printJsonTasks(version)
+    } else {
+      printTasks()
+    }
+    return
+  }
+  let available = false
+  try {
+    execFileSync('git', ['cat-file', '-e', `${branch}:${runner}`], {
+      cwd: repository,
+      stdio: 'ignore',
+    })
+    available = true
+  } catch {
+    available = false
+  }
+  const message = available
+    ? `The ${version} runner exists on ${branch}. Select that checkout to discover its tasks.`
+    : `${version} does not provide the guided runner at ${runner}. Use the package commands in its package.json.`
+  if (json) {
+    console.log(
+      JSON.stringify({
+        schemaVersion: 1,
+        type: 'tasks',
+        selectedVersion: version,
+        runnerAvailable: available,
+        message,
+        tasks: [],
+      }),
+    )
+  } else {
+    console.log(message)
   }
 }

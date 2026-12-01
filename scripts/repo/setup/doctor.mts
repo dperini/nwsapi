@@ -1,10 +1,7 @@
+import { parseArgs as parseNodeArgs } from 'node:util'
 import { REPO_ROOT, DEVELOPER_MENU_COMMAND } from '../lib/paths.mts'
-import { object } from '@optique/core/constructs'
-import { message } from '@optique/core/message'
-import { optional, withDefault } from '@optique/core/modifiers'
-import { flag, option } from '@optique/core/primitives'
-import { string } from '@optique/core/valueparser'
-import { HELP_SHOWN, runCli } from '../lib/cli/parser.mts'
+import type { runCli as OptiqueRunCli } from '../lib/cli/parser.mts'
+import type { message as OptiqueMessage } from '@optique/core/message'
 import { toolVersions } from '../external-tools.mts'
 import { isMainModule } from '../lib/run-node.mts'
 import {
@@ -23,6 +20,49 @@ import { setupProgress } from './progress.mts'
 import { checkoutReadiness, readinessForTask } from './readiness.mts'
 import { preflightVoiceOver } from './voiceover/preflight.mts'
 import { nodeMeetsSecurityFloor, nodeSecurityMinimum } from './node-version.mts'
+
+const FALLBACK_HELP_SHOWN: unique symbol = Symbol('doctor help shown')
+
+interface DoctorArgs {
+  details: boolean
+  task: string | undefined
+}
+
+let optiqueDoctor:
+  | {
+      runCli: typeof OptiqueRunCli
+      message: typeof OptiqueMessage
+      parser: unknown
+    }
+  | undefined
+
+try {
+  const [
+    { object },
+    { message },
+    { optional, withDefault },
+    { flag, option },
+    { string },
+    { runCli },
+  ] = await Promise.all([
+    import('@optique/core/constructs'),
+    import('@optique/core/message'),
+    import('@optique/core/modifiers'),
+    import('@optique/core/primitives'),
+    import('@optique/core/valueparser'),
+    import('../lib/cli/parser.mts'),
+  ])
+  optiqueDoctor = {
+    runCli,
+    message,
+    parser: object({
+      details: withDefault(flag('--details'), false),
+      task: optional(option('--task', string())),
+    }),
+  }
+} catch {
+  // Zero-dependency fallback before node_modules is installed.
+}
 
 const minimums = { node: '22.23.4', npm: '12.2.0', pnpm: '12.14.0' }
 
@@ -143,8 +183,8 @@ export async function main(
   log = console.log,
   voiceOverProbe = preflightVoiceOver,
 ) {
-  const values = parseDoctorArgs(args)
-  if (values === HELP_SHOWN) {
+  const values = parseDoctorArgs(args, log)
+  if (typeof values === 'symbol') {
     return 0
   }
   const taskId = values.task
@@ -156,18 +196,41 @@ export async function main(
   return reportReadiness(requestedTask, values.details, log, voiceOverProbe)
 }
 
-export function parseDoctorArgs(args: string[]) {
+export function parseDoctorArgs(
+  args: string[],
+  log = console.log,
+): DoctorArgs | symbol {
+  const normalized = args[0] === '--' ? args.slice(1) : args
+  if (!optiqueDoctor) {
+    const parsed = parseNodeArgs({
+      args: normalized,
+      options: {
+        help: { type: 'boolean', short: 'h', default: false },
+        details: { type: 'boolean', default: false },
+        task: { type: 'string' },
+      },
+      strict: true,
+    }).values
+    if (parsed.help) {
+      log(
+        'Usage: node scripts/repo/setup/doctor.mts [--details] [--task guide|review] [-h|--help]',
+      )
+      return FALLBACK_HELP_SHOWN
+    }
+    return {
+      details: parsed.details,
+      task: parsed.task,
+    }
+  }
+  const { runCli, message, parser } = optiqueDoctor
   return runCli(
-    object({
-      details: withDefault(flag('--details'), false),
-      task: optional(option('--task', string())),
-    }),
+    parser as Parameters<typeof runCli>[0],
     'setup:check',
-    args[0] === '--' ? args.slice(1) : args,
+    normalized,
     {
       brief: message`Report setup readiness without changing tools or shell settings.`,
     },
-  )
+  ) as DoctorArgs | symbol
 }
 
 export async function reportReadiness(

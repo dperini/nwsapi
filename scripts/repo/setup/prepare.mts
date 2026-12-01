@@ -1,12 +1,66 @@
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
-import { message } from '@optique/core/message'
-import { HELP_SHOWN, runSetupCli } from '../lib/cli/parser.mts'
+import { parseArgs as parseNodeArgs } from 'node:util'
+import type { editorFiles as EditorFiles } from './editor.mts'
 import { REPO_ROOT } from '../lib/paths.mts'
 import { isMainModule } from '../lib/run-node.mts'
 import { ensureManagedTools, managedEnvironment } from './manager.mts'
 import { buildRequiredFiles } from './build.mts'
-import { editorFiles } from './editor.mts'
+
+let loadEditorFiles: typeof EditorFiles | undefined
+try {
+  loadEditorFiles = (await import('./editor.mts')).editorFiles
+} catch {
+  // Zero-dependency fallback before node_modules is installed.
+}
+
+interface PrepareArgs {
+  describe: boolean
+  dryRun: boolean
+  json: boolean
+}
+
+const FALLBACK_HELP: unique symbol = Symbol('prepare help shown')
+
+export async function parsePrepareArgs(
+  args: string[],
+): Promise<PrepareArgs | symbol> {
+  const normalized = args[0] === '--' ? args.slice(1) : args
+  try {
+    const [{ message }, { HELP_SHOWN, runSetupCli }] = await Promise.all([
+      import('@optique/core/message'),
+      import('../lib/cli/parser.mts'),
+    ])
+    const values = runSetupCli(
+      'setup:prepare',
+      normalized,
+      message`Prepare checkout tools, agent aliases, hooks, and build outputs.`,
+    )
+    return values === HELP_SHOWN ? HELP_SHOWN : values
+  } catch {
+    const parsed = parseNodeArgs({
+      args: normalized,
+      options: {
+        help: { type: 'boolean', short: 'h', default: false },
+        describe: { type: 'boolean', default: false },
+        'dry-run': { type: 'boolean', default: false },
+        json: { type: 'boolean', default: false },
+      },
+      strict: true,
+    }).values
+    if (parsed.help) {
+      console.log(
+        'Usage: node scripts/repo/setup/prepare.mts [--dry-run] [--json] [--describe] [-h|--help]',
+      )
+      return FALLBACK_HELP
+    }
+    return {
+      describe: parsed.describe,
+      dryRun: parsed['dry-run'],
+      json: parsed.json,
+    }
+  }
+}
 
 type Run = (
   command: string,
@@ -57,7 +111,13 @@ export async function prepareCheckout(
 }
 
 export function preparePlan(root = REPO_ROOT) {
-  const editor = editorFiles(process.platform, process.arch)
+  const editor = loadEditorFiles?.(process.platform, process.arch)
+  const editorTargets = editor
+    ? [
+        ...editor.files.map(file => path.join(root, file.relative)),
+        ...editor.launchers.map(file => path.join(root, file.relative)),
+      ]
+    : []
   return {
     schemaVersion: 1,
     type: 'preview',
@@ -72,8 +132,7 @@ export function preparePlan(root = REPO_ROOT) {
       path.join(root, '.cache/bin'),
       path.join(root, '.cache/external-tools'),
       path.join(root, '.agents/skills'),
-      ...editor.files.map(file => path.join(root, file.relative)),
-      ...editor.launchers.map(file => path.join(root, file.relative)),
+      ...editorTargets,
       gitHooksTarget(root),
       path.join(root, '.cache/fframes'),
       ...buildRequiredFiles().map(file => path.join(root, file.output)),
@@ -105,12 +164,8 @@ export function describePrepare() {
 }
 
 export async function main(args = process.argv.slice(2)) {
-  const values = runSetupCli(
-    'setup:prepare',
-    args[0] === '--' ? args.slice(1) : args,
-    message`Prepare checkout tools, agent aliases, hooks, and build outputs.`,
-  )
-  if (values === HELP_SHOWN) {
+  const values = await parsePrepareArgs(args)
+  if (typeof values === 'symbol') {
     return
   }
   if (values.describe) {

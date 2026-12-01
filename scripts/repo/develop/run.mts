@@ -31,9 +31,11 @@ import {
   parseOptions,
   handleContractOptions,
   printJsonTasks,
+  printVersionDiscovery,
   reportError,
   runTask,
 } from './protocol.mts'
+export { printVersionDiscovery } from './protocol.mts'
 
 const HELP = `Usage: pnpm run wiz [--plain | --list | --task <id>] [--json]
 
@@ -58,12 +60,22 @@ export function supportsNative() {
   return major! > 26 || (major === 26 && minor! >= 4)
 }
 
-export async function launchNative(args: string[]) {
+export function pinnedNode(root = REPO_ROOT) {
+  const executable = path.join(
+    root,
+    '.cache/bin',
+    process.platform === 'win32' ? 'node.exe' : 'node',
+  )
+  const state = path.join(root, '.cache/bin/toolchain.json')
+  return existsSync(state) && existsSync(executable) ? executable : undefined
+}
+
+export async function launchNative(args: string[], node = process.execPath) {
   const result = await runProcess(
     {
-      command: process.execPath,
+      command: node,
       args: [
-        ...process.execArgv,
+        ...(node === process.execPath ? process.execArgv : []),
         '--experimental-ffi',
         fileURLToPath(import.meta.url),
         ...args,
@@ -378,69 +390,6 @@ export async function dispatchVersion(
   }
 }
 
-export function printVersionDiscovery(
-  version: 'v2' | 'v3',
-  json: boolean,
-  repository: string,
-) {
-  const branch = version === 'v2' ? 'master' : 'prerelease/3.0.0'
-  const runner =
-    version === 'v2'
-      ? 'scripts/develop/run.mts'
-      : 'scripts/repo/develop/run.mts'
-  const sourceBranch = execFileSync('git', ['branch', '--show-current'], {
-    cwd: repository,
-    encoding: 'utf8',
-  }).trim()
-  const currentVersion =
-    sourceBranch === 'master'
-      ? 'v2'
-      : sourceBranch === 'prerelease/3.0.0'
-        ? 'v3'
-        : existsSync(path.join(repository, 'scripts/develop/run.mts')) !==
-            existsSync(path.join(repository, 'scripts/repo/develop/run.mts'))
-          ? existsSync(path.join(repository, 'scripts/develop/run.mts'))
-            ? 'v2'
-            : 'v3'
-          : undefined
-  const currentRunner = existsSync(path.join(repository, runner))
-  if (currentVersion === version && currentRunner) {
-    if (json) {
-      printJsonTasks(version)
-    } else {
-      printTasks()
-    }
-    return
-  }
-  let available = false
-  try {
-    execFileSync('git', ['cat-file', '-e', `${branch}:${runner}`], {
-      cwd: repository,
-      stdio: 'ignore',
-    })
-    available = true
-  } catch {
-    available = false
-  }
-  const message = available
-    ? `The ${version} runner exists on ${branch}. Select that checkout to discover its tasks.`
-    : `${version} does not provide the guided runner at ${runner}. Use the package commands in its package.json.`
-  if (json) {
-    console.log(
-      JSON.stringify({
-        schemaVersion: 1,
-        type: 'tasks',
-        selectedVersion: version,
-        runnerAvailable: available,
-        message,
-        tasks: [],
-      }),
-    )
-  } else {
-    console.log(message)
-  }
-}
-
 export async function runStandard(
   options: ReturnType<typeof parseOptions>,
   args: string[],
@@ -457,10 +406,15 @@ export async function runStandard(
     printTasks()
     return
   }
-  const plain =
-    options.plain || process.env['TERM'] === 'dumb' || !supportsNative()
-  if (!plain && !process.execArgv.includes('--experimental-ffi')) {
-    await launchNative(args)
+  const nativeNode = supportsNative() ? process.execPath : pinnedNode()
+  const plain = options.plain || process.env['TERM'] === 'dumb' || !nativeNode
+  if (
+    !plain &&
+    nativeNode &&
+    (nativeNode !== process.execPath ||
+      !process.execArgv.includes('--experimental-ffi'))
+  ) {
+    await launchNative(args, nativeNode)
     return
   }
   await menuLoop(plain)

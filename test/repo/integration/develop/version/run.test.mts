@@ -20,13 +20,14 @@ function git(root: string, ...args: string[]) {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
 }
 
-function fixture(branch: 'master' | 'prerelease/3.0.0') {
+function fixture(branch: 'master' | 'prerelease/3-ts') {
   const root = realpathSync(
     mkdtempSync(path.join(os.tmpdir(), 'nwsapi-version-run-')),
   )
   git(root, 'init', '-b', 'master')
   git(root, 'config', 'user.email', 'fixture@example.test')
   git(root, 'config', 'user.name', 'Fixture')
+  git(root, 'config', 'commit.gpgsign', 'false')
   writeFileSync(path.join(root, 'base'), 'fixture')
   git(root, 'add', 'base')
   git(root, 'commit', '-m', 'base')
@@ -77,7 +78,7 @@ test('selected-version discovery emits one object and does not create a worktree
   git(root, 'add', 'scripts/repo/develop/run.mts')
   git(root, 'commit', '-m', 'add v3 runner fixture')
   git(root, 'switch', '--detach', 'HEAD')
-  expect(git(root, 'branch', '--list', 'prerelease/3.0.0')).toBe('')
+  expect(git(root, 'branch', '--list', 'prerelease/3-ts')).toBe('')
   const before = git(root, 'worktree', 'list', '--porcelain')
   const output: string[] = []
   const log = vi.spyOn(console, 'log').mockImplementation(value => {
@@ -109,7 +110,7 @@ test('version task names are delegated to the selected runner', () => {
 test('version runner executes the selected checkout from its own working directory', async () => {
   const root = fixture('master')
   try {
-    git(root, 'switch', '-c', 'prerelease/3.0.0')
+    git(root, 'switch', '-c', 'prerelease/3-ts')
     const runner = path.join(root, 'scripts/repo/develop/run.mts')
     mkdirSync(path.dirname(runner), { recursive: true })
     writeFileSync(
@@ -157,7 +158,7 @@ test('a v3 feature checkout with a 3.0 prerelease package stays in place', async
 
 test('v2 CLI task failure emits one JSON object when master has no guided runner', () => {
   const root = fixture('master')
-  git(root, 'switch', '-c', 'prerelease/3.0.0')
+  git(root, 'switch', '-c', 'prerelease/3-ts')
   const moduleUrl = pathToFileURL(
     path.join(REPO_ROOT, 'scripts/repo/develop/run.mts'),
   ).href
@@ -186,7 +187,7 @@ test('v2 CLI task failure emits one JSON object when master has no guided runner
 })
 
 test('version wrapper forwards SIGINT to a noninteractive selected runner', async () => {
-  const root = fixture('prerelease/3.0.0')
+  const root = fixture('prerelease/3-ts')
   const runner = path.join(root, 'scripts/repo/develop/run.mts')
   mkdirSync(path.dirname(runner), { recursive: true })
   writeFileSync(
@@ -246,7 +247,7 @@ test('version wrapper forwards SIGINT to a noninteractive selected runner', asyn
 })
 
 test('version wrapper preserves cancellation when the selected runner exits cleanly', async () => {
-  const root = fixture('prerelease/3.0.0')
+  const root = fixture('prerelease/3-ts')
   const runner = path.join(root, 'scripts/repo/develop/run.mts')
   mkdirSync(path.dirname(runner), { recursive: true })
   writeFileSync(

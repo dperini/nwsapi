@@ -1,4 +1,7 @@
+import { existsSync, readFileSync } from 'node:fs'
+import path from 'node:path'
 import { expect, test, vi } from 'vitest'
+import { REPO_ROOT } from '../../../../scripts/repo/lib/paths.mts'
 import {
   bootstrapPlan,
   describeBootstrap,
@@ -52,4 +55,45 @@ test('bootstrap setup rejects Node versions below the applicable security releas
   expect(setup).not.toHaveBeenCalled()
   expect(run).not.toHaveBeenCalled()
   expect(log).toHaveBeenCalledWith(expect.stringContaining('24.22.1'))
+})
+
+test('zero-dependency onboarding and discovery entrypoints avoid static node_modules runtime imports', () => {
+  const entrypoints = [
+    'scripts/repo/setup/bootstrap.mts',
+    'scripts/repo/setup/tools.mts',
+    'scripts/repo/setup/doctor.mts',
+    'scripts/repo/setup/prepare.mts',
+    'scripts/repo/setup/node-preflight.mts',
+    'scripts/repo/develop/run.mts',
+    'scripts/repo/develop/voiceover.mts',
+    'scripts/repo/clean.mts',
+    'scripts/repo/run.mts',
+    'scripts/repo/test/onboarding/ci.mts',
+    'scripts/repo/test/onboarding/plan.mts',
+  ]
+  const importPattern =
+    /^\s*(?:import|export)\s+(?!type\b)[\s\S]*?\sfrom\s+['"]([^'"]+)['"]/gm
+  const visited = new Set<string>()
+  const violations: string[] = []
+  const queue = entrypoints.map(entry => path.join(REPO_ROOT, entry))
+  while (queue.length > 0) {
+    const file = queue.pop()!
+    if (visited.has(file) || !existsSync(file) || file.endsWith('.json')) {
+      continue
+    }
+    visited.add(file)
+    const source = readFileSync(file, 'utf8')
+    for (const match of source.matchAll(importPattern)) {
+      const specifier = match[1]!
+      if (specifier.startsWith('node:')) {
+        continue
+      }
+      if (specifier.startsWith('.')) {
+        queue.push(path.resolve(path.dirname(file), specifier))
+        continue
+      }
+      violations.push(`${path.relative(REPO_ROOT, file)} -> ${specifier}`)
+    }
+  }
+  expect(violations).toEqual([])
 })

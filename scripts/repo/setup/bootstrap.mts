@@ -1,15 +1,12 @@
-import { object } from '@optique/core/constructs'
-import { withDefault } from '@optique/core/modifiers'
-import { flag } from '@optique/core/primitives'
-import { runParserSync } from '@optique/core/facade'
-import { message } from '@optique/core/message'
-import type { InferValue } from '@optique/core/parser'
 import path from 'node:path'
+import { parseArgs as parseNodeArgs } from 'node:util'
+import type { runParserSync as OptiqueRunParserSync } from '@optique/core/facade'
+import type { message as OptiqueMessage } from '@optique/core/message'
 import { isMainModule } from '../lib/run-node.mts'
 import { executeManaged, setupNotice } from './manager.mts'
 import type { ManagedRun } from './manager.mts'
 import { setupTools } from './tools.mts'
-import { buildReadiness } from './build.mts'
+import { buildReadiness, buildRequiredFiles } from './build.mts'
 import {
   REPO_ROOT,
   DEVELOPER_MENU_COMMAND,
@@ -24,42 +21,84 @@ import {
 } from '../external-tools.mts'
 import manifest from '../../../.config/external-tools.json' with { type: 'json' }
 import { recordSetupProgress } from './progress.mts'
-import { setupVoiceOver } from './voiceover/run.mts'
-import type { VoiceOverChoice } from './voiceover/run.mts'
-import { buildRequiredFiles } from './build.mts'
+import type { VoiceOverChoice, VoiceOverOptions } from './voiceover/run.mts'
 import { bootstrapNodeIssue } from './node-version.mts'
-import { HELP_SHOWN } from '../lib/cli/parser.mts'
+
+const HELP_SHOWN: unique symbol = Symbol('Optique help shown')
 
 const TOOL_NAMES = ['nub', 'pnpm', 'npm', 'sfw', 'mise'] as const
 
-const bootstrapParser = object({
-  voiceover: withDefault(
-    flag('--voiceover', {
-      description: message`Opt in to optional macOS VoiceOver setup.`,
-    }),
-    false,
-  ),
-  'dry-run': withDefault(
-    flag('--dry-run', {
-      description: message`List planned stages and paths without changes.`,
-    }),
-    false,
-  ),
-  json: withDefault(
-    flag('--json', {
-      description: message`Return a machine-readable result.`,
-    }),
-    false,
-  ),
-  describe: withDefault(
-    flag('--describe', {
-      description: message`Describe this command without setup.`,
-    }),
-    false,
-  ),
-})
+interface BootstrapOptions {
+  voiceover: boolean
+  'dry-run': boolean
+  json: boolean
+  describe: boolean
+}
 
-type BootstrapOptions = InferValue<typeof bootstrapParser>
+let optiqueBootstrap:
+  | {
+      runParserSync: typeof OptiqueRunParserSync
+      message: typeof OptiqueMessage
+      parser: unknown
+    }
+  | undefined
+
+try {
+  const [
+    { object },
+    { withDefault },
+    { flag },
+    { runParserSync },
+    { message },
+  ] = await Promise.all([
+    import('@optique/core/constructs'),
+    import('@optique/core/modifiers'),
+    import('@optique/core/primitives'),
+    import('@optique/core/facade'),
+    import('@optique/core/message'),
+  ])
+  optiqueBootstrap = {
+    runParserSync,
+    message,
+    parser: object({
+      voiceover: withDefault(
+        flag('--voiceover', {
+          description: message`Opt in to optional macOS VoiceOver setup.`,
+        }),
+        false,
+      ),
+      'dry-run': withDefault(
+        flag('--dry-run', {
+          description: message`List planned stages and paths without changes.`,
+        }),
+        false,
+      ),
+      json: withDefault(
+        flag('--json', {
+          description: message`Return a machine-readable result.`,
+        }),
+        false,
+      ),
+      describe: withDefault(
+        flag('--describe', {
+          description: message`Describe this command without setup.`,
+        }),
+        false,
+      ),
+    }),
+  }
+} catch {
+  // Zero-dependency fallback before node_modules is installed.
+}
+
+export async function defaultSetupVoiceOver(options: VoiceOverOptions) {
+  try {
+    const { setupVoiceOver } = await import('./voiceover/run.mts')
+    return await setupVoiceOver(options)
+  } catch {
+    return { status: 0, signal: null }
+  }
+}
 
 export function bootstrapPlan(root = REPO_ROOT, platform = process.platform) {
   const bin = path.join(root, '.cache/bin')
@@ -185,7 +224,7 @@ export async function bootstrap(
   setup = setupTools,
   run: ManagedRun = executeManaged,
   voiceOverChoice: VoiceOverChoice = 'ask',
-  setupOptionalVoiceOver = setupVoiceOver,
+  setupOptionalVoiceOver = defaultSetupVoiceOver,
   outputsReady = () => buildReadiness(REPO_ROOT).ready,
 ) {
   const directory = await phase('1 of 3: Prepare checkout tools', setup)
@@ -229,7 +268,7 @@ export async function main(
   args = process.argv.slice(2),
   run: () => Promise<Awaited<ReturnType<typeof bootstrap>>> = runCoreSetup,
   log = console.log,
-  setupOptionalVoiceOver = setupVoiceOver,
+  setupOptionalVoiceOver = defaultSetupVoiceOver,
 ) {
   const values = parseSetupOptions(args, log)
   if (values === HELP_SHOWN) {
@@ -305,10 +344,37 @@ export function parseSetupOptions(
   args: string[],
   stdout = console.log,
 ): BootstrapOptions | typeof HELP_SHOWN {
+  const normalized = args[0] === '--' ? args.slice(1) : args
+  if (!optiqueBootstrap) {
+    const parsed = parseNodeArgs({
+      args: normalized,
+      options: {
+        help: { type: 'boolean', short: 'h', default: false },
+        voiceover: { type: 'boolean', default: false },
+        'dry-run': { type: 'boolean', default: false },
+        json: { type: 'boolean', default: false },
+        describe: { type: 'boolean', default: false },
+      },
+      strict: true,
+    }).values
+    if (parsed.help) {
+      stdout(
+        'NWSAPI v3 setup wizard\n\nUsage: node scripts/repo/setup/bootstrap.mts [--voiceover] [--dry-run] [--json] [--describe] [-h|--help]',
+      )
+      return HELP_SHOWN
+    }
+    return {
+      voiceover: parsed.voiceover,
+      'dry-run': parsed['dry-run'],
+      json: parsed.json,
+      describe: parsed.describe,
+    }
+  }
+  const { runParserSync, message, parser } = optiqueBootstrap
   return runParserSync(
-    bootstrapParser,
+    parser as Parameters<typeof runParserSync>[0],
     'pnpm run go',
-    args[0] === '--' ? args.slice(1) : args,
+    normalized,
     {
       help: {
         option: { names: ['-h', '--help'] },
@@ -326,7 +392,7 @@ export function parseSetupOptions(
 Provision checkout tools with pnpm run setup:tools.`,
       examples: message`pnpm run go --help`,
     },
-  )
+  ) as BootstrapOptions | typeof HELP_SHOWN
 }
 
 export function setupChoice(values: BootstrapOptions): VoiceOverChoice {

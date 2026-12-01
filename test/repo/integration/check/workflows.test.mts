@@ -82,6 +82,7 @@ test('inline checkouts select the event commit with full ancestry and no persist
     git('init', '-q')
     git('config', 'user.name', 'Test')
     git('config', 'user.email', 'test@example.invalid')
+    git('config', 'commit.gpgsign', 'false')
     const branch = git('symbolic-ref', '--short', 'HEAD')
     const commits: string[] = []
     for (const value of ['first', 'event', 'newer']) {
@@ -109,7 +110,7 @@ test('inline checkouts select the event commit with full ancestry and no persist
         readFileSync(path.join(REPO_ROOT, '.github/workflows', name), 'utf8'),
       )
       if (event === 'push') {
-        expect(workflow.on.push.branches).toEqual(['prerelease/3.0.0'])
+        expect(workflow.on.push.branches).toEqual(['prerelease/3-ts'])
       } else {
         expect(workflow.on.workflow_dispatch).toBeDefined()
       }

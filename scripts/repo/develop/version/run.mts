@@ -115,7 +115,7 @@ export function identifyCurrentVersion(
     metadata?.version ??
     (sourceBranch === 'master'
       ? 'v2'
-      : sourceBranch === 'prerelease/3.0.0'
+      : sourceBranch === 'prerelease/3-ts'
         ? 'v3'
         : v2Runner !== v3Runner
           ? v2Runner

@@ -3,7 +3,7 @@ run-name: 'publish: npm (v3 prerelease)'
 
 on:
   push:
-    branches: [prerelease/3.0.0]
+    branches: [prerelease/3-ts]
     paths: [.config/release-request.json]
   workflow_dispatch:
 
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   request:
-    if: github.ref == 'refs/heads/prerelease/3.0.0'
+    if: github.ref == 'refs/heads/prerelease/3-ts'
     runs-on: ubuntu-26.04
     outputs:
       enabled: ${{ steps.request.outputs.enabled }}
