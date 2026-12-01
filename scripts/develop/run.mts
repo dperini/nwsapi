@@ -222,7 +222,12 @@ export async function main(args = process.argv.slice(2)) {
   }
   const plain = options.plain || process.env['TERM'] === 'dumb'
   const node = supportsNative() ? process.execPath : pinnedNode()
-  if (!plain && node && !process.execArgv.includes('--experimental-ffi')) {
+  if (
+    !plain &&
+    node &&
+    (node !== process.execPath ||
+      !process.execArgv.includes('--experimental-ffi'))
+  ) {
     await launchNative(args, node)
     return
   }

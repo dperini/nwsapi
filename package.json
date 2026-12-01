@@ -72,12 +72,15 @@
     "eslint": "10.15.0",
     "globals": "17.13.0",
     "jsdom": "26.1.0",
-    "node-pty": "1.1.0",
+    "node-pty": "1.2.0-beta.18",
     "playwright": "1.63.0",
     "std-env": "4.3.0"
   },
   "engines": {
     "npm": ">=12.2.0"
+  },
+  "allowScripts": {
+    "node-pty": true
   },
   "licenses": [
     {
