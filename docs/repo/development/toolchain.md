@@ -25,6 +25,12 @@ After setup, use `node scripts/develop/run.mts` for guided tasks and
 `.cache/bin/npm` for package scripts on macOS and Linux. On Windows, use
 `.cache\bin\npm.cmd`. No global npm installation or PATH edit is required.
 
+> **Using `bash`:** After installing Node.js or `npm` globally, `bash` does not
+> reload startup files or clear its command cache automatically. Run
+> `source ~/.bashrc` (or `source ~/.bash_profile`) and `hash -r`, or exit and
+> reopen your terminal / login shell. You can also use the checkout's pinned
+> binary directly at `.cache/bin/npm` after `node scripts/setup.mjs`.
+
 The developer menu uses the pinned `@opentui/core` 0.5.17 dependency. Its visual
 mode needs Node.js 26.4 or newer and experimental FFI. After setup, the menu
 uses the checkout's pinned Node.js when the current runtime is older. Before
