@@ -33,6 +33,7 @@
   "main": "./src/nwsapi",
   "scripts": {
     "preinstall": "node scripts/package-manager.mjs",
+    "bench:speed": "node scripts/bench/speed.mts",
     "clean": "node scripts/clean.mts",
     "wiz": "node scripts/develop/run.mts",
     "docs": "node scripts/develop/docs.mts",
