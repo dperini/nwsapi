@@ -34,16 +34,22 @@ test('prerequisite checks name the missing command before setup proceeds', () =>
 })
 
 test('host prerequisite probes are injectable and run with bounded options', () => {
-  const calls: { command: string; args: string[]; options: object }[] = []
-  checkPrerequisites(['powershell'], (command, args, options) => {
+  const calls: {
+    command: string
+    args: string[]
+    options: { timeout?: number }
+  }[] = []
+  checkPrerequisites(['git', 'powershell'], (command, args, options) => {
     calls.push({ command, args, options })
     return { status: 0 }
   })
-  assert.equal(calls[0].command, 'powershell')
-  assert.deepEqual(calls[0].args.slice(0, 3), [
+  assert.equal(calls[0].command, 'git')
+  assert.equal(calls[0].options.timeout, 5000)
+  assert.equal(calls[1].command, 'powershell')
+  assert.deepEqual(calls[1].args.slice(0, 3), [
     '-NoProfile',
     '-NonInteractive',
     '-Command',
   ])
-  assert.equal(calls[0].options.timeout, 5000)
+  assert.equal(calls[1].options.timeout, 30_000)
 })

@@ -43,7 +43,7 @@ export function checkPrerequisites(
     const result = run(command, args, {
       encoding: 'utf8',
       stdio: 'pipe',
-      timeout: 5000,
+      timeout: command === 'powershell' ? 30_000 : 5000,
       windowsHide: true,
     })
     if (result.error || result.status !== 0) {
