@@ -1,0 +1,103 @@
+{
+  "metadata": {
+    "timestamp": "2026-11-30T20:42:00.000Z",
+    "node": "v26.12.0",
+    "runtime": "Rust 1.100.1 (--release)",
+    "cpu": "Apple M1 Max",
+    "host": "native Rust SoA DOM (result cache invalidated outside timer)",
+    "candidateVersion": "3.0.0-prerelease",
+    "competitorVersion": "0.8.7",
+    "candidateCommit": "e413d700",
+    "rounds": 5,
+    "engines": [
+      {
+        "name": "nwsapi (Rust) 3.0.0-prerelease"
+      },
+      {
+        "name": "turbo-dom 0.8.7"
+      }
+    ],
+    "count": 40,
+    "queries": 100
+  },
+  "rows": [
+    {
+      "engine": "nwsapi (Rust)",
+      "initialized": {
+        "median": 773320,
+        "min": 773320,
+        "max": 773320,
+        "samples": [
+          773320,
+          773320,
+          773320,
+          773320,
+          773320
+        ]
+      },
+      "queried": {
+        "median": 1943880,
+        "min": 1943880,
+        "max": 2326415,
+        "samples": [
+          2326415,
+          1943880,
+          1943880,
+          1943880,
+          1943880
+        ]
+      },
+      "cacheGrowth": {
+        "median": 1170560,
+        "min": 1170560,
+        "max": 1553095,
+        "samples": [
+          1553095,
+          1170560,
+          1170560,
+          1170560,
+          1170560
+        ]
+      }
+    },
+    {
+      "engine": "turbo-dom 0.8.7",
+      "initialized": {
+        "median": 715400,
+        "min": 715400,
+        "max": 715400,
+        "samples": [
+          715400,
+          715400,
+          715400,
+          715400,
+          715400
+        ]
+      },
+      "queried": {
+        "median": 10376920,
+        "min": 10376920,
+        "max": 10376920,
+        "samples": [
+          10376920,
+          10376920,
+          10376920,
+          10376920,
+          10376920
+        ]
+      },
+      "cacheGrowth": {
+        "median": 9661520,
+        "min": 9661520,
+        "max": 9661520,
+        "samples": [
+          9661520,
+          9661520,
+          9661520,
+          9661520,
+          9661520
+        ]
+      }
+    }
+  ]
+}

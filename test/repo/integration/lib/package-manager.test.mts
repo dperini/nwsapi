@@ -1,0 +1,94 @@
+import { spawnSync } from 'node:child_process'
+import { expect, test } from 'vitest'
+import {
+  foreignPackageManagerMessage,
+  invokedByForeignPackageManager,
+  invokingPackageManager,
+} from '../../../../scripts/lib/package-manager.mts'
+import { REPO_ROOT, TSRS_CLI_PATH } from '../../../../scripts/lib/paths.mts'
+
+for (const agent of [undefined, 'pnpm/12.3.4', 'aube/1.0.0'] as const) {
+  test(`the launcher permits ${agent ?? 'direct Node invocation'}`, () => {
+    const env = Object.assign(
+      Object.setPrototypeOf({}, null) as NodeJS.ProcessEnv,
+      process.env,
+    )
+    if (agent) {
+      env['npm_config_user_agent'] = agent
+    } else {
+      delete env['npm_config_user_agent']
+    }
+    const result = spawnSync(
+      process.execPath,
+      ['scripts/run.mts', TSRS_CLI_PATH, '--version'],
+      {
+        cwd: REPO_ROOT,
+        encoding: 'utf8',
+        env,
+      },
+    )
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain('Version')
+  })
+}
+
+for (const name of ['npm', 'yarn', 'bun', 'vlt', 'aube', 'pnpm'] as const) {
+  test(`recognizes ${name} from the leading user-agent token`, () => {
+    const env = Object.setPrototypeOf(
+      {
+        npm_config_user_agent: `${name}/1.0.0 npm/? node/v26`,
+      },
+      null,
+    ) as NodeJS.ProcessEnv
+    expect(invokingPackageManager(env!)).toBe(name)
+    expect(invokedByForeignPackageManager(env!)).toBe(
+      !['aube', 'pnpm'].includes(name),
+    )
+  })
+}
+
+test('handles direct Node invocation, whitespace, casing, and unknown managers', () => {
+  for (const agent of [undefined, '', '   '] as const) {
+    expect(
+      invokingPackageManager({ npm_config_user_agent: agent }),
+    ).toBeUndefined()
+    expect(
+      invokedByForeignPackageManager({ npm_config_user_agent: agent }),
+    ).toBe(false)
+  }
+  expect(
+    invokingPackageManager({ npm_config_user_agent: ' PNPM/12.3.4 npm/? ' }),
+  ).toBe('pnpm')
+  expect(invokingPackageManager({ npm_config_user_agent: 'cnpm/9.0.0' })).toBe(
+    'other',
+  )
+  expect(
+    invokedByForeignPackageManager({ npm_config_user_agent: 'cnpm/9.0.0' }),
+  ).toBe(true)
+  expect(foreignPackageManagerMessage('npm', 'build')).toContain(
+    'pnpm run build',
+  )
+})
+
+for (const name of ['npm', 'yarn', 'bun', 'vlt', 'cnpm'] as const) {
+  test(`the launcher hands ${name} scripts to the managed pnpm runtime`, () => {
+    const result = spawnSync(
+      process.execPath,
+      ['scripts/run.mts', TSRS_CLI_PATH, '--version'],
+      {
+        cwd: REPO_ROOT,
+        encoding: 'utf8',
+        env: Object.assign(
+          Object.setPrototypeOf({}, null) as NodeJS.ProcessEnv,
+          process.env,
+          {
+            npm_config_user_agent: `${name}/1.0.0`,
+            npm_lifecycle_event: 'build',
+          },
+        ),
+      },
+    )
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain('Version')
+  })
+}

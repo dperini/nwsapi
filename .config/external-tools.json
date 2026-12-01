@@ -1,0 +1,698 @@
+{
+  "$schema": "./external-tools.schema.json",
+  "tools": {
+    "actionlint": {
+      "origin": "gh-asset",
+      "repository": "github:jdx/jactionlint",
+      "version": "1.8.2",
+      "tag": "v1.8.2",
+      "platforms": {
+        "darwin-arm64": {
+          "asset": "jactionlint_1.8.2_darwin_arm64.tar.gz",
+          "integrity": "sha256-3p6wWvPN5AncCzf+L9aiG4daV1N057JsAtRacIZkXCg=",
+          "binary": "jactionlint"
+        },
+        "darwin-x64": {
+          "asset": "jactionlint_1.8.2_darwin_amd64.tar.gz",
+          "integrity": "sha256-QnkLJWV1m39KgWlvuQNLIGD5f1UdLO1Uz3Isnemr5rI=",
+          "binary": "jactionlint"
+        },
+        "linux-arm64": {
+          "asset": "jactionlint_1.8.2_linux_arm64.tar.gz",
+          "integrity": "sha256-fWGHSdvd12KhS9SR6pe8T2WZYm+DChHtxsZSLq2LzQU=",
+          "binary": "jactionlint"
+        },
+        "linux-x64": {
+          "asset": "jactionlint_1.8.2_linux_amd64.tar.gz",
+          "integrity": "sha256-ZTO9gEf8ASo/ZiONhPZcrNrGadoAufbPBCwXNMJSvJM=",
+          "binary": "jactionlint"
+        },
+        "win32-x64": {
+          "asset": "jactionlint_1.8.2_windows_amd64.zip",
+          "integrity": "sha256-/XvlOc0ydtUXj4XvFAwbtSOVsewfWbFYUFDhvjsLGUs=",
+          "binary": "jactionlint.exe"
+        }
+      }
+    },
+    "agentshield": {
+      "origin": "catalog",
+      "package": "ecc-agentshield",
+      "version": "1.6.0",
+      "integrity": "sha512-lpeHG96DtEn7ofq7Iiyvq29piQOwParaiZOdDB206i4ZeCL4yjwT6xN5BSGI4yhCEAN0eO0f9F9hxHLBuRqf/g==",
+      "binary": "agentshield"
+    },
+    "cdxgen": {
+      "origin": "gh-asset",
+      "repository": "github:CycloneDX/cdxgen",
+      "version": "13.1.0",
+      "tag": "v13.1.0",
+      "platforms": {
+        "darwin-arm64": {
+          "asset": "cdxgen-darwin-arm64-slim",
+          "integrity": "sha512-eXSh6EFYisVtMzjay/XSstIxzn9GKmFz0j91acNNNfB0HYVY7CePRk6Qcl2xHnIZCYYZhfBMPB2YPmkiSpwLNw==",
+          "binary": "cdxgen",
+          "format": "binary"
+        },
+        "darwin-x64": {
+          "asset": "cdxgen-darwin-amd64-slim",
+          "integrity": "sha512-lyxmyVAqqq62jQVxZY+yuuE/6/aBQJLXJHWKLwKhXMzA1pTLSzO6EjZVZASMne2wKPE/WZkLI6cXpod4j5Mgag==",
+          "binary": "cdxgen",
+          "format": "binary"
+        },
+        "linux-arm64": {
+          "asset": "cdxgen-linux-arm64-slim",
+          "integrity": "sha512-d+hcp4pMSNirMf7Dsd/nIUzWUlnHnVOP/gS57Ui+bQ9upFKdeQIkec3Wc9CBujTESS85BRBM4+PKH1A7rvTEYA==",
+          "binary": "cdxgen",
+          "format": "binary"
+        },
+        "linux-arm64-musl": {
+          "asset": "cdxgen-linux-arm64-musl-slim",
+          "integrity": "sha512-Q0oyog2M15o5rYNTlOTSaZn+hbBzAsyfjanixptWCNlNlrhGSeSWcxFUF65OkV2As0bhFTOuSz8UdtHtOP4kNw==",
+          "binary": "cdxgen",
+          "format": "binary"
+        },
+        "linux-x64": {
+          "asset": "cdxgen-linux-amd64-slim",
+          "integrity": "sha512-0YQqzmiVZu0izsPqGwJ8HpWsQ/qPekgoIMkpFZ/ivAKfnQBGgkfo/ZrCXWnWQyDhzUJAsscsyUm4cjQT4DtUzA==",
+          "binary": "cdxgen",
+          "format": "binary"
+        },
+        "linux-x64-musl": {
+          "asset": "cdxgen-linux-amd64-musl-slim",
+          "integrity": "sha512-K0aOPME1aaNn/O8TAtJYCOecAZmhjJAV2Tmw3zlm6B9hbelRU0q966TiD13LbQ/RjQp4Pw9kERm+pmRMHlv/1Q==",
+          "binary": "cdxgen",
+          "format": "binary"
+        },
+        "win32-arm64": {
+          "asset": "cdxgen-windows-arm64-slim.exe",
+          "integrity": "sha512-qX/FqG9OQZLrbbWpBRhvggvTsBwoG5DX/1iyR6euQezVkhDv/ZloH+bgnUPKiFLTNqDSJjuqc0UyZ9m9FnxOkQ==",
+          "binary": "cdxgen.exe",
+          "format": "binary"
+        },
+        "win32-x64": {
+          "asset": "cdxgen-windows-amd64-slim.exe",
+          "integrity": "sha512-LfhSJxwG+h8oL3ugPyc5ua/dz9+AJU8OBEpFCpBxmODj1Mth3VoYsEkIrzLZUsk6OcxlMJcCEx66mGF2rrbDpA==",
+          "binary": "cdxgen.exe",
+          "format": "binary"
+        }
+      }
+    },
+    "node": {
+      "origin": "nub",
+      "version": "26.12.1"
+    },
+    "npm": {
+      "origin": "npm",
+      "repository": "npm:npm",
+      "version": "12.2.0",
+      "asset": "npm-12.2.0.tgz",
+      "integrity": "sha512-ZsJjKpTnlmSXOLLXiU1xDCzC4Wlok4IwZmh/aw2KUuXytU7q6qMv/cUT7MoeSf95Slwuw/lRXYefGzGCspHPNQ==",
+      "binary": "package/bin/npm-cli.js"
+    },
+    "nub": {
+      "origin": "gh-asset",
+      "repository": "github:nubjs/nub",
+      "version": "0.9.6",
+      "platforms": {
+        "darwin-arm64": {
+          "asset": "nub-darwin-arm64.tar.gz",
+          "integrity": "sha256-0lJq+GC3mBjBDmn+dfgYhnAkepZsFEHTNSaxVneytQg=",
+          "binary": "bin/nub"
+        },
+        "darwin-x64": {
+          "asset": "nub-darwin-x64.tar.gz",
+          "integrity": "sha256-ZTyBpblwBCHMs+kbfLhMvLe9wC9zzZzFpewiHQS55p8=",
+          "binary": "bin/nub"
+        },
+        "linux-arm64": {
+          "asset": "nub-linux-arm64.tar.gz",
+          "integrity": "sha256-2CI/YAcmqXEI5H+OiXMPuJPQxqZA9gbIVOw/45WR6vc=",
+          "binary": "bin/nub"
+        },
+        "linux-arm64-musl": {
+          "asset": "nub-linux-arm64-musl.tar.gz",
+          "integrity": "sha256-6gAmscfy9dFN6ScBml+u/HFh40EqxFygNTRpVTIrCPo=",
+          "binary": "bin/nub"
+        },
+        "linux-x64": {
+          "asset": "nub-linux-x64.tar.gz",
+          "integrity": "sha256-dyINxt62672wooLGG4ChV+MgFuCI82Mtj7S/dKkx5M4=",
+          "binary": "bin/nub"
+        },
+        "linux-x64-musl": {
+          "asset": "nub-linux-x64-musl.tar.gz",
+          "integrity": "sha256-UGtZq8x0edFcq+fE0EmxPKpqn/3je1aRUGN5Sdrk6CI=",
+          "binary": "bin/nub"
+        },
+        "win32-arm64": {
+          "asset": "nub-win32-arm64.zip",
+          "integrity": "sha256-KOZB1Jw68OZcIk7AzONhrnoTwp4aYNp2jIra4hRysTc=",
+          "binary": "bin/nub.exe"
+        },
+        "win32-x64": {
+          "asset": "nub-win32-x64.zip",
+          "integrity": "sha256-fd2xaXU1TXPhbA5xaMxFNzi7LBwD9qjWaQMm5GbtfGo=",
+          "binary": "bin/nub.exe"
+        }
+      },
+      "tag": "v0.9.6"
+    },
+    "opengrep": {
+      "origin": "gh-asset",
+      "repository": "github:opengrep/opengrep",
+      "version": "1.30.0",
+      "tag": "v1.30.0",
+      "platforms": {
+        "darwin-arm64": {
+          "asset": "opengrep_osx_arm64",
+          "integrity": "sha512-wYy3l6cDoPmH3ONx5Q8Q38lx6+I46sJ5h5UzM1cKmJnOww6xVEzgVBSQGzpSvOTmOYLWQYHUcdnT4DEuLYvUlg==",
+          "binary": "opengrep",
+          "format": "binary"
+        },
+        "darwin-x64": {
+          "asset": "opengrep_osx_x86",
+          "integrity": "sha512-Acr+vczwVTTrN91fRyR04sjlBSo7SMqURO40ZON+gQYI1VspqCvuvAr6S8sKwKM1/XhC0cPF9Pap5PY3xFZAtQ==",
+          "binary": "opengrep",
+          "format": "binary"
+        },
+        "linux-arm64": {
+          "asset": "opengrep_manylinux_aarch64",
+          "integrity": "sha512-PUswhKOtRe50Ywcp5H+OKEu3Lm3pwT0K4JYX/FP1NIC9bEpb38iWOUojeVilIMKaXf+k993X2Tm2SxoiVKi7nw==",
+          "binary": "opengrep",
+          "format": "binary"
+        },
+        "linux-x64": {
+          "asset": "opengrep_manylinux_x86",
+          "integrity": "sha512-BoQFNVgpM5CI04T1yDzfPAa4xh2oTlZIBdV6WDL6NVr9jqIfiD0m/iBOc+wlSazQPk2o0Br+zcBUeQFnOokynA==",
+          "binary": "opengrep",
+          "format": "binary"
+        },
+        "win32-x64": {
+          "asset": "opengrep-core_windows_x86.zip",
+          "integrity": "sha512-UD/zKYkFbNYyA5GsALAyW93DZBVw57dwh6U2IjvlWZg3i8wbOP65OuKv3aVa4PCHLbjqVwGrOYZZnbO2Ix1fzg==",
+          "binary": "opengrep.exe"
+        }
+      }
+    },
+    "pnpm": {
+      "origin": "gh-asset",
+      "repository": "github:pnpm/pnpm",
+      "version": "12.14.0",
+      "tag": "v12.14.0",
+      "platforms": {
+        "darwin-arm64": {
+          "asset": "pnpm-darwin-arm64.tar.gz",
+          "integrity": "sha256-UPSODhdQiVJ5Cj+/WPzxTzuC76X1lMoErZBOKar4VLA=",
+          "binary": "pnpm"
+        },
+        "darwin-x64": {
+          "asset": "pnpm-darwin-x64.tar.gz",
+          "integrity": "sha256-LEEuBzggSbTtsE+m2njz1O94ELdYU8gFRNz7fA7XmIA=",
+          "binary": "pnpm"
+        },
+        "linux-arm64": {
+          "asset": "pnpm-linux-arm64.tar.gz",
+          "integrity": "sha256-z8eAueaQVJ5mM+EEX7H7bvhOOQcR4gmebMuukcMkVuo=",
+          "binary": "pnpm"
+        },
+        "linux-arm64-musl": {
+          "asset": "pnpm-linux-arm64-musl.tar.gz",
+          "integrity": "sha256-URpUgJvf0oJw0wAR0Wl/WCyBMNVVtPoOKFaxp1NMmL8=",
+          "binary": "pnpm"
+        },
+        "linux-x64": {
+          "asset": "pnpm-linux-x64.tar.gz",
+          "integrity": "sha256-ORDDhSE2vtW8FRG5E3pF/UNX7Ws5cNnQiJNkHpAFhn4=",
+          "binary": "pnpm"
+        },
+        "linux-x64-musl": {
+          "asset": "pnpm-linux-x64-musl.tar.gz",
+          "integrity": "sha256-1xFeLyeR15v55+RIYJU3WVu3eH3h71KSzpH/PRviYp4=",
+          "binary": "pnpm"
+        },
+        "win32-arm64": {
+          "asset": "pnpm-win32-arm64.zip",
+          "integrity": "sha256-l/cHzmd7dZG62dlcH3RjW1srlGjaku+U1CbbRFNSQ1c=",
+          "binary": "pnpm.exe"
+        },
+        "win32-x64": {
+          "asset": "pnpm-win32-x64.zip",
+          "integrity": "sha256-bw846RfIznbvMdtSjDV+K/o1ShvLFkZOPN7DnmUw14Q=",
+          "binary": "pnpm.exe"
+        }
+      }
+    },
+    "sfw": {
+      "origin": "gh-asset",
+      "repository": "github:SocketDev/sfw-free",
+      "version": "1.15.4",
+      "platforms": {
+        "darwin-arm64": {
+          "asset": "sfw-free-macos-arm64",
+          "integrity": "sha256-G3Bep8OZcn7kGqk/Y+BGnSw3h8UOHdiELLj/XO7J65k=",
+          "binary": "sfw",
+          "format": "binary"
+        },
+        "darwin-x64": {
+          "asset": "sfw-free-macos-x86_64",
+          "integrity": "sha256-sZ+W8N0+vE7McRHbxDzCsJXze/dZJzwL2cDEeE6iRzE=",
+          "binary": "sfw",
+          "format": "binary"
+        },
+        "linux-arm64": {
+          "asset": "sfw-free-linux-arm64",
+          "integrity": "sha256-yMgKpYKCnyT11jPyw/LM0LBwu+6AvzuVbl4qmIAYTiA=",
+          "binary": "sfw",
+          "format": "binary"
+        },
+        "linux-arm64-musl": {
+          "asset": "sfw-free-musl-linux-arm64",
+          "integrity": "sha256-WWsfZcuK6XjLCT97mvdXhPZ+LTCgLHBWfFlTa28046Y=",
+          "binary": "sfw",
+          "format": "binary"
+        },
+        "linux-x64": {
+          "asset": "sfw-free-linux-x86_64",
+          "integrity": "sha256-z59VuDQ+Hvbm3MzbCbmccMBDCiLtfQB5KG7M3er3JnA=",
+          "binary": "sfw",
+          "format": "binary"
+        },
+        "linux-x64-musl": {
+          "asset": "sfw-free-musl-linux-x86_64",
+          "integrity": "sha256-52bidn5rv9Hd9mpeMqdTY3QtmMQNOCfDMN0UuOoXkkk=",
+          "binary": "sfw",
+          "format": "binary"
+        },
+        "win32-arm64": {
+          "asset": "sfw-free-windows-arm64.exe",
+          "integrity": "sha256-FmB/nGQFW44K+Rjck6cqNCyoNS9G5uP4ENGjeKOAqCo=",
+          "binary": "sfw.exe",
+          "format": "binary"
+        },
+        "win32-x64": {
+          "asset": "sfw-free-windows-x86_64.exe",
+          "integrity": "sha256-+MlPxeQdScUdL9ATwsFpJ035xIP8dj2Mgv9xxVedO7A=",
+          "binary": "sfw.exe",
+          "format": "binary"
+        }
+      }
+    },
+    "skill-scanner": {
+      "origin": "python",
+      "package": "cisco-ai-skill-scanner",
+      "version": "2.1.0",
+      "platforms": {
+        "darwin-arm64": {
+          "asset": "https://files.pythonhosted.org/packages/5e/b5/a16cbb76ef9c7428409f2e74d48b42ad02329d44d9782978bb8c9125b207/cisco_ai_skill_scanner-2.1.0-cp311.cp312.cp313.cp314-none-macosx_13_0_arm64.whl",
+          "integrity": "sha256-RSgRpkOZp/X2ZW9fzLVIel86DKAOjN+khHYQItqFK/Y="
+        },
+        "darwin-x64": {
+          "asset": "https://files.pythonhosted.org/packages/95/c0/f0e1ad8bb6be5e6b0fe0e6a428e863f420c1789d2b56bd411d8dcec16e98/cisco_ai_skill_scanner-2.1.0-cp311.cp312.cp313.cp314-none-macosx_13_0_x86_64.whl",
+          "integrity": "sha256-VeeelhvJbPeHu0G7W3nE3U9DSrvVQSXfK9lIi1wXlBI="
+        },
+        "linux-arm64": {
+          "asset": "https://files.pythonhosted.org/packages/f8/0b/9180f9b582cf3a5eb7270d6adf8d35c68d742610179b6e102e72507e7b72/cisco_ai_skill_scanner-2.1.0-cp311.cp312.cp313.cp314-none-manylinux_2_17_aarch64.whl",
+          "integrity": "sha256-+GdVfZuqfGZUshyYNxckDvr4sLLwBK6IgeiJV8z2nPw="
+        },
+        "linux-x64": {
+          "asset": "https://files.pythonhosted.org/packages/ff/be/5b468d653ece56ab24497b6bb308e0487cc6b4b1b77bb1ebd4b5eb26a19c/cisco_ai_skill_scanner-2.1.0-cp311.cp312.cp313.cp314-none-manylinux_2_17_x86_64.whl",
+          "integrity": "sha256-yEKStyC/Dt3IkT/jAX3NsFvX6Y6xn27mHe4sTrn6kB4="
+        },
+        "win32-x64": {
+          "asset": "https://files.pythonhosted.org/packages/b4/75/39bd974ae912a92c466e21af67c7a89e547e602301bf9195fc40b8821231/cisco_ai_skill_scanner-2.1.0-cp311.cp312.cp313.cp314-none-win_amd64.whl",
+          "integrity": "sha256-wp1oopFcc9OJcXZaNcsMzUZA4qyzpL9UK9urZ22+yKQ="
+        }
+      }
+    },
+    "skillspector": {
+      "origin": "git",
+      "repository": "github:NVIDIA/skillspector",
+      "version": "c13f70ebf14905912c616a58c9a8cb8112ef94a4",
+      "project": ".config/security/skillspector"
+    },
+    "trivy": {
+      "origin": "gh-asset",
+      "repository": "github:aquasecurity/trivy",
+      "version": "0.74.0",
+      "tag": "v0.74.0",
+      "platforms": {
+        "darwin-arm64": {
+          "asset": "trivy_0.74.0_macOS-ARM64.tar.gz",
+          "integrity": "sha512-806xgWAwXxsm89joBsf/LaoYLL+kZBU9OsXdEa2soWPJeYVlq/ItLslb/ONB+x/C10ApamsspcSW1owb3CwnHw==",
+          "binary": "trivy"
+        },
+        "darwin-x64": {
+          "asset": "trivy_0.74.0_macOS-64bit.tar.gz",
+          "integrity": "sha512-uqXz9BFTZETu0BQ9RI2rSV94Gg6kjExg3N79vEGQBQtIv3qenw2ISVnftZivpJJZhQPsQaPfKfY+dEENZ6wWZA==",
+          "binary": "trivy"
+        },
+        "linux-arm64": {
+          "asset": "trivy_0.74.0_Linux-ARM64.tar.gz",
+          "integrity": "sha512-Q3zZ3MpnfmV+FW6j9X+75Me0ykyn3rlvdm4IR3BOAsTAyZsbH5hhMYZFObAb/XDzJdXpO8ApkulU7g0poK28yQ==",
+          "binary": "trivy"
+        },
+        "linux-x64": {
+          "asset": "trivy_0.74.0_Linux-64bit.tar.gz",
+          "integrity": "sha512-OF5Mmn/yiANRqlTmdqCfxuQPp+HtQRkx2MFqnO2wqCCN6xqJdSAEV2nUKvGiwu0IDJgou8SFnfQGyP/JRyhHgg==",
+          "binary": "trivy"
+        },
+        "win32-x64": {
+          "asset": "trivy_0.74.0_windows-64bit.zip",
+          "integrity": "sha512-gw49QoHuZaj6iT1cEu4y86Nc2GFSJ6YSPrpGt27ngjTRx3BJjVg/rGU4tGo4T6eDG8nadow9/uJVj1cjSdU+cw==",
+          "binary": "trivy.exe"
+        }
+      }
+    },
+    "trufflehog": {
+      "origin": "gh-asset",
+      "repository": "github:trufflesecurity/trufflehog",
+      "version": "3.97.5",
+      "tag": "v3.97.5",
+      "platforms": {
+        "darwin-arm64": {
+          "asset": "trufflehog_3.97.5_darwin_arm64.tar.gz",
+          "integrity": "sha512-4Fg69lPc2gzI1ehtR4+2TbhNamCoWpScy8t2ipyIH5ukNLPCjdR5wybKHUmF/oYPivYWXwcuZTnPhpv3CIjsgA==",
+          "binary": "trufflehog"
+        },
+        "darwin-x64": {
+          "asset": "trufflehog_3.97.5_darwin_amd64.tar.gz",
+          "integrity": "sha512-KPAnzBviQaRoepImkP6XJ94OpeCBBjyz6j77DJ1Yk3TxRN1cmWXcx3CZNtkrd817CT8YEE5FGwWosCWqMOHqAQ==",
+          "binary": "trufflehog"
+        },
+        "linux-arm64": {
+          "asset": "trufflehog_3.97.5_linux_arm64.tar.gz",
+          "integrity": "sha512-5JkQtP3zBIMQXPEyE4owd8wLbqL3sbnzPhxpzhjYtiDp1en801c/2CWEDk0bTVP0cKAL8vVJJlFUUrgZoVPCPQ==",
+          "binary": "trufflehog"
+        },
+        "linux-x64": {
+          "asset": "trufflehog_3.97.5_linux_amd64.tar.gz",
+          "integrity": "sha512-uMk5YLZi1moXvmiXZeoB+NgaCJXGKuugsTVFe5VVz02Ip+tFkJ8iCwnsT3dXcIdBs2nBNxbLs+z6yXA+eLM5aQ==",
+          "binary": "trufflehog"
+        },
+        "win32-x64": {
+          "asset": "trufflehog_3.97.5_windows_amd64.tar.gz",
+          "integrity": "sha512-9FwznorZ2E49Ydu1H/BFRQHr5DJ1xSo1zzBL5brLF3xZoczKiL7XHhJxbX8yMhqhAUwcRboSkokDqc5gXK3+Sw==",
+          "binary": "trufflehog.exe"
+        }
+      }
+    },
+    "uv": {
+      "origin": "gh-asset",
+      "repository": "github:astral-sh/uv",
+      "version": "0.13.4",
+      "tag": "0.13.4",
+      "platforms": {
+        "darwin-arm64": {
+          "asset": "uv-aarch64-apple-darwin.tar.gz",
+          "integrity": "sha256-4LHUdDzmTFXZ8PSkRK+muBElaABw7gToU/zQ9sHr+PE=",
+          "binary": "uv-aarch64-apple-darwin/uv"
+        },
+        "darwin-x64": {
+          "asset": "uv-x86_64-apple-darwin.tar.gz",
+          "integrity": "sha256-e+Lc0xYSL0s+Wgp4ifYkgmbBRCU3ThBf99yXeRhGA6Y=",
+          "binary": "uv-x86_64-apple-darwin/uv"
+        },
+        "linux-arm64": {
+          "asset": "uv-aarch64-unknown-linux-gnu.tar.gz",
+          "integrity": "sha256-GucrRxhynizMTxrixtHlMcqEZ4AOBUbpEws4hgI6YKs=",
+          "binary": "uv-aarch64-unknown-linux-gnu/uv"
+        },
+        "linux-x64": {
+          "asset": "uv-x86_64-unknown-linux-gnu.tar.gz",
+          "integrity": "sha256-K0KDlvElctRCnPIQyiNN1ZmjOzrwlYpNXtVp1j4/NE8=",
+          "binary": "uv-x86_64-unknown-linux-gnu/uv"
+        },
+        "win32-arm64": {
+          "asset": "uv-aarch64-pc-windows-msvc.zip",
+          "integrity": "sha256-xLxalTSyu2oS/inqdIRF4ab5y3uydSEcT7dMUuzzF6U=",
+          "binary": "uv.exe"
+        },
+        "win32-x64": {
+          "asset": "uv-x86_64-pc-windows-msvc.zip",
+          "integrity": "sha256-zOx1CKB9mTPXyxJhiAYz788fMNbm7dqyGCPx2ubyMiU=",
+          "binary": "uv.exe"
+        }
+      }
+    },
+    "zizmor": {
+      "origin": "gh-asset",
+      "repository": "github:zizmorcore/zizmor",
+      "version": "1.30.1",
+      "tag": "v1.30.1",
+      "platforms": {
+        "darwin-arm64": {
+          "asset": "zizmor-aarch64-apple-darwin.tar.gz",
+          "integrity": "sha512-0SJEhWNir4QzfGwrT2oX4w/4UJZp8CqDo2RK2bkcfHCilayAZkpvu/fq6rHo+X+gbJICazQBNRE2bo91mmNAKA==",
+          "binary": "zizmor"
+        },
+        "darwin-x64": {
+          "asset": "zizmor-x86_64-apple-darwin.tar.gz",
+          "integrity": "sha512-QqPld71wwABqcLyxkJ02nItUczTQrtpAAT6xiDvyyBySuywAFGW4mUU7iO2Kcwg+CDY5ZLvkd/vNm76GqqbwXw==",
+          "binary": "zizmor"
+        },
+        "linux-arm64": {
+          "asset": "zizmor-aarch64-unknown-linux-gnu.tar.gz",
+          "integrity": "sha512-7AfMKqT+4SoyYRE4Ke7Ar5H+1SoU7QUuifuSKGjJIb7Qep29+oP0IrMsEMwjqAxpiGbEPyxSMgO7ghDlHhNsNQ==",
+          "binary": "zizmor"
+        },
+        "linux-x64": {
+          "asset": "zizmor-x86_64-unknown-linux-gnu.tar.gz",
+          "integrity": "sha512-sMHocgA1Rg12S12/szGaRumgmlAEjaeU5EIdGTczLNldhGFptlctCFqogoebWvE/PFioGlZ2vcSxoCZW3BegYg==",
+          "binary": "zizmor"
+        },
+        "win32-x64": {
+          "asset": "zizmor-x86_64-pc-windows-msvc.zip",
+          "integrity": "sha512-cYagZJ5fG+8UQ/Fr0LshEt7A6CXQgWeeBHlsztvzCepX661rrW9h3h//hedNUu7yM215f+fqDXE0++6MjuLgJg==",
+          "binary": "zizmor.exe"
+        }
+      }
+    },
+    "mold": {
+      "origin": "gh-asset",
+      "repository": "github:rui314/mold",
+      "version": "3.0.0",
+      "tag": "v3.0.0",
+      "platforms": {
+        "linux-arm64": {
+          "asset": "mold-3.0.0-aarch64-linux.tar.gz",
+          "integrity": "sha256-UsdZ02ibq66kxCry8xBip0q4Phf/tagJAjJTTGe3BXc=",
+          "binary": "mold-3.0.0-aarch64-linux/bin/mold"
+        },
+        "linux-x64": {
+          "asset": "mold-3.0.0-x86_64-linux.tar.gz",
+          "integrity": "sha256-bJDUpHTHwECd+1db4DpTRYeKwU/boY3otA+ljGASEYk=",
+          "binary": "mold-3.0.0-x86_64-linux/bin/mold"
+        }
+      }
+    },
+    "tak": {
+      "origin": "gh-asset",
+      "repository": "github:jdx/tak",
+      "version": "0.0.14",
+      "tag": "v0.0.14",
+      "platforms": {
+        "darwin-arm64": {
+          "asset": "tak-aarch64-apple-darwin.tar.gz",
+          "integrity": "sha256-5o0wjz7Mai66Qtakh2iAmjSJhQMZbg+4v7BoWStX3ro=",
+          "binary": "tak"
+        },
+        "linux-arm64": {
+          "asset": "tak-aarch64-unknown-linux-gnu.tar.gz",
+          "integrity": "sha256-n2fvSJblInQ+MSkJ/QkLclUj4vv45DvtnF7yFfndCbk=",
+          "binary": "tak"
+        },
+        "linux-arm64-musl": {
+          "asset": "tak-aarch64-unknown-linux-musl.tar.gz",
+          "integrity": "sha256-sHKsLXHIni+TSj0+plBrB/zshASt0+kFN0coyoZbdTU=",
+          "binary": "tak"
+        },
+        "linux-x64": {
+          "asset": "tak-x86_64-unknown-linux-gnu.tar.gz",
+          "integrity": "sha256-GCKVXyoQFQjd+1JK6mT5JKAb9PDxRmDF+Uqw+CdZceA=",
+          "binary": "tak"
+        },
+        "linux-x64-musl": {
+          "asset": "tak-x86_64-unknown-linux-musl.tar.gz",
+          "integrity": "sha256-mVxx9FyAkTbenUS+wF+cJ2Pu5jZzRU6CSUVvZlyKszk=",
+          "binary": "tak"
+        },
+        "win32-arm64": {
+          "asset": "tak-aarch64-pc-windows-msvc.zip",
+          "integrity": "sha256-G8dC+BumkUJPr4nfgctTZaDDUp++zr8qLkBOr7oMTU4=",
+          "binary": "tak.exe"
+        },
+        "win32-x64": {
+          "asset": "tak-x86_64-pc-windows-msvc.zip",
+          "integrity": "sha256-Lc7YeWtAKOY32sXCBscKTCWJqwnQs/9Nc9qWk+Gkmz8=",
+          "binary": "tak.exe"
+        }
+      }
+    },
+    "pytorch": {
+      "origin": "python-project",
+      "package": "torch",
+      "version": "2.15.0",
+      "python": "3.12",
+      "project": ".config/model-training"
+    },
+    "mise": {
+      "origin": "gh-asset",
+      "repository": "github:jdx/mise",
+      "version": "2026.10.17",
+      "tag": "v2026.10.17",
+      "platforms": {
+        "darwin-arm64": {
+          "asset": "mise-v2026.10.17-macos-arm64.tar.gz",
+          "integrity": "sha256-18UMFoNSSnZCYJhszJxBwN5eH81JFxS1ZAtle3Z4GvY=",
+          "binary": "mise/bin/mise"
+        },
+        "darwin-x64": {
+          "asset": "mise-v2026.10.17-macos-x64.tar.gz",
+          "integrity": "sha256-5CQYEA4veB+b4Auf6qYDeOd1UXQfrs7MK/NgmSxUEMg=",
+          "binary": "mise/bin/mise"
+        },
+        "linux-arm64": {
+          "asset": "mise-v2026.10.17-linux-arm64.tar.gz",
+          "integrity": "sha256-ysUQ5ReTrUXmX+kjBb2+QwnJxgtZB7rbx+uhEXOKsI8=",
+          "binary": "mise/bin/mise"
+        },
+        "linux-x64": {
+          "asset": "mise-v2026.10.17-linux-x64.tar.gz",
+          "integrity": "sha256-F1ZeJoxVQtjOlEMh4Xr4Hgt0G2WvSqfo4BDudzdqSqM=",
+          "binary": "mise/bin/mise"
+        },
+        "linux-arm64-musl": {
+          "asset": "mise-v2026.10.17-linux-arm64-musl.tar.gz",
+          "integrity": "sha256-dFoaVAHEIJCVOo2kkyQ9XGZv/8LJj5o97jO9ivx3qe4=",
+          "binary": "mise/bin/mise"
+        },
+        "linux-x64-musl": {
+          "asset": "mise-v2026.10.17-linux-x64-musl.tar.gz",
+          "integrity": "sha256-VNxfGg3hS933Ck2Cc2A2R8FA7t2LnQg6j3PKE6moL1M=",
+          "binary": "mise/bin/mise"
+        },
+        "win32-x64": {
+          "asset": "mise-v2026.10.17-windows-x64.zip",
+          "integrity": "sha256-Mrz9pfcr98sYnhi6k8J5i//LSmeP0ATjEneANj8tjIw=",
+          "binary": "mise/bin/mise.exe"
+        },
+        "win32-arm64": {
+          "asset": "mise-v2026.10.17-windows-arm64.zip",
+          "integrity": "sha256-2fs5b6Kh9Bt8aCdbbg5q9BJsLOE4xhsZuBnVAs+/D0M=",
+          "binary": "mise/bin/mise.exe"
+        }
+      }
+    },
+    "jouet": {
+      "origin": "gh-asset",
+      "repository": "github:jdx/jouet",
+      "version": "0.0.3",
+      "tag": "v0.0.3",
+      "platforms": {
+        "darwin-arm64": {
+          "asset": "jouet-aarch64-apple-darwin.tar.gz",
+          "integrity": "sha256-57/tepThAgHqMBgNEroiIrEV+39C3XxxZtQ3MNxYNlQ=",
+          "binary": "jouet"
+        },
+        "linux-arm64": {
+          "asset": "jouet-aarch64-unknown-linux-gnu.tar.gz",
+          "integrity": "sha256-af53fNhgUlj6yt9S1dCGIIZGJabigZA2fgPJjah2GV0=",
+          "binary": "jouet"
+        },
+        "linux-x64": {
+          "asset": "jouet-x86_64-unknown-linux-gnu.tar.gz",
+          "integrity": "sha256-4VH6SLerljAS+qRQBBvjPXQWybvqJKEbvzGprD/B6JA=",
+          "binary": "jouet"
+        },
+        "linux-arm64-musl": {
+          "asset": "jouet-aarch64-unknown-linux-musl.tar.gz",
+          "integrity": "sha256-hW95mAuHtOqrFFNrMqK1+97v0hzci48jHp5vmg1pvOU=",
+          "binary": "jouet"
+        },
+        "linux-x64-musl": {
+          "asset": "jouet-x86_64-unknown-linux-musl.tar.gz",
+          "integrity": "sha256-lyEKUAH2ScinDgGTlMZiVnr5fvmWB9t2VrJb9bPQGp0=",
+          "binary": "jouet"
+        },
+        "win32-arm64": {
+          "asset": "jouet-aarch64-pc-windows-msvc.zip",
+          "integrity": "sha256-UaM3MZ6AFPZbv9zm/HRGIM35xeCttc3OM/dUkz71ki8=",
+          "binary": "jouet.exe"
+        },
+        "win32-x64": {
+          "asset": "jouet-x86_64-pc-windows-msvc.zip",
+          "integrity": "sha256-DhKZJMYqsQeApRYFTvvoUcRdTj5PWpuiqU/Vlc0qcmw=",
+          "binary": "jouet.exe"
+        }
+      }
+    },
+    "fframes": {
+      "origin": "cargo-project",
+      "package": "fframes",
+      "version": "1.2.0",
+      "integrity": "sha256-AEsdD+xlHqjF9iqlvohpb/7rbc83sZTOXBO2ixiPEBY=",
+      "project": ".config/perf-video"
+    },
+    "mbx": {
+      "origin": "gh-asset",
+      "repository": "github:jdx/mr-boxington",
+      "version": "1.30.0",
+      "tag": "v1.30.0",
+      "platforms": {
+        "darwin-arm64": {
+          "asset": "mbx-aarch64-apple-darwin.tar.gz",
+          "integrity": "sha512-n1DrlzKx18FSCcgw8obVHM4+3iTNnmBryunzciCRwgm9K9B29LMFf4Xck3W1/6yi5Epoz3k+oh5udxr6FFbjPQ==",
+          "binary": "mbx"
+        },
+        "linux-arm64": {
+          "asset": "mbx-aarch64-unknown-linux-musl.tar.gz",
+          "integrity": "sha512-9aQdUbeF81NaM/gaVscSyK3N92HjA7wwcQZXIimBMFWuSv3Uk4c31M7WKE7ezyFIdQEYjcxHEIIAougNHcUTSA==",
+          "binary": "mbx"
+        },
+        "linux-arm64-musl": {
+          "asset": "mbx-aarch64-unknown-linux-musl.tar.gz",
+          "integrity": "sha512-9aQdUbeF81NaM/gaVscSyK3N92HjA7wwcQZXIimBMFWuSv3Uk4c31M7WKE7ezyFIdQEYjcxHEIIAougNHcUTSA==",
+          "binary": "mbx"
+        },
+        "linux-x64": {
+          "asset": "mbx-x86_64-unknown-linux-musl.tar.gz",
+          "integrity": "sha512-5O1o2MzLba1B1R9mJVkw7JnKR000hvg5JY5pWqkYt+p6V1dSjHoCAqpEOjUXrDSwuIjzS0cBlmoGEXULl34ROA==",
+          "binary": "mbx"
+        },
+        "linux-x64-musl": {
+          "asset": "mbx-x86_64-unknown-linux-musl.tar.gz",
+          "integrity": "sha512-5O1o2MzLba1B1R9mJVkw7JnKR000hvg5JY5pWqkYt+p6V1dSjHoCAqpEOjUXrDSwuIjzS0cBlmoGEXULl34ROA==",
+          "binary": "mbx"
+        },
+        "win32-x64": {
+          "asset": "mbx-x86_64-pc-windows-msvc.zip",
+          "integrity": "sha512-fmPp2Q2v4jFTQFaKVHHq4DBAl4EJc+LrklvE8ZAFwFs9NYdprmw39xeNwrEKP1OayJbJtdwKkM/2YmFNRkDbvQ==",
+          "binary": "mbx.exe"
+        }
+      }
+    },
+    "blaze": {
+      "origin": "gh-asset",
+      "repository": "github:indexable-inc/blaze",
+      "version": "0.20261122.0",
+      "tag": "v0.20261122.0",
+      "platforms": {
+        "darwin-arm64": {
+          "asset": "blaze-v0.20261122.0-aarch64-apple-darwin.tar.gz",
+          "integrity": "sha256-Sg7G83Zmo7zteFMf23sROh66bsc2ecJ5q35/mYm0RRk=",
+          "binary": "blaze-v0.20261122.0-aarch64-apple-darwin/blaze"
+        },
+        "linux-arm64": {
+          "asset": "blaze-v0.20261122.0-aarch64-unknown-linux-gnu.tar.gz",
+          "integrity": "sha256-9r6GeKzV1HHBOo1HPxTLtQ2vl4rZ46kIRTd9EHlwhN4=",
+          "binary": "blaze-v0.20261122.0-aarch64-unknown-linux-gnu/blaze"
+        },
+        "linux-x64": {
+          "asset": "blaze-v0.20261122.0-x86_64-unknown-linux-gnu.tar.gz",
+          "integrity": "sha256-RdXkJTf4SgIUaSH13IrW7gvqTbPLphDll/ja7yrg4ck=",
+          "binary": "blaze-v0.20261122.0-x86_64-unknown-linux-gnu/blaze"
+        }
+      }
+    }
+  }
+}
