@@ -9,17 +9,21 @@ import {
 } from 'node:fs'
 import path from 'node:path'
 
-export function extractArchive(asset, directory) {
+export function extractArchive(
+  asset,
+  directory,
+  { platform = process.platform, run = execFileSync } = {},
+) {
   if (!asset.endsWith('.zip')) {
-    execFileSync('tar', ['-xf', asset], { cwd: directory, stdio: 'inherit' })
-  } else if (process.platform === 'win32') {
-    execFileSync(
+    run('tar', ['-xf', asset], { cwd: directory, stdio: 'inherit' })
+  } else if (platform === 'win32') {
+    run(
       'powershell',
       [
         '-NoProfile',
         '-NonInteractive',
         '-Command',
-        'Expand-Archive -LiteralPath $env:NWSAPI_TOOL_ARCHIVE -DestinationPath $env:NWSAPI_TOOL_DIRECTORY -Force',
+        "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory($env:NWSAPI_TOOL_ARCHIVE, $env:NWSAPI_TOOL_DIRECTORY)",
       ],
       {
         cwd: directory,
@@ -32,7 +36,7 @@ export function extractArchive(asset, directory) {
       },
     )
   } else {
-    execFileSync('unzip', ['-q', asset, '-d', directory], {
+    run('unzip', ['-q', asset, '-d', directory], {
       cwd: directory,
       stdio: 'inherit',
     })
