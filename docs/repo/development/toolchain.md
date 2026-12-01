@@ -8,6 +8,8 @@ node scripts/repo/setup/bootstrap.mts
 
 The direct Node entry point works before the pinned package manager is installed. After setup, use `pnpm run wiz` for guided tasks and `pnpm` for repository commands. `pnpm run go` reruns checkout setup with the manager pinned for this branch and its frozen lockfile. Run `pnpm run setup:tools` to provision the checkout toolchain without installing package dependencies. No shell configuration is required.
 
+> **Using `bash`:** After installing `pnpm` globally, `bash` does not reload startup files or clear its command cache automatically. Run `source ~/.bashrc` (or `source ~/.bash_profile`) and `hash -r`, or exit and reopen your terminal / login shell before running `pnpm`. You can also skip global `pnpm` and use the checkout's pinned binary directly at `.cache/bin/pnpm` (after `node scripts/repo/setup/bootstrap.mts`).
+
 With contributor Node 26.12.1 and either npm 12.2.0 or pnpm 12.14.0 already available, `npm i` and `pnpm i` install dependencies and run preparation directly. Preparation provisions verified checkout tools, refreshes agent aliases, prepares the video source, and builds with the pinned Node runtime. It does not recursively install dependencies. Node 22.23.4 is the bootstrap minimum, not the supported runtime for a direct npm installation.
 
 V3 uses `pnpm` for the managed developer workflow. Starting with `npm i` uses
