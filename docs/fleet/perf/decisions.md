@@ -55,4 +55,4 @@ Without workload frequencies, describe the measured cases and make the acceptanc
 
 Include before and after values, commands, raw reports, controls, and correctness checks. Name the evidence that would change the decision. Large gains elsewhere do not automatically excuse a severe regression in a supported workload.
 
-Use `scripts/fleet/bench/comparison.mts` to summarize paired measurements and controls. The helper reports descriptive values. The maintainer makes the acceptance decision.
+Use `scripts/bench/comparison.mts` to summarize paired measurements and controls. The helper reports descriptive values. The maintainer makes the acceptance decision.

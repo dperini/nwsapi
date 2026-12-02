@@ -4,11 +4,8 @@ import {
   foreignPackageManagerMessage,
   invokedByForeignPackageManager,
   invokingPackageManager,
-} from '../../../../scripts/repo/lib/package-manager.mts'
-import {
-  REPO_ROOT,
-  TSRS_CLI_PATH,
-} from '../../../../scripts/repo/lib/paths.mts'
+} from '../../../../scripts/lib/package-manager.mts'
+import { REPO_ROOT, TSRS_CLI_PATH } from '../../../../scripts/lib/paths.mts'
 
 for (const agent of [undefined, 'pnpm/12.3.4', 'aube/1.0.0'] as const) {
   test(`the launcher permits ${agent ?? 'direct Node invocation'}`, () => {
@@ -23,7 +20,7 @@ for (const agent of [undefined, 'pnpm/12.3.4', 'aube/1.0.0'] as const) {
     }
     const result = spawnSync(
       process.execPath,
-      ['scripts/repo/run.mts', TSRS_CLI_PATH, '--version'],
+      ['scripts/run.mts', TSRS_CLI_PATH, '--version'],
       {
         cwd: REPO_ROOT,
         encoding: 'utf8',
@@ -77,7 +74,7 @@ for (const name of ['npm', 'yarn', 'bun', 'vlt', 'cnpm'] as const) {
   test(`the launcher hands ${name} scripts to the managed pnpm runtime`, () => {
     const result = spawnSync(
       process.execPath,
-      ['scripts/repo/run.mts', TSRS_CLI_PATH, '--version'],
+      ['scripts/run.mts', TSRS_CLI_PATH, '--version'],
       {
         cwd: REPO_ROOT,
         encoding: 'utf8',

@@ -2,7 +2,7 @@
 
 The member-owned Wheelhouse settings file is `.config/repo/socket-wheelhouse.json`. Claude's `.claude/settings.json` controls a different system. Use the Wheelhouse file for repository build, test, coverage, and workflow configuration.
 
-The schema in `scripts/fleet/socket-wheelhouse-schema.mts` defines accepted settings. Its component schemas explain individual fields. Check the schema installed with the selected fleet payload before adding a setting. Copying a field from a newer checkout does not establish that the current runner supports it.
+The schema in `scripts/socket-wheelhouse-schema.mts` defines accepted settings. Its component schemas explain individual fields. Check the schema installed with the selected fleet payload before adding a setting. Copying a field from a newer checkout does not establish that the current runner supports it.
 
 ## Choose the owning section
 

@@ -186,7 +186,7 @@ test.each([
       route,
       ...(engine === 'baseline' && route === 'direct' ? ['--profile'] : []),
     ])
-    await import('../../../../scripts/repo/bench/complex-selectors.mts')
+    await import('../../../../scripts/bench/complex-selectors.mts')
     const measured = JSON.parse(state.log.mock.calls.at(-1)![0])
     expect(measured).toHaveLength(16)
     expect(
@@ -213,7 +213,7 @@ test('a stale baseline receives null mutation timing and empty profiles preserve
     'direct',
     '--profile',
   ])
-  await import('../../../../scripts/repo/bench/complex-selectors.mts')
+  await import('../../../../scripts/bench/complex-selectors.mts')
   const measured = JSON.parse(state.log.mock.calls.at(-1)![0])
   expect(
     measured.every(
@@ -230,7 +230,7 @@ test('a stale baseline receives null mutation timing and empty profiles preserve
 
 test('the complex controller rotates subprocess measurements and keeps invalid mutation samples out of medians', async () => {
   args(['--host', '/fixture', '--output', '/fixture/report.json'])
-  await import('../../../../scripts/repo/bench/complex-selectors.mts')
+  await import('../../../../scripts/bench/complex-selectors.mts')
   const report = JSON.parse(state.write.mock.calls[0]![1])
   expect(report.runs).toHaveLength(20)
   expect(
@@ -254,7 +254,7 @@ test('complex worker configuration rejects missing hosts and unsupported engine 
     vi.resetModules()
     args(invalid[i]!)
     await expect(
-      import('../../../../scripts/repo/bench/complex-selectors.mts'),
+      import('../../../../scripts/bench/complex-selectors.mts'),
     ).rejects.toMatchObject({ code: 'ERR_ASSERTION' })
   }
 })

@@ -1,6 +1,6 @@
 # Verified contributor tools
 
-Bootstrap with `node scripts/repo/setup/tools.mts`, then prepend `.cache/bin` to `PATH`. `pnpm install --frozen-lockfile` prepares the verified Node, pnpm, npm, `nub`, `sfw`, browser, and default security tooling. The npm and pnpm stubs route installs through `sfw`.
+Bootstrap with `node scripts/setup/tools.mts`, then prepend `.cache/bin` to `PATH`. `pnpm install --frozen-lockfile` prepares the verified Node, pnpm, npm, `nub`, `sfw`, browser, and default security tooling. The npm and pnpm stubs route installs through `sfw`.
 
 `.config/external-tools.json` records exact releases, platforms, URLs, and archive or binary integrity. GitHub binaries come directly from their release assets. Cached bytes are verified before activation. `nub` manages the pinned Node interoperability matrix in `.config/node-interop.json`.
 
@@ -18,7 +18,7 @@ The security command checks inline workflows with `actionlint` and `zizmor`, rep
 
 ## Schemas and dependency pins
 
-TypeBox source schemas live in `scripts/repo/schema/`. `ata-validator` generates dependency-free validators under `.config/generated/` alongside JSON schemas for external tools, release requests, and artifact receipts.
+TypeBox source schemas live in `scripts/schema/`. `ata-validator` generates dependency-free validators under `.config/generated/` alongside JSON schemas for external tools, release requests, and artifact receipts.
 
 ```sh
 pnpm run gen:schemas

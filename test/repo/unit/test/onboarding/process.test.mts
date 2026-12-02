@@ -17,7 +17,7 @@ vi.mock('node:child_process', async importOriginal => {
   }
 })
 
-import { runBounded } from '../../../../../scripts/repo/test/onboarding/process.mts'
+import { runBounded } from '../../../../../scripts/test/onboarding/process.mts'
 
 class FakeChild extends EventEmitter {
   stdout = new PassThrough()

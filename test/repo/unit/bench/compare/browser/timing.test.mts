@@ -18,21 +18,20 @@ const state = vi.hoisted(() => ({
   gc: vi.fn(),
   launches: [] as Array<{ args: string[] }>,
 }))
-vi.mock('../../../../../../scripts/repo/browser.mts', () => ({
+vi.mock('../../../../../../scripts/browser.mts', () => ({
   browserLaunchOptions: (extraArgs: string[] = []) => ({
     args: ['--enable-features=WebMCPTesting', ...extraArgs],
   }),
 }))
 vi.mock('node:fs', () => ({ readFileSync: () => 'engine' }))
-vi.mock('../../../../../../scripts/repo/bench/compare/options.mts', () => ({
+vi.mock('../../../../../../scripts/bench/compare/options.mts', () => ({
   options: () => state.config,
   metadata: () => ({ fixture: true }),
   writeReport: state.write,
 }))
-vi.mock(
-  '../../../../../../scripts/repo/bench/compare/browser/memory.mts',
-  () => ({ profileBrowserMemory: async () => ['heap'] }),
-)
+vi.mock('../../../../../../scripts/bench/compare/browser/memory.mts', () => ({
+  profileBrowserMemory: async () => ['heap'],
+}))
 vi.mock('rolldown', () => ({
   rolldown: async () => ({
     generate: async () => ({ output: state.output }),
@@ -162,7 +161,7 @@ test('browser comparison validates fixtures, isolated timings, memory prerequisi
     vi.resetModules()
     state.measured = false
     try {
-      await import('../../../../../../scripts/repo/bench/compare/browser/timing.mts')
+      await import('../../../../../../scripts/bench/compare/browser/timing.mts')
     } finally {
       vi.unstubAllGlobals()
     }

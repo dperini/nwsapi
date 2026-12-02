@@ -3,10 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test, type TestContext } from 'vitest'
-import {
-  COMPILE_CACHE_DIR,
-  REPO_ROOT,
-} from '../../../scripts/repo/lib/paths.mts'
+import { COMPILE_CACHE_DIR, REPO_ROOT } from '../../../scripts/lib/paths.mts'
 
 function fixture(t: TestContext) {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-cache-test-'))
@@ -48,15 +45,11 @@ function fixture(t: TestContext) {
     // Node propagates its coverage directory when the child omits this key.
     // An explicit empty value isolates the cache-only fixture.
     environment['NODE_V8_COVERAGE'] ??= ''
-    return spawnSync(
-      process.execPath,
-      ['scripts/repo/run.mts', entry, ...args],
-      {
-        cwd: REPO_ROOT,
-        env: environment,
-        encoding: 'utf8',
-      },
-    )
+    return spawnSync(process.execPath, ['scripts/run.mts', entry, ...args], {
+      cwd: REPO_ROOT,
+      env: environment,
+      encoding: 'utf8',
+    })
   }
 }
 

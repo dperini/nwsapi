@@ -5,7 +5,7 @@ import {
   type NarrationPage,
   type VoiceOverDriver,
   type WorkerAdapters,
-} from '../../../../../scripts/repo/test/voiceover/worker.mts'
+} from '../../../../../scripts/test/voiceover/worker.mts'
 
 const target =
   'http://127.0.0.1:5173/model-guide-reading.html?doc=docs/repo/selector/api.md'

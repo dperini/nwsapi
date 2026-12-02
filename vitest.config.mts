@@ -2,7 +2,7 @@
 // test suite explicitly uses .config/vitest.config.mts.
 import { defineConfig } from 'vitest/config'
 import { vitiatePlugin } from '@vitiate/core/plugin'
-import { isAgent } from './scripts/repo/lib/is-agent.mts'
+import { isAgent } from './scripts/lib/is-agent.mts'
 
 const minimalOutput = isAgent() && process.env['FUZZ_VERBOSE'] !== '1'
 

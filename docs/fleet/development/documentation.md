@@ -37,7 +37,7 @@ Give journal entries descriptive titles. Include the measurement date and source
 
 ## Match documents and scripts by responsibility
 
-Use the same topic name when a document and a script describe the same responsibility. Compare both existing names and choose the clearer one. For example, use `docs/fleet/agents.md/workspace-installation.md` with `scripts/fleet/check/workspace-installation.mts`.
+Use the same topic name when a document and a script describe the same responsibility. Compare both existing names and choose the clearer one. For example, use `docs/fleet/agents.md/workspace-installation.md` with `scripts/check/workspace-installation.mts`.
 
 Choose a name that identifies the behavior without repeating the directory's purpose. Update package commands, runner registrations, imports, tests, and document links together. Keep a broader document's name when it covers several checks. Give a narrower script a name that identifies the part it handles.
 
@@ -47,7 +47,7 @@ The [check naming rules](../agents.md/check-names.md) accept assertion names and
 
 Use `template/base/universal/docs/fleet/` when the guidance applies across members. A short table can explain differences between release channels, as in the [publishing practices](../workflows/publishing.md).
 
-Use `template/base/conditional/<capability>/docs/fleet/` for a separate document that applies only to members with that capability. Register it with the matching condition in `scripts/repo/commit-cascade/manifest/bundle.json`. Its installed path still starts with `docs/fleet/`.
+Use `template/base/conditional/<capability>/docs/fleet/` for a separate document that applies only to members with that capability. Register it with the matching condition in `scripts/commit-cascade/manifest/bundle.json`. Its installed path still starts with `docs/fleet/`.
 
 Check delivery for a member with the capability and one without it. A universal document must not require a local link to a file absent from some members. Refer to the condition in prose or link back to universal guidance from the conditional document.
 

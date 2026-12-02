@@ -3,7 +3,7 @@
 Run `pnpm run setup:agents` to create the local guidance aliases. Normal setup reaches the same generator through `prepare`. The direct entry point works before dependencies are installed:
 
 ```sh
-node scripts/repo/setup/agents.mts
+node scripts/setup/agents.mts
 ```
 
 Run `pnpm run setup:agents --check` to report missing or stale aliases without writing. Restart an existing agent session if its skill list does not refresh.
@@ -18,7 +18,7 @@ Run `pnpm run setup:agents --check` to report missing or stale aliases without w
 
 Edit `AGENTS.md` or the authored skill. Generated aliases are small copies marked with their owning generator. The skill name stays identical across hosts. Shared Jouet hooks live in `.codex/hooks.json` and `.claude/settings.json`; both call only the pinned binary under `.cache/bin` and skip when it is unavailable. Codex may ask users to trust the repository hooks. This Jouet version has no OpenCode hook adapter, so `.opencode/agents/` and `.opencode/commands/` provide OpenCode guidance and local workflows. Setup does not modify user-level configuration, authentication, shell aliases, or MCP settings.
 
-Run `pnpm run docs:translate` without a name to list translatable documents. In zsh, source `scripts/repo/translation/completion.zsh` from the repository root to complete document names for `pnpm run docs:translate` in the current shell.
+Run `pnpm run docs:translate` without a name to list translatable documents. In zsh, source `scripts/translation/completion.zsh` from the repository root to complete document names for `pnpm run docs:translate` in the current shell.
 
 This follows Wheelhouse's template pattern: authoritative `AGENTS.md`, a generated Claude import, shared skill sources under `.claude`, and a generated flat `.agents/skills` surface. This checkout uses a flat source tree because it has only two skills. It does not import the fleet's larger hook and adapter system.
 
@@ -41,7 +41,7 @@ Ask any supported harness to use the named skill. In Codex, use `$ui-usability` 
 
 Each implementation agent uses its own branch and worktree under `os.tmpdir()`. Each PR uses a separate branch. Record where the work should merge, integrate it explicitly, and sweep the temporary worktree after confirming that merge. Existing worktrees are not migrated or deleted merely because this policy changed. See the [worktree lifecycle](../../fleet/development/worktrees.md).
 
-The current `pnpm run dev` menu does not yet create, switch, or sweep worktrees. These rules define the behavior required of that future helper and of agents creating worktrees now.
+The current `pnpm run wiz` menu does not yet create, switch, or sweep worktrees. These rules define the behavior required of that future helper and of agents creating worktrees now.
 
 ## Keep local state local
 

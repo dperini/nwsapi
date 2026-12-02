@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { statusBadgeLabel } from '../../../../scripts/repo/develop/status-badge.mts'
+import { statusBadgeLabel } from '../../../../scripts/develop/status-badge.mts'
 
 test('badges omit neutral and ready labels while retaining actionable states', () => {
   expect(

@@ -18,7 +18,7 @@ The unit suite has a **10,000ms wall-clock budget**, following the fleet's fast 
 CI splits a full unit run into external Vitest shards. The per-shard budget and
 inventory check are described in the [CI unit-shard guide](ci-shards.md).
 
-Budgets live in `scripts/repo/lib/test-budget.mts`. Exceeding a budget fails the command and terminates its workers on POSIX systems. The runner prints elapsed milliseconds and the limit for each tier. Improve fixtures and startup overhead when the unit tier exceeds its ceiling; tests requiring subprocesses or shared module mutations belong in integration. No tests are omitted from CI by changing tiers.
+Budgets live in `scripts/lib/test-budget.mts`. Exceeding a budget fails the command and terminates its workers on POSIX systems. The runner prints elapsed milliseconds and the limit for each tier. Improve fixtures and startup overhead when the unit tier exceeds its ceiling; tests requiring subprocesses or shared module mutations belong in integration. No tests are omitted from CI by changing tiers.
 
 Unit tests use shared thread workers. Keep DOM state local to each fixture and restore spies and environment changes. Tests that replace CommonJS module exports run in isolated integration processes. Direct Vitest invocations are useful for debugging but do not install the external watchdog; use the package scripts for budget enforcement.
 
@@ -46,15 +46,15 @@ Type checks run without an incremental cache so they recheck changes to shared d
 
 `test/repo/unit/` covers selector behavior and helpers. `test/repo/integration/` covers the `jsdom` adapter and development commands. `test/repo/e2e/` covers browsers, published packages, and WPT. Reusable DOM fixtures live in `test/repo/common/fixture/`, and fuzz targets live in `test/repo/fuzz/`.
 
-When a suite tests one source module or script, mirror the path after `src/` or `scripts/repo/` inside its test tier. For example, `scripts/repo/unicode-es5/check.mts` has `test/repo/unit/check/unicode-es5.test.mts`. The `src/adapter/dom-selector.mts` adapter has `adapter/dom-selector.test.mts` in both the unit and integration tiers. The separate `adapter/jsdom.test.mts` suite covers `src/adapter/jsdom.mts`, which validates and uses the supplied implementation helpers.
+When a suite tests one source module or script, mirror the path after `src/` or `scripts/` inside its test tier. For example, `scripts/unicode-es5/check.mts` has `test/repo/unit/check/unicode-es5.test.mts`. The `src/adapter/dom-selector.mts` adapter has `adapter/dom-selector.test.mts` in both the unit and integration tiers. The separate `adapter/jsdom.test.mts` suite covers `src/adapter/jsdom.mts`, which validates and uses the supplied implementation helpers.
 
 Keep shared input data and setup helpers in the owning tier's `fixture/` directory. Files ending in `.cases.mts` register additional tests and are part of their importing suite. They are executable test cases, so they stay with that suite. Tests spanning several modules may use a behavior name when no single module owns the contract.
 
-Run `pnpm run test:e2e` for the complete browser, package, and WPT lane. Development commands live in `scripts/repo/`. Older HTML suites remain under `test/`, and the pristine WPT checkout remains under `upstream/wpt/`.
+Run `pnpm run test:e2e` for the complete browser, package, and WPT lane. Development commands live in `scripts/`. Older HTML suites remain under `test/`, and the pristine WPT checkout remains under `upstream/wpt/`.
 
 ## Integrated host workload
 
-`node scripts/repo/bench/jsdom/workload.mts --host <prepared-jsdom> --wpt <pinned-wpt>` runs the Range mutation page with both engines and records host lifecycle measurements. The command uses fresh processes and local resource interception. It checks the test count and every subtest result before reporting timing. Add `--profile <temporary-prefix>` to save separate CPU profiles and include their summaries in the generated report. See the [performance journal](../perf/journal.md#host-workload-and-adapter-classification) for preparation and measurement boundaries.
+`node scripts/bench/jsdom/workload.mts --host <prepared-jsdom> --wpt <pinned-wpt>` runs the Range mutation page with both engines and records host lifecycle measurements. The command uses fresh processes and local resource interception. It checks the test count and every subtest result before reporting timing. Add `--profile <temporary-prefix>` to save separate CPU profiles and include their summaries in the generated report. See the [performance journal](../perf/journal.md#host-workload-and-adapter-classification) for preparation and measurement boundaries.
 
 ## Test the Testing Library consumer path
 
@@ -66,7 +66,7 @@ The assertions check returned elements and a synchronous attribute mutation. The
 
 Run `pnpm run test:package` for the installed-package interoperability matrix. It builds, packs, and installs `nwsapi` once in `os.tmpdir()`, then verifies package metadata, CommonJS entry points, native ESM imports, the CLI, the dependency override, and the Testing Library consumer path on Node 22, 24, and 26. The harness also checks the published file list. Selector, adapter, and host-helper behavior stay in the regular unit and integration suites, where they run once against `dist/`.
 
-`pnpm install` runs the dependency-free tool bootstrap in `scripts/repo/setup/tools.mts`. It verifies the pinned `nub` and `pnpm` GitHub archives and the `npm` registry archive against `.config/external-tools.json`, then runs `nub node install` for the exact versions in `.config/node-interop.json`. Run `pnpm run setup:node` to repeat provisioning after changing the matrix. Downloads use Nub's cache and Node distribution checksum verification. See the [Node manager documentation](https://nubjs.com/docs/node) for cache and mirror settings.
+`pnpm install` runs the dependency-free tool bootstrap in `scripts/setup/tools.mts`. It verifies the pinned `nub` and `pnpm` GitHub archives and the `npm` registry archive against `.config/external-tools.json`, then runs `nub node install` for the exact versions in `.config/node-interop.json`. Run `pnpm run setup:node` to repeat provisioning after changing the matrix. Downloads use Nub's cache and Node distribution checksum verification. See the [Node manager documentation](https://nubjs.com/docs/node) for cache and mirror settings.
 
 The matrix resolves each pin with `nub node which` from an isolated temporary project and verifies the binary's version. It executes that stock Node binary directly, with no Nub transpilation or polyfills. Shell overrides in `NODE_EXECUTABLE`, `NODE_OPTIONS`, and `NODE_PATH` are removed from the child environment. Build tooling and dependency installation still use the contributor Node version and `pnpm`. CI runs this matrix in the prerelease branch's package lane, including when its pins, provisioning script, or consumer fixture change.
 
@@ -75,7 +75,7 @@ The matrix resolves each pin with `nub node which` from an isolated temporary pr
 Build the baseline revision separately and keep its engine file outside this checkout. Then build the candidate and run:
 
 ```sh
-node scripts/repo/bench/first/id.mts --baseline /absolute/path/to/baseline/nwsapi.js
+node scripts/bench/first/id.mts --baseline /absolute/path/to/baseline/nwsapi.js
 ```
 
 The script writes `assets/repo/bench/first-id.json`. It compares document, connected shadow-root, and element-scoped queries. Exact attributes have compound-selector and class-query controls. Each row records correctness before timing. A baseline that returns the wrong node receives no timing result. Warm measurements reuse an engine. Cold measurements use fresh engines with construction outside the timer. Run this comparison without concurrent test or benchmark jobs.
@@ -85,7 +85,7 @@ The script writes `assets/repo/bench/first-id.json`. It compares document, conne
 Use a prepared `jsdom` checkout with its dependencies installed:
 
 ```sh
-node scripts/repo/bench/complex-selectors.mts --host /absolute/path/to/jsdom
+node scripts/bench/complex-selectors.mts --host /absolute/path/to/jsdom
 ```
 
 The script writes `assets/repo/bench/complex-selectors.json`. It runs fresh worker processes for direct and public-host queries, checks fixture-derived results, records mutation controls, and collects separate CPU profile summaries when passed `--profile`. Run it without concurrent test or benchmark jobs. The [performance journal](../perf/journal.md#complex-sibling-and-descendant-queries) explains the fixtures, integration contract, and remaining gaps.
@@ -95,7 +95,7 @@ The script writes `assets/repo/bench/complex-selectors.json`. It runs fresh work
 Keep a separately built baseline engine outside this checkout, build the candidate, and run:
 
 ```sh
-node scripts/repo/bench/has/timing.mts --baseline /absolute/path/to/baseline/nwsapi.js --profile
+node scripts/bench/has/timing.mts --baseline /absolute/path/to/baseline/nwsapi.js --profile
 ```
 
 The script writes `assets/repo/bench/has.json`. It checks node identity and order before recording warm and first-query timings. Cases cover many matches, a late match, misses, branch lists, siblings, positional selectors, and the existing direct-child shortcut. Five rounds alternate engine order. Optional CPU profiles run after the timed batches. Run this comparison without concurrent test or benchmark jobs. The [performance journal](../perf/journal.md#adjacent-class-reads-and-general-has-queries) records the measured gains and limits.
@@ -103,7 +103,7 @@ The script writes `assets/repo/bench/has.json`. It checks node identity and orde
 ## Measure populated `:has()` caches
 
 ```sh
-node scripts/repo/bench/has/memory.mts --baseline /absolute/path/to/baseline/nwsapi.js
+node scripts/bench/has/memory.mts --baseline /absolute/path/to/baseline/nwsapi.js
 ```
 
 The script writes `assets/repo/bench/has-memory.json`. It uses three alternating rounds in native Chromium pages. Each engine receives 512 distinct relative plans, enough additional plans to pass the cache capacity, and another batch to check continued churn. It measures retained JavaScript heap after forced garbage collection, checks removed nodes through weak references, and measures explicit cache clearing. A separate warm-query allocation sample includes collected objects. Whole-page heap includes code and DOM, so compare stage differences and retain the measurement limits in the [journal](../perf/journal.md#sibling-has-scope-and-cache-allocation).
@@ -114,9 +114,9 @@ Save a built CommonJS baseline before building the candidate. The production com
 
 ```sh
 pnpm run build
-node scripts/repo/bench/ancestor/reads.mts --baseline /absolute/path/to/before/nwsapi.js --output assets/repo/bench/ancestor-production-timing.json
-node scripts/repo/bench/ancestor/reads.mts --baseline /absolute/path/to/before/nwsapi.js --memory --output assets/repo/bench/ancestor-production-memory.json
-node scripts/repo/bench/ancestor/browser.mts --baseline /absolute/path/to/before/nwsapi.js --output assets/repo/bench/ancestor-production-browser.json
+node scripts/bench/ancestor/reads.mts --baseline /absolute/path/to/before/nwsapi.js --output assets/repo/bench/ancestor-production-timing.json
+node scripts/bench/ancestor/reads.mts --baseline /absolute/path/to/before/nwsapi.js --memory --output assets/repo/bench/ancestor-production-memory.json
+node scripts/bench/ancestor/browser.mts --baseline /absolute/path/to/before/nwsapi.js --output assets/repo/bench/ancestor-production-browser.json
 ```
 
 These commands compare unmodified compiled resolvers from both builds. They record both build hashes and verify node identity, suffix and prefix mutations, sibling reordering, and reversed candidate order. The browser also checks detached-node collection. Timing excludes compilation and candidate lookup. Run Node timing separately from `--memory`, which samples allocation and records post-GC heap across three rotating rounds. Add `--single` to remove consecutive ancestor reuse opportunities. Use separate output files for those controls.
@@ -125,11 +125,11 @@ The earlier `--classes`, `--prefix`, `--shared`, and `--inline` flags are histor
 
 ## Inspect compilation and candidate allocation
 
-Run `node scripts/repo/bench/compiler.mts /absolute/path/to/before/nwsapi.js dist/nwsapi.js assets/repo/bench/ancestor-production-compiler.json` to compare uncached compilation. Unique class suffixes avoid resolver cache hits while preserving ancestor eligibility. Run it again in a fresh process with a separate output path to check repeatability.
+Run `node scripts/bench/compiler.mts /absolute/path/to/before/nwsapi.js dist/nwsapi.js assets/repo/bench/ancestor-production-compiler.json` to compare uncached compilation. Unique class suffixes avoid resolver cache hits while preserving ancestor eligibility. Run it again in a fresh process with a separate output path to check repeatability.
 
-Run `node scripts/repo/bench/candidate-memory.mts assets/repo/bench/candidate-memory.json` to compare compiled execution, public selection, and class lookup allocation. The lookup route is a diagnostic control. It does not execute the ancestor selector. Public selection can optimize terminal tests differently from the complete compiled selector, so the allocation totals cannot be subtracted to isolate candidate copying. Keep allocation profiling separate from timing runs.
+Run `node scripts/bench/candidate-memory.mts assets/repo/bench/candidate-memory.json` to compare compiled execution, public selection, and class lookup allocation. The lookup route is a diagnostic control. It does not execute the ancestor selector. Public selection can optimize terminal tests differently from the complete compiled selector, so the allocation totals cannot be subtracted to isolate candidate copying. Keep allocation profiling separate from timing runs.
 
-The candidate allocation profiler accepts an optional saved engine path after its output path: `node scripts/repo/bench/candidate-memory.mts assets/repo/bench/before.json /absolute/path/to/before.cjs`. Run it again without that argument to profile the current build. Both records include the loaded engine hash. This compares public selection allocation before and after a production change without modifying the installed package.
+The candidate allocation profiler accepts an optional saved engine path after its output path: `node scripts/bench/candidate-memory.mts assets/repo/bench/before.json /absolute/path/to/before.cjs`. Run it again without that argument to profile the current build. Both records include the loaded engine hash. This compares public selection allocation before and after a production change without modifying the installed package.
 
 For a longer Node timing check, add `--warmups 1000 --iterations 3000` to `ancestor-reads.mts`. The report records both counts. Keep the default run and the longer run so changes in warmup and batch size remain visible. A longer batch can reduce scheduling noise, but it does not justify discarding slower samples or treating a timing difference as a guaranteed improvement.
 
@@ -137,9 +137,9 @@ To isolate class-reader cost, pass `--attribute-classes --baseline dist/nwsapi.j
 
 ## Profile result arrays
 
-Run `node scripts/repo/bench/result-array/node.mts --output assets/repo/bench/result-arrays-profile.json --memory` for a single-build profile. Add `--baseline /absolute/path/to/before.cjs` to compare builds. Use a separate process without `--memory` for timing conclusions. The fixtures return 0, 1, 16, or 256 nodes through either one class selector or four disjoint groups.
+Run `node scripts/bench/result-array/node.mts --output assets/repo/bench/result-arrays-profile.json --memory` for a single-build profile. Add `--baseline /absolute/path/to/before.cjs` to compare builds. Use a separate process without `--memory` for timing conclusions. The fixtures return 0, 1, 16, or 256 nodes through either one class selector or four disjoint groups.
 
-Run `node scripts/repo/bench/result-array/browser.mts /absolute/path/to/before.cjs assets/repo/bench/result-arrays-browser.json` for native Chromium timing. Both timing scripts use nine rotating rounds with batches lasting at least 50ms. This makes timer resolution a smaller part of tiny-query measurements. The memory script records allocation traffic and retained heap separately. Keep those measures distinct from timing and from the number of nodes returned.
+Run `node scripts/bench/result-array/browser.mts /absolute/path/to/before.cjs assets/repo/bench/result-arrays-browser.json` for native Chromium timing. Both timing scripts use nine rotating rounds with batches lasting at least 50ms. This makes timer resolution a smaller part of tiny-query measurements. The memory script records allocation traffic and retained heap separately. Keep those measures distinct from timing and from the number of nodes returned.
 
 ## Refresh published comparisons
 
@@ -168,7 +168,7 @@ The entry mapping in `.config/build.config.mts` keeps these authoring paths sepa
 The copied Wheelhouse tool is available without fleet membership:
 
 ```sh
-node scripts/repo/run.mts scripts/fleet/test/budget/balance.mts -r /path/to/vitest.json --budget 10s --elapsed 69.08s
+node scripts/run.mts scripts/test/budget/balance.mts -r /path/to/vitest.json --budget 10s --elapsed 69.08s
 ```
 
 Use a completed `vitest` JSON report and the measured wall time of the same command. `--json` prints complete proposed shard assignments. `--top` changes the number of expensive files shown. Durations support `u` or `us`, `ms`, `s`, `m`, and `h`.
@@ -179,7 +179,7 @@ The parsing, inventory validation, and shard planning modules are copied from Wh
 
 The test runner, CPU profiler, and allocation profiler accept `-h` and `--help` without starting measurements. Their help lists defaults, output locations, and forwarded runner flags. The test runner's `all` scope includes unit and integration tests. It does not include upstream browser tests.
 
-The repository runner also accepts `-h` and `--help`. Runner help must be the first argument. A help flag after an entry is forwarded to that script. For example, `node scripts/repo/run.mts --help` explains the wrapper, while `node scripts/repo/run.mts scripts/repo/test.mts --help` explains the test command.
+The repository runner also accepts `-h` and `--help`. Runner help must be the first argument. A help flag after an entry is forwarded to that script. For example, `node scripts/run.mts --help` explains the wrapper, while `node scripts/run.mts scripts/test.mts --help` explains the test command.
 
 The CPU profiler accepts named flags for scripts and readable shell history. `--phase` selects the workload and `--output` names the `.cpuprofile` file. Their `-p` and `-o` forms are equivalent. The original positional phase and output remain supported. Combining a named value with its positional equivalent is an error.
 

@@ -73,7 +73,7 @@ Create a unique directory under the operating system's temporary directory. Give
 
 Check which environment variables each invoked tool reads. Tools may read both uppercase and lowercase forms of configuration variables. A home-directory override alone may leave a cache, credential store, or explicit configuration path pointing outside the fixture.
 
-Remove inherited configuration values first. Set the fixture's isolation paths next, then apply the values required by the test. A later cleanup helper must not remove the isolation paths. Use `ISOLATED_ENV_VARS` from `scripts/fleet/prose/test-isolation-law.mts` when implementing or reviewing the helper.
+Remove inherited configuration values first. Set the fixture's isolation paths next, then apply the values required by the test. A later cleanup helper must not remove the isolation paths. Use `ISOLATED_ENV_VARS` from `scripts/prose/test-isolation-law.mts` when implementing or reviewing the helper.
 
 Preserve access to the intended toolchain. Changing a tool's home directory can also change where it finds installed binaries. Run availability probes with the same isolation as the commands that follow them.
 

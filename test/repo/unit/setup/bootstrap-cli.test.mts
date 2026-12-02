@@ -8,19 +8,19 @@ const state = vi.hoisted(() => ({
   setup: vi.fn(async () => '/tools'),
   run: vi.fn(),
 }))
-vi.mock('../../../../scripts/repo/lib/run-node.mts', () => ({
+vi.mock('../../../../scripts/lib/run-node.mts', () => ({
   isMainModule: () => true,
 }))
-vi.mock('../../../../scripts/repo/setup/build.mts', () => ({
+vi.mock('../../../../scripts/setup/build.mts', () => ({
   buildReadiness: () => ({ ready: true }),
 }))
-vi.mock('../../../../scripts/repo/setup/voiceover/run.mts', () => ({
+vi.mock('../../../../scripts/setup/voiceover/run.mts', () => ({
   setupVoiceOver: async () => ({ status: 0, signal: null }),
 }))
-vi.mock('../../../../scripts/repo/setup/tools.mts', () => ({
+vi.mock('../../../../scripts/setup/tools.mts', () => ({
   setupTools: state.setup,
 }))
-vi.mock('../../../../scripts/repo/setup/manager.mts', () => ({
+vi.mock('../../../../scripts/setup/manager.mts', () => ({
   setupNotice: () => 'configured',
   executeManaged: (args: string[]) => {
     state.run(args)
@@ -59,7 +59,7 @@ async function invoke(status: number | null, signal: NodeJS.Signals | null) {
     }),
   )
   vi.spyOn(console, 'log').mockImplementation(() => {})
-  await import('../../../../scripts/repo/setup/bootstrap.mts')
+  await import('../../../../scripts/setup/bootstrap.mts')
   return { kill, exitCode }
 }
 

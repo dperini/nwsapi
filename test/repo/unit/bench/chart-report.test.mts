@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { JSDOM } from 'jsdom'
 import { test } from 'vitest'
-import { writeBenchmarkCharts } from '../../../../scripts/repo/bench/chart-report.mts'
+import { writeBenchmarkCharts } from '../../../../scripts/bench/chart-report.mts'
 
 test('benchmark report regenerates grouped SVGs from recorded data and available provenance', () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-chart-report-'))

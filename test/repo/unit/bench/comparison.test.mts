@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { compareBenchmarkRounds } from '../../../../scripts/fleet/bench/comparison.mts'
+import { compareBenchmarkRounds } from '../../../../scripts/bench/comparison.mts'
 
 test('pairs by round ID while preserving baseline order and source measurements', () => {
   const baseline = Object.freeze([

@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import { parse } from 'css-tree'
 import { JSDOM } from 'jsdom'
 import { test } from 'vitest'
-import { cases } from '../../../../../scripts/repo/bench/cases.mts'
-import { DOCUMENTS } from '../../../../../scripts/repo/bench/documents.mts'
+import { cases } from '../../../../../scripts/bench/cases.mts'
+import { DOCUMENTS } from '../../../../../scripts/bench/documents.mts'
 import {
   expandedCases,
   expandedScopedCases,
-} from '../../../../../scripts/repo/bench/survey/coverage.mts'
+} from '../../../../../scripts/bench/survey/coverage.mts'
 
 test('expanded survey retains established workload cases and adds valid neighboring selector forms', () => {
   const groups = Object.entries(expandedCases)

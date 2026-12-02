@@ -8,7 +8,7 @@ import {
 } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { normalizePath } from '../../../../scripts/repo/lib/paths.mts'
+import { normalizePath } from '../../../../scripts/lib/paths.mts'
 import manifest from '../../../../.config/external-tools.json' with { type: 'json' }
 import {
   installSkillScanner,
@@ -21,11 +21,11 @@ import {
   setupSecurity,
   SECURITY_OPERATIONS,
   main,
-} from '../../../../scripts/repo/setup/security.mts'
-import type * as Paths from '../../../../scripts/repo/lib/paths.mts'
-import type * as Tools from '../../../../scripts/repo/setup/tools.mts'
-import type * as Download from '../../../../scripts/repo/setup/download.mts'
-import type { CommandRunner } from '../../../../scripts/repo/lib/command.mts'
+} from '../../../../scripts/setup/security.mts'
+import type * as Paths from '../../../../scripts/lib/paths.mts'
+import type * as Tools from '../../../../scripts/setup/tools.mts'
+import type * as Download from '../../../../scripts/setup/download.mts'
+import type { CommandRunner } from '../../../../scripts/lib/command.mts'
 
 test('security plans use platform-pinned wheels and repository-local Python environments', () => {
   expect(securityTools()).toEqual(['uv', 'zizmor', 'actionlint'])
@@ -187,34 +187,34 @@ test('CLI installs through mocked verified tool operations', async t => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-security-setup-cli-'))
   t.onTestFinished(() => rmSync(root, { recursive: true, force: true }))
   const paths = await vi.importActual<typeof Paths>(
-    '../../../../scripts/repo/lib/paths.mts',
+    '../../../../scripts/lib/paths.mts',
   )
   const tools = await vi.importActual<typeof Tools>(
-    '../../../../scripts/repo/setup/tools.mts',
+    '../../../../scripts/setup/tools.mts',
   )
   const download = await vi.importActual<typeof Download>(
-    '../../../../scripts/repo/setup/download.mts',
+    '../../../../scripts/setup/download.mts',
   )
   vi.resetModules()
-  vi.doMock('../../../../scripts/repo/lib/paths.mts', () => ({
+  vi.doMock('../../../../scripts/lib/paths.mts', () => ({
     ...paths,
     REPO_ROOT: root,
   }))
-  vi.doMock('../../../../scripts/repo/lib/run-node.mts', () => ({
+  vi.doMock('../../../../scripts/lib/run-node.mts', () => ({
     isMainModule: (url: string) => url.endsWith('/setup/security.mts'),
   }))
-  vi.doMock('../../../../scripts/repo/lib/command.mts', () => ({
+  vi.doMock('../../../../scripts/lib/command.mts', () => ({
     checked: () => manifest.tools['skill-scanner'].version,
     execute: () => ({ status: 0, stdout: '', stderr: '' }),
   }))
-  vi.doMock('../../../../scripts/repo/setup/tools.mts', () => ({
+  vi.doMock('../../../../scripts/setup/tools.mts', () => ({
     ...tools,
     activateTool: vi.fn(),
   }))
-  vi.doMock('../../../../scripts/repo/setup/install.mts', () => ({
+  vi.doMock('../../../../scripts/setup/install.mts', () => ({
     installTool: async () => '/tool',
   }))
-  vi.doMock('../../../../scripts/repo/setup/download.mts', () => ({
+  vi.doMock('../../../../scripts/setup/download.mts', () => ({
     ...download,
     downloadArchive: async () => Buffer.from('verified wheel'),
   }))
@@ -222,16 +222,16 @@ test('CLI installs through mocked verified tool operations', async t => {
   process.argv = ['node', 'security.mts']
   try {
     await expect(
-      import('../../../../scripts/repo/setup/security.mts'),
+      import('../../../../scripts/setup/security.mts'),
     ).resolves.toBeDefined()
   } finally {
     process.argv = argv
-    vi.doUnmock('../../../../scripts/repo/lib/paths.mts')
-    vi.doUnmock('../../../../scripts/repo/lib/run-node.mts')
-    vi.doUnmock('../../../../scripts/repo/lib/command.mts')
-    vi.doUnmock('../../../../scripts/repo/setup/tools.mts')
-    vi.doUnmock('../../../../scripts/repo/setup/install.mts')
-    vi.doUnmock('../../../../scripts/repo/setup/download.mts')
+    vi.doUnmock('../../../../scripts/lib/paths.mts')
+    vi.doUnmock('../../../../scripts/lib/run-node.mts')
+    vi.doUnmock('../../../../scripts/lib/command.mts')
+    vi.doUnmock('../../../../scripts/setup/tools.mts')
+    vi.doUnmock('../../../../scripts/setup/install.mts')
+    vi.doUnmock('../../../../scripts/setup/download.mts')
   }
 })
 test('wheel URL must use the exact verified host and artifact name', async () => {
@@ -249,7 +249,7 @@ test('wheel URL must use the exact verified host and artifact name', async () =>
     default: invalid,
   }))
   try {
-    const module = await import('../../../../scripts/repo/setup/security.mts')
+    const module = await import('../../../../scripts/setup/security.mts')
     expect(() => module.scannerWheel('fixture')).toThrow()
   } finally {
     vi.doUnmock('../../../../.config/external-tools.json')

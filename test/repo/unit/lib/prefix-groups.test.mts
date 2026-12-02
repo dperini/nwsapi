@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { findFilenamePrefixGroups } from '../../../../scripts/repo/lib/prefix-groups.mts'
+import { findFilenamePrefixGroups } from '../../../../scripts/lib/prefix-groups.mts'
 
 describe('findFilenamePrefixGroups', () => {
   test('ignores test and malformed filenames and sorts multiple collisions', () => {

@@ -1,4 +1,4 @@
-import { browserLaunchOptions } from '../../../scripts/repo/browser.mts'
+import { browserLaunchOptions } from '../../../scripts/browser.mts'
 import type * as NodeFs from 'node:fs'
 import type * as Playwright from '@playwright/test'
 const __dirname = import.meta.dirname

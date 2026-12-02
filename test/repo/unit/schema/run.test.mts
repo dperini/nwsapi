@@ -10,9 +10,9 @@ import {
   main,
   schemaArtifacts,
   SCHEMAS,
-} from '../../../../scripts/repo/schema/run.mts'
-import type * as RepoPaths from '../../../../scripts/repo/lib/paths.mts'
-import type * as NodeRunner from '../../../../scripts/repo/lib/run-node.mts'
+} from '../../../../scripts/schema/run.mts'
+import type * as RepoPaths from '../../../../scripts/lib/paths.mts'
+import type * as NodeRunner from '../../../../scripts/lib/run-node.mts'
 
 const state = await vi.hoisted(async () => {
   const { mkdtempSync } = await import('node:fs')
@@ -42,11 +42,11 @@ vi.mock('node:child_process', () => ({
       options.input,
   ),
 }))
-vi.mock('../../../../scripts/repo/lib/paths.mts', async importOriginal => ({
+vi.mock('../../../../scripts/lib/paths.mts', async importOriginal => ({
   ...(await importOriginal<typeof RepoPaths>()),
   REPO_ROOT: state.root,
 }))
-vi.mock('../../../../scripts/repo/lib/run-node.mts', async importOriginal => ({
+vi.mock('../../../../scripts/lib/run-node.mts', async importOriginal => ({
   ...(await importOriginal<typeof NodeRunner>()),
   isMainModule: (url: string) =>
     Boolean(state.main) && url.endsWith('/schema/' + state.main),
@@ -100,7 +100,7 @@ test('schema generation produces paired JSON schemas and executable validators a
 })
 
 test('schema commands provide help, reject unknown flags and invoke generate or check lanes', async () => {
-  await import('../../../../scripts/repo/schema/check.mts')
+  await import('../../../../scripts/schema/check.mts')
   const log = vi.spyOn(console, 'log').mockImplementation(() => {})
   main(['--help'])
   main(['-h'])
@@ -113,14 +113,14 @@ test('schema commands provide help, reject unknown flags and invoke generate or 
     state.main = 'run.mts'
     process.argv = ['node', 'run.mts', '--check']
     vi.resetModules()
-    await import('../../../../scripts/repo/schema/run.mts')
+    await import('../../../../scripts/schema/run.mts')
     state.main = 'check.mts'
     process.argv = ['node', 'check.mts', '--help']
     vi.resetModules()
-    await import('../../../../scripts/repo/schema/check.mts')
+    await import('../../../../scripts/schema/check.mts')
     process.argv = ['node', 'check.mts']
     vi.resetModules()
-    await import('../../../../scripts/repo/schema/check.mts')
+    await import('../../../../scripts/schema/check.mts')
   } finally {
     process.argv = argv
     state.main = ''

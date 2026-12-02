@@ -2,10 +2,10 @@
 const files = import.meta.glob<string>(
   [
     '../../../../src/core/select/has/*.mts',
-    '../../../../scripts/repo/pytorch/dispatch_train.py',
-    '../../../../scripts/repo/pytorch/dispatch-train.mts',
-    '../../../../scripts/repo/gen/has-route-decision.mts',
-    '../../../../scripts/repo/bench/planner/dispatch/collect.mts',
+    '../../../../scripts/pytorch/dispatch_train.py',
+    '../../../../scripts/pytorch/dispatch-train.mts',
+    '../../../../scripts/gen/has-route-decision.mts',
+    '../../../../scripts/bench/planner/dispatch/collect.mts',
   ],
   { query: '?raw', import: 'default', eager: true },
 )
@@ -23,11 +23,11 @@ const policySource = readSource('src/core/select/has/policy.mts')
 const generatedSource = readSource(
   'src/core/select/has/route-decision.generated.mts',
 )
-const trainerSource = readSource('scripts/repo/pytorch/dispatch_train.py')
-const entrySource = readSource('scripts/repo/pytorch/dispatch-train.mts')
-const generatorSource = readSource('scripts/repo/gen/has-route-decision.mts')
+const trainerSource = readSource('scripts/pytorch/dispatch_train.py')
+const entrySource = readSource('scripts/pytorch/dispatch-train.mts')
+const generatorSource = readSource('scripts/gen/has-route-decision.mts')
 const collectorSource = readSource(
-  'scripts/repo/bench/planner/dispatch/collect.mts',
+  'scripts/bench/planner/dispatch/collect.mts',
 )
 
 function excerpt(source: string, start: string, end: string) {
@@ -39,7 +39,7 @@ function excerpt(source: string, start: string, end: string) {
 export const sources = {
   collect: {
     title: 'Measure both routes',
-    path: 'scripts/repo/bench/planner/dispatch/collect.mts',
+    path: 'scripts/bench/planner/dispatch/collect.mts',
     role: 'Benchmark collection',
     explanation:
       'Runs both routes on the same fixture DOMs and saves timings under assets/repo/bench/. Instrumentation checks that each variant takes the intended route.',
@@ -51,7 +51,7 @@ export const sources = {
   },
   train: {
     title: 'Train the model',
-    path: 'scripts/repo/pytorch/dispatch_train.py',
+    path: 'scripts/pytorch/dispatch_train.py',
     role: 'Python · PyTorch',
     explanation:
       'Trains a linear function or small neural network from six query facts. The loss weights uncertain results and slowdown risks. AdamW adjusts the learned numbers. Validation selects a model and threshold.',
@@ -59,7 +59,7 @@ export const sources = {
   },
   entry: {
     title: 'Start the pinned Python environment',
-    path: 'scripts/repo/pytorch/dispatch-train.mts',
+    path: 'scripts/pytorch/dispatch-train.mts',
     role: 'TypeScript entry point',
     explanation:
       'Uses uv to start the Python trainer in the pinned environment. This TypeScript file launches training. PyTorch itself runs in Python.',
@@ -67,7 +67,7 @@ export const sources = {
   },
   export: {
     title: 'Write the JavaScript export',
-    path: 'scripts/repo/pytorch/dispatch_train.py',
+    path: 'scripts/pytorch/dispatch_train.py',
     role: 'Repository exporter',
     explanation:
       'Turns the learned arrays of numbers into JavaScript arithmetic and input checks. It folds normalization into the weights and biases, so the runtime needs no separate normalization pass.',
@@ -75,7 +75,7 @@ export const sources = {
   },
   generate: {
     title: 'Generate the typed runtime module',
-    path: 'scripts/repo/gen/has-route-decision.mts',
+    path: 'scripts/gen/has-route-decision.mts',
     role: 'TypeScript generation',
     explanation:
       'Reads the committed JavaScript exports and model.txt. The pinned @ultrathink/acorn.rs.wasm parser builds a syntax tree. The generator uses it to rename host helpers, add types, and write the runtime module.',

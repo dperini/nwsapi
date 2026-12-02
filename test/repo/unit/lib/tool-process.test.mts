@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { toolProcess } from '../../../../scripts/repo/lib/tool-process.mts'
+import { toolProcess } from '../../../../scripts/lib/tool-process.mts'
 
 test('ordinary tool requests retain their argument boundaries', () => {
   const args = ['tool.mts', '--file', 'a file.mts']

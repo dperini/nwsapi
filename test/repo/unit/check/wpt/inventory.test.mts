@@ -15,9 +15,9 @@ import {
   fetchInventory,
   inspectSelectorCalls,
   scanInventory,
-} from '../../../../../scripts/repo/check/wpt/inventory.mts'
-import type * as RepoPaths from '../../../../../scripts/repo/lib/paths.mts'
-import type * as NodeRunner from '../../../../../scripts/repo/lib/run-node.mts'
+} from '../../../../../scripts/check/wpt/inventory.mts'
+import type * as RepoPaths from '../../../../../scripts/lib/paths.mts'
+import type * as NodeRunner from '../../../../../scripts/lib/run-node.mts'
 
 const state = await vi.hoisted(async () => {
   const { mkdtempSync: makeTemporary } = await import('node:fs')
@@ -33,18 +33,15 @@ const state = await vi.hoisted(async () => {
     main: false,
   }
 })
-vi.mock('../../../../../scripts/repo/lib/paths.mts', async importOriginal => ({
+vi.mock('../../../../../scripts/lib/paths.mts', async importOriginal => ({
   ...(await importOriginal<typeof RepoPaths>()),
   REPO_ROOT: state.root,
 }))
-vi.mock(
-  '../../../../../scripts/repo/lib/run-node.mts',
-  async importOriginal => ({
-    ...(await importOriginal<typeof NodeRunner>()),
-    isMainModule: (url: string) =>
-      state.main && url.endsWith('/wpt/inventory.mts'),
-  }),
-)
+vi.mock('../../../../../scripts/lib/run-node.mts', async importOriginal => ({
+  ...(await importOriginal<typeof NodeRunner>()),
+  isMainModule: (url: string) =>
+    state.main && url.endsWith('/wpt/inventory.mts'),
+}))
 vi.mock('node:child_process', () => ({
   execFileSync: vi.fn((command: string, args: string[]) => {
     if (command === 'curl') {
@@ -189,14 +186,14 @@ test('inventory CLI checks option combinations and writes only reviewed source s
       process.argv = ['node', 'inventory.mts', ...invalid[i]!]
       vi.resetModules()
       await expect(
-        import('../../../../../scripts/repo/check/wpt/inventory.mts'),
+        import('../../../../../scripts/check/wpt/inventory.mts'),
       ).rejects.toThrow()
     }
     const valid = [['--write', '--source', root], ['--write', '--fetch'], []]
     for (let i = 0, length = valid.length; i < length; i += 1) {
       process.argv = ['node', 'inventory.mts', ...valid[i]!]
       vi.resetModules()
-      await import('../../../../../scripts/repo/check/wpt/inventory.mts')
+      await import('../../../../../scripts/check/wpt/inventory.mts')
       expect(JSON.parse(readFileSync(artifact, 'utf8')).scanned).toBe(4)
     }
   } finally {

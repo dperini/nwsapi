@@ -9,8 +9,8 @@ import {
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test } from 'vitest'
-import { classifyPool } from '../../../../../../scripts/repo/check/wpt/native/scope.mts'
-import { passingUniverse } from '../../../../../../scripts/repo/check/wpt/native/pool.mts'
+import { classifyPool } from '../../../../../../scripts/check/wpt/native/scope.mts'
+import { passingUniverse } from '../../../../../../scripts/check/wpt/native/pool.mts'
 
 test('directory dependencies stay unresolved and modified upstream sources cannot be classified', t => {
   const checkout = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-native-scope-'))

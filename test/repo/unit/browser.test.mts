@@ -16,7 +16,7 @@ vi.mock('node:fs', async original => ({
   ...(await original<object>()),
   existsSync: () => state.exists,
 }))
-vi.mock('../../../scripts/repo/lib/run-node.mts', () => ({
+vi.mock('../../../scripts/lib/run-node.mts', () => ({
   isMainModule: () => state.main,
 }))
 beforeEach(() => {
@@ -27,7 +27,7 @@ beforeEach(() => {
   state.install.mockClear()
 })
 test('launch options validate and memoize the pinned executable', async () => {
-  const module = await import('../../../scripts/repo/browser.mts')
+  const module = await import('../../../scripts/browser.mts')
   state.exec.mockReturnValue('Google Chrome ' + module.CHROME_VERSION)
   expect(module.browserLaunchOptions(['--fixture-flag'])).toEqual({
     executablePath: '/chrome',
@@ -40,7 +40,7 @@ test('launch options validate and memoize the pinned executable', async () => {
   expect(state.exec).toHaveBeenCalledOnce()
 })
 test('custom executables keep WebMCP enabled without pinned-browser lookup', async () => {
-  const module = await import('../../../scripts/repo/browser.mts')
+  const module = await import('../../../scripts/browser.mts')
   expect(module.browserLaunchOptions([], '/custom/chrome')).toEqual({
     executablePath: '/custom/chrome',
     args: ['--enable-features=WebMCPTesting'],
@@ -52,7 +52,7 @@ test.each([false, true])(
   async exists => {
     state.exists = exists
     state.exec.mockReturnValue('Google Chrome 0.0.0')
-    const module = await import('../../../scripts/repo/browser.mts')
+    const module = await import('../../../scripts/browser.mts')
     expect(() => module.browserLaunchOptions()).toThrow()
   },
 )
@@ -61,11 +61,11 @@ test('installation prints the verified executable and CLI invokes the installer'
   process.argv = [args[0]!, '/browser.mts']
   const log = vi.spyOn(console, 'log').mockImplementation(() => {})
   try {
-    const module = await import('../../../scripts/repo/browser.mts')
+    const module = await import('../../../scripts/browser.mts')
     await module.installBrowser()
     state.main = true
     vi.resetModules()
-    await import('../../../scripts/repo/browser.mts')
+    await import('../../../scripts/browser.mts')
     expect(state.install).toHaveBeenCalledTimes(2)
     expect(log).toHaveBeenCalledTimes(2)
   } finally {
@@ -74,7 +74,7 @@ test('installation prints the verified executable and CLI invokes the installer'
 })
 
 test('browser setup dry run lists the pinned installation paths', async () => {
-  const module = await import('../../../scripts/repo/browser.mts')
+  const module = await import('../../../scripts/browser.mts')
   const log = vi.spyOn(console, 'log').mockImplementation(() => {})
   await module.main(['--dry-run', '--json'])
   expect(JSON.parse(log.mock.calls[0]![0] as string)).toMatchObject({
@@ -86,7 +86,7 @@ test('browser setup dry run lists the pinned installation paths', async () => {
   expect(state.install).not.toHaveBeenCalled()
 })
 test.each(['--help', '-h'])('CLI %s skips installation', async option => {
-  const module = await import('../../../scripts/repo/browser.mts')
+  const module = await import('../../../scripts/browser.mts')
   const log = vi.spyOn(console, 'log').mockImplementation(() => {})
   await module.main([option])
   expect(log).toHaveBeenCalledOnce()

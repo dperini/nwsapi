@@ -10,7 +10,7 @@ See the [measured selector compatibility](docs/repo/selector/compatibility.md) a
 
 ## Performance
 
-[![nwsapi vs @asamuzakjp/dom-selector: query time, retained heap, and Brotli size on native Chromium DOMs](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/repo/bench/perf-hero.svg?v=926cb5443ca9)](docs/repo/perf/benchmarks.md)
+[![nwsapi vs @asamuzakjp/dom-selector: query time, retained heap, and Brotli size on native Chromium DOMs](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/repo/bench/perf-hero.svg?v=33dd96ce56b7)](docs/repo/perf/benchmarks.md)
 
 <details>
 <summary>How the benchmarks work</summary>
@@ -23,7 +23,7 @@ See the [measured selector compatibility](docs/repo/selector/compatibility.md) a
 
 </details>
 
-[Performance](docs/repo/perf/benchmarks.md) · [Chart SVG](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/repo/bench/perf-hero.svg?v=926cb5443ca9) · [Memory](docs/repo/perf/benchmarks.md#memory-footprint) · [File size](docs/repo/perf/benchmarks.md#file-size) · [Compliance](docs/repo/selector/compatibility.md#comparison-results) · [Inside the compiler](docs/repo/perf/design.md)
+[Performance](docs/repo/perf/benchmarks.md) · [Chart SVG](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/repo/bench/perf-hero.svg?v=33dd96ce56b7) · [Memory](docs/repo/perf/benchmarks.md#memory-footprint) · [File size](docs/repo/perf/benchmarks.md#file-size) · [Compliance](docs/repo/selector/compatibility.md#comparison-results) · [Inside the compiler](docs/repo/perf/design.md)
 
 ## Install
 
@@ -75,7 +75,7 @@ From the checkout root, install and prepare the checkout:
 
 ```sh
 pnpm i
-pnpm run dev
+pnpm run wiz
 ```
 
 <!-- onboarding:pnpm-install:end -->
@@ -112,7 +112,7 @@ pnpm go
 With npm, run `npm run go`. If a package-manager command cannot start, run Node directly from the checkout root:
 
 ```sh
-node scripts/repo/setup/bootstrap.mts
+node scripts/setup/bootstrap.mts
 ```
 
 [Missing tools? Start here](docs/repo/development/toolchain.md).
@@ -131,7 +131,7 @@ List tasks:
 <!-- onboarding:task-discovery:start -->
 
 ```sh
-pnpm --silent run dev --list --json
+pnpm --silent run wiz --list --json
 ```
 
 <!-- onboarding:task-discovery:end -->
@@ -141,7 +141,7 @@ Check setup:
 <!-- onboarding:readiness:start -->
 
 ```sh
-pnpm --silent run dev --task setup:check --json
+pnpm --silent run wiz --task setup:check --json
 ```
 
 <!-- onboarding:readiness:end -->

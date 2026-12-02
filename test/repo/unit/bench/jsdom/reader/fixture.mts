@@ -2,8 +2,8 @@ import path from 'node:path'
 import type Adapter from '../../../../../../dist/adapter/dom-selector.js'
 import type * as Module from 'node:module'
 import type * as Jsdom from 'jsdom'
-import type * as Fixtures from '../../../../../../scripts/repo/bench/compare/fixture.mts'
-import { ADAPTER_BUILD_PATH } from '../../../../../../scripts/repo/lib/paths.mts'
+import type * as Fixtures from '../../../../../../scripts/bench/compare/fixture.mts'
+import { ADAPTER_BUILD_PATH } from '../../../../../../scripts/lib/paths.mts'
 import { afterEach, beforeEach, vi } from 'vitest'
 const state = vi.hoisted(() => ({
   write: vi.fn(),
@@ -35,29 +35,26 @@ vi.mock('node:fs', () => ({
   readFileSync: () => Buffer.from('engine'),
   writeFileSync: state.write,
 }))
-vi.mock('../../../../../../scripts/repo/bench/documents.mts', () => ({
+vi.mock('../../../../../../scripts/bench/documents.mts', () => ({
   components: () =>
     '<main id="root"><button data-testid="btn-150"></button><button data-testid="other"></button></main>',
 }))
-vi.mock(
-  '../../../../../../scripts/repo/bench/compare/fixture.mts',
-  async () => {
-    const actual = await vi.importActual<typeof Fixtures>(
-      '../../../../../../scripts/repo/bench/compare/fixture.mts',
-    )
-    // Keep DOM identity cases representative without benchmark-sized trees.
-    return {
-      ...actual,
-      fixture: (
-        matches: number,
-        groups: number,
-        layout: Fixtures.Layout,
-        scenario: Fixtures.Scenario = 'grouped',
-      ) => actual.fixture(Math.min(matches, 32), groups, layout, scenario, 32),
-    }
-  },
-)
-vi.mock('../../../../../../scripts/repo/bench/compare/timing.mts', () => ({
+vi.mock('../../../../../../scripts/bench/compare/fixture.mts', async () => {
+  const actual = await vi.importActual<typeof Fixtures>(
+    '../../../../../../scripts/bench/compare/fixture.mts',
+  )
+  // Keep DOM identity cases representative without benchmark-sized trees.
+  return {
+    ...actual,
+    fixture: (
+      matches: number,
+      groups: number,
+      layout: Fixtures.Layout,
+      scenario: Fixtures.Scenario = 'grouped',
+    ) => actual.fixture(Math.min(matches, 32), groups, layout, scenario, 32),
+  }
+})
+vi.mock('../../../../../../scripts/bench/compare/timing.mts', () => ({
   compareTiming: state.compare,
 }))
 vi.mock('node:module', async () => {
@@ -119,9 +116,9 @@ export async function invoke(name: 'timing' | 'retention', args: string[]) {
   process.argv = [argv[0]!, `/reader/${name}.mts`, ...args]
   try {
     if (name === 'timing') {
-      await import('../../../../../../scripts/repo/bench/jsdom/reader/timing.mts')
+      await import('../../../../../../scripts/bench/jsdom/reader/timing.mts')
     } else {
-      await import('../../../../../../scripts/repo/bench/jsdom/reader/retention.mts')
+      await import('../../../../../../scripts/bench/jsdom/reader/retention.mts')
     }
   } finally {
     process.argv = argv

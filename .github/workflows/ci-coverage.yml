@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   coverage:
-    if: github.ref == 'refs/heads/prerelease/3.0.0'
+    if: github.ref == 'refs/heads/prerelease/3-ts'
     runs-on: ubuntu-26.04
     env:
       pnpm_config_store_dir: ${{ github.workspace }}/.cache/pnpm-store
@@ -42,7 +42,7 @@ jobs:
           git checkout -q --detach "${TRIGGER_SHA}"
       - uses: ./.github/actions/repo/cache-tools
       - name: Install integrity-verified contributor tools
-        run: node scripts/repo/setup/tools.mts --github-path
+        run: node scripts/setup/tools.mts --github-path
       - run: PATH="$(git --exec-path):$PATH" pnpm install --frozen-lockfile --prefer-offline
       - name: Install Chrome system dependencies
         run: |

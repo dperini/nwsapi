@@ -6,7 +6,7 @@ import {
   nodeInteropEnvironment,
   nodeInteropVersions,
   resolveNodeRuntime,
-} from '../../../scripts/repo/node.mts'
+} from '../../../scripts/node.mts'
 
 vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }))
 const execute = vi.mocked(execFileSync)

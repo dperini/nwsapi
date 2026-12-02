@@ -11,12 +11,12 @@ import {
 } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { REPO_ROOT } from '../../../../scripts/repo/lib/paths.mts'
+import { REPO_ROOT } from '../../../../scripts/lib/paths.mts'
 import { expect, test } from 'vitest'
 import {
   checkStagedFiles,
   createStagedSnapshot,
-} from '../../../../scripts/repo/git/staged-check.mts'
+} from '../../../../scripts/git/staged-check.mts'
 
 function runGit(root: string, args: string[]) {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8' })
@@ -30,26 +30,26 @@ function writeFile(root: string, file: string, content: string) {
 
 function copyLintContext(root: string) {
   const files = [
-    'scripts/repo/lint.mts',
-    'scripts/repo/lint/binary.mts',
-    'scripts/repo/lint/config.mts',
-    'scripts/repo/lint/files.mts',
-    'scripts/repo/lib/is-agent.mts',
-    'scripts/repo/lib/paths.mts',
-    'scripts/repo/lib/run-node.mts',
-    'scripts/repo/lib/external-git-environment.mts',
-    'scripts/repo/lib/run-tool.mts',
-    'scripts/repo/lib/platform.mts',
-    'scripts/repo/lib/tool-process.mts',
-    'scripts/repo/lib/tool-worker.mts',
-    'scripts/repo/lib/tooling-scope.mts',
-    'scripts/repo/develop/process.mts',
-    'scripts/repo/git/staged-check.mts',
-    'scripts/repo/format.mts',
-    'scripts/repo/bench/compare/fixture.mts',
-    'scripts/repo/bench/compare/options.mts',
-    'scripts/repo/bench/compare/report.mts',
-    'scripts/fleet/bench/comparison.mts',
+    'scripts/lint.mts',
+    'scripts/lint/binary.mts',
+    'scripts/lint/config.mts',
+    'scripts/lint/files.mts',
+    'scripts/lib/is-agent.mts',
+    'scripts/lib/paths.mts',
+    'scripts/lib/run-node.mts',
+    'scripts/lib/external-git-environment.mts',
+    'scripts/lib/run-tool.mts',
+    'scripts/lib/platform.mts',
+    'scripts/lib/tool-process.mts',
+    'scripts/lib/tool-worker.mts',
+    'scripts/lib/tooling-scope.mts',
+    'scripts/develop/process.mts',
+    'scripts/git/staged-check.mts',
+    'scripts/format.mts',
+    'scripts/bench/compare/fixture.mts',
+    'scripts/bench/compare/options.mts',
+    'scripts/bench/compare/report.mts',
+    'scripts/bench/comparison.mts',
     '.config/oxfmt.json',
     '.config/oxlint.json',
     '.config/oxlint.ci.json',
@@ -98,8 +98,8 @@ test('snapshot exports index bytes without changing staged or worktree files', (
     runGit(root, ['config', 'commit.gpgsign', 'false'])
     mkdirSync(path.join(root, 'node_modules'))
     writeFile(root, 'src/staged.mts', 'export const value = 1\n')
-    writeFile(root, 'scripts/fleet/fixture.mts', 'export const shared = 1\n')
-    runGit(root, ['add', '--', 'src/staged.mts', 'scripts/fleet/fixture.mts'])
+    writeFile(root, 'scripts/fixture.mts', 'export const shared = 1\n')
+    runGit(root, ['add', '--', 'src/staged.mts', 'scripts/fixture.mts'])
     runGit(root, ['commit', '-m', 'fixture'])
     writeFile(root, 'src/staged.mts', 'export const value = 2\n')
     runGit(root, ['add', '--', 'src/staged.mts'])
@@ -110,7 +110,7 @@ test('snapshot exports index bytes without changing staged or worktree files', (
     const snapshot = createStagedSnapshot(root)
     snapshotRoots.push(snapshot)
     expect(
-      readFileSync(path.join(snapshot, 'scripts/fleet/fixture.mts'), 'utf8'),
+      readFileSync(path.join(snapshot, 'scripts/fixture.mts'), 'utf8'),
     ).toBe('export const shared = 1\n')
 
     expect(readFileSync(path.join(snapshot, 'src/staged.mts'), 'utf8')).toBe(
@@ -209,7 +209,7 @@ test('staged lint failure preserves invalid index and valid worktree bytes', asy
 
     const rejected = spawnSync(
       process.execPath,
-      ['scripts/repo/git/staged-check.mts'],
+      ['scripts/git/staged-check.mts'],
       { cwd: root, encoding: 'utf8' },
     )
     expect(rejected.error).toBeUndefined()

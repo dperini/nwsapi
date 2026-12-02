@@ -14,7 +14,7 @@ Diagnostics should report the resolved executable, version, owner, required cons
 
 Use `pnpm install` from the root with lifecycle scripts enabled. The fleet's prepare sequence restores the shared payload, reconciles workspace packages, and installs the repository's hooks. Do not substitute a recursive install from a package directory. Follow the [tooling rules](../agents.md/tooling.md).
 
-A fresh clone may not contain `scripts/fleet/` or `.config/fleet/` yet. Members obtain those files through the tracked bootstrap under `scripts/repo/bootstrap/`. Use that bootstrap when restoring a missing payload. Do not copy files from a neighboring checkout or edit a generated mirror to repair setup.
+A fresh clone may not contain `scripts/` or `.config/fleet/` yet. Members obtain those files through the tracked bootstrap under `scripts/bootstrap/`. Use that bootstrap when restoring a missing payload. Do not copy files from a neighboring checkout or edit a generated mirror to repair setup.
 
 ## Install only the capabilities the member needs
 

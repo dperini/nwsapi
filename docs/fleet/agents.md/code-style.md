@@ -78,7 +78,7 @@ Track selected benchmark inputs and generated result data in `assets/repo/bench/
 
 ## Fixture names
 
-Fixture and example names in test source are fake but DESCRIPTIVE: `example.js`, `helpers/example.js`, `/path/to/example`, `@example/module`. Never a single-letter placeholder (`x.js`, `./a.js`, `/path/to/x`): it carries no meaning at the call site, collides silently when a second fixture joins it, and greps for nothing. The `@example` npm scope is the sanctioned fake module scope - it is empty on npm (0 packages, `@example/module` 404s; verified 2026-08-08), so a fake module name under it can never collide with a real dependency. A string whose segments are ALL single letters (`a/b/c`) is path-shape algebra, not a named fixture, and stays legal. Enforced by `scripts/fleet/check/fixture-names-are-descriptive.mts`, which gates every tracked test file and fails on one finding; keep an intentional single-letter name with `fixture-name: allow` on the line, which is the escape for a test whose subject IS single-character names.
+Fixture and example names in test source are fake but DESCRIPTIVE: `example.js`, `helpers/example.js`, `/path/to/example`, `@example/module`. Never a single-letter placeholder (`x.js`, `./a.js`, `/path/to/x`): it carries no meaning at the call site, collides silently when a second fixture joins it, and greps for nothing. The `@example` npm scope is the sanctioned fake module scope - it is empty on npm (0 packages, `@example/module` 404s; verified 2026-08-08), so a fake module name under it can never collide with a real dependency. A string whose segments are ALL single letters (`a/b/c`) is path-shape algebra, not a named fixture, and stays legal. Enforced by `scripts/check/fixture-names-are-descriptive.mts`, which gates every tracked test file and fails on one finding; keep an intentional single-letter name with `fixture-name: allow` on the line, which is the escape for a test whose subject IS single-character names.
 
 ### People in fixtures are fictional
 
@@ -159,7 +159,7 @@ Don't shell out to `which` / `command -v` / `where` to locate a project binary -
 
 ## Comments: cross-port Lock-step
 
-See [`parser-comments.md`](parser-comments.md) §5–7 for the full Lock-step comment spec (port provenance, byte-identical header block, deviation paragraphs). Enforced edit-time by `.claude/hooks/fleet/lock-step-ref-nudge/` and CI-gate-time by `scripts/fleet/check/lock-step-refs-resolve.mts` + `scripts/fleet/check/lock-step-headers-match.mts`. Bypass: `Allow lock-step bypass`.
+See [`parser-comments.md`](parser-comments.md) §5–7 for the full Lock-step comment spec (port provenance, byte-identical header block, deviation paragraphs). Enforced edit-time by `.claude/hooks/fleet/lock-step-ref-nudge/` and CI-gate-time by `scripts/check/lock-step-refs-resolve.mts` + `scripts/check/lock-step-headers-match.mts`. Bypass: `Allow lock-step bypass`.
 
 ## Pointer comments
 

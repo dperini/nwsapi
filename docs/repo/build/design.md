@@ -4,7 +4,7 @@ Authoring files live in `src/`. `pnpm run build` writes generated JavaScript to 
 
 Internal types live in `.mts` files, either with the implementation or in a type-only module. `state/types.mts` combines the engine state contracts. Use `import type` for these references. The layout check rejects internal declaration files, including declarations without a matching implementation.
 
-The build entry point is `scripts/repo/build/run.mts`. Its post-build work starts in `scripts/repo/build/post.mts`, with individual transforms under `scripts/repo/build/post/`. The engine bundling helper lives in `scripts/repo/rolldown/engine.mts`. Rolldown plugins live in `.config/repo/rolldown/`.
+The build entry point is `scripts/build/run.mts`. Its post-build work starts in `scripts/build/post.mts`, with individual transforms under `scripts/build/post/`. The engine bundling helper lives in `scripts/rolldown/engine.mts`. Rolldown plugins live in `.config/repo/rolldown/`.
 
 ## Readable output
 
@@ -16,7 +16,7 @@ Unicode directionality includes the three required Unicode 17 bidirectional clas
 
 After bundling, `@swc/core` lowers the browser core and modules to ES5 syntax. The target comes from the IE11 Browserslist entry in `package.json`. An `acorn` parse rejects newer syntax in these outputs. The transform preserves native `typeof` and `instanceof` operations and does not add symbol polyfills or callback names. The Node.js adapter and command-line tools keep their separate syntax targets.
 
-After the transforms, `scripts/repo/build/post/format.mts` formats generated JavaScript with `oxfmt`. The settings in `.config/build.config.mts` use tabs and a 160-character wrap target to reduce indentation overhead while keeping the code readable. Trailing commas are disabled, and browser files are parsed as ES5 again after formatting. The formatter also runs after export annotations and the license banner are added.
+After the transforms, `scripts/build/post/format.mts` formats generated JavaScript with `oxfmt`. The settings in `.config/build.config.mts` use tabs and a 160-character wrap target to reduce indentation overhead while keeping the code readable. Trailing commas are disabled, and browser files are parsed as ES5 again after formatting. The formatter also runs after export annotations and the license banner are added.
 
 ## Legacy hooks
 
@@ -28,13 +28,13 @@ The core captures selected runtime APIs once at module startup and shares them a
 
 Load the optional module after the core and before querying. Registration detects missing runtime and DOM capabilities. `configure({ LEGACY: true })` can force that behavior after registration. The flag also selects a string-search helper, including for generated selectors. Modern mode uses `String.prototype.includes()`. Legacy mode uses `indexOf()`.
 
-Every build parses both outputs with `scripts/repo/check/legacy-hooks.mts`. The check rejects legacy implementations in the core and a copied selector engine in the optional module.
+Every build parses both outputs with `scripts/check/legacy-hooks.mts`. The check rejects legacy implementations in the core and a copied selector engine in the optional module.
 
 Oxlint loads `eslint-plugin-compat` with JavaScript built-in checks enabled. It uses the same IE11 target. A repository plugin rejects `for…of` in runtime source. Integration tests parse generated resolvers as ES5 and run compatibility lint on them in a temporary directory. Static lint has limits when it cannot infer a receiver's type or follow a feature check across functions. Isolated runtime tests cover the missing built-ins as well.
 
 ## Package layout
 
-Run `pnpm run package` to build and pack the library. `scripts/repo/build/package.mts` creates a staging directory under `os.tmpdir()`, copies the declared outputs, and runs the package manager there. It removes the staging directory when packing finishes. The tarball goes to `dist/` by default.
+Run `pnpm run package` to build and pack the library. `scripts/build/package.mts` creates a staging directory under `os.tmpdir()`, copies the declared outputs, and runs the package manager there. It removes the staging directory when packing finishes. The tarball goes to `dist/` by default.
 
 The mapping in `.config/build.config.mts` preserves the published `src/nwsapi.js`, `src/dom-selector.js`, and `src/modules/` paths. It also places the executable at `bin/nwsapi.js`. The staging step parses generated JavaScript and adjusts relative module references for those published paths. Local files remain runnable under `dist/`.
 
@@ -84,6 +84,6 @@ The shared complexity rule in `.config/fleet/oxlint/complexity.json` limits func
 
 The first-match shortcuts live in `first/simple.mts` and `first/class.mts`. General first-match resolution lives in `first/select.mts`. The sibling-cache factories live beside the positional compiler as `compile/position/nth-element.mts` and `compile/position/nth-of-type.mts`. Their caches retain the existing query cleanup behavior. Legacy attribute handling lives in `src/extension/legacy/attributes.mts` and is bundled into the optional legacy module.
 
-`pnpm run check` runs `scripts/repo/naming/check.mts`. It rejects loose modules in `src/core/` or `src/extension/`, modules beside a directory with the same name, and a base module beside prefixed helpers such as `language.mts` and `language-parent.mts`. It scans both source and repository scripts for families of three or more hyphen-prefixed sibling modules. Choose a singular directory name that describes the responsibility, then update imports, commands, documentation, and matching test paths.
+`pnpm run check` runs `scripts/naming/check.mts`. It rejects loose modules in `src/core/` or `src/extension/`, modules beside a directory with the same name, and a base module beside prefixed helpers such as `language.mts` and `language-parent.mts`. It scans both source and repository scripts for families of three or more hyphen-prefixed sibling modules. Choose a singular directory name that describes the responsibility, then update imports, commands, documentation, and matching test paths.
 
 The build inlines these source modules into the existing distribution files. Consumers do not need to load the source modules separately. API documentation follows parsed declarations and bound engine methods to link to their defining modules.

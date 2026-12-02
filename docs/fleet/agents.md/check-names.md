@@ -6,9 +6,9 @@ Compare existing document and script names before choosing one. Use the clearer 
 
 ## Accepted names
 
-The check at `scripts/fleet/check/check-names.mts` accepts the existing assertion forms. It also accepts a lowercase topic name when a regular Markdown file has the same name under `docs/<owner>/agents.md/`.
+The check at `scripts/check/check-names.mts` accepts the existing assertion forms. It also accepts a lowercase topic name when a regular Markdown file has the same name under `docs/<owner>/agents.md/`.
 
-Ownership must match. A document under `docs/fleet/` does not approve the name of a check under `scripts/repo/`. Update script registrations, commands, imports, tests, and documentation links together when renaming a check.
+Ownership must match. A document under `docs/fleet/` does not approve the name of a check under `scripts/`. Update script registrations, commands, imports, tests, and documentation links together when renaming a check.
 
 ## Template and member checks
 

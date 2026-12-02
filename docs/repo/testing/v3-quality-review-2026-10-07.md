@@ -22,7 +22,7 @@ Replace `siblingDeclined` with the legacy allocator alongside the other caches. 
 
 ### P2: narration unit tests perform real model loading
 
-`scripts/repo/gen/guide/narration.mts:219` now initializes an aligner. The generator tests inject a speech engine and command runner, but omit the new `align` dependency, for example at `test/repo/unit/gen/guide/narration.test.mts:168`.
+`scripts/gen/guide/narration.mts:219` now initializes an aligner. The generator tests inject a speech engine and command runner, but omit the new `align` dependency, for example at `test/repo/unit/gen/guide/narration.test.mts:168`.
 
 Three unit tests attempt to load the alignment model from Hugging Face and fail with HTTP 501 under the unit network guard. Inject a fake aligner with deterministic word cues so these tests exercise composition and cleanup without loading an inference model.
 
@@ -36,7 +36,7 @@ The integration test fails with TS2307 for `transcript.json` and `timings.genera
 
 ### P2: committed pronunciation code fails lint
 
-`scripts/repo/gen/guide/pronunciation.mts:5` calls `.sort()`, which violates the configured `unicorn/no-array-sort` rule. `pnpm run lint:check` fails on this line, and the clean-lint integration test reports the same failure. Use `.toSorted()`.
+`scripts/gen/guide/pronunciation.mts:5` calls `.sort()`, which violates the configured `unicorn/no-array-sort` rule. `pnpm run lint:check` fails on this line, and the clean-lint integration test reports the same failure. Use `.toSorted()`.
 
 ## Known unresolved performance issue
 

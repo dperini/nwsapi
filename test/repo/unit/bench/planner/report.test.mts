@@ -22,14 +22,14 @@ vi.mock('node:fs', () => ({
   writeFileSync: state.write,
   mkdirSync: state.mkdir,
 }))
-vi.mock('../../../../../scripts/repo/bench/charts.mts', () => ({
+vi.mock('../../../../../scripts/bench/charts.mts', () => ({
   escapeText: (value: string) =>
     value
       .replaceAll('&', '&amp;')
       .replaceAll('<', '&lt;')
       .replaceAll('>', '&gt;'),
 }))
-vi.mock('../../../../../scripts/repo/bench/planner/decision.mts', () => ({
+vi.mock('../../../../../scripts/bench/planner/decision.mts', () => ({
   decisionView: state.view,
 }))
 
@@ -71,7 +71,7 @@ test('planner report records host promotion gates and renders evaluation and rep
   const load = async (args: string[]) => {
     vi.resetModules()
     process.argv = [original[0]!, 'planner/report.mts', ...args]
-    await import('../../../../../scripts/repo/bench/planner/report.mts')
+    await import('../../../../../scripts/bench/planner/report.mts')
   }
   try {
     await load(['/fixture/input', '/fixture/report.html'])

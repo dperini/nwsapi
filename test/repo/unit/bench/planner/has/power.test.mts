@@ -6,7 +6,7 @@ vi.mock('node:child_process', () => ({ execFileSync: state.execute }))
 import {
   checkedPower,
   powerState,
-} from '../../../../../../scripts/repo/bench/planner/has/power.mts'
+} from '../../../../../../scripts/bench/planner/has/power.mts'
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()

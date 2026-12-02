@@ -7,7 +7,7 @@ import { expect, test } from 'vitest'
 import {
   assertZipFiles,
   createZipFile,
-} from '../../../../../../scripts/repo/ci/artifact/zip/file.mts'
+} from '../../../../../../scripts/ci/artifact/zip/file.mts'
 
 test('streamed ZIP archives interoperate with the standard ZIP reader', async () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-zip-'))

@@ -9,7 +9,7 @@ Fleet commands below require the corresponding fleet scripts. Repositories with 
 Use comparable timing data to decide when a passing command needs optimization. Collect at least ten successful, complete runs with `--timing-only`. Keep the command, coverage mode, inputs, machine load, and cache conditions comparable. The helper preserves ordinary coverage and adds no CPU, heap, or debug profiler in this mode.
 
 ```sh
-pnpm run test:profile --timing-only --runs 10 --command='["node","scripts/fleet/test.mts","--lane","fast"]'
+pnpm run test:profile --timing-only --runs 10 --command='["node","scripts/test.mts","--lane","fast"]'
 ```
 
 The report marks its timing scope as `command-wall-time`. Use a budget that governs that complete command, including startup and reporting. Read the existing lane measurement report when the budget covers a narrower interval. For a documented 10s budget covering the supplied command, assess the saved report with:
@@ -18,7 +18,7 @@ The report marks its timing scope as `command-wall-time`. Use a budget that gove
 pnpm run check:test-budget-headroom --report /path/to/report.json --budget 10s
 ```
 
-This command runs `scripts/fleet/check/test-budget-headroom.mts`. It requires complete, successful, unprofiled runs and clean source identities that match before and after collection. Dirty, unknown, changed, or incomplete source states cannot establish comparable evidence. The collector checks source state once at each boundary, outside the measured command interval.
+This command runs `scripts/check/test-budget-headroom.mts`. It requires complete, successful, unprofiled runs and clean source identities that match before and after collection. Dirty, unknown, changed, or incomplete source states cannot establish comparable evidence. The collector checks source state once at each boundary, outside the measured command interval.
 
 Inherited CPU, heap, or debug profiler flags and the helper's known profiling preload prevent an unprofiled evidence claim. Ordinary loaders, network guards, and coverage remain part of the supplied runtime. Confirm that the command does not start a diagnostic profiler internally because the helper cannot prove that from its arguments.
 
@@ -40,20 +40,20 @@ If installed, use the `writing-fast-tests` skill and its `references/reviewing-s
 
 | Command                                                      | Entry script                     | When to run it                                                                 |
 | ------------------------------------------------------------ | -------------------------------- | ------------------------------------------------------------------------------ |
-| `pnpm test --lane fast`                                      | `scripts/fleet/test.mts`         | Reproduce the ordinary lane deadline.                                          |
-| `pnpm test --lane fast --reporter=verbose`                   | `scripts/fleet/test.mts`         | Locate expensive test files and cases.                                         |
-| `pnpm run cover --lane fast`                                 | `scripts/fleet/cover.mts`        | Reproduce the lane with coverage and its normal gate.                          |
-| `DEBUG=vitest:coverage pnpm run cover --measure --lane fast` | `scripts/fleet/cover.mts`        | Capture coverage diagnostics in the measurement suite logs.                    |
-| `pnpm run cover --measure --lane fast`                       | `scripts/fleet/cover.mts`        | Let JavaScript coverage finish after a deadline prevents complete diagnostics. |
-| `pnpm run test:profile --help`                               | `scripts/fleet/test/profile.mts` | Show options for timing and profiling an existing repository command.          |
+| `pnpm test --lane fast`                                      | `scripts/test.mts`         | Reproduce the ordinary lane deadline.                                          |
+| `pnpm test --lane fast --reporter=verbose`                   | `scripts/test.mts`         | Locate expensive test files and cases.                                         |
+| `pnpm run cover --lane fast`                                 | `scripts/cover.mts`        | Reproduce the lane with coverage and its normal gate.                          |
+| `DEBUG=vitest:coverage pnpm run cover --measure --lane fast` | `scripts/cover.mts`        | Capture coverage diagnostics in the measurement suite logs.                    |
+| `pnpm run cover --measure --lane fast`                       | `scripts/cover.mts`        | Let JavaScript coverage finish after a deadline prevents complete diagnostics. |
+| `pnpm run test:profile --help`                               | `scripts/test/profile.mts` | Show options for timing and profiling an existing repository command.          |
 
 1. **Reproduce the failed command.** Keep its revision, Node version, worker settings, test inventory, coverage provider, and coverage inclusion rules. Record elapsed time and peak memory. Separate fresh and cached runs, and avoid competing builds or test runs. The ordinary fleet test command runs without coverage. Use the coverage entrypoint when investigating a coverage failure.
 
 2. **Measure the unchanged command, then capture profiles.** The profiling script accepts the executable and arguments as a JSON array. These commands time the ordinary fast lane three times, then capture its runner and worker profiles:
 
    ```sh
-   pnpm run test:profile --timing-only --runs 3 --command='["node","scripts/fleet/test.mts","--lane","fast"]'
-   pnpm run test:profile --vitest-workers --command='["node","scripts/fleet/test.mts","--lane","fast"]'
+   pnpm run test:profile --timing-only --runs 3 --command='["node","scripts/test.mts","--lane","fast"]'
+   pnpm run test:profile --vitest-workers --command='["node","scripts/test.mts","--lane","fast"]'
    ```
 
    The script creates a private directory under `os.tmpdir()` and prints its `report.json` path. The report records source state before and after collection, each run's output log, timing range, requested and executed arguments, runtime, exit status, profiles, and sampled hotspots. A leading `node` uses the profiling script's Node executable. Repeated runs stop on the first failure and preserve its exit status. All timings are diagnostic. Keep before and after reports separate, and compare CPU samples with elapsed time and subprocess durations because I/O waits can dominate.
@@ -61,7 +61,7 @@ If installed, use the `writing-fast-tests` skill and its `references/reviewing-s
 3. **Keep coverage enabled when it caused the overrun.** Pass the failing coverage command in `--command`. For fleet coverage, use this completion diagnostic when the enforced deadline prevents complete profiles:
 
    ```sh
-   pnpm run test:profile --vitest-workers --command='["node","scripts/fleet/cover.mts","--measure","--lane","fast"]'
+   pnpm run test:profile --vitest-workers --command='["node","scripts/cover.mts","--measure","--lane","fast"]'
    ```
 
    `--vitest-workers` adds a temporary `.mts` preload through [`NODE_OPTIONS`](https://nodejs.org/api/cli.html#node_optionsoptions). The preload exposes CPU flags through `process.execArgv`, which `vitest` 5 retains when building each project's worker options. This includes inline projects with `extends: false`. The helper preserves project configuration and command arguments. It records the preload path as `profilingPreload` and the added environment options as `profilingNodeOptions`.
@@ -75,7 +75,7 @@ If installed, use the `writing-fast-tests` skill and its `references/reviewing-s
 4. **Generate a recovery report from a completed run.** Save the runner's JSON results in an owned temporary directory. Supply the measured wall time and budget for the whole command:
 
    ```sh
-   node scripts/fleet/test/budget/balance.mts --report /path/to/vitest.json --elapsed 69.08s --budget 10s --shards 5
+   node scripts/test/budget/balance.mts --report /path/to/vitest.json --elapsed 69.08s --budget 10s --shards 5
    ```
 
    The script shows a short summary of the 10 most expensive files, prints the checks below, and proposes shards balanced by recorded file duration. Use `--top` to change the displayed count and `--json` for full machine-readable assignments. `--shards` defaults to five or the number of files when fewer than five are present. Durations accept `u` or `us` for microseconds, `ms` for milliseconds, `s` for seconds, `m` for minutes, and `h` for hours. The existing `--budget-ms` and `--elapsed-ms` flags remain supported, but cannot be combined with their unit-based counterparts. Invalid input exits with status 2. It exits with status 1 when the supplied command time exceeds the budget. It rejects failed, skipped, incomplete, or ambiguous file inventories. Each proposed shard must contain a distinct part of the supplied inventory, with every file accounted for exactly once. The report cannot prove that the original run selected every required test. Keep its revision and selection settings with the evidence.
@@ -95,8 +95,8 @@ If installed, use the `writing-fast-tests` skill and its `references/reviewing-s
 Use `--cwd` to run the supplied command in another repository. It defaults to the caller's working directory. A repository keeps its own launcher and dependencies. For example, from a sibling checkout with the profiling script installed, these commands use the `nwsapi` unit runner:
 
 ```sh
-pnpm run test:profile --cwd ../nwsapi --timing-only --runs 3 --command='["node","scripts/repo/run.mts","scripts/repo/test.mts","unit","--coverage"]'
-pnpm run test:profile --cwd ../nwsapi --vitest-workers --command='["node","scripts/repo/run.mts","scripts/repo/test.mts","unit","--coverage"]'
+pnpm run test:profile --cwd ../nwsapi --timing-only --runs 3 --command='["node","scripts/run.mts","scripts/test.mts","unit","--coverage"]'
+pnpm run test:profile --cwd ../nwsapi --vitest-workers --command='["node","scripts/run.mts","scripts/test.mts","unit","--coverage"]'
 ```
 
 Use `--output-dir` to choose the parent of a fresh report directory. Keep the generated profiles with `report.json`. The helper adds profiling flags only in profile mode and records them separately. It preserves the command's lane, coverage, isolation, and deadline settings. Missing or invalid profiles fail diagnostics. A command failure keeps its original nonzero exit status even when profile capture also fails.
@@ -163,7 +163,7 @@ The fleet uses three speed lanes. A lane groups tests by execution needs and exp
 | Medium (`mid`) | 30s              | These tests need heavier fixtures or isolation for shared state.         |
 | Slow           | 60s              | These tests exercise integration boundaries and external-suite wrappers. |
 
-The values come from `scripts/fleet/constants/test-budget.mts`. Runtime enforcement must use that source. A lane is not the same as a directory or worker pool. Each repository defines the mapping and must retain every required test.
+The values come from `scripts/constants/test-budget.mts`. Runtime enforcement must use that source. A lane is not the same as a directory or worker pool. Each repository defines the mapping and must retain every required test.
 
 Reduce repeated work before moving a slow test. Move it when its resource requirements belong in another lane. Raising a limit or excluding cases does not make a suite faster.
 

@@ -1,7 +1,7 @@
 import { batch as flushSync } from 'solid-js/dist/solid.js'
 import type { ScrollBoxRenderable } from '@opentui/core'
 import { createTestRenderer } from '@opentui/core/testing'
-import { menuContent } from '../../../../../scripts/repo/develop/menu.mts'
+import { menuContent } from '../../../../../scripts/develop/menu.mts'
 
 export async function exerciseMenu(width = 80, height = 24) {
   const setup = await createTestRenderer({ width, height })

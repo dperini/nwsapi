@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { test, vi } from 'vitest'
 
-vi.mock('../../../../scripts/repo/bench/compare/timing.mts', () => ({
+vi.mock('../../../../scripts/bench/compare/timing.mts', () => ({
   compareTiming: async (queries: Array<() => unknown>) =>
     queries.map((query, index) => {
       query()
@@ -31,7 +31,7 @@ test('preparation compares equivalent DOM operations and records measured ratios
   try {
     process.argv = [original[0]!, 'preparation.mts', source, source, output]
     const { prepare } =
-      await import('../../../../scripts/repo/bench/preparation.mts')
+      await import('../../../../scripts/bench/preparation.mts')
     const invalid = prepare(
       (() => ({})) as unknown as Parameters<typeof prepare>[0],
       {
@@ -67,9 +67,7 @@ test('preparation compares equivalent DOM operations and records measured ratios
     for (let index = 0, length = cases.length; index < length; index += 1) {
       vi.resetModules()
       process.argv = [original[0]!, 'preparation.mts', ...cases[index]!]
-      await assert.rejects(
-        import('../../../../scripts/repo/bench/preparation.mts'),
-      )
+      await assert.rejects(import('../../../../scripts/bench/preparation.mts'))
     }
   } finally {
     process.argv = original

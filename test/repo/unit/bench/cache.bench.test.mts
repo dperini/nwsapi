@@ -31,7 +31,7 @@ vi.mock('mitata', () => ({
   group: (_name: string, fn: () => void) => fn(),
   summary: (fn: () => void) => fn(),
 }))
-vi.mock('../../../../scripts/repo/bench/cache-source.mts', () => ({
+vi.mock('../../../../scripts/bench/cache-source.mts', () => ({
   replaceCacheLimit: state.replace,
 }))
 vi.mock('jsdom', () => ({
@@ -72,7 +72,7 @@ async function invoke(args: string[]) {
   const argv = process.argv
   process.argv = [argv[0]!, '/cache.bench.mts', ...args]
   try {
-    await import('../../../../scripts/repo/bench/cache.bench.mts')
+    await import('../../../../scripts/bench/cache.bench.mts')
   } finally {
     process.argv = argv
   }

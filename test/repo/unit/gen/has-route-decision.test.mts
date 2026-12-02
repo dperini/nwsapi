@@ -14,7 +14,7 @@ import { transformSync } from '@swc/core'
 import {
   renderHasRouteDecision,
   writeHasRouteDecision,
-} from '../../../../scripts/repo/gen/has-route-decision.mts'
+} from '../../../../scripts/gen/has-route-decision.mts'
 
 const repository = path.resolve('.')
 const model = path.join(repository, 'assets/repo/pytorch/model')
@@ -173,7 +173,7 @@ test('generation rejects missing model identity and incompatible policy exports'
 
 test('CLI rejects formatting failures before publishing generated policy', async () => {
   vi.resetModules()
-  vi.doMock('../../../../scripts/repo/lib/run-node.mts', () => ({
+  vi.doMock('../../../../scripts/lib/run-node.mts', () => ({
     isMainModule: () => true,
   }))
   vi.doMock('oxfmt', () => ({
@@ -181,11 +181,11 @@ test('CLI rejects formatting failures before publishing generated policy', async
   }))
   try {
     await expect(
-      import('../../../../scripts/repo/gen/has-route-decision.mts'),
+      import('../../../../scripts/gen/has-route-decision.mts'),
     ).rejects.toThrow()
   } finally {
     vi.doUnmock('oxfmt')
-    vi.doUnmock('../../../../scripts/repo/lib/run-node.mts')
+    vi.doUnmock('../../../../scripts/lib/run-node.mts')
   }
 })
 
@@ -209,7 +209,7 @@ test('rejects incomplete helper declarations returned by the parser', async () =
   }))
   try {
     const { renderHasRouteDecision: renderMalformedPolicy } =
-      await import('../../../../scripts/repo/gen/has-route-decision.mts')
+      await import('../../../../scripts/gen/has-route-decision.mts')
     await expect(renderMalformedPolicy()).rejects.toThrow()
   } finally {
     vi.doUnmock('@ultrathink/acorn.rs.wasm')

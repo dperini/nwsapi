@@ -22,10 +22,10 @@ vi.mock('node:fs', () => ({
 }))
 vi.mock('node:child_process', () => ({ execFileSync: state.exec }))
 vi.mock('node:module', () => ({ createRequire: () => () => factory }))
-vi.mock('../../../../../scripts/repo/browser.mts', () => ({
+vi.mock('../../../../../scripts/browser.mts', () => ({
   browserLaunchOptions: () => ({}),
 }))
-vi.mock('../../../../../scripts/repo/bench/port/cases.mts', () => ({
+vi.mock('../../../../../scripts/bench/port/cases.mts', () => ({
   cases: [
     {
       name: 'select',
@@ -53,10 +53,10 @@ vi.mock('../../../../../scripts/repo/bench/port/cases.mts', () => ({
     },
   ],
 }))
-vi.mock('../../../../../scripts/repo/bench/port/report.mts', () => ({
+vi.mock('../../../../../scripts/bench/port/report.mts', () => ({
   writeTimingReport: state.report,
 }))
-vi.mock('../../../../../scripts/repo/bench/compare/timing.mts', () => ({
+vi.mock('../../../../../scripts/bench/compare/timing.mts', () => ({
   compareTiming: async (queries: Array<() => unknown>) =>
     queries.map(query => {
       query()
@@ -153,11 +153,11 @@ export async function invoke(
   process.argv = [argv[0]!, `/port/${name}.mts`, ...args]
   try {
     if (name === 'browser') {
-      await import('../../../../../scripts/repo/bench/port/browser.mts')
+      await import('../../../../../scripts/bench/port/browser.mts')
     } else if (name === 'run') {
-      await import('../../../../../scripts/repo/bench/port/run.mts')
+      await import('../../../../../scripts/bench/port/run.mts')
     } else {
-      await import('../../../../../scripts/repo/bench/port/memory.mts')
+      await import('../../../../../scripts/bench/port/memory.mts')
     }
   } finally {
     process.argv = argv

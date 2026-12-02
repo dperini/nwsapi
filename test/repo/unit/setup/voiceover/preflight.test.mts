@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { preflightVoiceOver } from '../../../../../scripts/repo/setup/voiceover/preflight.mts'
+import { preflightVoiceOver } from '../../../../../scripts/setup/voiceover/preflight.mts'
 
 const hostCommand = vi.hoisted(() =>
   vi.fn(() => {

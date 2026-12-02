@@ -35,7 +35,7 @@
   "include": [
     "../vitest.config.mts",
     "../src/**/*.mts",
-    "../scripts/repo/**/*.mts",
+    "../scripts/**/*.mts",
     "../test/repo/**/*.mts",
     "../.github/**/*.mts",
     "./*.mts",

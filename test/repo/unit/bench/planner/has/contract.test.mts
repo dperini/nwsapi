@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import {
   contractVectors,
   referenceRoute,
-} from '../../../../../../scripts/repo/bench/planner/has/contract.mts'
+} from '../../../../../../scripts/bench/planner/has/contract.mts'
 
 test('route boundaries preserve dense class eligibility and exact exits', () => {
   const facts = {

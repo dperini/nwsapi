@@ -12,13 +12,13 @@ allow_empty = true
 gate = { enabled = false }
 
 [bench.node_selectors.subject.simple]
-cmd = ["node", "scripts/repo/run.mts", "scripts/repo/bench/tak/workload.mts", "simple"]
+cmd = ["node", "scripts/run.mts", "scripts/bench/tak/workload.mts", "simple"]
 counters = false
 
 [bench.node_selectors.subject.descendant]
-cmd = ["node", "scripts/repo/run.mts", "scripts/repo/bench/tak/workload.mts", "descendant"]
+cmd = ["node", "scripts/run.mts", "scripts/bench/tak/workload.mts", "descendant"]
 counters = false
 
 [bench.node_selectors.subject.has]
-cmd = ["node", "scripts/repo/run.mts", "scripts/repo/bench/tak/workload.mts", "has"]
+cmd = ["node", "scripts/run.mts", "scripts/bench/tak/workload.mts", "has"]
 counters = false

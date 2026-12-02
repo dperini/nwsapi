@@ -84,7 +84,7 @@ It reclaimed all tested removed nodes and observers after pending changes were d
 Run the diagnostic with:
 
 ```sh
-node --expose-gc scripts/repo/bench/collection-memory.mts
+node --expose-gc scripts/bench/collection-memory.mts
 ```
 
 ## Measurements
@@ -129,7 +129,7 @@ To repeat the first-match comparison, build the baseline and save its `src/nwsap
 Then build the version that you want to test and run:
 
 ```sh
-node scripts/repo/run.mts scripts/repo/bench/first/timing.mts /path/to/before.cjs /tmp/first-results.json
+node scripts/run.mts scripts/bench/first/timing.mts /path/to/before.cjs /tmp/first-results.json
 ```
 
 The output records timing samples, package versions, CPU details, and hashes for the source files and test HTML.

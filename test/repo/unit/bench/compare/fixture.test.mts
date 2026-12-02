@@ -5,7 +5,7 @@ import {
   fixture,
   selectors,
   checkResults,
-} from '../../../../../scripts/repo/bench/compare/fixture.mts'
+} from '../../../../../scripts/bench/compare/fixture.mts'
 
 test('comparison fixtures preserve matches across layouts and reject bad results', t => {
   const { window } = new JSDOM()

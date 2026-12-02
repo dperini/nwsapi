@@ -10,7 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { JSDOM } from 'jsdom'
 import { afterEach, expect, test, type TestContext } from 'vitest'
-import { makeCoverageBadge } from '../../../../../scripts/repo/gen/coverage-badge.mts'
+import { makeCoverageBadge } from '../../../../../scripts/gen/coverage-badge.mts'
 import {
   badgeColor,
   coverageBadgeSvg,
@@ -23,7 +23,7 @@ import {
   migrateReadmeBadge,
   parseBadgeSvgValue,
   coverageScriptName,
-} from '../../../../../scripts/repo/lib/coverage/badge.mts'
+} from '../../../../../scripts/lib/coverage/badge.mts'
 
 test('badge geometry and accessible values can be read independently', () => {
   const width = Number(svgWidth(coverageBadgeSvg(84)))

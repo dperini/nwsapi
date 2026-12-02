@@ -5,9 +5,9 @@ import {
   chromePin,
   updateChrome,
   type ChromeChannels,
-} from '../../../../scripts/repo/chrome/update.mts'
-import { updateReferences } from '../../../../scripts/repo/dependency/update.mts'
-import { toForwardSlashes } from '../../../../scripts/repo/lib/paths.mts'
+} from '../../../../scripts/chrome/update.mts'
+import { updateReferences } from '../../../../scripts/dependency/update.mts'
+import { toForwardSlashes } from '../../../../scripts/lib/paths.mts'
 
 const state = vi.hoisted(() => ({
   main: false,
@@ -29,9 +29,9 @@ vi.mock('node:fs', async importOriginal => {
     writeFileSync: state.write,
   }
 })
-vi.mock('../../../../scripts/repo/lib/run-node.mts', () => ({
+vi.mock('../../../../scripts/lib/run-node.mts', () => ({
   isMainModule: (url: string) =>
-    state.main && url.endsWith('/scripts/repo/chrome/update.mts'),
+    state.main && url.endsWith('/scripts/chrome/update.mts'),
   runNode: state.run,
 }))
 beforeEach(() => {
@@ -193,7 +193,7 @@ test('the Chrome updater command supports preview mode and rejects invalid optio
   vi.resetModules()
   const fetch = request()
   vi.stubGlobal('fetch', fetch)
-  await import('../../../../scripts/repo/chrome/update.mts')
+  await import('../../../../scripts/chrome/update.mts')
   expect(fetch).toHaveBeenCalledOnce()
   vi.stubGlobal(
     'process',
@@ -207,6 +207,6 @@ test('the Chrome updater command supports preview mode and rejects invalid optio
   )
   vi.resetModules()
   await expect(
-    import('../../../../scripts/repo/chrome/update.mts'),
+    import('../../../../scripts/chrome/update.mts'),
   ).rejects.toBeInstanceOf(Error)
 })

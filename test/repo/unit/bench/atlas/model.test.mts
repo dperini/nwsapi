@@ -5,7 +5,7 @@ import {
   ratioLabel,
   readReport,
   speedup,
-} from '../../../../../scripts/repo/bench/atlas/model.mts'
+} from '../../../../../scripts/bench/atlas/model.mts'
 
 const row = {
   category: 'class',

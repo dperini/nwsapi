@@ -14,7 +14,7 @@ const state = vi.hoisted(() => ({
   launch: vi.fn(),
   close: vi.fn(),
 }))
-vi.mock('../../../../../scripts/repo/lib/cli/arguments.mts', () => ({
+vi.mock('../../../../../scripts/lib/cli/arguments.mts', () => ({
   parseCliArgs: () => ({ values: state.values, positionals: [] }),
 }))
 vi.mock('node:fs', async importOriginal => ({
@@ -27,7 +27,7 @@ vi.mock('node:fs', async importOriginal => ({
   mkdtempSync: state.temporary,
 }))
 vi.mock('@playwright/test', () => ({ chromium: { launch: state.launch } }))
-vi.mock('../../../../../scripts/repo/browser.mts', () => ({
+vi.mock('../../../../../scripts/browser.mts', () => ({
   browserLaunchOptions: () => ({ executablePath: '/fixture/chrome' }),
 }))
 afterEach(() => {
@@ -105,7 +105,7 @@ async function execute(
   vi.stubGlobal('document', dom.window.document)
   vi.spyOn(console, 'log').mockImplementation(() => {})
   try {
-    await import('../../../../../scripts/repo/bench/native/heap-snapshot.mts')
+    await import('../../../../../scripts/bench/native/heap-snapshot.mts')
     return session
   } finally {
     dom.window.close()
@@ -178,7 +178,7 @@ test('native heap profiling help exits before importing browser tooling', async 
   vi.spyOn(console, 'log').mockImplementation(() => {})
   try {
     await assert.rejects(
-      import('../../../../../scripts/repo/bench/native/heap-snapshot.mts'),
+      import('../../../../../scripts/bench/native/heap-snapshot.mts'),
       error => error === stop,
     )
     assert.equal(state.launch.mock.calls.length, 0)

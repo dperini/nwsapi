@@ -3,7 +3,7 @@ run-name: 'publish: npm (v3 prerelease)'
 
 on:
   push:
-    branches: [prerelease/3.0.0]
+    branches: [prerelease/3-ts]
     paths: [.config/release-request.json]
   workflow_dispatch:
 
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   request:
-    if: github.ref == 'refs/heads/prerelease/3.0.0'
+    if: github.ref == 'refs/heads/prerelease/3-ts'
     runs-on: ubuntu-26.04
     outputs:
       enabled: ${{ steps.request.outputs.enabled }}
@@ -79,7 +79,7 @@ jobs:
           git checkout -q --detach "${TRIGGER_SHA}"
       - uses: ./.github/actions/repo/cache-tools
       - name: Install verified contributor tools
-        run: node scripts/repo/setup/tools.mts --github-path
+        run: node scripts/setup/tools.mts --github-path
       - name: Install dependencies and security tools
         run: PATH="$(git --exec-path):$PATH" pnpm install --frozen-lockfile --prefer-offline
       - parallel:

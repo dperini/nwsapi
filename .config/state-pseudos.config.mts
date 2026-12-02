@@ -1,6 +1,6 @@
-import { browserLaunchOptions } from '../scripts/repo/browser.mts'
+import { browserLaunchOptions } from '../scripts/browser.mts'
 import { defineConfig } from '@playwright/test'
-import { isAgent } from '../scripts/repo/lib/is-agent.mts'
+import { isAgent } from '../scripts/lib/is-agent.mts'
 
 export default defineConfig({
   testDir: '../test/repo/e2e/upstream',

@@ -8,7 +8,7 @@ from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[5]
-sys.path.insert(0, str(ROOT / "scripts/repo/pytorch"))
+sys.path.insert(0, str(ROOT / "scripts/pytorch"))
 
 
 def blocked_network(*_args, **_kwargs):

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
-import { ENGINE_BUILD_PATH } from '../../../../../../scripts/repo/lib/paths.mts'
+import { ENGINE_BUILD_PATH } from '../../../../../../scripts/lib/paths.mts'
 import { afterEach, test, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({
@@ -15,7 +15,7 @@ import {
   preflightVariants,
   probeSource,
   variants,
-} from '../../../../../../scripts/repo/bench/planner/has/variants.mts'
+} from '../../../../../../scripts/bench/planner/has/variants.mts'
 const source = `function shouldDeclineBulkHas(plan, anchors, witnesses) {
   return witnesses > anchors * 2;
 }

@@ -11,22 +11,23 @@ import {
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { REPO_ROOT } from '../../../../../scripts/repo/lib/paths.mts'
-import { runVersion } from '../../../../../scripts/repo/develop/version/run.mts'
-import { parseOptions } from '../../../../../scripts/repo/develop/protocol.mts'
-import { main } from '../../../../../scripts/repo/develop/run.mts'
+import { REPO_ROOT } from '../../../../../scripts/lib/paths.mts'
+import { runVersion } from '../../../../../scripts/develop/version/run.mts'
+import { parseOptions } from '../../../../../scripts/develop/protocol.mts'
+import { main } from '../../../../../scripts/develop/run.mts'
 
 function git(root: string, ...args: string[]) {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
 }
 
-function fixture(branch: 'master' | 'prerelease/3.0.0') {
+function fixture(branch: 'master' | 'prerelease/3-ts') {
   const root = realpathSync(
     mkdtempSync(path.join(os.tmpdir(), 'nwsapi-version-run-')),
   )
   git(root, 'init', '-b', 'master')
   git(root, 'config', 'user.email', 'fixture@example.test')
   git(root, 'config', 'user.name', 'Fixture')
+  git(root, 'config', 'commit.gpgsign', 'false')
   writeFileSync(path.join(root, 'base'), 'fixture')
   git(root, 'add', 'base')
   git(root, 'commit', '-m', 'base')
@@ -71,13 +72,13 @@ function cleanGeneratedCheckout(root: string, prefix: string) {
 
 test('selected-version discovery emits one object and does not create a worktree', async () => {
   const root = fixture('master')
-  const runner = path.join(root, 'scripts/repo/develop/run.mts')
+  const runner = path.join(root, 'scripts/develop/run.mts')
   mkdirSync(path.dirname(runner), { recursive: true })
   writeFileSync(runner, 'process.exitCode = 0\n')
-  git(root, 'add', 'scripts/repo/develop/run.mts')
+  git(root, 'add', 'scripts/develop/run.mts')
   git(root, 'commit', '-m', 'add v3 runner fixture')
   git(root, 'switch', '--detach', 'HEAD')
-  expect(git(root, 'branch', '--list', 'prerelease/3.0.0')).toBe('')
+  expect(git(root, 'branch', '--list', 'prerelease/3-ts')).toBe('')
   const before = git(root, 'worktree', 'list', '--porcelain')
   const output: string[] = []
   const log = vi.spyOn(console, 'log').mockImplementation(value => {
@@ -109,14 +110,14 @@ test('version task names are delegated to the selected runner', () => {
 test('version runner executes the selected checkout from its own working directory', async () => {
   const root = fixture('master')
   try {
-    git(root, 'switch', '-c', 'prerelease/3.0.0')
-    const runner = path.join(root, 'scripts/repo/develop/run.mts')
+    git(root, 'switch', '-c', 'prerelease/3-ts')
+    const runner = path.join(root, 'scripts/develop/run.mts')
     mkdirSync(path.dirname(runner), { recursive: true })
     writeFileSync(
       runner,
       "import { writeFileSync } from 'node:fs'; writeFileSync('runner-cwd.txt', process.cwd())\n",
     )
-    git(root, 'add', 'scripts/repo/develop/run.mts')
+    git(root, 'add', 'scripts/develop/run.mts')
     git(root, 'commit', '-m', 'add v3 runner fixture')
     git(root, 'switch', 'master')
     await runVersion('v3', ['--task', 'fixture'], root)
@@ -134,16 +135,16 @@ test('version runner executes the selected checkout from its own working directo
 test('a v3 feature checkout with a 3.0 prerelease package stays in place', async () => {
   const root = fixture('master')
   git(root, 'switch', '-c', 'feature/v3-workflow')
-  mkdirSync(path.join(root, 'scripts/repo/develop'), { recursive: true })
+  mkdirSync(path.join(root, 'scripts/develop'), { recursive: true })
   writeFileSync(
     path.join(root, 'package.json'),
     '{"name":"nwsapi","version":"3.0.0-prerelease"}\n',
   )
   writeFileSync(
-    path.join(root, 'scripts/repo/develop/run.mts'),
+    path.join(root, 'scripts/develop/run.mts'),
     "import { writeFileSync } from 'node:fs'; writeFileSync('runner-cwd.txt', process.cwd())\n",
   )
-  git(root, 'add', 'package.json', 'scripts/repo/develop/run.mts')
+  git(root, 'add', 'package.json', 'scripts/develop/run.mts')
   git(root, 'commit', '-m', 'v3 feature workflow fixture')
   const before = git(root, 'worktree', 'list', '--porcelain')
   try {
@@ -157,9 +158,9 @@ test('a v3 feature checkout with a 3.0 prerelease package stays in place', async
 
 test('v2 CLI task failure emits one JSON object when master has no guided runner', () => {
   const root = fixture('master')
-  git(root, 'switch', '-c', 'prerelease/3.0.0')
+  git(root, 'switch', '-c', 'prerelease/3-ts')
   const moduleUrl = pathToFileURL(
-    path.join(REPO_ROOT, 'scripts/repo/develop/run.mts'),
+    path.join(REPO_ROOT, 'scripts/develop/run.mts'),
   ).href
   const invocation = `import { main } from ${JSON.stringify(moduleUrl)}; await main(['--version', 'v2', '--task', 'setup:check', '--json'], ${JSON.stringify(root)})`
   const result = spawnSync(
@@ -186,17 +187,17 @@ test('v2 CLI task failure emits one JSON object when master has no guided runner
 })
 
 test('version wrapper forwards SIGINT to a noninteractive selected runner', async () => {
-  const root = fixture('prerelease/3.0.0')
-  const runner = path.join(root, 'scripts/repo/develop/run.mts')
+  const root = fixture('prerelease/3-ts')
+  const runner = path.join(root, 'scripts/develop/run.mts')
   mkdirSync(path.dirname(runner), { recursive: true })
   writeFileSync(
     runner,
     `process.on('SIGINT', () => { console.log(JSON.stringify({type:'result', status:'failed', exitCode:130})); process.exit(130) }); process.stderr.write('READY\\n'); setInterval(() => {}, 1000)\n`,
   )
-  git(root, 'add', 'scripts/repo/develop/run.mts')
+  git(root, 'add', 'scripts/develop/run.mts')
   git(root, 'commit', '-m', 'add cancellable runner fixture')
   const moduleUrl = pathToFileURL(
-    path.join(REPO_ROOT, 'scripts/repo/develop/version/run.mts'),
+    path.join(REPO_ROOT, 'scripts/develop/version/run.mts'),
   ).href
   const invocation = `import { runVersion } from ${JSON.stringify(moduleUrl)}; await runVersion('v3', ['--task', 'fixture', '--json'], ${JSON.stringify(root)})`
   const child = spawn(
@@ -246,17 +247,17 @@ test('version wrapper forwards SIGINT to a noninteractive selected runner', asyn
 })
 
 test('version wrapper preserves cancellation when the selected runner exits cleanly', async () => {
-  const root = fixture('prerelease/3.0.0')
-  const runner = path.join(root, 'scripts/repo/develop/run.mts')
+  const root = fixture('prerelease/3-ts')
+  const runner = path.join(root, 'scripts/develop/run.mts')
   mkdirSync(path.dirname(runner), { recursive: true })
   writeFileSync(
     runner,
     `process.on('SIGINT', () => process.exit(0)); process.stderr.write('READY\\n'); setInterval(() => {}, 1000)\n`,
   )
-  git(root, 'add', 'scripts/repo/develop/run.mts')
+  git(root, 'add', 'scripts/develop/run.mts')
   git(root, 'commit', '-m', 'add gracefully cancellable runner fixture')
   const moduleUrl = pathToFileURL(
-    path.join(REPO_ROOT, 'scripts/repo/develop/version/run.mts'),
+    path.join(REPO_ROOT, 'scripts/develop/version/run.mts'),
   ).href
   const invocation = `import { runVersion } from ${JSON.stringify(moduleUrl)}; await runVersion('v3', ['--task', 'fixture'], ${JSON.stringify(root)})`
   const child = spawn(

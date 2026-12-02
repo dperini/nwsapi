@@ -5,7 +5,7 @@ import {
   TSRS_CLI_PATH,
   TSC_CLI_PATH,
   TYPECHECK_CONFIG_PATH,
-} from '../../../scripts/repo/lib/paths.mts'
+} from '../../../scripts/lib/paths.mts'
 
 const state = vi.hoisted(() => ({
   main: true,
@@ -19,25 +19,25 @@ vi.mock('node:fs', async importOriginal => ({
   ...(await importOriginal()),
   existsSync: () => state.exists,
 }))
-vi.mock('../../../scripts/repo/gen/ai/favicon.mts', () => ({
+vi.mock('../../../scripts/gen/ai/favicon.mts', () => ({
   generateAgentFavicon: (check: boolean) => state.task('ai/favicon', check),
 }))
-vi.mock('../../../scripts/repo/build/manifest.mts', () => ({
+vi.mock('../../../scripts/build/manifest.mts', () => ({
   checkPackageManifest: () => state.task('build'),
 }))
-vi.mock('../../../scripts/repo/check/catalog.mts', () => ({
+vi.mock('../../../scripts/check/catalog.mts', () => ({
   checkCatalog: () => state.task('catalog'),
 }))
-vi.mock('../../../scripts/repo/external-tools.mts', () => ({
+vi.mock('../../../scripts/external-tools.mts', () => ({
   checkExternalTools: () => state.task('external-tools'),
 }))
-vi.mock('../../../scripts/repo/schema/run.mts', () => ({
+vi.mock('../../../scripts/schema/run.mts', () => ({
   generateSchemas: (check: boolean) => state.task('schema', check),
 }))
-vi.mock('../../../scripts/repo/check/workflows.mts', () => ({
+vi.mock('../../../scripts/check/workflows.mts', () => ({
   checkInlineWorkflows: () => state.task('workflows'),
 }))
-vi.mock('../../../scripts/repo/lib/run-node.mts', () => ({
+vi.mock('../../../scripts/lib/run-node.mts', () => ({
   isMainModule: (url: string) =>
     state.main && new URL(url).pathname.endsWith(state.entry),
   runNode: state.run,
@@ -88,17 +88,17 @@ const direct = [
 for (let i = 0, length = direct.length; i < length; i += 1) {
   const [name, check] = direct[i]!
   test(`${name} runs its owning validation operation`, async () => {
-    state.entry = `/scripts/repo/${name}/check.mts`
-    const entry = `../../../scripts/repo/${name}/check.mts`
+    state.entry = `/scripts/${name}/check.mts`
+    const entry = `../../../scripts/${name}/check.mts`
     await import(entry)
     expect(state.task).toHaveBeenCalledExactlyOnceWith(
       ...(check === undefined ? [name] : [name, check]),
     )
   })
   test(`${name} help and imports avoid validation side effects`, async () => {
-    state.entry = `/scripts/repo/${name}/check.mts`
+    state.entry = `/scripts/${name}/check.mts`
     state.argv.push('--help')
-    const entry = `../../../scripts/repo/${name}/check.mts`
+    const entry = `../../../scripts/${name}/check.mts`
     await import(entry)
     vi.resetModules()
     state.main = false
@@ -109,20 +109,20 @@ for (let i = 0, length = direct.length; i < length; i += 1) {
 }
 
 test('coverage checks only run when execution evidence exists', async () => {
-  state.entry = '/scripts/repo/coverage/check.mts'
+  state.entry = '/scripts/coverage/check.mts'
   state.exists = false
-  await import('../../../scripts/repo/coverage/check.mts')
+  await import('../../../scripts/coverage/check.mts')
   expect(state.run).not.toHaveBeenCalled()
   vi.resetModules()
   state.exists = true
-  await import('../../../scripts/repo/coverage/check.mts')
+  await import('../../../scripts/coverage/check.mts')
   expect(state.run).toHaveBeenCalledExactlyOnceWith(
-    path.join(REPO_ROOT, 'scripts/repo/gen/coverage-badge.mts'),
+    path.join(REPO_ROOT, 'scripts/gen/coverage-badge.mts'),
     ['--check'],
   )
   vi.resetModules()
   state.argv.push('--help')
-  await import('../../../scripts/repo/coverage/check.mts')
+  await import('../../../scripts/coverage/check.mts')
   expect(state.run).toHaveBeenCalledOnce()
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -130,11 +130,11 @@ afterEach(() => vi.unstubAllGlobals())
 for (let i = 0, length = routes.length; i < length; i += 1) {
   const [name, target, args, options] = routes[i]!
   test(`${name} delegates to its validator in check mode`, async () => {
-    const entry = `../../../scripts/repo/${name}/check.mts`
-    state.entry = `/scripts/repo/${name}/check.mts`
+    const entry = `../../../scripts/${name}/check.mts`
+    state.entry = `/scripts/${name}/check.mts`
     await import(entry)
     const call = [
-      path.join(REPO_ROOT, 'scripts/repo', target),
+      path.join(REPO_ROOT, 'scripts', target),
       args,
       ...(options ? [options] : []),
     ]
@@ -142,8 +142,8 @@ for (let i = 0, length = routes.length; i < length; i += 1) {
   })
   test(`${name} help and library imports never start a validator`, async () => {
     process.argv.push('--help')
-    const entry = `../../../scripts/repo/${name}/check.mts`
-    state.entry = `/scripts/repo/${name}/check.mts`
+    const entry = `../../../scripts/${name}/check.mts`
+    state.entry = `/scripts/${name}/check.mts`
     await import(entry)
     expect(state.run).not.toHaveBeenCalled()
     vi.resetModules()
@@ -154,14 +154,14 @@ for (let i = 0, length = routes.length; i < length; i += 1) {
 }
 
 test('type checking uses the pinned compiler and repository config', async () => {
-  state.entry = '/scripts/repo/type/check.mts'
-  await import('../../../scripts/repo/type/check.mts')
+  state.entry = '/scripts/type/check.mts'
+  await import('../../../scripts/type/check.mts')
   expect(state.run).toHaveBeenCalledExactlyOnceWith(
     process.platform === 'win32' ? TSC_CLI_PATH : TSRS_CLI_PATH,
     ['--noEmit', '-p', TYPECHECK_CONFIG_PATH],
   )
   vi.resetModules()
   process.argv.push('--help')
-  await import('../../../scripts/repo/type/check.mts')
+  await import('../../../scripts/type/check.mts')
   expect(state.run).toHaveBeenCalledOnce()
 })

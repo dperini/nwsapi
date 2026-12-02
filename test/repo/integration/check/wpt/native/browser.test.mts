@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { expect, test } from 'vitest'
-import { nativeBrowserLauncher } from '../../../../../../scripts/repo/check/wpt/native/browser.mts'
+import { nativeBrowserLauncher } from '../../../../../../scripts/check/wpt/native/browser.mts'
 
 test('native launcher preserves inherited debugging descriptors and filters feature flags', () => {
   const launcher = nativeBrowserLauncher('/bin/bash')

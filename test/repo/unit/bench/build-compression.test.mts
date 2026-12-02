@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import os from 'node:os'
 import path from 'node:path'
 import type * as NodeFs from 'node:fs'
-import { toForwardSlashes } from '../../../../scripts/repo/lib/paths.mts'
+import { toForwardSlashes } from '../../../../scripts/lib/paths.mts'
 const { mkdtempSync, mkdirSync, writeFileSync, rmSync } =
   await vi.importActual<typeof NodeFs>('node:fs')
 const state = vi.hoisted(() => ({
@@ -26,9 +26,9 @@ vi.mock('node:fs', async original => {
     symlinkSync: () => undefined,
     existsSync: (file: string) => {
       const normalized = toForwardSlashes(file)
-      return normalized.endsWith('/scripts/repo/build/package.mts')
+      return normalized.endsWith('/scripts/build/package.mts')
         ? state.staging
-        : normalized.endsWith('/scripts/repo/build/run.mts')
+        : normalized.endsWith('/scripts/build/run.mts')
           ? !state.legacy
           : path.basename(file) !== 'missing.js'
     },
@@ -52,10 +52,10 @@ vi.mock('oxfmt', () => ({
     errors: state.formattingError ? [{ message: 'fixture' }] : [],
   }),
 }))
-vi.mock('../../../../scripts/repo/build/package.mts', () => ({
+vi.mock('../../../../scripts/build/package.mts', () => ({
   packPackage: async () => ({ filename: 'candidate.tgz', files: [1, 2] }),
 }))
-vi.mock('../../../../scripts/repo/bench/footprint/shared.mts', () => ({
+vi.mock('../../../../scripts/bench/footprint/shared.mts', () => ({
   provenance: () => ({ fixture: true }),
   sha256: () => 'fixture',
   summarize: (values: number[]) => ({ count: values.length }),
@@ -110,15 +110,15 @@ async function run() {
     `export const outputs=${JSON.stringify(state.legacy ? ['src/nwsapi.js', 'types.d.ts', 'missing.js'] : ['dist/nwsapi.js', 'types.d.ts', 'missing.js'])}`,
   )
   if (state.staging) {
-    mkdirSync(path.join(temporary, 'baseline/scripts/repo/build'), {
+    mkdirSync(path.join(temporary, 'baseline/scripts/build'), {
       recursive: true,
     })
     writeFileSync(
-      path.join(temporary, 'baseline/scripts/repo/build/package.mts'),
+      path.join(temporary, 'baseline/scripts/build/package.mts'),
       "export async function packPackage(){return {filename:'baseline.tgz',entryCount:5}}",
     )
   }
-  await import('../../../../scripts/repo/bench/build-compression.mts')
+  await import('../../../../scripts/bench/build-compression.mts')
 }
 test.each(['array', 'wrapped', 'flat', 'staged'])(
   'measures paired built artifacts and package shape %s',

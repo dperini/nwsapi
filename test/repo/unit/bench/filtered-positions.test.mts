@@ -49,7 +49,7 @@ vi.mock('node:inspector/promises', () => ({
     }
   },
 }))
-vi.mock('../../../../scripts/repo/bench/timing.mts', () => ({
+vi.mock('../../../../scripts/bench/timing.mts', () => ({
   sample: async (callback: () => void) => {
     callback()
     return { milliseconds: 2, samples: [2] }
@@ -83,7 +83,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 async function run() {
-  await import('../../../../scripts/repo/bench/filtered-positions.mts')
+  await import('../../../../scripts/bench/filtered-positions.mts')
 }
 test.each([false, true])(
   'records alternating phases and profile sample availability %s',

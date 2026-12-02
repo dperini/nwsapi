@@ -9,9 +9,9 @@ import setup, {
   inspectWptScope,
   resourceUrl,
   staticName,
-} from '../../../../../scripts/repo/check/wpt/scope.mts'
-import type * as RepoPaths from '../../../../../scripts/repo/lib/paths.mts'
-import type * as NodeRunner from '../../../../../scripts/repo/lib/run-node.mts'
+} from '../../../../../scripts/check/wpt/scope.mts'
+import type * as RepoPaths from '../../../../../scripts/lib/paths.mts'
+import type * as NodeRunner from '../../../../../scripts/lib/run-node.mts'
 
 const state = await vi.hoisted(async () => {
   const { mkdtempSync } = await import('node:fs')
@@ -22,18 +22,15 @@ const state = await vi.hoisted(async () => {
     main: false,
   }
 })
-vi.mock('../../../../../scripts/repo/lib/paths.mts', async importOriginal => ({
+vi.mock('../../../../../scripts/lib/paths.mts', async importOriginal => ({
   ...(await importOriginal<typeof RepoPaths>()),
   REPO_ROOT: state.root,
 }))
-vi.mock(
-  '../../../../../scripts/repo/lib/run-node.mts',
-  async importOriginal => ({
-    ...(await importOriginal<typeof NodeRunner>()),
-    isMainModule: (url: string) =>
-      state.main && url.endsWith('/check/wpt/scope.mts'),
-  }),
-)
+vi.mock('../../../../../scripts/lib/run-node.mts', async importOriginal => ({
+  ...(await importOriginal<typeof NodeRunner>()),
+  isMainModule: (url: string) =>
+    state.main && url.endsWith('/check/wpt/scope.mts'),
+}))
 vi.mock('../../../../../test/repo/e2e/upstream/manifest.mts', () => ({
   manifest: [
     { path: '/page.html', note: 'Fixture.' },
@@ -130,11 +127,11 @@ test('scope CLI rejects extra arguments and checks the selected default pages', 
     process.argv = ['node', 'scope.mts', '--unknown']
     vi.resetModules()
     await expect(
-      import('../../../../../scripts/repo/check/wpt/scope.mts'),
+      import('../../../../../scripts/check/wpt/scope.mts'),
     ).rejects.toThrow()
     process.argv = ['node', 'scope.mts']
     vi.resetModules()
-    await import('../../../../../scripts/repo/check/wpt/scope.mts')
+    await import('../../../../../scripts/check/wpt/scope.mts')
   } finally {
     process.argv = argv
     state.main = false

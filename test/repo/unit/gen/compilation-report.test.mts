@@ -10,7 +10,7 @@ vi.mock('node:fs', async original => ({
 
 test('compilation report renders recorded operations and both timing cohorts', async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {})
-  await import('../../../../scripts/repo/gen/compilation-report.mts')
+  await import('../../../../scripts/gen/compilation-report.mts')
   expect(write).toHaveBeenCalledOnce()
   const [url, html] = write.mock.calls[0]!
   expect(url.pathname).toMatch(/compilation-report\.html$/)

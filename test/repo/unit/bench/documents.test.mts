@@ -7,7 +7,7 @@ import {
   components,
   documentation,
   mixed,
-} from '../../../../scripts/repo/bench/documents.mts'
+} from '../../../../scripts/bench/documents.mts'
 
 test('benchmark document families contain representative selectors and component relationships', () => {
   assert.deepEqual(Object.keys(DOCUMENTS), [

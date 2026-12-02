@@ -11,7 +11,7 @@ vi.mock('node:fs', () => ({
   readFileSync: state.read,
   writeFileSync: state.write,
 }))
-vi.mock('../../../../../scripts/repo/bench/charts.mts', () => ({
+vi.mock('../../../../../scripts/bench/charts.mts', () => ({
   escapeText: (value: string) => value,
 }))
 
@@ -25,7 +25,7 @@ test('survey rendering connects section navigation, repository references and sc
   const original = process.argv
   try {
     process.argv = [original[0]!, 'report.mts']
-    await import('../../../../../scripts/repo/bench/survey/report.mts')
+    await import('../../../../../scripts/bench/survey/report.mts')
     const document = new JSDOM(state.write.mock.calls[0]![1]).window.document
     assert.equal(document.querySelector('h2')!.id, 'one-two')
     assert.equal(
@@ -50,7 +50,7 @@ test('survey rendering connects section navigation, repository references and sc
     vi.spyOn(console, 'log').mockImplementation(() => {})
     vi.resetModules()
     process.argv = [original[0]!, 'report.mts', '--help']
-    await import('../../../../../scripts/repo/bench/survey/report.mts')
+    await import('../../../../../scripts/bench/survey/report.mts')
     assert.equal(state.write.mock.calls.length, 1)
   } finally {
     process.argv = original

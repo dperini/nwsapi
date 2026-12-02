@@ -79,11 +79,11 @@ The classifier does not evaluate upstream tests during replay. Unknown source fo
 
 The generated [summary](../../../assets/repo/bench/wpt-native-summary.json) records the pins, measured duration, category totals, input hashes, and inference fingerprint. The [support pool](../../../assets/repo/bench/wpt-native-support.json) records the exact case names and their selector requirements. The [category report](../../../assets/repo/bench/wpt-native-categories.json) accounts for the complete passing pool by page, with source evidence. Raw browser events and the full native report stay in the temporary artifact directory.
 
-The [documentation generator](../../../scripts/repo/gen/wpt-native-summary.mts) refreshes the summary from recorded data. Prose changes do not invalidate native results.
+The [documentation generator](../../../scripts/gen/wpt-native-summary.mts) refreshes the summary from recorded data. Prose changes do not invalidate native results.
 
-The [contract check](../../../scripts/repo/wpt/native/contract/check.mts) runs as part of `pnpm run check`. It rejects unresolved cases, unknown categories, incomplete totals, an empty support pool, altered generated artifacts, and stale browser, WPT, inference, or dependency inputs. Category totals must account for every qualified native pass exactly once. Eligible totals must match the support case count. The writer refuses to replace the tracked contract while any scope decision remains unresolved. Replay also refuses to finalize when the current discovery contains URLs absent from the recorded execution plans. Regression tests read pinned WPT fixtures for method aliases, transformed collections, direction helpers, and syntax acceptance. These prevent a zero-unresolved total from hiding known selector cases in other categories.
+The [contract check](../../../scripts/wpt/native/contract/check.mts) runs as part of `pnpm run check`. It rejects unresolved cases, unknown categories, incomplete totals, an empty support pool, altered generated artifacts, and stale browser, WPT, inference, or dependency inputs. Category totals must account for every qualified native pass exactly once. Eligible totals must match the support case count. The writer refuses to replace the tracked contract while any scope decision remains unresolved. Replay also refuses to finalize when the current discovery contains URLs absent from the recorded execution plans. Regression tests read pinned WPT fixtures for method aliases, transformed collections, direction helpers, and syntax acceptance. These prevent a zero-unresolved total from hiding known selector cases in other categories.
 
-After `pnpm run update` installs dependencies, [the native updater](../../../scripts/repo/wpt/native/update.mts) checks this contract. It resumes available reports only when both pins match. Without matching reports, it starts a fresh candidate run. New candidate URLs run before their reports are combined. When every candidate already has a recorded result, only classification runs. An unresolved new case fails finalization and leaves the previous tracked contract intact. Update the inference rule and its regression test, then replay the saved run. Review the generated support-pool diff alongside the source evidence before committing it.
+After `pnpm run update` installs dependencies, [the native updater](../../../scripts/wpt/native/update.mts) checks this contract. It resumes available reports only when both pins match. Without matching reports, it starts a fresh candidate run. New candidate URLs run before their reports are combined. When every candidate already has a recorded result, only classification runs. An unresolved new case fails finalization and leaves the previous tracked contract intact. Update the inference rule and its regression test, then replay the saved run. Review the generated support-pool diff alongside the source evidence before committing it.
 
 ## Selector grammar coverage
 
@@ -118,7 +118,7 @@ This is a full source inventory and an expanded selector suite. It is not a clai
 
 Run `pnpm run update` to resolve the latest published WPT release and pin its tag to an exact commit. The update refreshes the Git tree hash, sparse checkout, full source inventory, and candidate inventory before dependency installation runs its setup hook. `pnpm run update --check` reports the latest release without changing the checkout. WPT releases are selected when the command runs, independently of the npm dependency maturity delay. A failed release lookup stops the update rather than falling back to a moving branch.
 
-For a WPT-only update, run `node scripts/repo/wpt/update.mts`. The current release is [`merge_pr_62589`](https://github.com/web-platform-tests/wpt/releases/tag/merge_pr_62589), which resolves to `fd983776a7cd19ebcda7a2bcb69c74330ee5d8c9`.
+For a WPT-only update, run `node scripts/wpt/update.mts`. The current release is [`merge_pr_62589`](https://github.com/web-platform-tests/wpt/releases/tag/merge_pr_62589), which resolves to `fd983776a7cd19ebcda7a2bcb69c74330ee5d8c9`.
 
 To rebuild inventories for an already pinned checkout, run:
 
@@ -133,7 +133,7 @@ The first command downloads the pinned archive under `os.tmpdir()`, scans it, an
 pnpm run wpt-inventory:check --source /path/to/full/wpt --write
 ```
 
-Review the inventory diff, new helper calls, unparsed scripts, and changed candidate assertions. Update the manifest or document exclusions. Update sparse paths in `.gitmodules` when admitted pages need new directories. For an existing checkout, apply them with `node scripts/repo/git/partial/submodule.mts restore-sparse upstream/wpt`. For a missing checkout, run `pnpm run upstream:clone`. Run modern and legacy WPT and regenerate the tracked summary as described in [upstream testing](upstream.md).
+Review the inventory diff, new helper calls, unparsed scripts, and changed candidate assertions. Update the manifest or document exclusions. Update sparse paths in `.gitmodules` when admitted pages need new directories. For an existing checkout, apply them with `node scripts/git/partial/submodule.mts restore-sparse upstream/wpt`. For a missing checkout, run `pnpm run upstream:clone`. Run modern and legacy WPT and regenerate the tracked summary as described in [upstream testing](upstream.md).
 
 Normal setup only checks the recorded revision and sparse candidate inventory. It does not download or parse the full WPT tree on every install. A new pin fails that check until the full inventory is regenerated and reviewed.
 

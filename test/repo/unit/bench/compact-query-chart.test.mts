@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
 import { test } from 'vitest'
-import { compactQueryChart } from '../../../../scripts/repo/bench/compact-query-chart.mts'
-import type { QueryChartOptions } from '../../../../scripts/repo/bench/query-chart.mts'
+import { compactQueryChart } from '../../../../scripts/bench/compact-query-chart.mts'
+import type { QueryChartOptions } from '../../../../scripts/bench/query-chart.mts'
 
 test('compact query chart shares one log scale for exactly four highlighted queries', () => {
   const rows: QueryChartOptions['rows'] = Array.from(

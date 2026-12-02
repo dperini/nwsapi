@@ -4,8 +4,8 @@ import {
   canStartTui,
   launchTui,
   selectTuiRuntime,
-} from '../../../../../scripts/repo/cli/ui/launcher.mts'
-import type { TuiRuntime } from '../../../../../scripts/repo/cli/ui/launcher.mts'
+} from '../../../../../scripts/cli/ui/launcher.mts'
+import type { TuiRuntime } from '../../../../../scripts/cli/ui/launcher.mts'
 
 function preflight(overrides: Record<string, unknown> = {}) {
   return {

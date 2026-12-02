@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, test } from 'vitest'
-import { acquireSessionLock } from '../../../../../scripts/repo/test/voiceover/lock.mts'
+import { acquireSessionLock } from '../../../../../scripts/test/voiceover/lock.mts'
 
 const temporaryRoots: string[] = []
 

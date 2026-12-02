@@ -18,7 +18,7 @@ vi.mock('node:module', () => ({
     },
   }),
 }))
-import { inspectSelector } from '../../../scripts/repo/compile.mts'
+import { inspectSelector } from '../../../scripts/compile.mts'
 beforeEach(() => {
   state.compile.mockReset()
   state.configure.mockClear()

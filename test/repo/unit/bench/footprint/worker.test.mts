@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test, vi } from 'vitest'
-import type * as Shared from '../../../../../scripts/repo/bench/footprint/shared.mts'
+import type * as Shared from '../../../../../scripts/bench/footprint/shared.mts'
 const state = vi.hoisted(() => ({ failure: '', heap: 0 }))
 function select(selector: string, document: Document) {
   const nodes = Array.from(document.querySelectorAll(selector))
@@ -14,7 +14,7 @@ vi.mock('../../../../../dist/nwsapi.js', () => ({
   default: () => ({ select }),
 }))
 vi.mock(
-  '../../../../../scripts/repo/bench/footprint/shared.mts',
+  '../../../../../scripts/bench/footprint/shared.mts',
   async importOriginal => {
     const actual = await importOriginal<typeof Shared>()
     return {
@@ -43,7 +43,7 @@ test('footprint worker keeps warmup separate and measures retained factories and
   const load = async (args: string[]) => {
     vi.resetModules()
     process.argv = [original[0]!, 'worker.mts', ...args]
-    await import('../../../../../scripts/repo/bench/footprint/worker.mts')
+    await import('../../../../../scripts/bench/footprint/worker.mts')
   }
   try {
     vi.stubGlobal('gc', undefined)

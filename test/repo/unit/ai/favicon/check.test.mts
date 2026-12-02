@@ -1,9 +1,9 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({ generate: vi.fn(), main: true }))
-vi.mock('../../../../../scripts/repo/gen/ai/favicon.mts', () => ({
+vi.mock('../../../../../scripts/gen/ai/favicon.mts', () => ({
   generateAgentFavicon: mocks.generate,
 }))
-vi.mock('../../../../../scripts/repo/lib/run-node.mts', () => ({
+vi.mock('../../../../../scripts/lib/run-node.mts', () => ({
   isMainModule: () => mocks.main,
 }))
 beforeEach(() => {
@@ -21,7 +21,7 @@ test.each([
   process.argv = ['node', 'check.mts', ...args]
   vi.spyOn(console, 'log').mockImplementation(() => {})
   try {
-    await import('../../../../../scripts/repo/ai/favicon/check.mts')
+    await import('../../../../../scripts/ai/favicon/check.mts')
     expect(mocks.generate).toHaveBeenCalledTimes(checks)
     if (checks) {
       expect(mocks.generate).toHaveBeenCalledWith(true)

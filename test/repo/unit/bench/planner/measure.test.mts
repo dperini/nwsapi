@@ -1,28 +1,28 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { JSDOM } from 'jsdom'
 import { compileFunction } from 'node:vm'
-import type { Fixture } from '../../../../../scripts/repo/bench/planner/fixtures.mts'
+import type { Fixture } from '../../../../../scripts/bench/planner/fixtures.mts'
 const state = vi.hoisted(() => ({
   close: vi.fn(),
   isolated: true,
   skipFactories: false,
   sources: [] as string[],
 }))
-vi.mock('../../../../../scripts/repo/browser.mts', () => ({
+vi.mock('../../../../../scripts/browser.mts', () => ({
   browserLaunchOptions: () => ({}),
 }))
-vi.mock('../../../../../scripts/repo/bench/compare/timing.mts', () => ({
+vi.mock('../../../../../scripts/bench/compare/timing.mts', () => ({
   compareTiming: async (queries: Array<() => unknown>) =>
     queries.map(query => {
       query()
       return [{ p50Ns: 10, calls: 1 }]
     }),
 }))
-vi.mock('../../../../../scripts/repo/bench/footprint/shared.mts', () => ({
+vi.mock('../../../../../scripts/bench/footprint/shared.mts', () => ({
   median: (values: number[]) => values[0],
   sha256: () => 'hash',
 }))
-vi.mock('../../../../../scripts/repo/bench/planner/variants.mts', () => ({
+vi.mock('../../../../../scripts/bench/planner/variants.mts', () => ({
   probeSource: () =>
     'module.exports=()=>({select:()=>[]});module.exports.probes=()=>0',
 }))
@@ -85,7 +85,7 @@ afterEach(() => {
 })
 async function module() {
   const result =
-    await import('../../../../../scripts/repo/bench/planner/measure.mts')
+    await import('../../../../../scripts/bench/planner/measure.mts')
   result.settings.rounds = 2
   result.settings.milliseconds = 1
   result.settings.batch = 2

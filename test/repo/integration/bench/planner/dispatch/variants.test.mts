@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { JSDOM } from 'jsdom'
 import { expect, test } from 'vitest'
-import { compileProbe } from '../../../../../../scripts/repo/bench/planner/has/evidence.mts'
+import { compileProbe } from '../../../../../../scripts/bench/planner/has/evidence.mts'
 import {
   fixtures,
   split,
-} from '../../../../../../scripts/repo/bench/planner/dispatch/fixtures.mts'
-import { dispatchBundle } from '../../../../../../scripts/repo/bench/planner/dispatch/variants.mts'
+} from '../../../../../../scripts/bench/planner/dispatch/fixtures.mts'
+import { dispatchBundle } from '../../../../../../scripts/bench/planner/dispatch/variants.mts'
 
 const baseline = readFileSync(
   new URL('../../../../../../dist/nwsapi.js', import.meta.url),

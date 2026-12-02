@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
-import { TASKS } from '../../../../scripts/repo/develop/actions.mts'
-import { taskResult } from '../../../../scripts/repo/develop/execute.mts'
+import { TASKS } from '../../../../scripts/develop/actions.mts'
+import { taskResult } from '../../../../scripts/develop/execute.mts'
 
 test.each([
   { code: 0, signal: null, status: 'completed', exitCode: 0 },

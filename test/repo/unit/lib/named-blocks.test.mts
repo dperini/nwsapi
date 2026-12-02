@@ -3,7 +3,7 @@ import {
   findBlocksByTag,
   parseNamedBlocks,
   scanMarkers,
-} from '../../../../scripts/repo/lib/named-blocks.mts'
+} from '../../../../scripts/lib/named-blocks.mts'
 
 test('extracts balanced nested tags with line positions and case-insensitive names', () => {
   const text =

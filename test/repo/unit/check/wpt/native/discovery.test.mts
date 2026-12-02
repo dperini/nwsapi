@@ -5,7 +5,7 @@ import { expect, test, vi } from 'vitest'
 import {
   discoveryMetadata,
   discoverNative,
-} from '../../../../../../scripts/repo/check/wpt/native/discovery.mts'
+} from '../../../../../../scripts/check/wpt/native/discovery.mts'
 
 vi.mock('node:child_process', () => ({
   execFileSync: vi.fn((_command: string, args: string[]) =>

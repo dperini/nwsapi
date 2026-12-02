@@ -11,7 +11,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { JSDOM } from 'jsdom'
 import { test } from 'vitest'
-import { reportAdaptive } from '../../../../../../scripts/repo/bench/planner/adaptive/report.mts'
+import { reportAdaptive } from '../../../../../../scripts/bench/planner/adaptive/report.mts'
 
 test('adaptive reports derive complete query and inference comparisons from recorded inputs', () => {
   const directory = mkdtempSync(
@@ -108,9 +108,7 @@ test('adaptive reports derive complete query and inference comparisons from reco
         integrated: { cases: 2, passes: false },
       },
     })
-    const script = path.resolve(
-      'scripts/repo/bench/planner/adaptive/report.mts',
-    )
+    const script = path.resolve('scripts/bench/planner/adaptive/report.mts')
     assert.equal(spawnSync(process.execPath, [script, '--help']).status, 0)
     assert.equal(spawnSync(process.execPath, [script]).status, 1)
     assert.equal(

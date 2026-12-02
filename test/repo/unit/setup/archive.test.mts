@@ -21,8 +21,8 @@ import {
   matchesArchive,
   treeDigest,
   reconcileTree,
-} from '../../../../scripts/repo/setup/archive.mts'
-import { resolvePowerShell } from '../../../../scripts/repo/setup/prerequisites.mts'
+} from '../../../../scripts/setup/archive.mts'
+import { resolvePowerShell } from '../../../../scripts/setup/prerequisites.mts'
 
 test('file contents cannot impersonate another entry in an installed tree', () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-tool-tree-'))

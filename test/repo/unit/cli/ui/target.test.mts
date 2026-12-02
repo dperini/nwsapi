@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { currentOpenTuiTarget } from '../../../../../scripts/repo/cli/ui/target.mts'
+import { currentOpenTuiTarget } from '../../../../../scripts/cli/ui/target.mts'
 
 test('Linux target detection selects glibc, musl or an explicit override', () => {
   const report = (glibcVersionRuntime?: string) =>

@@ -10,7 +10,7 @@ import {
 } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { normalizePath } from '../../../../../scripts/repo/lib/paths.mts'
+import { normalizePath } from '../../../../../scripts/lib/paths.mts'
 import type * as ChildProcess from 'node:child_process'
 import type * as FileSystem from 'node:fs'
 
@@ -42,13 +42,12 @@ vi.mock('node:child_process', async importOriginal => {
   return { ...actual, spawnSync: spies.spawnSync }
 })
 
-vi.mock('../../../../../scripts/repo/lib/run-node.mts', () => ({
+vi.mock('../../../../../scripts/lib/run-node.mts', () => ({
   isMainModule: () => false,
 }))
 
 test('importing the proof exposes callable helpers without starting work', async () => {
-  const proof =
-    await import('../../../../../scripts/repo/build/native/proof.mts')
+  const proof = await import('../../../../../scripts/build/native/proof.mts')
 
   expect(proof.runNativeProof).toBeTypeOf('function')
   expect(proof.runTuiProof).toBeTypeOf('function')
@@ -63,7 +62,7 @@ test('importing the proof exposes callable helpers without starting work', async
 
 test('proof arguments require an explicit local CLI and native template', async () => {
   const { parseNativeProofArguments } =
-    await import('../../../../../scripts/repo/build/native/proof.mts')
+    await import('../../../../../scripts/build/native/proof.mts')
 
   expect(() => parseNativeProofArguments([])).toThrow(
     '--abi-executable <path> and --ffi-template <path>',
@@ -92,7 +91,7 @@ test('proof arguments require an explicit local CLI and native template', async 
 
 test('proof paths preserve the supplied CLI and template without a download step', async () => {
   const { createProofPaths } =
-    await import('../../../../../scripts/repo/build/native/proof.mts')
+    await import('../../../../../scripts/build/native/proof.mts')
   const root = path.resolve('/checkout')
   const paths = createProofPaths({
     root,
@@ -122,7 +121,7 @@ test('proof paths preserve the supplied CLI and template without a download step
 
 test('cache poisoning rejects source paths outside the owned temporary directory', async () => {
   const { verifyCarrierCache } =
-    await import('../../../../../scripts/repo/build/native/proof.mts')
+    await import('../../../../../scripts/build/native/proof.mts')
   const temporaryDirectory = await mkdtemp(
     path.join(os.tmpdir(), 'nwsapi-cache-proof-'),
   )
@@ -156,7 +155,7 @@ test('cache poisoning rejects source paths outside the owned temporary directory
 
 test('cache validation rejects symlinks inside the owned temporary directory', async () => {
   const { validateOwnedCachePath } =
-    await import('../../../../../scripts/repo/build/native/proof.mts')
+    await import('../../../../../scripts/build/native/proof.mts')
   const temporaryDirectory = await mkdtemp(
     path.join(os.tmpdir(), 'nwsapi-cache-proof-'),
   )

@@ -1,9 +1,9 @@
 import { expect, test, vi } from 'vitest'
 const inspect = vi.hoisted(() => vi.fn(async () => 'resolver'))
-vi.mock('../../../scripts/repo/compile.mts', () => ({
+vi.mock('../../../scripts/compile.mts', () => ({
   inspectSelector: inspect,
 }))
-import { runCli } from '../../../scripts/repo/cli.mts'
+import { runCli } from '../../../scripts/cli.mts'
 test.each([[], ['--help'], ['-h'], ['compile', '--help']])(
   'help succeeds without compilation %#',
   async (...args) => {

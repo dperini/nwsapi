@@ -57,7 +57,7 @@ vi.mock('node:inspector/promises', () => ({
   },
 }))
 vi.mock('node:timers/promises', () => ({ setImmediate: async () => {} }))
-import { profileAncestorMemory } from '../../../../../scripts/repo/bench/ancestor/memory.mts'
+import { profileAncestorMemory } from '../../../../../scripts/bench/ancestor/memory.mts'
 
 test('ancestor profiler rotates candidates and aggregates duplicate allocation sites outside query work', async () => {
   let heap = 0

@@ -15,7 +15,7 @@ import {
   loadPreferenceSnapshot,
   preferencePaths,
   restorePreferenceSnapshot,
-} from '../../../../../scripts/repo/test/voiceover/snapshot.mts'
+} from '../../../../../scripts/test/voiceover/snapshot.mts'
 
 const temporaryRoots: string[] = []
 

@@ -1,6 +1,6 @@
 # Test layout
 
-Keep tests owned by the repository under `test/repo/`. Wheelhouse distributes shared runners under `scripts/fleet/` and shared setup and helpers under `test/fleet/`. A test of fleet tooling still belongs to the repository that owns the test. The [test ownership rules](../agents.md/test-layout.md) define this boundary.
+Keep tests owned by the repository under `test/repo/`. Wheelhouse distributes shared runners under `scripts/` and shared setup and helpers under `test/fleet/`. A test of fleet tooling still belongs to the repository that owns the test. The [test ownership rules](../agents.md/test-layout.md) define this boundary.
 
 ## Choose a directory
 

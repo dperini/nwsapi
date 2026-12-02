@@ -11,7 +11,7 @@ import path from 'node:path'
 import manifest from '../../../../package.json' with { type: 'json' }
 import { parse as parseYaml } from 'yaml'
 import { afterEach, expect, test, vi } from 'vitest'
-import { runJsdomCommand } from '../../../../scripts/repo/cli/jsdom.mts'
+import { runJsdomCommand } from '../../../../scripts/cli/jsdom.mts'
 
 type TestPackage = Record<string, unknown> & {
   dependencies?: Record<string, string>

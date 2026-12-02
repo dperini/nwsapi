@@ -7,7 +7,7 @@ vi.mock('node:fs', async original => ({
   ...(await original<typeof Fs>()),
   writeFileSync: mocks.write,
 }))
-vi.mock('../../../../scripts/repo/gen/chart-references.mts', () => ({
+vi.mock('../../../../scripts/gen/chart-references.mts', () => ({
   refreshChartReferences: mocks.refresh,
 }))
 beforeEach(() => {
@@ -16,7 +16,7 @@ beforeEach(() => {
 })
 
 test('creates accessible charts with finite measurements and zero-based scales', async () => {
-  await import('../../../../scripts/repo/gen/footprint-charts.mts')
+  await import('../../../../scripts/gen/footprint-charts.mts')
   expect(mocks.write).toHaveBeenCalledTimes(2)
   for (let i = 0, length = mocks.write.mock.calls.length; i < length; i += 1) {
     const [url, svg] = mocks.write.mock.calls[i]!
@@ -56,7 +56,7 @@ test.each(['runtime', 'measurement'])(
       },
     }))
     await expect(
-      import('../../../../scripts/repo/gen/footprint-charts.mts'),
+      import('../../../../scripts/gen/footprint-charts.mts'),
     ).rejects.toThrow()
     expect(mocks.write).not.toHaveBeenCalled()
     vi.doUnmock('node:fs')

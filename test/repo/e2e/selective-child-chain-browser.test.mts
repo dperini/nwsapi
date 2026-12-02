@@ -1,4 +1,4 @@
-import { browserLaunchOptions } from '../../../scripts/repo/browser.mts'
+import { browserLaunchOptions } from '../../../scripts/browser.mts'
 import fs from 'node:fs'
 import { JSDOM } from 'jsdom'
 import { chromium } from '@playwright/test'

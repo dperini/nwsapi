@@ -12,7 +12,7 @@ vi.mock('node:fs', async () => ({
   ...(await vi.importActual<typeof Fs>('node:fs')),
   writeFileSync: state.write,
 }))
-vi.mock('../../../../scripts/repo/browser.mts', () => ({
+vi.mock('../../../../scripts/browser.mts', () => ({
   browserLaunchOptions: () => ({}),
 }))
 vi.mock('@playwright/test', () => ({
@@ -73,7 +73,7 @@ afterEach(() => {
   state.windows.forEach(window => window.close())
 })
 test('fieldset probe records disabled controls and first-legend validity', async () => {
-  await import('../../../../scripts/repo/bench/fieldset-validity.mts')
+  await import('../../../../scripts/bench/fieldset-validity.mts')
   const report = JSON.parse(state.write.mock.calls[0]![1] as string)
   expect(report.jsdom.map((row: { engine: string[] }) => row.engine)).toEqual([
     ['filled', 'empty'],
@@ -101,7 +101,7 @@ test.each(['native', 'engine'])(
   async mode => {
     state.mode = mode
     await expect(
-      import('../../../../scripts/repo/bench/fieldset-validity.mts'),
+      import('../../../../scripts/bench/fieldset-validity.mts'),
     ).rejects.toThrow()
     expect(state.close).toHaveBeenCalledOnce()
     expect(state.write).not.toHaveBeenCalled()

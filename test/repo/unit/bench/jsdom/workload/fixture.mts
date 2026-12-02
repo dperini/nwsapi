@@ -226,7 +226,7 @@ export async function invoke(args: string[]) {
   const argv = process.argv
   process.argv = [argv[0]!, '/jsdom/workload.mts', ...args]
   try {
-    return await import('../../../../../../scripts/repo/bench/jsdom/workload.mts')
+    return await import('../../../../../../scripts/bench/jsdom/workload.mts')
   } finally {
     process.argv = argv
   }

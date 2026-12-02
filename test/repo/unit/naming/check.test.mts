@@ -1,10 +1,10 @@
 import { expect, test, vi } from 'vitest'
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import type * as RepoPaths from '../../../../scripts/repo/lib/paths.mts'
-import type * as NodeRunner from '../../../../scripts/repo/lib/run-node.mts'
+import type * as RepoPaths from '../../../../scripts/lib/paths.mts'
+import type * as NodeRunner from '../../../../scripts/lib/run-node.mts'
 
-import { checkNaming } from '../../../../scripts/repo/naming/check.mts'
+import { checkNaming } from '../../../../scripts/naming/check.mts'
 
 const state = await vi.hoisted(async () => {
   const { mkdtempSync } = await import('node:fs')
@@ -15,13 +15,13 @@ const state = await vi.hoisted(async () => {
     main: false,
   }
 })
-vi.mock('../../../../scripts/repo/lib/paths.mts', async importOriginal => ({
+vi.mock('../../../../scripts/lib/paths.mts', async importOriginal => ({
   ...(await importOriginal<typeof RepoPaths>()),
   REPO_ROOT: state.root,
   SOURCE_DIR: path.join(state.root, 'src'),
-  REPO_SCRIPT_DIR: path.join(state.root, 'scripts/repo'),
+  REPO_SCRIPT_DIR: path.join(state.root, 'scripts'),
 }))
-vi.mock('../../../../scripts/repo/lib/run-node.mts', async importOriginal => ({
+vi.mock('../../../../scripts/lib/run-node.mts', async importOriginal => ({
   ...(await importOriginal<typeof NodeRunner>()),
   isMainModule: (url: string) =>
     state.main && url.endsWith('/naming/check.mts'),
@@ -30,15 +30,15 @@ vi.mock('../../../../scripts/repo/lib/run-node.mts', async importOriginal => ({
 test('default naming discovery visits nested source and script trees and ignores symlinks', async t => {
   t.onTestFinished(() => rmSync(state.root, { recursive: true, force: true }))
   mkdirSync(path.join(state.root, 'src/core/compile'), { recursive: true })
-  mkdirSync(path.join(state.root, 'scripts/repo/tool'), { recursive: true })
+  mkdirSync(path.join(state.root, 'scripts/tool'), { recursive: true })
   writeFileSync(path.join(state.root, 'src/core/compile/display.mts'), '')
-  writeFileSync(path.join(state.root, 'scripts/repo/tool/run.mts'), '')
+  writeFileSync(path.join(state.root, 'scripts/tool/run.mts'), '')
   symlinkSync('core', path.join(state.root, 'src/ignored'))
   expect(() => checkNaming()).not.toThrow()
   state.main = true
   try {
     vi.resetModules()
-    await import('../../../../scripts/repo/naming/check.mts')
+    await import('../../../../scripts/naming/check.mts')
   } finally {
     state.main = false
   }
@@ -95,9 +95,9 @@ test('rejects internal declaration files', () => {
 test('rejects an ungrouped repository script family', () => {
   expect(() =>
     checkNaming([
-      'scripts/repo/bench/query-browser.mts',
-      'scripts/repo/bench/query-memory.mts',
-      'scripts/repo/bench/query-timing.mts',
+      'scripts/bench/query-browser.mts',
+      'scripts/bench/query-memory.mts',
+      'scripts/bench/query-timing.mts',
     ]),
   ).toThrow()
 })

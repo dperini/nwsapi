@@ -3,7 +3,7 @@ import {
   lintConfigPath,
   OXLINT_CI_CONFIG,
   OXLINT_CONFIG,
-} from '../../../../scripts/repo/lint/config.mts'
+} from '../../../../scripts/lint/config.mts'
 
 test('lint stays strict unless CI explicitly allows warnings', () => {
   expect(lintConfigPath({})).toBe(OXLINT_CONFIG)

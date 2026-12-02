@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 import {
   isSvgOptimized,
   optimiseSvg,
-} from '../../../../scripts/repo/gen/svg-optimize.mts'
+} from '../../../../scripts/gen/svg-optimize.mts'
 
 test('optimization preserves IDs, gradients and transforms while cleaning metadata', () => {
   const source =

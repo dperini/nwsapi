@@ -1,3 +1,3 @@
-import { disableTestNetwork } from '../../../../scripts/repo/test/network/run.mts'
+import { disableTestNetwork } from '../../../../scripts/test/network/run.mts'
 
 disableTestNetwork()

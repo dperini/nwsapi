@@ -10,13 +10,13 @@ import {
 } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { toForwardSlashes } from '../../../../scripts/repo/lib/paths.mts'
+import { toForwardSlashes } from '../../../../scripts/lib/paths.mts'
 import { allPackageFiles } from '../../../../.config/build.config.mts'
 import {
   checkPackageManifest,
   packageLayout,
-} from '../../../../scripts/repo/build/manifest.mts'
-vi.mock('../../../../scripts/repo/cli/ui/assets.mts', () => ({
+} from '../../../../scripts/build/manifest.mts'
+vi.mock('../../../../scripts/cli/ui/assets.mts', () => ({
   copyOpenTuiAssets: vi.fn(),
   currentOpenTuiTarget: vi.fn(() => ({ platform: 'darwin', arch: 'arm64' })),
 }))
@@ -24,7 +24,7 @@ vi.mock('../../../../scripts/repo/cli/ui/assets.mts', () => ({
 import {
   packPackage,
   stagePackage,
-} from '../../../../scripts/repo/build/package.mts'
+} from '../../../../scripts/build/package.mts'
 
 test('staging and the real tarball contain only explicitly allowed files', async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-package-test-'))

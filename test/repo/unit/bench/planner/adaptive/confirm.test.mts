@@ -59,24 +59,21 @@ vi.mock('node:fs', () => ({
     return 'export function adaptiveChoice(){return true}'
   },
 }))
-vi.mock('../../../../../../scripts/repo/lib/run-node.mts', () => ({
+vi.mock('../../../../../../scripts/lib/run-node.mts', () => ({
   isMainModule: (url: string) =>
     state.main && url.endsWith('/adaptive/confirm.mts'),
 }))
-vi.mock('../../../../../../scripts/repo/bench/footprint/shared.mts', () => ({
+vi.mock('../../../../../../scripts/bench/footprint/shared.mts', () => ({
   provenance: () => ({ jsdom: 'fixture' }),
   sha256: () => 'hash',
 }))
-vi.mock(
-  '../../../../../../scripts/repo/bench/planner/has/variants.mts',
-  () => ({
-    baselinePath: () => '/fixture/baseline',
-  }),
-)
-vi.mock('../../../../../../scripts/repo/bench/planner/has/power.mts', () => ({
+vi.mock('../../../../../../scripts/bench/planner/has/variants.mts', () => ({
+  baselinePath: () => '/fixture/baseline',
+}))
+vi.mock('../../../../../../scripts/bench/planner/has/power.mts', () => ({
   checkedPower: () => 'AC',
 }))
-vi.mock('../../../../../../scripts/repo/bench/planner/measure.mts', () => ({
+vi.mock('../../../../../../scripts/bench/planner/measure.mts', () => ({
   settings: state.settings,
   measureBrowser: async (...args: unknown[]) => ({
     rows: await state.measure(...args),
@@ -85,7 +82,7 @@ vi.mock('../../../../../../scripts/repo/bench/planner/measure.mts', () => ({
   measureJsdom: state.measure,
 }))
 vi.mock(
-  '../../../../../../scripts/repo/bench/planner/adaptive/variants.mts',
+  '../../../../../../scripts/bench/planner/adaptive/variants.mts',
   () => ({
     adaptiveBundle: () => 'bundle',
   }),
@@ -123,7 +120,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 async function module() {
-  return import('../../../../../../scripts/repo/bench/planner/adaptive/confirm.mts')
+  return import('../../../../../../scripts/bench/planner/adaptive/confirm.mts')
 }
 test.each([false, true])(
   'confirms validated parity and frozen measurements repeat %s',

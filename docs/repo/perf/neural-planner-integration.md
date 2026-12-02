@@ -26,8 +26,8 @@ The committed PyTorch model assets live in `assets/repo/pytorch/model/`.
 - `assets/repo/pytorch/model/jsdom.generated.mjs`
 
 The JavaScript export headers identify
-`scripts/repo/pytorch/dispatch_train.py` as their generator. The TypeScript
-entry point `scripts/repo/pytorch/dispatch-train.mts` invokes that PyTorch
+`scripts/pytorch/dispatch_train.py` as their generator. The TypeScript
+entry point `scripts/pytorch/dispatch-train.mts` invokes that PyTorch
 trainer through the pinned Python environment. Run
 `pnpm run gen:has-route-decision` to emit
 `src/core/select/has/route-decision.generated.mts`. The runtime imports that

@@ -1,4 +1,4 @@
-import type * as Shared from '../../../../../scripts/repo/bench/footprint/shared.mts'
+import type * as Shared from '../../../../../scripts/bench/footprint/shared.mts'
 import { beforeEach, expect, test, vi } from 'vitest'
 const state = vi.hoisted(() => ({
   exists: false,
@@ -26,10 +26,10 @@ vi.mock('@playwright/test', () => ({
     launch: async () => ({ version: () => 'fixture', close: state.close }),
   },
 }))
-vi.mock('../../../../../scripts/repo/browser.mts', () => ({
+vi.mock('../../../../../scripts/browser.mts', () => ({
   browserLaunchOptions: () => ({}),
 }))
-vi.mock('../../../../../scripts/repo/bench/documents.mts', () => ({
+vi.mock('../../../../../scripts/bench/documents.mts', () => ({
   DOCUMENTS: {
     components: { html: () => '<main/>' },
     documentation: { html: () => '<article/>' },
@@ -37,19 +37,19 @@ vi.mock('../../../../../scripts/repo/bench/documents.mts', () => ({
     mixed: { html: () => '<main id="query-root"><button/></main>' },
   },
 }))
-vi.mock('../../../../../scripts/repo/bench/native/host.mts', () => ({
+vi.mock('../../../../../scripts/bench/native/host.mts', () => ({
   nativeSources: async () => ({ competitorBundleSha256: 'bundle' }),
   nativePage: async () => ({ close: state.pageClose }),
 }))
-vi.mock('../../../../../scripts/repo/bench/native/timing.mts', () => ({
+vi.mock('../../../../../scripts/bench/native/timing.mts', () => ({
   nativeTiming: state.timing,
 }))
-vi.mock('../../../../../scripts/repo/bench/planner/has/power.mts', () => ({
+vi.mock('../../../../../scripts/bench/planner/has/power.mts', () => ({
   checkedPower: () => ({ source: 'fixture' }),
 }))
-vi.mock('../../../../../scripts/repo/bench/footprint/shared.mts', async () => ({
+vi.mock('../../../../../scripts/bench/footprint/shared.mts', async () => ({
   ...(await vi.importActual<typeof Shared>(
-    '../../../../../scripts/repo/bench/footprint/shared.mts',
+    '../../../../../scripts/bench/footprint/shared.mts',
   )),
   provenance: () => ({
     candidateVersion: '3',
@@ -74,7 +74,7 @@ async function invoke(args: string[]) {
   const argv = process.argv
   process.argv = [argv[0]!, '/survey/run.mts', ...args]
   try {
-    await import('../../../../../scripts/repo/bench/survey/run.mts')
+    await import('../../../../../scripts/bench/survey/run.mts')
   } finally {
     process.argv = argv
   }

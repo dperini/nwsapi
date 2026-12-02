@@ -9,7 +9,7 @@ import type {
   Literal,
 } from 'acorn'
 import { expect, test } from 'vitest'
-import { annotateCommonJsExports } from '../../../../../scripts/repo/build/post/annotate-cjs-exports.mts'
+import { annotateCommonJsExports } from '../../../../../scripts/build/post/annotate-cjs-exports.mts'
 test('export annotations are valid unreachable code with deterministic property order', () => {
   const exports = { zeta: 1, alpha: 2 }
   const source = annotateCommonJsExports(exports)

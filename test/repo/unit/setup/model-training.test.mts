@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import manifest from '../../../../.config/external-tools.json' with { type: 'json' }
-import { REPO_ROOT } from '../../../../scripts/repo/lib/paths.mts'
-import { normalizePath } from '../../../../scripts/repo/lib/paths.mts'
+import { REPO_ROOT } from '../../../../scripts/lib/paths.mts'
+import { normalizePath } from '../../../../scripts/lib/paths.mts'
 
 const state = vi.hoisted(() => ({
   main: false,
@@ -9,23 +9,23 @@ const state = vi.hoisted(() => ({
   checked: vi.fn(),
   plan: vi.fn(),
 }))
-vi.mock('../../../../scripts/repo/lib/run-node.mts', () => ({
+vi.mock('../../../../scripts/lib/run-node.mts', () => ({
   isMainModule: () => state.main,
 }))
-vi.mock('../../../../scripts/repo/lib/command.mts', () => ({
+vi.mock('../../../../scripts/lib/command.mts', () => ({
   checked: state.checked,
 }))
-vi.mock('../../../../scripts/repo/external-tools.mts', () => ({
+vi.mock('../../../../scripts/external-tools.mts', () => ({
   toolPlan: state.plan,
 }))
-vi.mock('../../../../scripts/repo/setup/install.mts', () => ({
+vi.mock('../../../../scripts/setup/install.mts', () => ({
   installTool: state.install,
 }))
 import {
   main,
   modelTrainingPlan,
   setupModelTraining,
-} from '../../../../scripts/repo/setup/model-training.mts'
+} from '../../../../scripts/setup/model-training.mts'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -80,6 +80,6 @@ test('model training dry run lists its checkout environment without installing',
 test('CLI runs the same pinned setup', async () => {
   vi.resetModules()
   state.main = true
-  await import('../../../../scripts/repo/setup/model-training.mts')
+  await import('../../../../scripts/setup/model-training.mts')
   expect(state.install).toHaveBeenCalledOnce()
 })

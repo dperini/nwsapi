@@ -13,14 +13,13 @@ vi.mock('node:fs', () => ({
   ),
   writeFileSync: state.writes,
 }))
-vi.mock('../../../../../../../scripts/repo/bench/footprint/shared.mts', () => ({
+vi.mock('../../../../../../../scripts/bench/footprint/shared.mts', () => ({
   provenance: () => ({ revision: 'fixture' }),
   sha256: (value: string) => value.length,
 }))
-vi.mock(
-  '../../../../../../../scripts/repo/bench/planner/has/power.mts',
-  () => ({ checkedPower: () => 'AC' }),
-)
+vi.mock('../../../../../../../scripts/bench/planner/has/power.mts', () => ({
+  checkedPower: () => 'AC',
+}))
 const source = `
 var documents = new WeakMap();
 module.exports = function(window) {
@@ -47,7 +46,7 @@ module.exports = function(window) {
 `
 
 async function load() {
-  return import('../../../../../../../scripts/repo/bench/planner/dispatch/runtime/cold.mts')
+  return import('../../../../../../../scripts/bench/planner/dispatch/runtime/cold.mts')
 }
 
 test('cold benchmark checks native identity before and after mutation and archives both builds', async () => {

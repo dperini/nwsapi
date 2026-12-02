@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import {
   nativeCarrierMatrix,
   nativeTarget,
-} from '../../../../../scripts/repo/build/native/matrix.mts'
+} from '../../../../../scripts/build/native/matrix.mts'
 
 test('native carrier matrix maps package integrity and platform metadata for all targets', () => {
   expect(nativeCarrierMatrix).toHaveLength(8)

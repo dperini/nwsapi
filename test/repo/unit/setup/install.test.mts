@@ -3,7 +3,7 @@ import * as fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, test, vi } from 'vitest'
-import type { ToolPlan } from '../../../../scripts/repo/external-tools.mts'
+import type { ToolPlan } from '../../../../scripts/external-tools.mts'
 
 const directories: string[] = []
 function mockDownload(url: string, bytes: Buffer) {
@@ -25,7 +25,7 @@ afterEach(() => {
   )
   directories.length = 0
   vi.doUnmock('node:fs')
-  vi.doUnmock('../../../../scripts/repo/external-tools.mts')
+  vi.doUnmock('../../../../scripts/external-tools.mts')
   vi.resetModules()
 })
 
@@ -43,13 +43,12 @@ test('an identical verified installation reuses its executable', async () => {
     url: 'https://github.com/example/sfw/releases/download/v1.0.0/sfw-test',
   }
   const request = mockDownload(plan.url, bytes)
-  vi.doMock('../../../../scripts/repo/external-tools.mts', async original => ({
+  vi.doMock('../../../../scripts/external-tools.mts', async original => ({
     ...(await original<object>()),
     TOOL_CACHE: cache,
   }))
   vi.resetModules()
-  const { installTool } =
-    await import('../../../../scripts/repo/setup/install.mts')
+  const { installTool } = await import('../../../../scripts/setup/install.mts')
   const executable = await installTool(plan, undefined, request)
   const inode = fs.statSync(executable).ino
   expect(await installTool(plan, undefined, request)).toBe(executable)
@@ -103,7 +102,7 @@ test.each(['directory', 'escape'])(
     })
     vi.resetModules()
     const { installTool } =
-      await import('../../../../scripts/repo/setup/install.mts')
+      await import('../../../../scripts/setup/install.mts')
     await expect(installTool(plan, cache, request)).rejects.toThrow()
     const parent = path.join(cache, 'sfw', '1.0.0')
     if (fs.existsSync(parent)) {
@@ -128,10 +127,9 @@ test('Windows repair removes extras while preserving an active identical executa
     url: 'https://github.com/example/pnpm/releases/download/v1.0.0/pnpm-test',
   }
   const { toolDirectory } =
-    await import('../../../../scripts/repo/external-tools.mts')
+    await import('../../../../scripts/external-tools.mts')
   const target = toolDirectory(plan, cache)
-  const { installTool } =
-    await import('../../../../scripts/repo/setup/install.mts')
+  const { installTool } = await import('../../../../scripts/setup/install.mts')
   const request = mockDownload(plan.url, bytes)
   await installTool(plan, cache, request, 'win32', {})
   const executable = path.join(target, plan.binary)
@@ -160,10 +158,9 @@ test('active Windows executable mismatch fails before changing the cache', async
     url: 'https://github.com/example/pnpm/releases/download/v1.0.0/pnpm-test',
   }
   const { toolDirectory } =
-    await import('../../../../scripts/repo/external-tools.mts')
+    await import('../../../../scripts/external-tools.mts')
   const target = toolDirectory(plan, cache)
-  const { installTool } =
-    await import('../../../../scripts/repo/setup/install.mts')
+  const { installTool } = await import('../../../../scripts/setup/install.mts')
   const request = mockDownload(plan.url, bytes)
   await installTool(plan, cache, request, 'win32', {})
   const executable = path.join(target, plan.binary)
@@ -201,10 +198,9 @@ test('a direct Node bootstrap repairs an inactive Windows executable', async () 
     url: 'https://github.com/example/pnpm/releases/download/v1.0.0/pnpm-test',
   }
   const { toolDirectory } =
-    await import('../../../../scripts/repo/external-tools.mts')
+    await import('../../../../scripts/external-tools.mts')
   const target = toolDirectory(plan, cache)
-  const { installTool } =
-    await import('../../../../scripts/repo/setup/install.mts')
+  const { installTool } = await import('../../../../scripts/setup/install.mts')
   const request = mockDownload(plan.url, bytes)
   await installTool(plan, cache, request, 'win32', {})
   fs.writeFileSync(path.join(target, plan.binary), 'damaged executable')

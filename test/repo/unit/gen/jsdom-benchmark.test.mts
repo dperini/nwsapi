@@ -9,13 +9,13 @@ vi.mock('node:fs', () => ({
   readFileSync: mocks.read,
   writeFileSync: mocks.write,
 }))
-vi.mock('../../../../scripts/repo/bench/charts.mts', () => ({
+vi.mock('../../../../scripts/bench/charts.mts', () => ({
   chart: mocks.chart,
 }))
-vi.mock('../../../../scripts/repo/bench/summary-chart.mts', () => ({
+vi.mock('../../../../scripts/bench/summary-chart.mts', () => ({
   geometricSpeedup: mocks.ratio,
 }))
-import { writeJsdomBenchmark } from '../../../../scripts/repo/gen/jsdom-benchmark.mts'
+import { writeJsdomBenchmark } from '../../../../scripts/gen/jsdom-benchmark.mts'
 const selectors = [
   '.card',
   '[data-testid]',
@@ -67,10 +67,10 @@ test('rejects a document without insertion boundaries', () => {
 
 test('CLI entry point writes both artifacts', async () => {
   vi.resetModules()
-  vi.doMock('../../../../scripts/repo/lib/run-node.mts', () => ({
+  vi.doMock('../../../../scripts/lib/run-node.mts', () => ({
     isMainModule: () => true,
   }))
-  await import('../../../../scripts/repo/gen/jsdom-benchmark.mts')
+  await import('../../../../scripts/gen/jsdom-benchmark.mts')
   expect(mocks.write).toHaveBeenCalledTimes(2)
-  vi.doUnmock('../../../../scripts/repo/lib/run-node.mts')
+  vi.doUnmock('../../../../scripts/lib/run-node.mts')
 })

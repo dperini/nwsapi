@@ -1,13 +1,13 @@
 import { expect, test, vi } from 'vitest'
-import { main } from '../../../../scripts/repo/setup/doctor.mts'
-import type * as ReadinessModule from '../../../../scripts/repo/setup/readiness.mts'
+import { main } from '../../../../scripts/setup/doctor.mts'
+import type * as ReadinessModule from '../../../../scripts/setup/readiness.mts'
 
 const state = vi.hoisted(() => ({
   tools: true,
   dependencies: true,
   externalPnpm: false,
 }))
-vi.mock('../../../../scripts/repo/setup/diagnostics.mts', () => ({
+vi.mock('../../../../scripts/setup/diagnostics.mts', () => ({
   cachedToolchainMatches: () => state.tools,
   executableOwner: (file?: string) =>
     file?.includes('/opt/homebrew/') ? 'Homebrew' : 'checkout',
@@ -53,26 +53,23 @@ vi.mock('../../../../scripts/repo/setup/diagnostics.mts', () => ({
     file.includes('/opt/homebrew/') ? '12.11.2' : 'unused',
   wrapperStatus: () => 'verified',
 }))
-vi.mock('../../../../scripts/repo/setup/progress.mts', () => ({
+vi.mock('../../../../scripts/setup/progress.mts', () => ({
   setupProgress: () => undefined,
 }))
-vi.mock(
-  '../../../../scripts/repo/setup/readiness.mts',
-  async importOriginal => {
-    const original = await importOriginal<typeof ReadinessModule>()
-    return {
-      ...original,
-      checkoutReadiness: async () => ({
-        tools: { ready: state.tools, detail: '' },
-        dependencies: {
-          ready: state.dependencies,
-          issues: state.dependencies ? [] : ['Missing dependency.'],
-        },
-        build: { ready: false, issues: ['Missing dist output.'] },
-      }),
-    }
-  },
-)
+vi.mock('../../../../scripts/setup/readiness.mts', async importOriginal => {
+  const original = await importOriginal<typeof ReadinessModule>()
+  return {
+    ...original,
+    checkoutReadiness: async () => ({
+      tools: { ready: state.tools, detail: '' },
+      dependencies: {
+        ready: state.dependencies,
+        issues: state.dependencies ? [] : ['Missing dependency.'],
+      },
+      build: { ready: false, issues: ['Missing dist output.'] },
+    }),
+  }
+})
 
 test('doctor checks task prerequisites without requiring outputs review builds', async () => {
   const log = vi.fn()

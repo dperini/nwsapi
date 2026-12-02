@@ -14,17 +14,17 @@ dependencies under the existing version and soak policies.
 
 ## Add a subject command
 
-Put a check in `scripts/repo/<subject>/check.mts`. Put an updater in
-`scripts/repo/<subject>/update.mts`. Shared fleet subjects can use the same
-layout under `scripts/fleet/`.
+Put a check in `scripts/<subject>/check.mts`. Put an updater in
+`scripts/<subject>/update.mts`. Shared fleet subjects can use the same
+layout under `scripts/`.
 
 Add a package command with the subject first:
 
 ```json
 {
   "scripts": {
-    "example:check": "node scripts/repo/run.mts scripts/repo/example/check.mts",
-    "example:update": "node scripts/repo/run.mts scripts/repo/example/update.mts"
+    "example:check": "node scripts/run.mts scripts/example/check.mts",
+    "example:update": "node scripts/run.mts scripts/example/update.mts"
   }
 }
 ```
@@ -32,11 +32,11 @@ Add a package command with the subject first:
 The root runners discover both the files and package commands ending in
 `:check` or `:update`. A file with a package command runs once. A file without
 a package command still runs. Package commands must point to an existing
-subject entrypoint through `scripts/repo/run.mts`. Root compatibility
+subject entrypoint through `scripts/run.mts`. Root compatibility
 loaders are excluded to prevent recursion.
 
-The runners are `scripts/repo/check/run.mts` and
-`scripts/repo/update/run.mts`. The former root `.mts` paths remain loaders
+The runners are `scripts/check/run.mts` and
+`scripts/update/run.mts`. The former root `.mts` paths remain loaders
 for callers that already use them.
 
 ## Execution order and failures

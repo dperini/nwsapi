@@ -4,7 +4,7 @@ import { test } from 'vitest'
 import {
   createPrefixVariants,
   createSharedPrefixVariants,
-} from '../../../../../scripts/repo/bench/ancestor/prefix.mts'
+} from '../../../../../scripts/bench/ancestor/prefix.mts'
 
 const compiled =
   'function(c,f,s,r){var e,k=-1,j=-1,l=c.length;main:while(++k<l&&(e=c[k])!==undefined){if(e.classList.contains("box")){r[++j]=c[k];continue main;}}return r;}'

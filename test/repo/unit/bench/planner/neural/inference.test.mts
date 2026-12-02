@@ -55,7 +55,7 @@ test('standalone inference runner records route-only overhead for domain and fal
         ? [originalArgs[0]!, 'inference.mts']
         : [originalArgs[0]!, 'inference.mts', directory]
       const { production } =
-        await import('../../../../../../scripts/repo/bench/planner/neural/inference.mts')
+        await import('../../../../../../scripts/bench/planner/neural/inference.mts')
       assert.equal(production([32, 768, 3, 4]), true)
       assert.equal(production([32, 768, 2, 4]), false)
       assert.equal(production([193, 768, 0, 4]), false)

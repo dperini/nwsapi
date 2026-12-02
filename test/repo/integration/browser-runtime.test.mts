@@ -13,11 +13,8 @@ import { JSDOM } from 'jsdom'
 import { expect, test } from 'vitest'
 import factory from '../../../dist/nwsapi.js'
 import installLegacy from '../../../dist/modules/nwsapi-legacy.js'
-import { cases } from '../../../scripts/repo/bench/cases.mts'
-import {
-  ENGINE_SOURCE_PATH,
-  REPO_ROOT,
-} from '../../../scripts/repo/lib/paths.mts'
+import { cases } from '../../../scripts/bench/cases.mts'
+import { ENGINE_SOURCE_PATH, REPO_ROOT } from '../../../scripts/lib/paths.mts'
 
 test('browser lint rejects unsupported APIs and loops and accepts generated resolvers', t => {
   const directory = mkdtempSync(

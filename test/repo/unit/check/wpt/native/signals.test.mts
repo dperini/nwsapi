@@ -8,8 +8,8 @@ import {
   matchesTitle,
   selectorAliases,
   titleParts,
-} from '../../../../../../scripts/repo/check/wpt/native/signals.mts'
-import { walkAst } from '../../../../../../scripts/repo/check/wpt/source/ast.mts'
+} from '../../../../../../scripts/check/wpt/native/signals.mts'
+import { walkAst } from '../../../../../../scripts/check/wpt/source/ast.mts'
 
 const program = (source: string) =>
   parse(source, { ecmaVersion: 'latest', locations: true })

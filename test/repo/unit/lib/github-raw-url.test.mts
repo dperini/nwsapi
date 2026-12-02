@@ -10,7 +10,7 @@ import {
   rawBaseUrl,
   readRepositoryField,
   repoGitHubSlug,
-} from '../../../../scripts/repo/lib/github-raw-url.mts'
+} from '../../../../scripts/lib/github-raw-url.mts'
 
 test.each([
   'git+https://github.com/owner/project.git',

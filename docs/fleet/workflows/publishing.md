@@ -23,7 +23,7 @@ These rows describe branches of the process. They do not imply that one npm comm
 
 ## Use the release wrappers
 
-For members using the staged npm workflow, inspect `scripts/fleet/release-pipeline.mts` and `scripts/fleet/publish-pipeline.mts` through their help and status commands. Use the member's package-script alias where one exists. The release wrapper handles readiness and the named version. The publish wrapper handles staging, verification, and explicit promotion.
+For members using the staged npm workflow, inspect `scripts/release-pipeline.mts` and `scripts/publish-pipeline.mts` through their help and status commands. Use the member's package-script alias where one exists. The release wrapper handles readiness and the named version. The publish wrapper handles staging, verification, and explicit promotion.
 
 Do not invoke a raw registry publish command to bypass the workflow. Keep staged, approved, and publicly available states distinct. Verify the final registry state before reporting that publication succeeded. Follow the [trusted-publishing policy](../agents.md/trusted-publishing-posture.md) and [artifact rules](../agents.md/artifact-hygiene.md).
 

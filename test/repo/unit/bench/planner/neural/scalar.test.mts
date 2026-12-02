@@ -8,8 +8,8 @@ import {
   exportScalar,
   extractWeights,
   scoreSource,
-} from '../../../../../../scripts/repo/bench/planner/neural/scalar.mts'
-import type { Weights } from '../../../../../../scripts/repo/bench/planner/neural/scalar.mts'
+} from '../../../../../../scripts/bench/planner/neural/scalar.mts'
+import type { Weights } from '../../../../../../scripts/bench/planner/neural/scalar.mts'
 import { missingMainArguments } from '../../main-module.mts'
 
 const weights: Weights = {
@@ -132,7 +132,7 @@ test('scalar exports persist provenance and guarded choices alongside reference 
       assert.equal(model.chooseRoute(1, 10, 0, false, 'chromium'), false)
       assert.equal(model.chooseRoute(48, 48, 1, false, 'unknown'), true)
     }
-    const script = path.resolve('scripts/repo/bench/planner/neural/scalar.mts')
+    const script = path.resolve('scripts/bench/planner/neural/scalar.mts')
     assert.equal(spawnSync(process.execPath, [script, '--help']).status, 0)
     assert.equal(spawnSync(process.execPath, [script]).status, 1)
     assert.equal(
@@ -140,8 +140,7 @@ test('scalar exports persist provenance and guarded choices alongside reference 
       0,
     )
     await missingMainArguments(
-      () =>
-        import('../../../../../../scripts/repo/bench/planner/neural/scalar.mts'),
+      () => import('../../../../../../scripts/bench/planner/neural/scalar.mts'),
       [[], [directory]],
       '/planner/neural/scalar.mts',
     )

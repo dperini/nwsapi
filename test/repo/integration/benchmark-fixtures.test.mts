@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
-import { cases } from '../../../scripts/repo/bench/cases.mts'
-import { DOCUMENTS } from '../../../scripts/repo/bench/documents.mts'
-import { world } from '../../../scripts/repo/bench/world.mts'
+import { cases } from '../../../scripts/bench/cases.mts'
+import { DOCUMENTS } from '../../../scripts/bench/documents.mts'
+import { world } from '../../../scripts/bench/world.mts'
 
 test('practical query groups exercise nonempty results in their own fixtures', () => {
   for (const fixture of ['components', 'documentation', 'atomic'] as const) {

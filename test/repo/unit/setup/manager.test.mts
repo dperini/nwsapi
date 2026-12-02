@@ -9,13 +9,13 @@ import {
   handoff,
   managedEnvironment,
   setupNotice,
-} from '../../../../scripts/repo/setup/manager.mts'
+} from '../../../../scripts/setup/manager.mts'
 import {
   toolchainState,
   toolVersions,
   toolExecutable,
-} from '../../../../scripts/repo/external-tools.mts'
-import { writeFirewallShim } from '../../../../scripts/repo/setup/firewall.mts'
+} from '../../../../scripts/external-tools.mts'
+import { writeFirewallShim } from '../../../../scripts/setup/firewall.mts'
 
 vi.mock('node:fs', async importOriginal => ({
   ...(await importOriginal<typeof fs>()),

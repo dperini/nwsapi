@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 
 test('native TypeScript model exports preserve trained and guarded choices', () => {
   const module = new URL(
-    '../../../../../scripts/repo/bench/planner/model.mts',
+    '../../../../../scripts/bench/planner/model.mts',
     import.meta.url,
   ).href
   const code = `

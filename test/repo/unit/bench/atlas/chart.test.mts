@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
 import { test } from 'vitest'
-import { atlasChart } from '../../../../../scripts/repo/bench/atlas/chart.mts'
-import type { Measurement } from '../../../../../scripts/repo/bench/charts.mts'
+import { atlasChart } from '../../../../../scripts/bench/atlas/chart.mts'
+import type { Measurement } from '../../../../../scripts/bench/charts.mts'
 
 test('atlas charts encode timing ranges and unavailable measurements as valid standalone SVG', () => {
   const rows: Measurement[] = [

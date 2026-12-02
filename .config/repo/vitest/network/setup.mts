@@ -3,7 +3,7 @@ import {
   clearTestNetworkMocks,
   disableTestNetwork,
   testNetworkEnvironment,
-} from '../../../../scripts/repo/test/network/run.mts'
+} from '../../../../scripts/test/network/run.mts'
 
 const fileOptions = process.env['NODE_OPTIONS']
 

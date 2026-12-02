@@ -6,8 +6,8 @@ import { expect, test, vi } from 'vitest'
 import {
   PlainSetupProtocol,
   runPlainSetup,
-} from '../../../../../scripts/repo/test/onboarding/terminal.mts'
-import type { SpawnTerminal } from '../../../../../scripts/repo/test/onboarding/terminal.mts'
+} from '../../../../../scripts/test/onboarding/terminal.mts'
+import type { SpawnTerminal } from '../../../../../scripts/test/onboarding/terminal.mts'
 
 class FakeTerminal extends EventEmitter {
   stdin = new PassThrough()
@@ -163,7 +163,7 @@ test('protocol handles partial prompts and ignores confirmation in the wrong pha
   ).toBeUndefined()
   expect(
     protocol.accept(
-      'node scripts/repo/setup/bootstrap.mts\nEnter to run, b to go back, or q to quit:',
+      'node scripts/setup/bootstrap.mts\nEnter to run, b to go back, or q to quit:',
     ),
   ).toBe('confirm-setup')
   expect(protocol.previewObserved).toBe(true)
@@ -175,7 +175,7 @@ test('preview-only protocol selects setup, verifies its preview, and quits', () 
   expect(protocol.accept('Preview a task:')).toBe('select-setup')
   expect(
     protocol.accept(
-      'Set up this checkout\nCommand: node scripts/repo/setup/bootstrap.mts\nEnter to run, b to go back, or q to quit:',
+      'Set up this checkout\nCommand: node scripts/setup/bootstrap.mts\nEnter to run, b to go back, or q to quit:',
     ),
   ).toBe('quit')
   expect(protocol.previewObserved).toBe(true)
@@ -301,7 +301,7 @@ test('macOS uses the BSD script command form with argument boundaries intact', a
       '-q',
       '/dev/null',
       '/pinned/node',
-      path.join('/checkout', 'scripts/repo/develop/run.mts'),
+      path.join('/checkout', 'scripts/develop/run.mts'),
       '--plain',
     ],
   ])
