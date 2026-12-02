@@ -107,22 +107,19 @@ export function identifyCurrentVersion(
       `Worktree ownership metadata at ${metadataPath} is unknown or belongs to another host. Preserve it and inspect the checkout before continuing.`,
     )
   }
-  const v2Runner = existsSync(path.join(repository, 'scripts/develop/run.mts'))
   const v3Runner = existsSync(path.join(repository, 'scripts/develop/run.mts'))
   const version =
     metadata?.version ??
     (sourceBranch === 'master'
       ? 'v2'
-      : sourceBranch === 'prerelease/3-ts'
+      : sourceBranch === 'prerelease/3-ts' || sourceBranch === 'prerelease/3-rs'
         ? 'v3'
-        : v2Runner !== v3Runner
-          ? v2Runner
-            ? 'v2'
-            : 'v3'
+        : v3Runner
+          ? 'v3'
           : undefined)
   if (!version) {
     throw new Error(
-      `Cannot identify the current product checkout at ${repository}. Both supported runner layouts are ${v2Runner ? 'present' : 'absent'}.`,
+      `Cannot identify the current product checkout at ${repository}. The supported runner layout is absent.`,
     )
   }
   return version

@@ -235,8 +235,7 @@ export function printVersionDiscovery(
   repository: string,
 ) {
   const branch = version === 'v2' ? 'master' : 'prerelease/3-ts'
-  const runner =
-    version === 'v2' ? 'scripts/develop/run.mts' : 'scripts/develop/run.mts'
+  const runner = 'scripts/develop/run.mts'
   const sourceBranch = execFileSync('git', ['branch', '--show-current'], {
     cwd: repository,
     encoding: 'utf8',
@@ -244,13 +243,10 @@ export function printVersionDiscovery(
   const currentVersion =
     sourceBranch === 'master'
       ? 'v2'
-      : sourceBranch === 'prerelease/3-ts'
+      : sourceBranch === 'prerelease/3-ts' || sourceBranch === 'prerelease/3-rs'
         ? 'v3'
-        : existsSync(path.join(repository, 'scripts/develop/run.mts')) !==
-            existsSync(path.join(repository, 'scripts/develop/run.mts'))
-          ? existsSync(path.join(repository, 'scripts/develop/run.mts'))
-            ? 'v2'
-            : 'v3'
+        : existsSync(path.join(repository, 'scripts/develop/run.mts'))
+          ? 'v3'
           : undefined
   const currentRunner = existsSync(path.join(repository, runner))
   if (currentVersion === version && currentRunner) {
