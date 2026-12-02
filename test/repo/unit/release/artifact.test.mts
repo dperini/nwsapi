@@ -9,8 +9,8 @@ import {
   reserveGithubRelease,
   verifyReleaseBytes,
   verifyStage,
-} from '../../../../scripts/repo/release/artifact.mts'
-import type { CommandRunner } from '../../../../scripts/repo/lib/command.mts'
+} from '../../../../scripts/release/artifact.mts'
+import type { CommandRunner } from '../../../../scripts/lib/command.mts'
 import {
   BYTES,
   COMMIT,

@@ -6,7 +6,7 @@ import { expect, test } from 'vitest'
 import {
   copyTrackedTree,
   requireSupportedNode,
-} from '../../../../../scripts/repo/test/onboarding/snapshot.mts'
+} from '../../../../../scripts/test/onboarding/snapshot.mts'
 
 test('bootstrap onboarding rejects Node below the security floor', async () => {
   await expect(

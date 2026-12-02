@@ -3,7 +3,7 @@ import type { MockInstance } from 'vitest'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
 import { parse } from 'acorn'
-import { REPO_ROOT } from '../../../scripts/repo/lib/paths.mts'
+import { REPO_ROOT } from '../../../scripts/lib/paths.mts'
 
 const state = vi.hoisted(() => ({
   exists: vi.fn(),
@@ -88,7 +88,7 @@ async function request(url: string | undefined, method = 'GET') {
 
 test('server binds only loopback and default port', async () => {
   vi.stubEnv('PORT', undefined)
-  await import('../../../scripts/repo/serve.mts')
+  await import('../../../scripts/serve.mts')
   expect(state.listen).toHaveBeenCalledWith(
     8000,
     '127.0.0.1',
@@ -96,13 +96,13 @@ test('server binds only loopback and default port', async () => {
   )
 })
 test('missing URLs and containment failures return controlled responses', async () => {
-  await import('../../../scripts/repo/serve.mts')
+  await import('../../../scripts/serve.mts')
   expect((await request(undefined)).writeHead.mock.calls[0]![0]).toBe(200)
   state.escape = true
   expect((await request('/page.html')).writeHead.mock.calls[0]![0]).toBe(403)
 })
 test('unexpected response failures destroy the connection', async () => {
-  await import('../../../scripts/repo/serve.mts')
+  await import('../../../scripts/serve.mts')
   const response = {
     writeHead: vi.fn(() => {
       throw new Error('response failed')
@@ -118,35 +118,35 @@ test('unexpected response failures destroy the connection', async () => {
 })
 test('explicit zero permits an ephemeral listener', async () => {
   vi.stubEnv('PORT', '0')
-  await import('../../../scripts/repo/serve.mts')
+  await import('../../../scripts/serve.mts')
   expect(state.listen.mock.calls[0]![0]).toBe(0)
 })
 test.each(['-1', '65536', '1.2', 'NaN'])(
   'invalid port %s fails without listening',
   async port => {
     vi.stubEnv('PORT', port)
-    await expect(
-      import('../../../scripts/repo/serve.mts'),
-    ).rejects.toMatchObject({ code: 'ERR_TEST_EXIT' })
+    await expect(import('../../../scripts/serve.mts')).rejects.toMatchObject({
+      code: 'ERR_TEST_EXIT',
+    })
     expect(state.listen).not.toHaveBeenCalled()
   },
 )
 test('missing upstream checkout exits before listening', async () => {
   state.exists.mockReturnValue(false)
-  await expect(import('../../../scripts/repo/serve.mts')).rejects.toMatchObject(
-    { code: 'ERR_TEST_EXIT' },
-  )
+  await expect(import('../../../scripts/serve.mts')).rejects.toMatchObject({
+    code: 'ERR_TEST_EXIT',
+  })
   expect(state.listen).not.toHaveBeenCalled()
 })
 test('unsupported methods and malformed URLs receive HTTP errors', async () => {
-  await import('../../../scripts/repo/serve.mts')
+  await import('../../../scripts/serve.mts')
   expect(
     (await request('/page.html', 'POST')).writeHead.mock.calls[0]![0],
   ).toBe(405)
   expect((await request('/%ZZ')).writeHead.mock.calls[0]![0]).toBe(400)
 })
 test('WPT and repository mounts stream files with content types', async () => {
-  await import('../../../scripts/repo/serve.mts')
+  await import('../../../scripts/serve.mts')
   const html = await request('/page.html')
   expect(state.real).toHaveBeenCalledWith(
     path.join(REPO_ROOT, 'upstream/wpt/page.html'),
@@ -160,13 +160,13 @@ test('WPT and repository mounts stream files with content types', async () => {
   expect(state.stream.pipe).toHaveBeenCalledTimes(2)
 })
 test('HEAD sends headers without opening the stream', async () => {
-  await import('../../../scripts/repo/serve.mts')
+  await import('../../../scripts/serve.mts')
   const response = await request('/page.html', 'HEAD')
   expect(response.end).toHaveBeenCalledOnce()
   expect(state.stream.pipe).not.toHaveBeenCalled()
 })
 test('TypeScript fixtures are stripped and HEAD omits their body', async () => {
-  await import('../../../scripts/repo/serve.mts')
+  await import('../../../scripts/serve.mts')
   const body = (await request('/_repo/test/fixture.mts')).end.mock.calls[0]![0]
   expect(parse(body, { ecmaVersion: 'latest' })).toMatchObject({
     body: [
@@ -181,14 +181,14 @@ test('TypeScript fixtures are stripped and HEAD omits their body', async () => {
   ).toHaveBeenCalledWith('')
 })
 test('missing files and symlinks escaping either mount receive404', async () => {
-  await import('../../../scripts/repo/serve.mts')
+  await import('../../../scripts/serve.mts')
   state.real.mockRejectedValueOnce(new Error('missing'))
   expect((await request('/missing')).writeHead.mock.calls[0]![0]).toBe(404)
   state.real.mockResolvedValueOnce('/outside/secret')
   expect((await request('/link')).writeHead.mock.calls[0]![0]).toBe(404)
 })
 test('directories resolve index files and cannot escape via an index symlink', async () => {
-  await import('../../../scripts/repo/serve.mts')
+  await import('../../../scripts/serve.mts')
   state.stat.mockResolvedValueOnce({ isDirectory: () => true })
   await request('/_repo')
   expect(state.real).toHaveBeenCalledWith(path.join(REPO_ROOT, 'index.html'))
@@ -199,7 +199,7 @@ test('directories resolve index files and cannot escape via an index symlink', a
   expect((await request('/folder')).writeHead.mock.calls[0]![0]).toBe(404)
 })
 test('stream failures destroy the response', async () => {
-  await import('../../../scripts/repo/serve.mts')
+  await import('../../../scripts/serve.mts')
   const response = await request('/page.html')
   state.stream.on.mock.calls[0]![1]()
   expect(response.destroy).toHaveBeenCalledOnce()
@@ -207,7 +207,7 @@ test('stream failures destroy the response', async () => {
 test.each(['EADDRINUSE', 'EACCES'])(
   'listener failure %s exits unsuccessfully',
   async code => {
-    await import('../../../scripts/repo/serve.mts')
+    await import('../../../scripts/serve.mts')
     expect(() =>
       state.error!(Object.assign(new Error('fixture'), { code })),
     ).toThrow(expect.objectContaining({ code: 'ERR_TEST_EXIT' }))

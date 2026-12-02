@@ -22,7 +22,7 @@ const state = vi.hoisted(() => ({
   timing: vi.fn(),
   sources: vi.fn(),
 }))
-vi.mock('../../../../../scripts/repo/lib/cli/arguments.mts', () => ({
+vi.mock('../../../../../scripts/lib/cli/arguments.mts', () => ({
   parseCliArgs: () => ({ values: state.values, positionals: [] }),
 }))
 vi.mock('node:fs', async importOriginal => ({
@@ -31,30 +31,30 @@ vi.mock('node:fs', async importOriginal => ({
   writeFileSync: state.write,
 }))
 vi.mock('@playwright/test', () => ({ chromium: { launch: state.launch } }))
-vi.mock('../../../../../scripts/repo/browser.mts', () => ({
+vi.mock('../../../../../scripts/browser.mts', () => ({
   browserLaunchOptions: () => ({ executablePath: '/fixture/chrome' }),
 }))
-vi.mock('../../../../../scripts/repo/bench/documents.mts', () => ({
+vi.mock('../../../../../scripts/bench/documents.mts', () => ({
   DOCUMENTS: {
     components: { html: () => '<body><i></i></body>' },
     documentation: { html: () => '<body><p></p></body>' },
   },
   components: () => '<body><i></i></body>',
 }))
-vi.mock('../../../../../scripts/repo/bench/cases.mts', () => ({
+vi.mock('../../../../../scripts/bench/cases.mts', () => ({
   cases: {
     components: { identifiers: ['i', '.a'] },
     documentation: { documentation: ['p'] },
   },
 }))
-vi.mock('../../../../../scripts/repo/bench/chart-report.mts', () => ({
+vi.mock('../../../../../scripts/bench/chart-report.mts', () => ({
   writeBenchmarkCharts: state.charts,
 }))
-vi.mock('../../../../../scripts/repo/bench/native/host.mts', () => ({
+vi.mock('../../../../../scripts/bench/native/host.mts', () => ({
   nativePage: state.page,
   nativeSources: state.sources,
 }))
-vi.mock('../../../../../scripts/repo/bench/native/timing.mts', () => ({
+vi.mock('../../../../../scripts/bench/native/timing.mts', () => ({
   nativeTiming: state.timing,
 }))
 afterEach(() => vi.clearAllMocks())
@@ -86,7 +86,7 @@ async function execute(failure: 'none' | 'warm' | 'cold' = 'none') {
     ),
   }))
   vi.spyOn(console, 'log').mockImplementation(() => {})
-  await import('../../../../../scripts/repo/bench/report/run.mts')
+  await import('../../../../../scripts/bench/report/run.mts')
 }
 
 test('browser report runner records all-results and cold first-query measurements with separate metadata', async () => {

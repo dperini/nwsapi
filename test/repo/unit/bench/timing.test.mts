@@ -14,7 +14,7 @@ import {
   sample,
   sampleFresh,
   timeOnce,
-} from '../../../../scripts/repo/bench/timing.mts'
+} from '../../../../scripts/bench/timing.mts'
 
 beforeEach(() => {
   vi.clearAllMocks()

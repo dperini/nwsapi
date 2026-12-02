@@ -13,7 +13,7 @@ import {
   DEVELOPER_STATE_MAX_AGE_MS,
   readDeveloperState,
   writeDeveloperState,
-} from '../../../../scripts/repo/develop/state.mts'
+} from '../../../../scripts/develop/state.mts'
 
 function temporaryCheckout() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-menu-state-'))

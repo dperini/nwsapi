@@ -13,7 +13,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, expect, test } from 'vitest'
-import { toolVersions } from '../../../../scripts/repo/external-tools.mts'
+import { toolVersions } from '../../../../scripts/external-tools.mts'
 import {
   posixPin,
   posixShim,
@@ -23,7 +23,7 @@ import {
   windowsPin,
   windowsShim,
   writeFirewallShim,
-} from '../../../../scripts/repo/setup/firewall.mts'
+} from '../../../../scripts/setup/firewall.mts'
 
 const directories: string[] = []
 function fixture() {
@@ -257,7 +257,7 @@ test('unavailable setup writes actionable stubs', () => {
       },
     )
   expect(run(shim).status).toBe(127)
-  expect(run(shim).stderr).toContain('node scripts/repo/setup/tools.mts')
+  expect(run(shim).stderr).toContain('node scripts/setup/tools.mts')
   const direct = path.join(f.directory, windows ? 'stub.cmd' : 'stub')
   writeFileSync(direct, stub('pnpm', windows).join(windows ? '\r\n' : '\n'), {
     mode: 0o755,

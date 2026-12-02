@@ -19,14 +19,14 @@ vi.mock('node:fs', () => ({
   readFileSync: () => Buffer.from('engine'),
   writeFileSync: state.write,
 }))
-vi.mock('../../../../../scripts/repo/bench/documents.mts', () => ({
+vi.mock('../../../../../scripts/bench/documents.mts', () => ({
   components: () =>
     '<main id="root"><button data-testid="btn-150"></button><button data-testid="other"></button></main>',
 }))
-vi.mock('../../../../../scripts/repo/bench/compare/timing.mts', () => ({
+vi.mock('../../../../../scripts/bench/compare/timing.mts', () => ({
   compareTiming: state.compare,
 }))
-vi.mock('../../../../../scripts/repo/browser.mts', () => ({
+vi.mock('../../../../../scripts/browser.mts', () => ({
   browserLaunchOptions: () => ({ executablePath: '/chrome' }),
 }))
 function select(selector: string, context: Document | Element) {
@@ -184,11 +184,11 @@ export async function invoke(name: string, args: string[]) {
   process.argv = [argv[0]!, `/attribute/${name}.mts`, ...args]
   try {
     if (name === 'mutation') {
-      await import('../../../../../scripts/repo/bench/attribute/mutation.mts')
+      await import('../../../../../scripts/bench/attribute/mutation.mts')
     } else if (name === 'identity/timing') {
-      await import('../../../../../scripts/repo/bench/attribute/identity/timing.mts')
+      await import('../../../../../scripts/bench/attribute/identity/timing.mts')
     } else {
-      await import('../../../../../scripts/repo/bench/attribute/identity/browser-retention.mts')
+      await import('../../../../../scripts/bench/attribute/identity/browser-retention.mts')
     }
   } finally {
     process.argv = argv

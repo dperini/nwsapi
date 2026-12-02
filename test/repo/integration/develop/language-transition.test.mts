@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { createTerminal } from '@termless/core'
 import { createXtermBackend } from '@termless/xtermjs'
 import { expect, test } from 'vitest'
-import { REPO_ROOT } from '../../../../scripts/repo/lib/paths.mts'
+import { REPO_ROOT } from '../../../../scripts/lib/paths.mts'
 
 test('Solid animates a language change without replacing the task control or running it', async () => {
   const fixture = new URL('./fixture/language-transition.mts', import.meta.url)

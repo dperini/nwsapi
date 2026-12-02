@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { expect, test } from 'vitest'
-import { isLoopbackHost } from '../../../../../scripts/repo/test/network/guard.mts'
-import { testNetworkEnvironment } from '../../../../../scripts/repo/test/network/run.mts'
+import { isLoopbackHost } from '../../../../../scripts/test/network/guard.mts'
+import { testNetworkEnvironment } from '../../../../../scripts/test/network/run.mts'
 
 function probe(source: string, extraEnv: NodeJS.ProcessEnv = {}) {
   return execFileSync(process.execPath, ['--input-type=module', '-e', source], {

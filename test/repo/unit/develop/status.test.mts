@@ -1,4 +1,4 @@
-import { executeSelectedTask } from '../../../../scripts/repo/develop/run.mts'
+import { executeSelectedTask } from '../../../../scripts/develop/run.mts'
 import { readFileSync } from 'node:fs'
 import { expect, test, vi } from 'vitest'
 import {
@@ -7,8 +7,8 @@ import {
   taskDisplayCommand,
   taskDisabledReason,
   type MenuState,
-} from '../../../../scripts/repo/develop/actions.mts'
-import { choosePlain } from '../../../../scripts/repo/develop/plain.mts'
+} from '../../../../scripts/develop/actions.mts'
+import { choosePlain } from '../../../../scripts/develop/plain.mts'
 
 const reviewTask = TASKS[2]!
 test('status priority preserves disabled, failure, and attention over ready', () => {

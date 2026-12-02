@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { parse } from 'yaml'
-import { checkInlineWorkflows } from '../../../../scripts/repo/check/workflows.mts'
+import { checkInlineWorkflows } from '../../../../scripts/check/workflows.mts'
 
 interface WorkflowStep {
   if?: string
@@ -72,7 +72,7 @@ test('the required Node gate includes runtime and every unit shard', () => {
   expect(jobs.unit.if).toBe(
     "${{ !cancelled() && needs.runtime.outputs.fullNode == 'true' }}",
   )
-  expect(jobs.unit.strategy?.['fail-fast']).toBe(false)
+  expect(jobs.unit.strategy?.['fail-fast']).toBe(true)
   expect(jobs.unit.strategy?.matrix?.shard).toBe(
     '${{ fromJSON(needs.runtime.outputs.unitShards) }}',
   )

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { walk } from '../../../../../scripts/repo/gen/api/descriptions.mts'
+import { walk } from '../../../../../scripts/gen/api/descriptions.mts'
 
 test('walk ignores primitive inputs and visits nested object and array nodes', () => {
   expect([...walk(null)]).toEqual([])

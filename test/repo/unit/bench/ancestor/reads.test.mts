@@ -1,5 +1,5 @@
 import type * as Fs from 'node:fs'
-import type * as Prefix from '../../../../../scripts/repo/bench/ancestor/prefix.mts'
+import type * as Prefix from '../../../../../scripts/bench/ancestor/prefix.mts'
 import { beforeEach, expect, test, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({
@@ -8,9 +8,9 @@ const state = vi.hoisted(() => ({
   inlineCompatible: false,
   shared: vi.fn(),
 }))
-vi.mock('../../../../../scripts/repo/bench/ancestor/prefix.mts', async () => {
+vi.mock('../../../../../scripts/bench/ancestor/prefix.mts', async () => {
   const actual = await vi.importActual<typeof Prefix>(
-    '../../../../../scripts/repo/bench/ancestor/prefix.mts',
+    '../../../../../scripts/bench/ancestor/prefix.mts',
   )
   return {
     ...actual,
@@ -32,7 +32,7 @@ vi.mock('node:fs', async () => ({
   ...(await vi.importActual<typeof Fs>('node:fs')),
   writeFileSync: state.write,
 }))
-vi.mock('../../../../../scripts/repo/bench/ancestor/memory.mts', () => ({
+vi.mock('../../../../../scripts/bench/ancestor/memory.mts', () => ({
   profileAncestorMemory: state.memory,
 }))
 beforeEach(() => {
@@ -55,7 +55,7 @@ async function invoke(args: string[]) {
     ...args,
   ]
   try {
-    await import('../../../../../scripts/repo/bench/ancestor/reads.mts')
+    await import('../../../../../scripts/bench/ancestor/reads.mts')
   } finally {
     process.argv = argv
   }

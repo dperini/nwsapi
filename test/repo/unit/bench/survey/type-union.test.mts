@@ -9,18 +9,18 @@ import {
   parseOptions,
   readBundle,
   typeUnionFixtures,
-} from '../../../../../scripts/repo/bench/survey/type-union.mts'
+} from '../../../../../scripts/bench/survey/type-union.mts'
 
 const measurement = vi.hoisted(() => ({
   browser: vi.fn().mockResolvedValue({ version: 'fixture', rows: [] }),
   jsdom: vi.fn().mockResolvedValue([]),
 }))
-vi.mock('../../../../../scripts/repo/bench/planner/measure.mts', () => ({
+vi.mock('../../../../../scripts/bench/planner/measure.mts', () => ({
   measureBrowser: measurement.browser,
   measureJsdom: measurement.jsdom,
   settings: {},
 }))
-vi.mock('../../../../../scripts/repo/bench/planner/has/power.mts', () => ({
+vi.mock('../../../../../scripts/bench/planner/has/power.mts', () => ({
   checkedPower: () => 'fixture AC power',
 }))
 

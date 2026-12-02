@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { findSourceLayoutIssues } from '../../../../scripts/repo/lib/source-layout.mts'
+import { findSourceLayoutIssues } from '../../../../scripts/lib/source-layout.mts'
 
 test.each(['src/core', 'src/extension'])(
   'rejects loose runtime and declaration modules in %s',

@@ -15,7 +15,7 @@ vi.mock('node:module', () => ({
 vi.mock('../../../../dist/nwsapi.js', () => ({
   default: () => ({ select: state.primary }),
 }))
-vi.mock('../../../../scripts/repo/bench/presets.mts', () => ({
+vi.mock('../../../../scripts/bench/presets.mts', () => ({
   default: {
     fixture: [
       '.good',
@@ -79,14 +79,14 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
-  vi.doUnmock('../../../../scripts/repo/lib/cli/arguments.mts')
+  vi.doUnmock('../../../../scripts/lib/cli/arguments.mts')
   vi.unstubAllGlobals()
 })
 async function invoke(args: string[]) {
   const argv = process.argv
   process.argv = [argv[0]!, '/selectors.bench.mts', ...args]
   try {
-    await import('../../../../scripts/repo/bench/selectors.bench.mts')
+    await import('../../../../scripts/bench/selectors.bench.mts')
   } finally {
     process.argv = argv
   }
@@ -128,7 +128,7 @@ test.each([
   await expect(invoke(args)).rejects.toMatchObject({ code: 'ERR_TEST_EXIT' })
 })
 test('non-Error parser and matcher failures still produce a failing status', async () => {
-  vi.doMock('../../../../scripts/repo/lib/cli/arguments.mts', () => ({
+  vi.doMock('../../../../scripts/lib/cli/arguments.mts', () => ({
     parseCliArgs: () => {
       throw 'parse failed'
     },

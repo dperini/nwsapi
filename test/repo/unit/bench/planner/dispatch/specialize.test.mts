@@ -3,7 +3,7 @@ import vm from 'node:vm'
 import {
   splitDispatchBundle,
   unfilteredCertificate,
-} from '../../../../../../scripts/repo/bench/planner/dispatch/specialize.mts'
+} from '../../../../../../scripts/bench/planner/dispatch/specialize.mts'
 
 function model(category = 'attributes === 1 || dense === 1', extra = '') {
   return `export function dispatchOverride(anchors,witnesses,attributes,dense,ratio) {

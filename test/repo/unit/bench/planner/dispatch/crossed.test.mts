@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test, vi } from 'vitest'
-import { crossedFixtures } from '../../../../../../scripts/repo/bench/planner/dispatch/crossed.mts'
-import { split } from '../../../../../../scripts/repo/bench/planner/dispatch/fixtures.mts'
+import { crossedFixtures } from '../../../../../../scripts/bench/planner/dispatch/crossed.mts'
+import { split } from '../../../../../../scripts/bench/planner/dispatch/fixtures.mts'
 import { checkFixtures } from './fixture-contract.mts'
 
 const control = vi.hoisted(() => ({
@@ -13,12 +13,9 @@ const control = vi.hoisted(() => ({
   tags: [],
 }))
 
-vi.mock(
-  '../../../../../../scripts/repo/bench/planner/has/fixtures.mts',
-  () => ({
-    fixtures: () => [control],
-  }),
-)
+vi.mock('../../../../../../scripts/bench/planner/has/fixtures.mts', () => ({
+  fixtures: () => [control],
+}))
 
 test('crossed layouts preserve raw counts through every attribute mask', () => {
   const all = crossedFixtures()

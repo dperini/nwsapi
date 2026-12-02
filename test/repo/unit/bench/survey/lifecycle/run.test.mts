@@ -6,7 +6,7 @@ import {
   lifecycleMain,
   lifecycleSelectors,
   parseLifecycleOptions,
-} from '../../../../../../scripts/repo/bench/survey/lifecycle/run.mts'
+} from '../../../../../../scripts/bench/survey/lifecycle/run.mts'
 
 test('lifecycle options validate inputs and expose side-effect-free description and planning', () => {
   expect(parseLifecycleOptions(['--describe', '--json'])).toEqual({

@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import {
   parseStagedPaths,
   planStagedChecks,
-} from '../../../../scripts/repo/git/staged-check.mts'
+} from '../../../../scripts/git/staged-check.mts'
 
 test('parses NUL-delimited Git paths without splitting spaces or newlines', () => {
   expect(
@@ -19,24 +19,24 @@ test('parses NUL-delimited Git paths without splitting spaces or newlines', () =
 test('selects staged files from the existing lint and format scopes', () => {
   const plan = planStagedChecks(
     [
-      'scripts/repo/example.mts',
+      'scripts/example.mts',
       'assets/image.svg',
       '.config/repo/settings.json',
       'test/repo/unit/example.test.mts',
     ],
-    ['scripts/repo/example.mts', 'test/repo/unit/example.test.mts'],
+    ['scripts/example.mts', 'test/repo/unit/example.test.mts'],
     [
-      'scripts/repo/example.mts',
+      'scripts/example.mts',
       '.config/repo/settings.json',
       'test/repo/unit/example.test.mts',
     ],
   )
 
   expect(plan).toEqual({
-    lintFiles: ['scripts/repo/example.mts', 'test/repo/unit/example.test.mts'],
+    lintFiles: ['scripts/example.mts', 'test/repo/unit/example.test.mts'],
     formatFiles: [
       '.config/repo/settings.json',
-      'scripts/repo/example.mts',
+      'scripts/example.mts',
       'test/repo/unit/example.test.mts',
     ],
     fullLint: true,

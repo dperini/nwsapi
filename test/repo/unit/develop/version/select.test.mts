@@ -3,13 +3,13 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { parseOptions } from '../../../../../scripts/repo/develop/protocol.mts'
+import { parseOptions } from '../../../../../scripts/develop/protocol.mts'
 import {
   createVersionCheckout,
   resolveVersion,
-} from '../../../../../scripts/repo/develop/version/select.mts'
-import { externalGitEnvironment } from '../../../../../scripts/repo/lib/external-git-environment.mts'
-import { normalizePath } from '../../../../../scripts/repo/lib/paths.mts'
+} from '../../../../../scripts/develop/version/select.mts'
+import { externalGitEnvironment } from '../../../../../scripts/lib/external-git-environment.mts'
+import { normalizePath } from '../../../../../scripts/lib/paths.mts'
 
 function git(root: string, ...args: string[]) {
   return execFileSync('git', args, {
@@ -23,7 +23,7 @@ test('resolves product labels to stable product branches', () => {
   expect(resolveVersion('v2')).toEqual({ version: 'v2', branch: 'master' })
   expect(resolveVersion('v3')).toEqual({
     version: 'v3',
-    branch: 'prerelease/3.0.0',
+    branch: 'prerelease/3-ts',
   })
 })
 
@@ -45,7 +45,7 @@ test('creates a uniquely branched checkout beneath the system temporary director
     writeFileSync(path.join(root, 'file'), 'fixture')
     git(root, 'add', 'file')
     git(root, 'commit', '-m', 'fixture')
-    git(root, 'branch', 'prerelease/3.0.0')
+    git(root, 'branch', 'prerelease/3-ts')
     const inheritedGitDir = process.env['GIT_DIR']
     const inheritedWorkTree = process.env['GIT_WORK_TREE']
     process.env['GIT_DIR'] = path.join(root, 'unrelated.git')

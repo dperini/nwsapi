@@ -4,9 +4,9 @@ import { expect, test } from 'vitest'
 import {
   inferCase,
   inferScripts,
-} from '../../../../../../scripts/repo/check/wpt/native/inference.mts'
-import { pageMetadata } from '../../../../../../scripts/repo/check/wpt/native/metadata.mts'
-import { REPO_ROOT } from '../../../../../../scripts/repo/lib/paths.mts'
+} from '../../../../../../scripts/check/wpt/native/inference.mts'
+import { pageMetadata } from '../../../../../../scripts/check/wpt/native/metadata.mts'
+import { REPO_ROOT } from '../../../../../../scripts/lib/paths.mts'
 
 const analyze = (files: string[]) =>
   inferScripts(

@@ -13,9 +13,9 @@ import { test } from 'vitest'
 import {
   parseLintArguments,
   selectedLintFiles,
-} from '../../../../scripts/repo/lint/files.mts'
-import { REPO_ROOT } from '../../../../scripts/repo/lib/paths.mts'
-import { toolingFiles } from '../../../../scripts/repo/lib/tooling-scope.mts'
+} from '../../../../scripts/lint/files.mts'
+import { REPO_ROOT } from '../../../../scripts/lib/paths.mts'
+import { toolingFiles } from '../../../../scripts/lib/tooling-scope.mts'
 
 test('no file selector retains the complete lint scope', () => {
   const parsed = parseLintArguments(['--threads=2'])
@@ -29,12 +29,12 @@ test('file selectors accept repeatable separated and equals forms', () => {
     parseLintArguments([
       '--threads=2',
       '--file',
-      'scripts/repo/lint.mts',
+      'scripts/lint.mts',
       '--file=--leading-name.mts',
       '--fix',
     ]),
     {
-      files: ['scripts/repo/lint.mts', '--leading-name.mts'],
+      files: ['scripts/lint.mts', '--leading-name.mts'],
       forwarded: ['--threads=2', '--fix'],
     },
   )
@@ -43,10 +43,10 @@ test('file selectors accept repeatable separated and equals forms', () => {
 test('selected files must be unique in-scope repository files', () => {
   assert.deepEqual(
     selectedLintFiles([
-      'scripts/repo/lint.mts',
-      path.join(REPO_ROOT, 'scripts/repo/lint.mts'),
+      'scripts/lint.mts',
+      path.join(REPO_ROOT, 'scripts/lint.mts'),
     ]),
-    ['scripts/repo/lint.mts'],
+    ['scripts/lint.mts'],
   )
   assert.throws(
     () => selectedLintFiles(['../package.json']),
@@ -57,7 +57,7 @@ test('selected files must be unique in-scope repository files', () => {
     /outside the configured scope/,
   )
   assert.throws(
-    () => selectedLintFiles(['scripts/repo/missing.mts']),
+    () => selectedLintFiles(['scripts/missing.mts']),
     /does not exist/,
   )
 })
@@ -69,8 +69,8 @@ test('file selection handles a repository root reached through a symlink', () =>
   const actualRoot = path.join(temporary, 'actual')
   const linkedRoot = path.join(temporary, 'linked')
   try {
-    mkdirSync(path.join(actualRoot, 'scripts/repo'), { recursive: true })
-    writeFileSync(path.join(actualRoot, 'scripts/repo/example.mts'), '')
+    mkdirSync(path.join(actualRoot, 'scripts'), { recursive: true })
+    writeFileSync(path.join(actualRoot, 'scripts/example.mts'), '')
     symlinkSync(
       actualRoot,
       linkedRoot,
@@ -78,10 +78,10 @@ test('file selection handles a repository root reached through a symlink', () =>
     )
 
     assert.deepEqual(
-      selectedLintFiles(['scripts/repo/example.mts'], linkedRoot, [
-        'scripts/repo/example.mts',
+      selectedLintFiles(['scripts/example.mts'], linkedRoot, [
+        'scripts/example.mts',
       ]),
-      ['scripts/repo/example.mts'],
+      ['scripts/example.mts'],
     )
   } finally {
     rmSync(temporary, { recursive: true, force: true })

@@ -49,7 +49,7 @@ test('the partial checkout verifier accepts a clean local sparse checkout withou
     )
     const script = fileURLToPath(
       new URL(
-        '../../../../../scripts/repo/git/partial/submodule.mts',
+        '../../../../../scripts/git/partial/submodule.mts',
         import.meta.url,
       ),
     )

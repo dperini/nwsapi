@@ -12,16 +12,16 @@ const state = vi.hoisted(() => ({
   close: vi.fn(),
 }))
 vi.mock('@playwright/test', () => ({ chromium: { launch: state.launch } }))
-vi.mock('../../../../../../scripts/repo/browser.mts', () => ({
+vi.mock('../../../../../../scripts/browser.mts', () => ({
   browserLaunchOptions: () => ({ executablePath: '/fixture/chrome' }),
 }))
-vi.mock('../../../../../../scripts/repo/bench/compare/timing.mts', () => ({
+vi.mock('../../../../../../scripts/bench/compare/timing.mts', () => ({
   compareTiming: state.compare,
 }))
-vi.mock('../../../../../../scripts/repo/bench/planner/has/power.mts', () => ({
+vi.mock('../../../../../../scripts/bench/planner/has/power.mts', () => ({
   checkedPower: state.power,
 }))
-import { measureOverhead } from '../../../../../../scripts/repo/bench/planner/neural/overhead.mts'
+import { measureOverhead } from '../../../../../../scripts/bench/planner/neural/overhead.mts'
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.clearAllMocks()
@@ -92,14 +92,14 @@ test('neural overhead measures rotating node/browser inputs and closes isolated 
     assert.equal(state.close.mock.calls.length, 2)
     await invokeMainModule(
       () =>
-        import('../../../../../../scripts/repo/bench/planner/neural/overhead.mts'),
+        import('../../../../../../scripts/bench/planner/neural/overhead.mts'),
       ['--help'],
       '/planner/neural/overhead.mts',
     )
     await assert.rejects(
       invokeMainModule(
         () =>
-          import('../../../../../../scripts/repo/bench/planner/neural/overhead.mts'),
+          import('../../../../../../scripts/bench/planner/neural/overhead.mts'),
         [],
         '/planner/neural/overhead.mts',
       ),
@@ -107,7 +107,7 @@ test('neural overhead measures rotating node/browser inputs and closes isolated 
     vi.stubGlobal('crossOriginIsolated', true)
     await invokeMainModule(
       () =>
-        import('../../../../../../scripts/repo/bench/planner/neural/overhead.mts'),
+        import('../../../../../../scripts/bench/planner/neural/overhead.mts'),
       [directory],
       '/planner/neural/overhead.mts',
     )

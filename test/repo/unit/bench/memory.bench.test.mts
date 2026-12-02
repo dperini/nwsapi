@@ -48,7 +48,7 @@ async function invoke(args: string[]) {
   const argv = process.argv
   process.argv = [argv[0]!, '/memory.bench.mts', ...args]
   try {
-    await import('../../../../scripts/repo/bench/memory.bench.mts')
+    await import('../../../../scripts/bench/memory.bench.mts')
   } finally {
     process.argv = argv
   }

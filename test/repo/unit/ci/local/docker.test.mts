@@ -2,16 +2,16 @@ import { afterEach, expect, test, vi } from 'vitest'
 import {
   ensureLocalCiDockerAvailable,
   runLocalCiCommand,
-} from '../../../../../scripts/repo/ci/local/docker.mts'
-import { localCiInvocation } from '../../../../../scripts/repo/ci/local/run.mts'
+} from '../../../../../scripts/ci/local/docker.mts'
+import { localCiInvocation } from '../../../../../scripts/ci/local/run.mts'
 
 afterEach(() => vi.restoreAllMocks())
 
 test('selects the repository CI workflow for local runs', () => {
   expect(localCiInvocation()).toEqual({
-    command: 'node scripts/repo/ci/local/run.mts',
+    command: 'node scripts/ci/local/run.mts',
     args: [
-      'scripts/repo/run.mts',
+      'scripts/run.mts',
       'node_modules/run-local-ci/dist/native-launcher.js',
       'run',
       '--workflow',

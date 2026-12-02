@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { REPO_ROOT } from '../../../../scripts/repo/lib/paths.mts'
+import { REPO_ROOT } from '../../../../scripts/lib/paths.mts'
 const state = vi.hoisted(() => ({ agent: true, spawn: vi.fn() }))
 vi.mock('node:child_process', () => ({ spawnSync: state.spawn }))
-vi.mock('../../../../scripts/repo/lib/is-agent.mts', () => ({
+vi.mock('../../../../scripts/lib/is-agent.mts', () => ({
   isAgent: () => state.agent,
 }))
-vi.mock('../../../../scripts/repo/lib/tool-process.mts', () => ({
+vi.mock('../../../../scripts/lib/tool-process.mts', () => ({
   toolProcess: (args: string[]) => ({
     command: process.execPath,
     args,
@@ -13,7 +13,7 @@ vi.mock('../../../../scripts/repo/lib/tool-process.mts', () => ({
     dispose() {},
   }),
 }))
-import { runTool } from '../../../../scripts/repo/lib/run-tool.mts'
+import { runTool } from '../../../../scripts/lib/run-tool.mts'
 const originalExit = process.exitCode
 beforeEach(() => {
   vi.clearAllMocks()

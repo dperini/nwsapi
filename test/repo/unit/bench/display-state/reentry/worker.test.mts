@@ -8,7 +8,7 @@ test('reentry worker forwards matches through the engine and bounds recursive de
   const load = async (source: string, limit: number) => {
     vi.resetModules()
     state.read.mockReturnValue(JSON.stringify({ source, limit }))
-    await import('../../../../../../scripts/repo/bench/display-state/reentry/worker.mts')
+    await import('../../../../../../scripts/bench/display-state/reentry/worker.mts')
   }
   const source =
     'module.exports=window=>({match:(selector,element)=>selector===":modal"?element.matches(".control"):true})'

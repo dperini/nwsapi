@@ -5,8 +5,8 @@ import {
   agentFavicon,
   brandAgentBrowser,
   installAgentFavicon,
-} from '../../../../scripts/repo/lib/agent-browser.mts'
-import { REPO_ROOT } from '../../../../scripts/repo/lib/paths.mts'
+} from '../../../../scripts/lib/agent-browser.mts'
+import { REPO_ROOT } from '../../../../scripts/lib/paths.mts'
 
 afterEach(() => vi.unstubAllGlobals())
 

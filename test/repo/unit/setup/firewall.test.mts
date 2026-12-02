@@ -17,11 +17,11 @@ import {
   sentinelFor,
   windowsShim,
   writeFirewallShim,
-} from '../../../../scripts/repo/setup/firewall.mts'
+} from '../../../../scripts/setup/firewall.mts'
 import {
   verifiedWrapper,
   wrapperStatus,
-} from '../../../../scripts/repo/setup/diagnostics.mts'
+} from '../../../../scripts/setup/diagnostics.mts'
 
 test('shell arguments escape embedded delimiters and Windows variable expansion', () => {
   expect(quotePosix("a'b $c")).toBe("'a'\\''b $c'")

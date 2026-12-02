@@ -67,7 +67,7 @@ The 15 separately reported cases are not all Chrome bugs:
 | 8     | [Selectors Level 5](https://drafts.csswg.org/selectors-5/) and [CSS Shadow](https://drafts.csswg.org/css-shadow-1/) describe the tested headings, columns, current elements, and slots. These are draft features. |
 | 1     | `:closed` is a library extension. The current spec only mentions it as a possible future addition.                                                                                                                |
 
-These cases are neither native passes nor native failures. Their results remain in the report. The [classification script](../../../scripts/repo/bench/selector-extensions.mts) records the reviewed syntax and sources. Classification applies equally to both libraries. New Chrome support automatically returns a case to the native comparison. Unreviewed disagreements remain failures.
+These cases are neither native passes nor native failures. Their results remain in the report. The [classification script](../../../scripts/bench/selector-extensions.mts) records the reviewed syntax and sources. Classification applies equally to both libraries. New Chrome support automatically returns a case to the native comparison. Unreviewed disagreements remain failures.
 
 The selected WPT suite has 84 failures for draft heading offsets and resets. Basic `:heading` support does not implement those behaviors. The switch-control fixture supplies missing host reflection, so its result does not establish native browser support.
 
@@ -88,10 +88,10 @@ CSS identifiers follow CSS grammar, not JavaScript's identifier tables. The engi
 ```sh
 pnpm run build
 pnpm run setup:browser
-node scripts/repo/bench/selector-compatibility.mts --competitor ../domSelector
+node scripts/bench/selector-compatibility.mts --competitor ../domSelector
 PLAYWRIGHT_JSON_OUTPUT_FILE=/tmp/nwsapi-wpt-report.json \
   pnpm exec playwright test --config .config/playwright.config.mts --reporter=dot,json
-node scripts/repo/gen/wpt-summary.mts --input /tmp/nwsapi-wpt-report.json
+node scripts/gen/wpt-summary.mts --input /tmp/nwsapi-wpt-report.json
 pnpm run gen:compliance
 NWSAPI_DISTRIBUTION=1 pnpm run test:wpt
 ```

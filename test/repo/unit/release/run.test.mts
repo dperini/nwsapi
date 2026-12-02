@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
-import type * as Config from '../../../../scripts/repo/release/config.mts'
-import type * as Artifact from '../../../../scripts/repo/release/artifact.mts'
-import type * as Registry from '../../../../scripts/repo/release/registry.mts'
+import type * as Config from '../../../../scripts/release/config.mts'
+import type * as Artifact from '../../../../scripts/release/artifact.mts'
+import type * as Registry from '../../../../scripts/release/registry.mts'
 const calls = vi.hoisted(() => ({
   prepare: vi.fn(async () => ({ prepared: true })),
   verify: vi.fn(async () => ({ verified: true })),
@@ -12,27 +12,27 @@ const calls = vi.hoisted(() => ({
   login: vi.fn(() => ({ loggedIn: true })),
   read: vi.fn(() => '[]'),
 }))
-vi.mock('../../../../scripts/repo/release/git.mts', () => ({
+vi.mock('../../../../scripts/release/git.mts', () => ({
   prepareRelease: calls.prepare,
 }))
-vi.mock('../../../../scripts/repo/release/artifact.mts', async original => ({
+vi.mock('../../../../scripts/release/artifact.mts', async original => ({
   ...(await original<typeof Artifact>()),
   verifyStage: calls.verify,
 }))
-vi.mock('../../../../scripts/repo/release/pipeline.mts', () => ({
+vi.mock('../../../../scripts/release/pipeline.mts', () => ({
   approveRelease: calls.approve,
   burnRelease: calls.burn,
   stageRelease: calls.stage,
 }))
-vi.mock('../../../../scripts/repo/release/trust.mts', () => ({
+vi.mock('../../../../scripts/release/trust.mts', () => ({
   configureTrust: calls.trust,
 }))
-vi.mock('../../../../scripts/repo/release/registry.mts', async original => ({
+vi.mock('../../../../scripts/release/registry.mts', async original => ({
   ...(await original<typeof Registry>()),
   npmCommand: calls.login,
   npmRead: calls.read,
 }))
-vi.mock('../../../../scripts/repo/release/config.mts', async original => ({
+vi.mock('../../../../scripts/release/config.mts', async original => ({
   ...(await original<typeof Config>()),
   readRequest: () => ({ version: null, distTag: 'next' }),
 }))
@@ -41,7 +41,7 @@ import {
   main,
   parseReleaseArgs,
   resolveApprovalVersion,
-} from '../../../../scripts/repo/release/run.mts'
+} from '../../../../scripts/release/run.mts'
 import { STAGE, VERSION } from '../../util/release-fixture.mts'
 
 test('release CLI separates plans from explicit writes', async () => {
@@ -179,17 +179,17 @@ test('argument validation supports help and rejects missing or extra version ope
 test('CLI entry point defaults to read-only status', async () => {
   vi.resetModules()
   vi.clearAllMocks()
-  vi.doMock('../../../../scripts/repo/lib/run-node.mts', () => ({
+  vi.doMock('../../../../scripts/lib/run-node.mts', () => ({
     isMainModule: () => true,
   }))
   const argv = process.argv
   process.argv = ['node', 'run.mts']
   vi.spyOn(console, 'log').mockImplementation(() => {})
   try {
-    await import('../../../../scripts/repo/release/run.mts')
+    await import('../../../../scripts/release/run.mts')
     expect(calls.read).toHaveBeenCalledOnce()
   } finally {
     process.argv = argv
-    vi.doUnmock('../../../../scripts/repo/lib/run-node.mts')
+    vi.doUnmock('../../../../scripts/lib/run-node.mts')
   }
 })

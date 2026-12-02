@@ -2,8 +2,8 @@ import { expect, test } from 'vitest'
 import {
   assertFinalized,
   checkNativeContract,
-} from '../../../../../../scripts/repo/wpt/native/contract/check.mts'
-import { nativeRefreshArgs } from '../../../../../../scripts/repo/wpt/native/update.mts'
+} from '../../../../../../scripts/wpt/native/contract/check.mts'
+import { nativeRefreshArgs } from '../../../../../../scripts/wpt/native/update.mts'
 
 test('finalization requires complete accounting and an explicit category for every native pass', () => {
   expect(() =>
@@ -52,7 +52,7 @@ test('the committed native contract rejects a different browser or WPT pin', () 
 
 test('native inference depends on parser and browser tooling pins, not release or security metadata', async () => {
   const { INFERENCE_DEPENDENCIES, inferenceDependencies } =
-    await import('../../../../../../scripts/repo/wpt/native/contract/check.mts')
+    await import('../../../../../../scripts/wpt/native/contract/check.mts')
   const workspace = {
     catalog: Object.fromEntries(
       INFERENCE_DEPENDENCIES.map(name => [name, '1.0.0']),

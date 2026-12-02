@@ -1,12 +1,12 @@
 import { expect, test, vi } from 'vitest'
-import { checkCode } from '../../../../scripts/repo/check/run.mts'
-import { runTasks } from '../../../../scripts/repo/lib/task.mts'
-import { runNode } from '../../../../scripts/repo/lib/run-node.mts'
-import type * as NodeRunner from '../../../../scripts/repo/lib/run-node.mts'
+import { checkCode } from '../../../../scripts/check/run.mts'
+import { runTasks } from '../../../../scripts/lib/task.mts'
+import { runNode } from '../../../../scripts/lib/run-node.mts'
+import type * as NodeRunner from '../../../../scripts/lib/run-node.mts'
 
 const state = vi.hoisted(() => ({ main: false }))
-vi.mock('../../../../scripts/repo/lib/task.mts', () => ({ runTasks: vi.fn() }))
-vi.mock('../../../../scripts/repo/lib/run-node.mts', async importOriginal => ({
+vi.mock('../../../../scripts/lib/task.mts', () => ({ runTasks: vi.fn() }))
+vi.mock('../../../../scripts/lib/run-node.mts', async importOriginal => ({
   ...(await importOriginal<typeof NodeRunner>()),
   isMainModule: (url: string) => state.main && url.endsWith('/check/run.mts'),
   runNode: vi.fn(),
@@ -27,18 +27,16 @@ test('check CLI accepts the complete check lane, rejects unknown flags and provi
   try {
     process.argv = ['node', 'run.mts', '--help']
     vi.resetModules()
-    await import('../../../../scripts/repo/check/run.mts')
+    await import('../../../../scripts/check/run.mts')
     expect(log).toHaveBeenCalledOnce()
     process.argv = ['node', 'run.mts', '--invalid']
     vi.resetModules()
-    await expect(
-      import('../../../../scripts/repo/check/run.mts'),
-    ).rejects.toThrow()
+    await expect(import('../../../../scripts/check/run.mts')).rejects.toThrow()
     const options = [[], ['--all']]
     for (let i = 0, length = options.length; i < length; i += 1) {
       process.argv = ['node', 'run.mts', ...options[i]!]
       vi.resetModules()
-      await import('../../../../scripts/repo/check/run.mts')
+      await import('../../../../scripts/check/run.mts')
       expect(runTasks).toHaveBeenLastCalledWith('check', [], runNode)
     }
   } finally {

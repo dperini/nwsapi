@@ -9,14 +9,14 @@ const browser = vi.hoisted(() => ({
   evaluate: vi.fn(),
 }))
 vi.mock('@playwright/test', () => ({ chromium: { launch: browser.launch } }))
-vi.mock('../../../../scripts/repo/browser.mts', () => ({
+vi.mock('../../../../scripts/browser.mts', () => ({
   browserLaunchOptions: () => ({ executablePath: '/fixture/chrome' }),
 }))
 import {
   queryChart,
   wrapQueryNotes,
-} from '../../../../scripts/repo/bench/query-chart.mts'
-import type { QueryChartOptions } from '../../../../scripts/repo/bench/query-chart.mts'
+} from '../../../../scripts/bench/query-chart.mts'
+import type { QueryChartOptions } from '../../../../scripts/bench/query-chart.mts'
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.clearAllMocks()

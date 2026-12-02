@@ -11,7 +11,7 @@ import {
   toForwardSlashes,
   uvExecutablePath,
   moduleFileUrl,
-} from '../../../../scripts/repo/lib/paths.mts'
+} from '../../../../scripts/lib/paths.mts'
 
 test('filesystem module URLs preserve argument boundaries and import encoded filenames', () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-module-url-'))

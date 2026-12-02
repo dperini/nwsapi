@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import { test } from 'vitest'
-import { replaceCacheLimit } from '../../../../scripts/repo/bench/cache-source.mts'
+import { replaceCacheLimit } from '../../../../scripts/bench/cache-source.mts'
 
 test('cache replacement respects parsed literal boundaries and tolerates sparse array nodes', () => {
   const result = replaceCacheLimit(

@@ -40,12 +40,12 @@ vi.mock('node:module', () => ({
       state.wrong ? [doc.body] : doc.querySelectorAll(selector),
   }),
 }))
-vi.mock('../../../../../../scripts/repo/bench/footprint/shared.mts', () => ({
+vi.mock('../../../../../../scripts/bench/footprint/shared.mts', () => ({
   median: (values: number[]) => values[0],
   provenance: () => ({ fixture: true }),
   sha256: () => 'hash',
 }))
-vi.mock('../../../../../../scripts/repo/bench/planner/has/power.mts', () => ({
+vi.mock('../../../../../../scripts/bench/planner/has/power.mts', () => ({
   checkedPower: () => 'AC',
 }))
 const argv = process.argv.slice()
@@ -59,7 +59,7 @@ afterEach(() => {
   process.argv = argv
 })
 test('checks cold fresh-engine selections and saves rotated samples', async () => {
-  await import('../../../../../../scripts/repo/bench/planner/has/cold.mts')
+  await import('../../../../../../scripts/bench/planner/has/cold.mts')
   const result = JSON.parse(state.write.mock.calls[0]![1])
   expect(result.rows.map((row: { id: string }) => row.id)).toEqual([
     'empty',
@@ -76,13 +76,13 @@ test('checks cold fresh-engine selections and saves rotated samples', async () =
 test('rejects incorrect ordered cold results', async () => {
   state.wrong = true
   await expect(
-    import('../../../../../../scripts/repo/bench/planner/has/cold.mts'),
+    import('../../../../../../scripts/bench/planner/has/cold.mts'),
   ).rejects.toMatchObject({ code: 'ERR_ASSERTION' })
   expect(state.write).not.toHaveBeenCalled()
 })
 test('requires a baseline and saved directory', async () => {
   process.argv = [argv[0]!, 'cold.mts']
   await expect(
-    import('../../../../../../scripts/repo/bench/planner/has/cold.mts'),
+    import('../../../../../../scripts/bench/planner/has/cold.mts'),
   ).rejects.toBeInstanceOf(Error)
 })

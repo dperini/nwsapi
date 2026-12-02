@@ -5,7 +5,7 @@ import {
   pageMetadata,
   parseNativeScript,
   verifyNativeCheckout,
-} from '../../../../../../scripts/repo/check/wpt/native/metadata.mts'
+} from '../../../../../../scripts/check/wpt/native/metadata.mts'
 
 vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }))
 

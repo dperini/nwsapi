@@ -61,19 +61,19 @@ vi.mock('../../../../.config/build.config.mts', () => ({
 vi.mock('../../../../.config/repo/rolldown/external-loaders.mts', () => ({
   externalLoaderPlugin: () => ({ name: 'fixture' }),
 }))
-vi.mock('../../../../scripts/repo/unicode-es5/check.mts', () => ({
+vi.mock('../../../../scripts/unicode-es5/check.mts', () => ({
   checkUnicodeEs5: vi.fn(),
 }))
-vi.mock('../../../../scripts/repo/rolldown/engine.mts', () => ({
+vi.mock('../../../../scripts/rolldown/engine.mts', () => ({
   bundleEngine: state.engine,
 }))
-vi.mock('../../../../scripts/repo/build/post.mts', () => ({
+vi.mock('../../../../scripts/build/post.mts', () => ({
   postBuild: state.post,
 }))
-vi.mock('../../../../scripts/repo/build/post/es5.mts', () => ({
+vi.mock('../../../../scripts/build/post/es5.mts', () => ({
   lowerToEs5: state.lower,
 }))
-vi.mock('../../../../scripts/repo/cli/ui/assets.mts', () => ({
+vi.mock('../../../../scripts/cli/ui/assets.mts', () => ({
   copyOpenTuiAssets: state.copyAssets,
   currentOpenTuiTarget: () => state.nativeTarget,
 }))
@@ -96,7 +96,7 @@ beforeEach(() => {
 })
 test('bundles registered runtime entries and runs production post processing', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  await import('../../../../scripts/repo/build/run.mts')
+  await import('../../../../scripts/build/run.mts')
   expect(state.write).toHaveBeenCalledTimes(3)
   expect(state.post).toHaveBeenCalledOnce()
   expect(state.engine).toHaveBeenCalled()
@@ -123,31 +123,25 @@ test.each([
   './src/core/initialize/factory.mts',
 ])('rejects missing bundle output for %s', async input => {
   state.badChunk = input
-  await expect(
-    import('../../../../scripts/repo/build/run.mts'),
-  ).rejects.toThrow()
+  await expect(import('../../../../scripts/build/run.mts')).rejects.toThrow()
   expect(state.post).not.toHaveBeenCalled()
 })
 test.each(['attributes', 'core', 'direction'])(
   'rejects missing %s bundle marker',
   async missing => {
     state.missing = missing
-    await expect(
-      import('../../../../scripts/repo/build/run.mts'),
-    ).rejects.toThrow()
+    await expect(import('../../../../scripts/build/run.mts')).rejects.toThrow()
   },
 )
 test('rejects TypeScript transform errors', async () => {
   state.transformErrors = true
-  await expect(
-    import('../../../../scripts/repo/build/run.mts'),
-  ).rejects.toThrow()
+  await expect(import('../../../../scripts/build/run.mts')).rejects.toThrow()
 })
 test('native asset preparation failure prevents production post processing', async () => {
   state.copyAssets.mockRejectedValue(new Error('native asset copy failed'))
-  await expect(
-    import('../../../../scripts/repo/build/run.mts'),
-  ).rejects.toThrow('native asset copy failed')
+  await expect(import('../../../../scripts/build/run.mts')).rejects.toThrow(
+    'native asset copy failed',
+  )
   expect(state.copyAssets).toHaveBeenCalledWith('.', {
     platform: 'darwin',
     arch: 'arm64',

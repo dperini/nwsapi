@@ -3,13 +3,13 @@ import { expect, test } from 'vitest'
 import {
   instrumentedVariants,
   variants,
-} from '../../../../../../scripts/repo/bench/planner/has/variants.mts'
+} from '../../../../../../scripts/bench/planner/has/variants.mts'
 import {
   jsdomEvidence,
   browserEvidence,
-} from '../../../../../../scripts/repo/bench/planner/has/evidence.mts'
-import { routeBundle } from '../../../../../../scripts/repo/bench/planner/has/instrument.mts'
-import { fixtures } from '../../../../../../scripts/repo/bench/planner/has/fixtures.mts'
+} from '../../../../../../scripts/bench/planner/has/evidence.mts'
+import { routeBundle } from '../../../../../../scripts/bench/planner/has/instrument.mts'
+import { fixtures } from '../../../../../../scripts/bench/planner/has/fixtures.mts'
 
 const entries = fixtures().filter(entry =>
   [

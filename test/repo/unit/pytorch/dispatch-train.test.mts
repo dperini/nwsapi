@@ -2,17 +2,14 @@ import path from 'node:path'
 import assert from 'node:assert/strict'
 import { expect, test, vi } from 'vitest'
 const state = vi.hoisted(() => ({ checked: vi.fn() }))
-vi.mock('../../../../scripts/repo/lib/command.mts', () => ({
+vi.mock('../../../../scripts/lib/command.mts', () => ({
   checked: state.checked,
 }))
 import {
   dispatchTrainingCommand,
   runDispatchTraining,
-} from '../../../../scripts/repo/pytorch/dispatch-train.mts'
-import {
-  REPO_ROOT,
-  uvExecutablePath,
-} from '../../../../scripts/repo/lib/paths.mts'
+} from '../../../../scripts/pytorch/dispatch-train.mts'
+import { REPO_ROOT, uvExecutablePath } from '../../../../scripts/lib/paths.mts'
 import { invokeMainModule } from '../bench/main-module.mts'
 
 test('dispatch training uses the pinned uv project and forwards arguments', () => {
@@ -30,7 +27,7 @@ test('dispatch training uses the pinned uv project and forwards arguments', () =
       path.join(REPO_ROOT, '.config/model-training'),
       '--locked',
       'python',
-      'scripts/repo/pytorch/dispatch_train.py',
+      'scripts/pytorch/dispatch_train.py',
       '--input',
       'collection',
       '--output',
@@ -54,7 +51,7 @@ test('training runs in the pinned project and preserves the tool cache environme
     path.join(REPO_ROOT, '.cache/uv'),
   )
   await invokeMainModule(
-    () => import('../../../../scripts/repo/pytorch/dispatch-train.mts'),
+    () => import('../../../../scripts/pytorch/dispatch-train.mts'),
     ['--input', 'fixture'],
     '/pytorch/dispatch-train.mts',
   )

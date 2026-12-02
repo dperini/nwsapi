@@ -25,7 +25,7 @@ const state = vi.hoisted(() => ({
   write: vi.fn<(file: string, report: RetentionReport) => void>(),
   heap: 0,
 }))
-vi.mock('../../../../../scripts/repo/bench/compare/options.mts', () => ({
+vi.mock('../../../../../scripts/bench/compare/options.mts', () => ({
   options: () => state.config,
   metadata: () => ({ fixture: true }),
   writeReport: state.write,
@@ -49,7 +49,7 @@ test('retention runner alternates fresh engines and verifies detached nodes befo
   }
   const load = async () => {
     vi.resetModules()
-    await import('../../../../../scripts/repo/bench/compare/retention.mts')
+    await import('../../../../../scripts/bench/compare/retention.mts')
   }
   vi.spyOn(console, 'log').mockImplementation(() => {})
   try {

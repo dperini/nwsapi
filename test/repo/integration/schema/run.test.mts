@@ -6,7 +6,7 @@ import {
   compileValidator,
   generateSchemas,
   SCHEMAS,
-} from '../../../../scripts/repo/schema/run.mts'
+} from '../../../../scripts/schema/run.mts'
 
 test('schema generation is deterministic and drift checks include schemas and executable validators', async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-schema-test-'))

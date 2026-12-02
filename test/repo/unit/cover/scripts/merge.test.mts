@@ -1,7 +1,7 @@
 import libCoverage from 'istanbul-lib-coverage'
 import type { CoverageMapData, Range } from 'istanbul-lib-coverage'
 import { expect, test } from 'vitest'
-import { mergeScriptCoverage } from '../../../../../scripts/repo/cover/scripts/merge.mts'
+import { mergeScriptCoverage } from '../../../../../scripts/cover/scripts/merge.mts'
 
 const range = (
   line: number,

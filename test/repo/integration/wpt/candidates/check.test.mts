@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test } from 'vitest'
-import { auditCandidates } from '../../../../../scripts/repo/wpt/candidates/check.mts'
+import { auditCandidates } from '../../../../../scripts/wpt/candidates/check.mts'
 
 test('candidate discovery catches additions, edits, wrappers, and scope blockers', t => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-wpt-candidates-'))

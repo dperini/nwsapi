@@ -8,7 +8,7 @@ vi.mock('node:fs', () => ({
   readFileSync: mocks.read,
   writeFileSync: mocks.write,
 }))
-vi.mock('../../../../scripts/repo/lib/cli/parser.mts', () => ({
+vi.mock('../../../../scripts/lib/cli/parser.mts', () => ({
   HELP_SHOWN: Symbol('help shown'),
   runCheckCli: () => mocks.values,
 }))
@@ -47,7 +47,7 @@ beforeEach(() => {
 })
 async function run(experiments: Record<string, unknown>) {
   mocks.read.mockReturnValue(source(experiments))
-  await import('../../../../scripts/repo/gen/memory-performance.mts')
+  await import('../../../../scripts/gen/memory-performance.mts')
   return JSON.parse(mocks.write.mock.calls[0]![1])
 }
 test('derives heap and allocation medians while keeping incomplete evidence separate', async () => {
@@ -106,12 +106,12 @@ test('check compares the entire derived report without writing', async () => {
       ? source(experiments)
       : expected,
   )
-  await import('../../../../scripts/repo/gen/memory-performance.mts')
+  await import('../../../../scripts/gen/memory-performance.mts')
   expect(mocks.write).not.toHaveBeenCalled()
   vi.resetModules()
   mocks.read.mockReturnValue(source(experiments))
   await expect(
-    import('../../../../scripts/repo/gen/memory-performance.mts'),
+    import('../../../../scripts/gen/memory-performance.mts'),
   ).rejects.toThrow()
 })
 

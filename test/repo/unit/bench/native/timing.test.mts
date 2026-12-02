@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
 import type { Page } from '@playwright/test'
 import { afterEach, test, vi } from 'vitest'
-import { nativeTiming } from '../../../../../scripts/repo/bench/native/timing.mts'
+import { nativeTiming } from '../../../../../scripts/bench/native/timing.mts'
 import type {
   NativeContext,
   NativeGlobals,
-} from '../../../../../scripts/repo/bench/native/host.mts'
+} from '../../../../../scripts/bench/native/host.mts'
 
 afterEach(() => vi.unstubAllGlobals())
 

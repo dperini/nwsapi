@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
 import { test, vi } from 'vitest'
-import { toForwardSlashes } from '../../../../../../../scripts/repo/lib/paths.mts'
+import { toForwardSlashes } from '../../../../../../../scripts/lib/paths.mts'
 import {
   invokeMainModule,
   missingMainArguments,
@@ -15,7 +15,7 @@ vi.mock('node:fs', () => ({
   readFileSync: state.read,
   writeFileSync: state.write,
 }))
-import { runtimeReport } from '../../../../../../../scripts/repo/bench/planner/dispatch/runtime/report.mts'
+import { runtimeReport } from '../../../../../../../scripts/bench/planner/dispatch/runtime/report.mts'
 
 function fixtures() {
   state.read.mockImplementation((file: string) => {
@@ -100,7 +100,7 @@ test('runtime report combines matched passes, paired bars and six sorted outlier
 test('runtime report CLI handles help, each missing operand and the optional quality pass', async () => {
   fixtures()
   const load = () =>
-    import('../../../../../../../scripts/repo/bench/planner/dispatch/runtime/report.mts')
+    import('../../../../../../../scripts/bench/planner/dispatch/runtime/report.mts')
   const subject = '/planner/dispatch/runtime/report.mts'
   vi.spyOn(console, 'log').mockImplementation(() => {})
   await invokeMainModule(load, ['--help'], subject)

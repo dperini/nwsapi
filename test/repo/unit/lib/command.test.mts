@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { checked, execute } from '../../../../scripts/repo/lib/command.mts'
+import { checked, execute } from '../../../../scripts/lib/command.mts'
 
 test('commands run without shell interpolation and preserve status and stderr', () => {
   const result = execute(
@@ -33,7 +33,7 @@ test('interactive commands tolerate missing captured output and signaled status'
   vi.resetModules()
   try {
     const { execute: run, checked: check } =
-      await import('../../../../scripts/repo/lib/command.mts')
+      await import('../../../../scripts/lib/command.mts')
     expect(
       run('example', [], {
         cwd: '/repo',

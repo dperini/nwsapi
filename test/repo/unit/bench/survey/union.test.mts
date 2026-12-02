@@ -18,10 +18,10 @@ vi.mock('node:fs', () => ({
     file.endsWith('.gz') ? gzipSync(state.baseline) : state.candidate,
   writeFileSync: state.write,
 }))
-vi.mock('../../../../../scripts/repo/lib/run-node.mts', () => ({
+vi.mock('../../../../../scripts/lib/run-node.mts', () => ({
   isMainModule: () => state.main,
 }))
-vi.mock('../../../../../scripts/repo/bench/documents.mts', () => ({
+vi.mock('../../../../../scripts/bench/documents.mts', () => ({
   DOCUMENTS: {
     components: { html: () => '<main/>' },
     documentation: { html: () => '<article/>' },
@@ -29,15 +29,15 @@ vi.mock('../../../../../scripts/repo/bench/documents.mts', () => ({
     mixed: { html: () => '<section/>' },
   },
 }))
-vi.mock('../../../../../scripts/repo/bench/planner/has/power.mts', () => ({
+vi.mock('../../../../../scripts/bench/planner/has/power.mts', () => ({
   checkedPower: () => ({ source: 'fixture' }),
 }))
-vi.mock('../../../../../scripts/repo/bench/planner/measure.mts', () => ({
+vi.mock('../../../../../scripts/bench/planner/measure.mts', () => ({
   settings: { rounds: 0, milliseconds: 0 },
   measureBrowser: state.browser,
   measureJsdom: state.jsdom,
 }))
-vi.mock('../../../../../scripts/repo/bench/footprint/shared.mts', async () => {
+vi.mock('../../../../../scripts/bench/footprint/shared.mts', async () => {
   const { createHash } = await import('node:crypto')
   return {
     provenance: () => ({ jsdom: 'fixture' }),
@@ -59,7 +59,7 @@ async function load(args: string[] = []) {
   const argv = process.argv
   process.argv = [argv[0]!, '/survey/union.mts', ...args]
   try {
-    return await import('../../../../../scripts/repo/bench/survey/union.mts')
+    return await import('../../../../../scripts/bench/survey/union.mts')
   } finally {
     process.argv = argv
   }

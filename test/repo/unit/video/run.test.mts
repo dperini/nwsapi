@@ -3,7 +3,7 @@ import {
   main,
   parseVideoArguments,
   videoPlan,
-} from '../../../../scripts/repo/video/run.mts'
+} from '../../../../scripts/video/run.mts'
 
 test('video controls preserve action arguments and reject conflicting modes', () => {
   expect(parseVideoArguments(['--setup', '--dry-run', '--json'])).toMatchObject(

@@ -3,20 +3,20 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test, vi } from 'vitest'
-import type * as Paths from '../../../../../scripts/repo/lib/paths.mts'
+import type * as Paths from '../../../../../scripts/lib/paths.mts'
 import {
   engineDefinitions,
   engineSignature,
-} from '../../../../../scripts/repo/gen/api/engine.mts'
+} from '../../../../../scripts/gen/api/engine.mts'
 import {
   renderApiMarkdown,
   writeApiMarkdown,
-} from '../../../../../scripts/repo/gen/api/markdown.mts'
+} from '../../../../../scripts/gen/api/markdown.mts'
 import {
   adapterDescriptions,
   descriptions,
   optionDescriptions,
-} from '../../../../../scripts/repo/gen/api/descriptions.mts'
+} from '../../../../../scripts/gen/api/descriptions.mts'
 
 const methodNames = [
   'byClass',
@@ -194,14 +194,14 @@ test('requires expected AST structures for engine, adapter and traversal', () =>
 
 test('CLI rejects unsupported arguments', async () => {
   vi.resetModules()
-  vi.doMock('../../../../../scripts/repo/lib/run-node.mts', () => ({
+  vi.doMock('../../../../../scripts/lib/run-node.mts', () => ({
     isMainModule: () => true,
   }))
   const directory = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-api-cli-'))
   const actual = await vi.importActual<typeof Paths>(
-    '../../../../../scripts/repo/lib/paths.mts',
+    '../../../../../scripts/lib/paths.mts',
   )
-  vi.doMock('../../../../../scripts/repo/lib/paths.mts', () => ({
+  vi.doMock('../../../../../scripts/lib/paths.mts', () => ({
     ...actual,
     API_DOC_PATH: path.join(directory, 'api.md'),
   }))
@@ -209,13 +209,13 @@ test('CLI rejects unsupported arguments', async () => {
   process.argv = ['node', 'markdown.mts', '--invalid']
   try {
     await expect(
-      import('../../../../../scripts/repo/gen/api/markdown.mts'),
+      import('../../../../../scripts/gen/api/markdown.mts'),
     ).rejects.toThrow()
   } finally {
     process.argv = argv
     rmSync(directory, { recursive: true, force: true })
-    vi.doUnmock('../../../../../scripts/repo/lib/run-node.mts')
-    vi.doUnmock('../../../../../scripts/repo/lib/paths.mts')
+    vi.doUnmock('../../../../../scripts/lib/run-node.mts')
+    vi.doUnmock('../../../../../scripts/lib/paths.mts')
   }
 })
 

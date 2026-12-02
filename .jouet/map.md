@@ -5,7 +5,7 @@
 - `test/repo/integration/`: integration tests, including package, runtime, and setup behavior.
 - `test/repo/e2e/`: browser and package end-to-end tests. Browser setup uses `pnpm run setup:browser`.
 - `test/repo/e2e/upstream/` and `upstream/wpt`: selected Web Platform Tests and their source submodule. Run with `pnpm run test:wpt` after WPT setup.
-- `scripts/repo/`: repository setup, test, build, release, and development commands. `scripts/repo/run.mts` is the shared script runner.
+- `scripts/`: repository setup, test, build, release, and development commands. `scripts/run.mts` is the shared script runner.
 - `.github/workflows/`: CI workflows. `ci.yml` runs repository checks, affected runtime tests, and the full unit suite.
 - `.config/`: pinned tools, test configuration, and generated schemas. Update generated schemas through `pnpm run gen:schemas`.
 - `docs/repo/`: contributor and project documentation.

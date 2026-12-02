@@ -6,8 +6,8 @@ import {
   runnerArguments,
   testPhases,
   usesLocalUnitShards,
-} from '../../../../scripts/repo/test/phases.mts'
-import type { runBudgeted } from '../../../../scripts/repo/lib/test-budget.mts'
+} from '../../../../scripts/test/phases.mts'
+import type { runBudgeted } from '../../../../scripts/lib/test-budget.mts'
 
 const cleanCheckout = 'test/repo/integration/typecheck-clean.test.mts'
 

@@ -43,7 +43,7 @@ async function invoke() {
     },
   )
   try {
-    await import('../../../../scripts/repo/bench/collection-memory.mts')
+    await import('../../../../scripts/bench/collection-memory.mts')
     return {
       report: JSON.parse(log.mock.calls[0]![0] as string),
       exitCode: process.exitCode,
@@ -75,7 +75,7 @@ test('collection ownership requires explicit garbage collection', async () => {
   vi.stubGlobal('gc', undefined)
   try {
     await expect(
-      import('../../../../scripts/repo/bench/collection-memory.mts'),
+      import('../../../../scripts/bench/collection-memory.mts'),
     ).rejects.toThrow()
   } finally {
     vi.unstubAllGlobals()

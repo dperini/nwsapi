@@ -5,7 +5,7 @@ import { expect, test, vi } from 'vitest'
 import {
   clearTestNetworkMocks,
   testNetworkEnvironment,
-} from '../../../../../scripts/repo/test/network/run.mts'
+} from '../../../../../scripts/test/network/run.mts'
 
 const importRequest = fetch('https://unmocked.invalid/import').catch(
   error => error,

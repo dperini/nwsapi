@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type * as FileSystem from 'node:fs'
-import type * as NodeRunner from '../../../../../../scripts/repo/lib/run-node.mts'
+import type * as NodeRunner from '../../../../../../scripts/lib/run-node.mts'
 import path from 'node:path'
 import { expect, test, vi } from 'vitest'
 import {
@@ -10,20 +10,17 @@ import {
   INFERENCE_DEPENDENCIES,
   nativeCachePath,
   writeNativeContract,
-} from '../../../../../../scripts/repo/check/wpt/native/contract.mts'
-import { REPO_ROOT } from '../../../../../../scripts/repo/lib/paths.mts'
-import { writeNativeSummaryDocumentation } from '../../../../../../scripts/repo/gen/wpt-native-summary.mts'
+} from '../../../../../../scripts/check/wpt/native/contract.mts'
+import { REPO_ROOT } from '../../../../../../scripts/lib/paths.mts'
+import { writeNativeSummaryDocumentation } from '../../../../../../scripts/gen/wpt-native-summary.mts'
 
 const artifacts = vi.hoisted(() => new Map<string, string>())
 const cli = vi.hoisted(() => ({ active: false }))
 
-vi.mock(
-  '../../../../../../scripts/repo/lib/run-node.mts',
-  async importOriginal => ({
-    ...(await importOriginal<typeof NodeRunner>()),
-    isMainModule: (url: string) => cli.active && url.endsWith('/contract.mts'),
-  }),
-)
+vi.mock('../../../../../../scripts/lib/run-node.mts', async importOriginal => ({
+  ...(await importOriginal<typeof NodeRunner>()),
+  isMainModule: (url: string) => cli.active && url.endsWith('/contract.mts'),
+}))
 
 vi.mock('node:fs', async importOriginal => {
   const actual = await importOriginal<typeof FileSystem>()
@@ -39,7 +36,7 @@ vi.mock('node:fs', async importOriginal => {
     writeFileSync: (file: string, data: string) => artifacts.set(file, data),
   }
 })
-vi.mock('../../../../../../scripts/repo/gen/wpt-native-summary.mts', () => ({
+vi.mock('../../../../../../scripts/gen/wpt-native-summary.mts', () => ({
   writeNativeSummaryDocumentation: vi.fn(),
 }))
 
@@ -129,12 +126,12 @@ test('native contract records input digests and validates committed artifact con
     process.argv = ['node', 'contract.mts']
     vi.resetModules()
     await expect(
-      import('../../../../../../scripts/repo/check/wpt/native/contract.mts'),
+      import('../../../../../../scripts/check/wpt/native/contract.mts'),
     ).rejects.toThrow()
     process.argv = ['node', 'contract.mts', '--check']
     vi.resetModules()
     await expect(
-      import('../../../../../../scripts/repo/check/wpt/native/contract.mts'),
+      import('../../../../../../scripts/check/wpt/native/contract.mts'),
     ).rejects.toThrow()
   } finally {
     process.argv = argv

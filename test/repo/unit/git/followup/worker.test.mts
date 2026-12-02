@@ -8,16 +8,13 @@ import {
 } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import {
-  git,
-  changedFiles,
-} from '../../../../../scripts/repo/git/followup/git.mts'
+import { git, changedFiles } from '../../../../../scripts/git/followup/git.mts'
 import {
   queueJob,
   runJob,
   currentOutcome,
-} from '../../../../../scripts/repo/git/followup/worker.mts'
-import type { Job } from '../../../../../scripts/repo/git/followup/worker.mts'
+} from '../../../../../scripts/git/followup/worker.mts'
+import type { Job } from '../../../../../scripts/git/followup/worker.mts'
 
 const roots: string[] = []
 const jobs: Job[] = []

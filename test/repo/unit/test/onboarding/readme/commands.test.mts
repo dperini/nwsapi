@@ -6,7 +6,7 @@ import manifest from '../../../../../../package.json' with { type: 'json' }
 import {
   resolveReadmeBootstrapRepairCommand,
   resolveReadmeHarnessCommand,
-} from '../../../../../../scripts/repo/test/onboarding/readme/commands.mts'
+} from '../../../../../../scripts/test/onboarding/readme/commands.mts'
 
 test.each([
   ['linux', 'pnpm'],
@@ -24,7 +24,7 @@ test.each([
       const resolved = resolveReadmeHarnessCommand(
         {
           id: 'task-discovery',
-          command: ['pnpm', '--silent', 'run', 'dev', '--list', '--json'],
+          command: ['pnpm', '--silent', 'run', 'wiz', '--list', '--json'],
         },
         checkout,
         { PATH: '/staged/bin' },
@@ -32,7 +32,7 @@ test.each([
       )
       expect(resolved).toEqual({
         executable: path.join(bin, name),
-        args: ['--silent', 'run', 'dev', '--list', '--json'],
+        args: ['--silent', 'run', 'wiz', '--list', '--json'],
         env: { PATH: `${bin}${path.delimiter}/staged/bin` },
       })
     } finally {
@@ -46,7 +46,7 @@ test('README harness rejects a command that does not match its marker', () => {
     resolveReadmeHarnessCommand(
       {
         id: 'task-discovery',
-        command: ['node', 'scripts/repo/develop/run.mts', '--list', '--json'],
+        command: ['node', 'scripts/develop/run.mts', '--list', '--json'],
       },
       '/tmp/checkout',
       {},
@@ -81,7 +81,7 @@ test('README repair marker must keep pnpm go as the recovery command', () => {
     resolveReadmeBootstrapRepairCommand(
       {
         id: 'bootstrap',
-        command: ['node', 'scripts/repo/setup/bootstrap.mts'],
+        command: ['node', 'scripts/setup/bootstrap.mts'],
       },
       '/tmp/checkout',
       {},
@@ -91,5 +91,5 @@ test('README repair marker must keep pnpm go as the recovery command', () => {
 
 test('the bootstrap command leaves pnpm setup available for its shell setup', () => {
   expect(manifest.scripts).not.toHaveProperty('setup')
-  expect(manifest.scripts['go']).toBe('node scripts/repo/setup/bootstrap.mts')
+  expect(manifest.scripts['go']).toBe('node scripts/setup/bootstrap.mts')
 })

@@ -11,9 +11,9 @@ import {
   main,
   planCiTests,
   writeGithubPlan,
-} from '../../../../scripts/repo/test/ci.mts'
-import { UNIT_CI_SHARD_COUNT } from '../../../../scripts/repo/test/shard/report.mts'
-import { REPO_ROOT } from '../../../../scripts/repo/lib/paths.mts'
+} from '../../../../scripts/test/ci.mts'
+import { UNIT_CI_SHARD_COUNT } from '../../../../scripts/test/shard/report.mts'
+import { REPO_ROOT } from '../../../../scripts/lib/paths.mts'
 
 const state = vi.hoisted(() => ({
   main: false,
@@ -35,13 +35,13 @@ function relatedBudgetCalls() {
 
 vi.mock('node:child_process', () => ({ execFileSync: state.git }))
 vi.mock('node:fs', () => ({ appendFileSync: state.append }))
-vi.mock('../../../../scripts/repo/lib/run-node.mts', () => ({
+vi.mock('../../../../scripts/lib/run-node.mts', () => ({
   isMainModule: (url: string) =>
     state.main &&
     fileURLToPath(url).endsWith(path.join('scripts', 'repo', 'test', 'ci.mts')),
   runNode: state.run,
 }))
-vi.mock('../../../../scripts/repo/lib/test-budget.mts', () => ({
+vi.mock('../../../../scripts/lib/test-budget.mts', () => ({
   runBudgeted: state.budget,
   testBudget: state.testBudget,
 }))
@@ -141,7 +141,7 @@ test('workflow and local action changes exercise every runtime lane', () => {
   for (const file of [
     '.github/workflows/ci.yml',
     '.github/actions/repo/upload-artifact/action.yml',
-    'scripts/repo/ci/artifact/upload.mts',
+    'scripts/ci/artifact/upload.mts',
     'package-lock.json',
   ]) {
     const plan = planCiTests([file])
@@ -174,10 +174,9 @@ test('changed helpers and repository scripts use dependency-related tests', () =
     planCiTests(['test/repo/integration/fixture/selector.mts']).relatedFiles,
     ['test/repo/integration/fixture/selector.mts'],
   )
-  assert.deepEqual(
-    planCiTests(['scripts/repo/lib/test-budget.mts']).relatedFiles,
-    ['scripts/repo/lib/test-budget.mts'],
-  )
+  assert.deepEqual(planCiTests(['scripts/lib/test-budget.mts']).relatedFiles, [
+    'scripts/lib/test-budget.mts',
+  ])
 })
 
 test('browser and package fixtures select their distinct lanes', () => {
@@ -195,10 +194,10 @@ test('Node provisioning and consumer changes run package interoperability', () =
   for (const file of [
     '.config/node-interop.json',
     '.github/workflows/ci.yml',
-    'scripts/repo/node.mts',
-    'scripts/repo/setup/tools.mts',
-    'scripts/repo/setup/download.mts',
-    'scripts/repo/external-tools.mts',
+    'scripts/node.mts',
+    'scripts/setup/tools.mts',
+    'scripts/setup/download.mts',
+    'scripts/external-tools.mts',
     '.config/external-tools.json',
     '.github/workflows/ci-coverage.yml',
     'test/repo/e2e/fixture/node-interop.mts',
@@ -213,24 +212,24 @@ test('every shared and lane-specific driver selects its owning test contract', (
     expect(planCiTests([shared[i]!]).fullNode).toBe(true)
   }
   const drivers = [
-    ['scripts/repo/test.mts', 'fullNode'],
-    ['scripts/repo/test/helper.mts', 'fullNode'],
+    ['scripts/test.mts', 'fullNode'],
+    ['scripts/test/helper.mts', 'fullNode'],
     ['.config/repo/vitest.config.mts', 'fullNode'],
     ['.config/playwright.config.mts', 'browser'],
     ['.config/state-pseudos.config.mts', 'browser'],
-    ['scripts/repo/browser.mts', 'browser'],
-    ['scripts/repo/build/run.mts', 'package'],
-    ['scripts/repo/lib/test-budget.mts', 'fullNode'],
-    ['scripts/repo/run.mts', 'fullNode'],
-    ['scripts/repo/setup/download.mts', 'fullNode'],
-    ['scripts/repo/build/package.mts', 'fullNode'],
-    ['scripts/repo/review/unit.mts', 'fullNode'],
-    ['scripts/repo/node.mts', 'fullNode'],
-    ['scripts/repo/external-tools.mts', 'fullNode'],
+    ['scripts/browser.mts', 'browser'],
+    ['scripts/build/run.mts', 'package'],
+    ['scripts/lib/test-budget.mts', 'fullNode'],
+    ['scripts/run.mts', 'fullNode'],
+    ['scripts/setup/download.mts', 'fullNode'],
+    ['scripts/build/package.mts', 'fullNode'],
+    ['scripts/review/unit.mts', 'fullNode'],
+    ['scripts/node.mts', 'fullNode'],
+    ['scripts/external-tools.mts', 'fullNode'],
     ['test/repo/fuzz/selectors.fuzz.mts', 'fuzz'],
-    ['scripts/repo/fuzz.mts', 'fuzz'],
+    ['scripts/fuzz.mts', 'fuzz'],
     ['test/repo/e2e/upstream/test.html', 'upstream'],
-    ['scripts/repo/check/wpt/scope.mts', 'upstream'],
+    ['scripts/check/wpt/scope.mts', 'upstream'],
     ['upstream/wpt/selectors.html', 'upstream'],
   ] as const
   for (let i = 0, length = drivers.length; i < length; i += 1) {
@@ -238,7 +237,7 @@ test('every shared and lane-specific driver selects its owning test contract', (
     expect(planCiTests([file])[lane]).toBe(true)
   }
   expect(planCiTests(['scripts\\repo\\fixture.js']).relatedFiles).toEqual([
-    'scripts/repo/fixture.js',
+    'scripts/fixture.js',
   ])
 })
 
@@ -315,7 +314,7 @@ test('a plan without a full Node run does not schedule unit shard workers', () =
 })
 
 test('the full Node test plan can leave unit shards to the matrix and run integration once', async () => {
-  state.files = ['scripts/repo/lib/test-budget.mts']
+  state.files = ['scripts/lib/test-budget.mts']
   state.args = ['--integration-only']
   await main()
   expect(state.run.mock.calls.map(call => call[1])).toEqual([
@@ -340,7 +339,7 @@ test('the CI runner builds only affected work then schedules full or targeted ti
   state.files = [
     'test/repo/unit/fixture.test.mts',
     'test/repo/integration/fixture.test.mts',
-    'scripts/repo/fixture.mts',
+    'scripts/fixture.mts',
   ]
   await main()
   expect(state.run.mock.calls.map(call => call[1])).toEqual([
@@ -356,7 +355,7 @@ test('the CI runner builds only affected work then schedules full or targeted ti
     [
       'node_modules/vitest/vitest.mjs',
       'related',
-      'scripts/repo/fixture.mts',
+      'scripts/fixture.mts',
       '--run',
       '--passWithNoTests',
       '--config',
@@ -365,7 +364,7 @@ test('the CI runner builds only affected work then schedules full or targeted ti
     [
       'node_modules/vitest/vitest.mjs',
       'related',
-      'scripts/repo/fixture.mts',
+      'scripts/fixture.mts',
       '--run',
       '--passWithNoTests',
       '--config',
@@ -382,7 +381,7 @@ test('the CI runner builds only affected work then schedules full or targeted ti
   )
   expect(relatedBudgetCalls()[0]![0]).toContain('--passWithNoTests')
   expect(relatedBudgetCalls()[1]![0]).toContain('--passWithNoTests')
-  state.files = ['scripts/repo/fixture.mts']
+  state.files = ['scripts/fixture.mts']
   state.budget.mockReset().mockResolvedValueOnce(3)
   await main()
   expect(state.exitCode).toBe(3)
@@ -390,7 +389,7 @@ test('the CI runner builds only affected work then schedules full or targeted ti
 })
 
 test('focused unit tests still run when the caller requests integration-only work', async () => {
-  state.files = ['test/repo/unit/fixture.test.mts', 'scripts/repo/fixture.mts']
+  state.files = ['test/repo/unit/fixture.test.mts', 'scripts/fixture.mts']
   state.args = ['--integration-only']
   await main()
   expect(state.run.mock.calls.map(call => call[1])).toEqual([
@@ -404,7 +403,7 @@ test('focused unit tests still run when the caller requests integration-only wor
 })
 
 test('unreliable change discovery and the command entrypoint run the complete Node plan', async () => {
-  const unitReviewScript = path.join(REPO_ROOT, 'scripts/repo/review/unit.mts')
+  const unitReviewScript = path.join(REPO_ROOT, 'scripts/review/unit.mts')
   vi.stubEnv('CI', 'true')
   await main()
   expect(state.run).toHaveBeenLastCalledWith(expect.any(String), [
@@ -415,7 +414,7 @@ test('unreliable change discovery and the command entrypoint run the complete No
   state.run.mockClear()
   state.main = true
   vi.resetModules()
-  await import('../../../../scripts/repo/test/ci.mts')
+  await import('../../../../scripts/test/ci.mts')
   expect(state.run).toHaveBeenLastCalledWith(expect.any(String), [
     'integration',
     '--ci-isolate-clean-checkout',

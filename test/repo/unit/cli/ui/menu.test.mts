@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest'
 import {
   executeInteractiveAction,
   runInteractiveCliWith,
-} from '../../../../../scripts/repo/cli/ui/menu.mts'
+} from '../../../../../scripts/cli/ui/menu.mts'
 
 vi.mock('@opentui/core', () => ({
   BoxRenderable: class {},

@@ -8,25 +8,21 @@ const state = vi.hoisted(() => ({
   plan: vi.fn(),
 }))
 vi.mock('node:child_process', () => ({ execFileSync: state.execute }))
-vi.mock('../../../../scripts/repo/lib/run-node.mts', () => ({
+vi.mock('../../../../scripts/lib/run-node.mts', () => ({
   isMainModule: () => state.main,
 }))
-vi.mock('../../../../scripts/repo/external-tools.mts', () => ({
+vi.mock('../../../../scripts/external-tools.mts', () => ({
   toolPlatform: () => state.platform,
   toolPlan: state.plan,
   toolVersions: () => ({ tak: '1.2.3' }),
 }))
-vi.mock('../../../../scripts/repo/setup/install.mts', () => ({
+vi.mock('../../../../scripts/setup/install.mts', () => ({
   installTool: state.install,
 }))
-vi.mock('../../../../scripts/repo/setup/tools.mts', () => ({
+vi.mock('../../../../scripts/setup/tools.mts', () => ({
   activateTool: state.activate,
 }))
-import {
-  main,
-  setupTak,
-  takSetupPlan,
-} from '../../../../scripts/repo/setup/tak.mts'
+import { main, setupTak, takSetupPlan } from '../../../../scripts/setup/tak.mts'
 beforeEach(() => {
   vi.clearAllMocks()
   state.main = false
@@ -70,6 +66,6 @@ test('CLI verifies and activates tak', async () => {
   vi.resetModules()
   state.main = true
   vi.spyOn(console, 'log').mockImplementation(() => {})
-  await import('../../../../scripts/repo/setup/tak.mts')
+  await import('../../../../scripts/setup/tak.mts')
   expect(state.activate).toHaveBeenCalledOnce()
 })

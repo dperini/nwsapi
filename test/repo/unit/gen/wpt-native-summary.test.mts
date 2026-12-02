@@ -6,7 +6,7 @@ vi.mock('node:fs', async original => ({
   ...(await original<typeof Fs>()),
   writeFileSync: mocks.write,
 }))
-vi.mock('../../../../scripts/repo/lib/run-node.mts', () => ({
+vi.mock('../../../../scripts/lib/run-node.mts', () => ({
   isMainModule: () => mocks.main,
 }))
 beforeEach(() => {
@@ -16,7 +16,7 @@ beforeEach(() => {
 })
 test('refreshes documentation from the recorded native summary at the CLI entry point', async () => {
   mocks.main = true
-  await import('../../../../scripts/repo/gen/wpt-native-summary.mts')
+  await import('../../../../scripts/gen/wpt-native-summary.mts')
   expect(mocks.write).toHaveBeenCalledOnce()
   expect(
     mocks.write.mock.calls[0]![0].endsWith(
@@ -26,7 +26,7 @@ test('refreshes documentation from the recorded native summary at the CLI entry 
 })
 test('requires ordered insertion boundaries and preserves surrounding content', async () => {
   const { nativeSummaryDocumentation } =
-    await import('../../../../scripts/repo/gen/wpt-native-summary.mts')
+    await import('../../../../scripts/gen/wpt-native-summary.mts')
   const summary = {
     durationMs: 61_000,
     planned: 2,

@@ -5,8 +5,8 @@ import {
   type NativePackReceipt,
   type NativeOutputInspector,
   type NativeRun,
-} from '../../../../../scripts/repo/build/native/pack.mts'
-import { nativeCarrierMatrix } from '../../../../../scripts/repo/build/native/matrix.mts'
+} from '../../../../../scripts/build/native/pack.mts'
+import { nativeCarrierMatrix } from '../../../../../scripts/build/native/matrix.mts'
 
 const baseOptions: NativePackOptions = {
   root: '/checkout',

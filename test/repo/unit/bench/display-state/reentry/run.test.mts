@@ -7,7 +7,7 @@ import { test, vi } from 'vitest'
 import {
   ENGINE_BUILD_PATH,
   REPO_ROOT,
-} from '../../../../../../scripts/repo/lib/paths.mts'
+} from '../../../../../../scripts/lib/paths.mts'
 const state = vi.hoisted(() => ({
   exec: vi.fn(() => 'historical'),
   spawn: vi.fn(),
@@ -36,7 +36,7 @@ test('reentry runner uses current build paths and distinguishes deadlines from p
   )
   const load = async () => {
     vi.resetModules()
-    await import('../../../../../../scripts/repo/bench/display-state/reentry/run.mts')
+    await import('../../../../../../scripts/bench/display-state/reentry/run.mts')
   }
   await load()
   assert.equal(state.read.mock.calls[0]![0], ENGINE_BUILD_PATH)

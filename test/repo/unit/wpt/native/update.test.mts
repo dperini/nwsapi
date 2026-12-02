@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import {
   nativeRefreshArgs,
   updateNative,
-} from '../../../../../scripts/repo/wpt/native/update.mts'
+} from '../../../../../scripts/wpt/native/update.mts'
 
 const state = vi.hoisted(() => ({
   main: false,
@@ -11,16 +11,16 @@ const state = vi.hoisted(() => ({
   run: vi.fn(),
   pins: { browser: 'Chrome 154', revision: 'a'.repeat(40) },
 }))
-vi.mock('../../../../../scripts/repo/lib/run-node.mts', () => ({
+vi.mock('../../../../../scripts/lib/run-node.mts', () => ({
   isMainModule: (url: string) =>
     state.main && url.endsWith('/wpt/native/update.mts'),
   runNode: state.run,
 }))
-vi.mock('../../../../../scripts/repo/wpt/native/contract/check.mts', () => ({
+vi.mock('../../../../../scripts/wpt/native/contract/check.mts', () => ({
   checkNativeContract: state.validate,
   nativeCachePath: '/fixture/native-cache.json',
 }))
-vi.mock('../../../../../scripts/repo/check/wpt/native/pool.mts', () => ({
+vi.mock('../../../../../scripts/check/wpt/native/pool.mts', () => ({
   nativePins: () => state.pins,
 }))
 vi.mock('node:fs', () => ({
@@ -96,7 +96,7 @@ test('the native update command validates arguments before checking its contract
         },
       }),
     )
-    const loading = import('../../../../../scripts/repo/wpt/native/update.mts')
+    const loading = import('../../../../../scripts/wpt/native/update.mts')
     if (i === 2) {
       await expect(loading).rejects.toBeInstanceOf(Error)
     } else {

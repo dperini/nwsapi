@@ -95,14 +95,14 @@ retained heap were not measured in this round.
   compares with length reuse alone.
 
 ```sh
-NWSAPI_REQUIRE_AC=1 node scripts/repo/run.mts scripts/repo/bench/survey/type-union.mts \
+NWSAPI_REQUIRE_AC=1 node scripts/run.mts scripts/bench/survey/type-union.mts \
   --baseline assets/repo/bench/union-copy/2026-10-20/final-r1/baseline.cjs.gz \
   --candidate assets/repo/bench/union-copy/2026-10-20/final-r1/candidate.cjs.gz \
   --output .cache/union-copy-confirmation --expanded --rounds 5
 ```
 
 Add `--repeat` and use a new output directory to reverse both orders.
-The summary command is `node scripts/repo/run.mts scripts/repo/bench/survey/summary.mts`
+The summary command is `node scripts/run.mts scripts/bench/survey/summary.mts`
 followed by measurement JSON paths. Speedups divide baseline by candidate
 median round cost. Ranges are descriptive, not confidence intervals.
 
@@ -195,14 +195,14 @@ a universal performance ceiling.
   records the separate-loop variants.
 
 ```sh
-NWSAPI_REQUIRE_AC=1 node scripts/repo/run.mts scripts/repo/bench/survey/type-union.mts \
+NWSAPI_REQUIRE_AC=1 node scripts/run.mts scripts/bench/survey/type-union.mts \
   --baseline assets/repo/bench/collection-routing/2026-10-20/final-r1/baseline.cjs.gz \
   --candidate assets/repo/bench/collection-routing/2026-10-20/final-r1/candidate.cjs.gz \
   --output .cache/collection-routing-confirmation --expanded --rounds 5
 ```
 
 Add `--repeat` and use a new output directory to reverse both orders. Generate
-summaries with `node scripts/repo/run.mts scripts/repo/bench/survey/summary.mts`
+summaries with `node scripts/run.mts scripts/bench/survey/summary.mts`
 followed by the measurement JSON paths. Costs are nanoseconds. Chromium
 rounds report mean query cost, and `jsdom` rounds report median query cost.
 Reported speedups divide baseline by candidate median round cost.
@@ -260,7 +260,7 @@ cached declines, empty branches, callbacks, first results, and NodeList output.
   [repeat](../../../assets/repo/bench/type-union/2026-10-20/guarded-r2/) runs.
 
 ```sh
-NWSAPI_REQUIRE_AC=1 node scripts/repo/run.mts scripts/repo/bench/survey/type-union.mts \
+NWSAPI_REQUIRE_AC=1 node scripts/run.mts scripts/bench/survey/type-union.mts \
   --baseline assets/repo/bench/type-union/2026-10-20/confirmation-r1/baseline.cjs.gz \
   --candidate assets/repo/bench/type-union/2026-10-20/confirmation-r1/candidate.cjs.gz \
   --output .cache/type-union-confirmation
@@ -471,12 +471,12 @@ Query measurements alternate builds over 15 trials, using five matching elements
 <details>
 <summary>Positional query measurement contract and command</summary>
 
-The [benchmark script](../../../scripts/repo/bench/filtered-positions.mts) compares `6b87731` with the current source. It transforms both TypeScript files with the same tool and loads them into separate contexts. The shared `jsdom` document contains 500 sibling paragraphs, of which 333 have the `item` class. Document creation happens outside the timers. Construction measurements exclude module loading. Shared query cases verify matching results before timing.
+The [benchmark script](../../../scripts/bench/filtered-positions.mts) compares `6b87731` with the current source. It transforms both TypeScript files with the same tool and loads them into separate contexts. The shared `jsdom` document contains 500 sibling paragraphs, of which 333 have the `item` class. Document creation happens outside the timers. Construction measurements exclude module loading. Shared query cases verify matching results before timing.
 
 Seven alternating trials measure warmed construction, `select()`, and `first()` calls. The report preserves per-trial samples and source hashes. This run used Node.js 26.5.0, V8 14.6.202.34, and an Apple M3 Max. These are engine calls over `jsdom`, not browser-native or end-to-end application timings.
 
 ```sh
-node scripts/repo/bench/filtered-positions.mts --baseline 6b87731
+node scripts/bench/filtered-positions.mts --baseline 6b87731
 ```
 
 The script writes [the tracked observations](../../../assets/repo/bench/filtered-positions.json). After timing finishes, it records a separate V8 CPU profile of 2,000 warmed filtered selections. The full profile goes into a directory created with `os.tmpdir()`. The tracked report retains the sample summary. Profiling does not run inside the timing measurements.
@@ -514,7 +514,7 @@ These filtered cases have no before measurement because the baseline did not sup
 
 **Comparison.** The input exceeded a 3000ms process limit in both the `6b87731` baseline and the initial audit build. Each attempt used a fresh Node process and `jsdom` document. The limit included startup. The live stack evidence identifies a matching stall, rather than treating startup time alone as the cause. This gap predates the current filtered-position and namespace changes.
 
-**Resolution.** A linear scan now rejects mismatched closing tokens and invalid string newlines before regular-expression validation. The captured input returns `SyntaxError` in 0.420ms after engine creation. The process also completes within the same 3000ms limit that the earlier attempts exceeded. The [verification script](../../../scripts/repo/bench/parser-stall.mts) updates the recorded observations, and a unit test runs the input in a separate process with that limit.
+**Resolution.** A linear scan now rejects mismatched closing tokens and invalid string newlines before regular-expression validation. The captured input returns `SyntaxError` in 0.420ms after engine creation. The process also completes within the same 3000ms limit that the earlier attempts exceeded. The [verification script](../../../scripts/bench/parser-stall.mts) updates the recorded observations, and a unit test runs the input in a separate process with that limit.
 
 Fresh fuzzing passed both targets. The generated-selector target passed in the combined run. The arbitrary-input target passed separately after a detached shared-memory segment from this run was removed. Saved-corpus replay also passed. This verifies the captured case and those runs. It does not establish a runtime bound for every possible selector.
 
@@ -644,7 +644,7 @@ Prepare the checkout with its documented dependency installation and generation 
 
 ```sh
 pnpm run build
-node scripts/repo/bench/jsdom/workload.mts \
+node scripts/bench/jsdom/workload.mts \
   --host /path/to/prepared/jsdom \
   --wpt /path/to/pinned/wpt \
   --profile /path/in/os-temp/selector-workload
@@ -676,7 +676,7 @@ The comparison also exposed a correctness problem. A connected shadow tree is ab
 <details>
 <summary>Measurement scope and reproduction</summary>
 
-The baseline is `7960cdd`. The candidate and baseline build hashes, raw samples, and correctness results are in [first-id.json](../../../assets/repo/bench/first-id.json). The script is [first-id.mts](../../../scripts/repo/bench/first/id.mts), with its invocation in the [testing commands](../testing/commands.md#compare-first-result-id-lookups).
+The baseline is `7960cdd`. The candidate and baseline build hashes, raw samples, and correctness results are in [first-id.json](../../../assets/repo/bench/first-id.json). The script is [first-id.mts](../../../scripts/bench/first/id.mts), with its invocation in the [testing commands](../testing/commands.md#compare-first-result-id-lookups).
 
 Measurements used Node 26.5.0 and `jsdom` 30.0.1 on macOS with an Apple M3 Max. Each root contains 2,000 preceding elements and one target. Seven rounds alternate engine order. Warm batches contain 1,000 queries. Cold batches average 30 fresh engines, with construction outside the timer. The final run had no concurrent test jobs. These are direct-engine timings, not browser or integrated application timings. A baseline that returns the wrong node receives no timing result.
 
@@ -708,7 +708,7 @@ Profiles showed repeated preceding-sibling reads in the generated resolver. When
 <details>
 <summary>Measurement scope and reproduction</summary>
 
-Run [complex-selectors.mts](../../../scripts/repo/bench/complex-selectors.mts) with `--host` pointing to a prepared `jsdom` checkout. The [before report](../../../assets/repo/bench/complex-selectors-before.json) records `nwsapi` at `8792132`. The [after report](../../../assets/repo/bench/complex-selectors.json) records the changed build. Both record engine hashes, the same fixture-script hash, host revision, lock hash, raw trials, and profile summaries. The host is `jsdom` 30.0.1 and its locked comparison engine is `@asamuzakjp/dom-selector` 9.0.1. This is not a comparison against a newer package release.
+Run [complex-selectors.mts](../../../scripts/bench/complex-selectors.mts) with `--host` pointing to a prepared `jsdom` checkout. The [before report](../../../assets/repo/bench/complex-selectors-before.json) records `nwsapi` at `8792132`. The [after report](../../../assets/repo/bench/complex-selectors.json) records the changed build. Both record engine hashes, the same fixture-script hash, host revision, lock hash, raw trials, and profile summaries. The host is `jsdom` 30.0.1 and its locked comparison engine is `@asamuzakjp/dom-selector` 9.0.1. This is not a comparison against a newer package release.
 
 Each engine and API route runs in five fresh worker processes with rotating order. Direct engine calls and public host calls are separate. Each row checks node identity and order against expected nodes derived from the fixture. Warm batches contain 200 queries after 30 warmups. First invocations are recorded separately. Direct engine construction is outside those timers, while a first host query can initialize its engine lazily. Element-scope measurements follow document-scope queries and are not cold compilation measurements.
 
@@ -743,7 +743,7 @@ General `:has()` now separates branch compilation from candidate matching. A bou
 <details>
 <summary>Measurement scope and reproduction</summary>
 
-The before engine is `c107cb1`. The [general has report](../../../assets/repo/bench/has.json) records both engine hashes and raw samples. Run [has.mts](../../../scripts/repo/bench/has/timing.mts) with `--baseline` pointing to that separately built engine and `--profile` to collect separate CPU samples. Seven fixtures each contain 20 sections with 20 children per section. Five rounds alternate engine order, with 100 warm queries and 10 fresh-engine first queries per round. First-query timers exclude engine construction. Identity and order checks run outside the timers. These are direct calls in `jsdom` 30.0.1 on Node 26.5.0 and an Apple M3 Max, without concurrent test jobs or rendering.
+The before engine is `c107cb1`. The [general has report](../../../assets/repo/bench/has.json) records both engine hashes and raw samples. Run [has.mts](../../../scripts/bench/has/timing.mts) with `--baseline` pointing to that separately built engine and `--profile` to collect separate CPU samples. Seven fixtures each contain 20 sections with 20 children per section. Five rounds alternate engine order, with 100 warm queries and 10 fresh-engine first queries per round. First-query timers exclude engine construction. Identity and order checks run outside the timers. These are direct calls in `jsdom` 30.0.1 on Node 26.5.0 and an Apple M3 Max, without concurrent test jobs or rendering.
 
 The [traversal report](../../../assets/repo/bench/complex-selectors-class-reads.json) uses the same fixtures and host contract as the preceding entry. It adds separate CPU profiles for the original and deep fixtures. Its timings and the preceding report are separate runs, not a paired experiment isolating the class change. The host comparison remains pinned to `@asamuzakjp/dom-selector` 9.0.1.
 
@@ -787,9 +787,9 @@ Internal existence checks can also reuse an observed candidate snapshot. Public 
 <details>
 <summary>Measurement scope and reproduction</summary>
 
-The baseline is `886765c`. The [timing report](../../../assets/repo/bench/has-sibling.json) records both build hashes, raw samples, and separate profiles. Run [has.mts](../../../scripts/repo/bench/has/timing.mts) with `--baseline` pointing to the separately built baseline and `--profile`. The comparison uses the preceding entry's 20-section, 20-child fixtures, five alternating rounds, 100 warm queries, and 10 first queries on fresh engines per round. Added general-sibling cases place matches in every subtree or only in the last section's last child. Identity and order are checked outside the timers. Measurements used Node 26.5.0 and `jsdom` 30.0.1 on an Apple M3 Max without concurrent test jobs.
+The baseline is `886765c`. The [timing report](../../../assets/repo/bench/has-sibling.json) records both build hashes, raw samples, and separate profiles. Run [has.mts](../../../scripts/bench/has/timing.mts) with `--baseline` pointing to the separately built baseline and `--profile`. The comparison uses the preceding entry's 20-section, 20-child fixtures, five alternating rounds, 100 warm queries, and 10 first queries on fresh engines per round. Added general-sibling cases place matches in every subtree or only in the last section's last child. Identity and order are checked outside the timers. Measurements used Node 26.5.0 and `jsdom` 30.0.1 on an Apple M3 Max without concurrent test jobs.
 
-The [cache-memory report](../../../assets/repo/bench/has-memory.json) comes from [has-memory.mts](../../../scripts/repo/bench/has/memory.mts). It uses three rotating rounds in fresh Chromium 151.0.7922.34 pages, one retained engine per page, and a 24-child anchor. Four forced garbage collections precede each retained-heap measurement. The stages populate 512 plans, add 8192 distinct plans, add another 8192, remove the anchor, and clear the caches. Weak references check both the removed anchor and one child after crossing task boundaries. Whole-page heap includes library code and DOM, so stage differences are more useful than absolute totals.
+The [cache-memory report](../../../assets/repo/bench/has-memory.json) comes from [has-memory.mts](../../../scripts/bench/has/memory.mts). It uses three rotating rounds in fresh Chromium 151.0.7922.34 pages, one retained engine per page, and a 24-child anchor. Four forced garbage collections precede each retained-heap measurement. The stages populate 512 plans, add 8192 distinct plans, add another 8192, remove the anchor, and clear the caches. Weak references check both the removed anchor and one child after crossing task boundaries. Whole-page heap includes library code and DOM, so stage differences are more useful than absolute totals.
 
 Allocation sampling runs separately before cache churn. It covers 10000 warmed existence queries and includes collected objects. Its byte totals are sampling estimates, not exact allocation counts. Neither comparison measures rendering or a whole application.
 
@@ -828,7 +828,7 @@ The remaining class-based descendant queries revisit parent elements and class v
 <details>
 <summary>Measurement scope and reproduction</summary>
 
-Run `node scripts/repo/bench/ancestor/reads.mts` after building the engine. The [script](../../../scripts/repo/bench/ancestor/reads.mts) writes [ancestor-reads.json](../../../assets/repo/bench/ancestor-reads.json). It transforms known reads in compiled resolvers for fixed selectors. It does not modify the production engine or accept arbitrary selector input.
+Run `node scripts/bench/ancestor/reads.mts` after building the engine. The [script](../../../scripts/bench/ancestor/reads.mts) writes [ancestor-reads.json](../../../assets/repo/bench/ancestor-reads.json). It transforms known reads in compiled resolvers for fixed selectors. It does not modify the production engine or accept arbitrary selector input.
 
 The report records the engine hash, runtime, fixtures, raw samples, and operation counts. Measurements use Node 26.5.0 and `jsdom` fixtures on macOS arm64. Seven rounds rotate the three variants. Each variant receives 30 warmups and 300 calls per timed batch. Candidate lookup and compilation are outside the timers. Parent and class counters run separately. Node identity, order, and results after a class mutation are checked outside the timers.
 
@@ -858,7 +858,7 @@ The browser follow-up does not support adding the depth gate to the production e
 <details>
 <summary>Measurement scope and reproduction</summary>
 
-Run `node scripts/repo/bench/ancestor/reads.mts --output assets/repo/bench/ancestor-reads-mixed.json` for the expanded `jsdom` experiment. Run `node scripts/repo/bench/ancestor/browser.mts` for browser timing, allocation sampling, retained heap, and detached-node checks. The reports are [ancestor-reads-mixed.json](../../../assets/repo/bench/ancestor-reads-mixed.json) and [ancestor-browser.json](../../../assets/repo/bench/ancestor-browser.json).
+Run `node scripts/bench/ancestor/reads.mts --output assets/repo/bench/ancestor-reads-mixed.json` for the expanded `jsdom` experiment. Run `node scripts/bench/ancestor/browser.mts` for browser timing, allocation sampling, retained heap, and detached-node checks. The reports are [ancestor-reads-mixed.json](../../../assets/repo/bench/ancestor-reads-mixed.json) and [ancestor-browser.json](../../../assets/repo/bench/ancestor-browser.json).
 
 The browser run used Chromium 151.0.7922.34 on macOS arm64. Each fixture has 16 boxes and 64 content candidates. Deep boxes add eight wrapper ancestors. Mixed fixtures alternate shallow and deep boxes. Each selector and fixture gets a fresh page. Seven rounds rotate the three variants, with 100 warmups and 1000 calls per timed batch. The table reports median time per call. Compilation and candidate lookup are outside the timers.
 
@@ -890,7 +890,7 @@ The Node memory experiment compares the existing compiled resolver, always-on ca
 <details>
 <summary>Measurement scope and reproduction</summary>
 
-Run `node scripts/repo/bench/ancestor/reads.mts --memory --output assets/repo/bench/ancestor-node-memory.json`. The [report](../../../assets/repo/bench/ancestor-node-memory.json) records runtime details, engine hash, raw measurements, and the ten largest sampled allocation sites per sample. The [profiling helper](../../../scripts/repo/bench/ancestor/memory.mts) uses the Node inspector rather than inferring allocation from heap growth.
+Run `node scripts/bench/ancestor/reads.mts --memory --output assets/repo/bench/ancestor-node-memory.json`. The [report](../../../assets/repo/bench/ancestor-node-memory.json) records runtime details, engine hash, raw measurements, and the ten largest sampled allocation sites per sample. The [profiling helper](../../../scripts/bench/ancestor/memory.mts) uses the Node inspector rather than inferring allocation from heap growth.
 
 Three rounds rotate variant order. Each retained-memory measurement brackets two separate batches of 2000 warm queries. Four garbage collections across event-loop turns precede each whole-process heap reading. A separate batch of 2000 queries uses allocation sampling at a 1024byte interval and includes collected objects. Candidate lookup, compilation, result checks, and getter instrumentation are outside allocation sampling. Fixtures and engine instances remain alive during these measurements.
 
@@ -922,7 +922,7 @@ The original cache creates a `{ parent, cls }` record for each visited element. 
 <details>
 <summary>Measurement scope and reproduction</summary>
 
-Run `node scripts/repo/bench/ancestor/browser.mts --classes --output assets/repo/bench/ancestor-browser-classes.json` and `node scripts/repo/bench/ancestor/reads.mts --classes --memory --output assets/repo/bench/ancestor-node-classes.json`. The reports are [ancestor-browser-classes.json](../../../assets/repo/bench/ancestor-browser-classes.json) and [ancestor-node-classes.json](../../../assets/repo/bench/ancestor-node-classes.json).
+Run `node scripts/bench/ancestor/browser.mts --classes --output assets/repo/bench/ancestor-browser-classes.json` and `node scripts/bench/ancestor/reads.mts --classes --memory --output assets/repo/bench/ancestor-node-classes.json`. The reports are [ancestor-browser-classes.json](../../../assets/repo/bench/ancestor-browser-classes.json) and [ancestor-node-classes.json](../../../assets/repo/bench/ancestor-node-classes.json).
 
 These runs use the same fixture shapes and measurement methods described above. Each report includes its own unchanged-engine baseline. Timing excludes compilation and candidate lookup. Allocation sampling covers 2000 calls. Browser timing has seven rotating rounds, and Node allocation has three rotating rounds. Comparisons with the earlier record cache come from separate runs rather than a single paired experiment. Treat those comparisons as exploratory. All measurements still concern experimental compiled resolvers, not the public host APIs.
 
@@ -939,7 +939,7 @@ Every cache hit still adds a helper call, a weak-map lookup, and, for the gated 
 | Browser deep complex |             46.62MB |         63.57MB |            +36.4% |      +22.9% |
 | Browser deep plain   |             41.42MB |         58.14MB |            +40.4% |      +36.5% |
 
-The allocation columns cover 2000 compiled queries. Positive time changes mean slower queries. Node timings come from a separate fresh process with no inspector profiling, recorded in [ancestor-node-classes-timing.json](../../../assets/repo/bench/ancestor-node-classes-timing.json). Reproduce it with `node scripts/repo/bench/ancestor/reads.mts --classes --output assets/repo/bench/ancestor-node-classes-timing.json`. Timing fields in a Node memory report can be affected by profiler activity from earlier fixtures, so use the separate timing report for this comparison. Browser timers run before profiling on each fresh page.
+The allocation columns cover 2000 compiled queries. Positive time changes mean slower queries. Node timings come from a separate fresh process with no inspector profiling, recorded in [ancestor-node-classes-timing.json](../../../assets/repo/bench/ancestor-node-classes-timing.json). Reproduce it with `node scripts/bench/ancestor/reads.mts --classes --output assets/repo/bench/ancestor-node-classes-timing.json`. Timing fields in a Node memory report can be affected by profiler activity from earlier fixtures, so use the separate timing report for this comparison. Browser timers run before profiling on each fresh page.
 
 Compared with the earlier record-cache runs, storing class values directly reduces deep-case allocation by roughly 12–14% in Node and 17% in the browser. It brings Node allocation close to baseline, but loses the earlier timing advantage. The class-value gate performs 868 parent reads in the deep complex fixture, compared with 314 for the record gate. Class reads remain at 306. The smaller representation saves record allocations but gives up most of the saved parent reads.
 
@@ -954,9 +954,9 @@ The fixed selector is split before `.block.inner > .content`. One compiled match
 <details>
 <summary>Measurement scope and reproduction</summary>
 
-Run `node scripts/repo/bench/ancestor/reads.mts --prefix --output assets/repo/bench/ancestor-prefix-timing.json` for unprofiled Node timing. Add `--memory` and use `assets/repo/bench/ancestor-prefix-memory.json` for separate Node allocation and retained-memory measurements. Run `node scripts/repo/bench/ancestor/browser.mts --prefix --output assets/repo/bench/ancestor-prefix-browser.json` for the browser comparison.
+Run `node scripts/bench/ancestor/reads.mts --prefix --output assets/repo/bench/ancestor-prefix-timing.json` for unprofiled Node timing. Add `--memory` and use `assets/repo/bench/ancestor-prefix-memory.json` for separate Node allocation and retained-memory measurements. Run `node scripts/bench/ancestor/browser.mts --prefix --output assets/repo/bench/ancestor-prefix-browser.json` for the browser comparison.
 
-The same fixture shapes and measurement methods apply. The three variants are the unchanged compiled resolver, the split prefix matcher without caching, and the split prefix matcher with cached results. The uncached split control distinguishes the cost of splitting the matcher from the effect of caching. Node timing uses a fresh process without allocation profiling. Each allocation sample covers 2000 calls. The helper is in [ancestor-prefix.mts](../../../scripts/repo/bench/ancestor/prefix.mts).
+The same fixture shapes and measurement methods apply. The three variants are the unchanged compiled resolver, the split prefix matcher without caching, and the split prefix matcher with cached results. The uncached split control distinguishes the cost of splitting the matcher from the effect of caching. Node timing uses a fresh process without allocation profiling. Each allocation sample covers 2000 calls. The helper is in [ancestor-prefix.mts](../../../scripts/bench/ancestor/prefix.mts).
 
 This is a fixed-selector benchmark, not a general compiler transformation. It does not support callbacks or establish behavior for every selector, legacy environment, or public host query. Mutation checks cover both suffix and prefix classes between calls, and reversed candidates check result order. The browser also checks collection of a detached candidate and parent.
 
@@ -1003,7 +1003,7 @@ The cached variant also removes the weak map and path array. It keeps only the p
 <details>
 <summary>Measurement scope and reproduction</summary>
 
-Run `node scripts/repo/bench/ancestor/reads.mts --shared --output assets/repo/bench/ancestor-shared-timing.json` for unprofiled Node timing. Run it with `--shared --memory --output assets/repo/bench/ancestor-shared-memory.json` for Node allocation and retained heap. Run `node scripts/repo/bench/ancestor/browser.mts --shared --output assets/repo/bench/ancestor-shared-browser.json` for browser timing and memory.
+Run `node scripts/bench/ancestor/reads.mts --shared --output assets/repo/bench/ancestor-shared-timing.json` for unprofiled Node timing. Run it with `--shared --memory --output assets/repo/bench/ancestor-shared-memory.json` for Node allocation and retained heap. Run `node scripts/bench/ancestor/browser.mts --shared --output assets/repo/bench/ancestor-shared-browser.json` for browser timing and memory.
 
 The controls are the unchanged collection resolver and the split prefix with shared positional state but no previous-result reuse. The third variant adds previous-result reuse. All variants use the same candidates within each fixture. Timing excludes compilation and candidate lookup. The earlier sampling methods apply. The helper is still a fixed-selector experiment, not a general compiler transform or a callback-capable implementation.
 
@@ -1047,7 +1047,7 @@ The eligibility pass consumes existing selector tokens and permits one static de
 
 The baseline build comes from `05824bf`, before compiler integration. The production comparison scripts accept `--baseline /absolute/path/to/before/nwsapi.js` and record the hashes of both builds. [Node timing](../../../assets/repo/bench/ancestor-production-timing.json), [Node memory](../../../assets/repo/bench/ancestor-production-memory.json), and [browser measurements](../../../assets/repo/bench/ancestor-production-browser.json) use the actual compiled resolvers without experimental rewrites. Node timing runs in a separate process from allocation profiling. Allocation samples cover 2000 calls. Node sampling rotates the two builds over three rounds.
 
-The public-query reports are [before](../../../assets/repo/bench/prefix-host-before.json) and [after](../../../assets/repo/bench/prefix-host-after.json). Run `node scripts/repo/bench/complex-selectors.mts --host /absolute/path/to/prepared/jsdom --output /path/to/report.json` once with each build. The reports also include `@asamuzakjp/dom-selector` controls. The table below compares only the `nwsapi` candidate measurements across those two builds. It uses the prepared `jsdom` host's public query route and includes candidate lookup. Cold-query and mutation samples remain available in the reports.
+The public-query reports are [before](../../../assets/repo/bench/prefix-host-before.json) and [after](../../../assets/repo/bench/prefix-host-after.json). Run `node scripts/bench/complex-selectors.mts --host /absolute/path/to/prepared/jsdom --output /path/to/report.json` once with each build. The reports also include `@asamuzakjp/dom-selector` controls. The table below compares only the `nwsapi` candidate measurements across those two builds. It uses the prepared `jsdom` host's public query route and includes candidate lookup. Cold-query and mutation samples remain available in the reports.
 
 The public-query runs are separate measurements rather than a guarantee of a fixed improvement on every machine. The fixtures cover original, wide, deep, and mixed trees, using document and element query scopes. Deep trees add eight wrapper ancestors. The complex selector combines sibling positions and descendant classes. The plain selector uses descendant classes and a child relationship.
 
@@ -1088,11 +1088,11 @@ CI passed for `cdf1561`. The follow-up measures the production build against the
 <details>
 <summary>Measurement scope and reproduction</summary>
 
-Run `node scripts/repo/bench/ancestor/reads.mts --baseline /path/to/before/nwsapi.js --single --output assets/repo/bench/ancestor-production-single-timing.json`. Run the browser script with the same options and a separate output path. The [Node record](../../../assets/repo/bench/ancestor-production-single-timing.json), [browser record](../../../assets/repo/bench/ancestor-production-single-browser.json), and [fresh browser confirmation](../../../assets/repo/bench/ancestor-production-single-browser-confirmation.json) retain seven rotating timing rounds. Compilation and candidate lookup are outside the timers. Mutation, candidate order, and browser detached-node checks pass.
+Run `node scripts/bench/ancestor/reads.mts --baseline /path/to/before/nwsapi.js --single --output assets/repo/bench/ancestor-production-single-timing.json`. Run the browser script with the same options and a separate output path. The [Node record](../../../assets/repo/bench/ancestor-production-single-timing.json), [browser record](../../../assets/repo/bench/ancestor-production-single-browser.json), and [fresh browser confirmation](../../../assets/repo/bench/ancestor-production-single-browser-confirmation.json) retain seven rotating timing rounds. Compilation and candidate lookup are outside the timers. Mutation, candidate order, and browser detached-node checks pass.
 
-Run `node scripts/repo/bench/compiler.mts /path/to/before/nwsapi.js dist/nwsapi.js assets/repo/bench/ancestor-production-compiler.json`. The [first record](../../../assets/repo/bench/ancestor-production-compiler.json) and [fresh confirmation](../../../assets/repo/bench/ancestor-production-compiler-confirmation.json) use nine rotating rounds. Each compilation receives a unique class suffix to prevent cache hits. The old benchmark used a `:not()` suffix, which excluded every case from ancestor reuse. The revised suffix preserves eligibility. Timing includes resolver source consumption and measures uncached compilation on warm engines, rather than fresh process startup. The suffix classes do not exist in the fixture, and these compiled functions are not executed.
+Run `node scripts/bench/compiler.mts /path/to/before/nwsapi.js dist/nwsapi.js assets/repo/bench/ancestor-production-compiler.json`. The [first record](../../../assets/repo/bench/ancestor-production-compiler.json) and [fresh confirmation](../../../assets/repo/bench/ancestor-production-compiler-confirmation.json) use nine rotating rounds. Each compilation receives a unique class suffix to prevent cache hits. The old benchmark used a `:not()` suffix, which excluded every case from ancestor reuse. The revised suffix preserves eligibility. Timing includes resolver source consumption and measures uncached compilation on warm engines, rather than fresh process startup. The suffix classes do not exist in the fixture, and these compiled functions are not executed.
 
-Run `node scripts/repo/bench/candidate-memory.mts assets/repo/bench/candidate-memory.json` for the [allocation record](../../../assets/repo/bench/candidate-memory.json). Three rotating Node sampling rounds cover 2000 calls per route on a static 256-candidate fixture. Compiled execution uses preselected candidates. Public selection includes lookup and query dispatch. Class lookup alone is a diagnostic control. Setup and compilation are outside allocation sampling. Samples include collected objects. These routes can take different optimized paths, so subtracting their totals does not isolate copying cost.
+Run `node scripts/bench/candidate-memory.mts assets/repo/bench/candidate-memory.json` for the [allocation record](../../../assets/repo/bench/candidate-memory.json). Three rotating Node sampling rounds cover 2000 calls per route on a static 256-candidate fixture. Compiled execution uses preselected candidates. Public selection includes lookup and query dispatch. Class lookup alone is a diagnostic control. Setup and compilation are outside allocation sampling. Samples include collected objects. These routes can take different optimized paths, so subtracting their totals does not isolate copying cost.
 
 </details>
 
@@ -1122,9 +1122,9 @@ The eligibility scan previously normalized comments and combinator spacing befor
 <details>
 <summary>Measurement scope and reproduction</summary>
 
-The baseline is the production engine at `7252bf5`. Save its built CommonJS file outside the repository before rebuilding. Run `node scripts/repo/bench/compiler.mts /path/to/before.cjs dist/nwsapi.js assets/repo/bench/ancestor-eligibility-compiler.json`, then repeat in a fresh process with another output path. The [first timing record](../../../assets/repo/bench/ancestor-eligibility-compiler.json) and [confirmation](../../../assets/repo/bench/ancestor-eligibility-compiler-confirmation.json) use unique class suffixes and nine rotating rounds. They measure uncached compilation and resolver source consumption on warm Node engines. They do not measure query execution or fresh process startup.
+The baseline is the production engine at `7252bf5`. Save its built CommonJS file outside the repository before rebuilding. Run `node scripts/bench/compiler.mts /path/to/before.cjs dist/nwsapi.js assets/repo/bench/ancestor-eligibility-compiler.json`, then repeat in a fresh process with another output path. The [first timing record](../../../assets/repo/bench/ancestor-eligibility-compiler.json) and [confirmation](../../../assets/repo/bench/ancestor-eligibility-compiler-confirmation.json) use unique class suffixes and nine rotating rounds. They measure uncached compilation and resolver source consumption on warm Node engines. They do not measure query execution or fresh process startup.
 
-A separate run with `node --cpu-prof --cpu-prof-dir=/path/to/temporary/directory scripts/repo/bench/compiler.mts /path/to/before.cjs /path/to/before.cjs /path/to/temporary/report.json` located normalization and eligibility work. The [profile summary](../../../assets/repo/bench/ancestor-eligibility-profile.json) groups self samples by function name. It includes module startup, both engine instances, all compiler cases, and garbage collection. Its counts identify work to inspect rather than attributing the entire compilation difference to one helper. Timing conclusions use the unprofiled runs.
+A separate run with `node --cpu-prof --cpu-prof-dir=/path/to/temporary/directory scripts/bench/compiler.mts /path/to/before.cjs /path/to/before.cjs /path/to/temporary/report.json` located normalization and eligibility work. The [profile summary](../../../assets/repo/bench/ancestor-eligibility-profile.json) groups self samples by function name. It includes module startup, both engine instances, all compiler cases, and garbage collection. Its counts identify work to inspect rather than attributing the entire compilation difference to one helper. Timing conclusions use the unprofiled runs.
 
 </details>
 
@@ -1148,7 +1148,7 @@ The experiment checks ancestor-prefix eligibility while the compiler parses that
 <details>
 <summary>Measurement scope and reproduction</summary>
 
-The [candidate patch](../../../assets/repo/bench/ancestor-token-candidate.patch) applies to the source at `f20e7f9`. Use a temporary checkout to apply and build it. Save the original CommonJS build before applying the patch. Run `node scripts/repo/bench/compiler.mts /path/to/before.cjs dist/nwsapi.js assets/repo/bench/ancestor-token-compiler.json`, then repeat in a fresh process with another output path. The [first final-build record](../../../assets/repo/bench/ancestor-token-compiler.json) and [confirmation](../../../assets/repo/bench/ancestor-token-compiler-confirmation.json) retain both engine hashes. They measure uncached compilation on warm Node engines using unique class suffixes and nine rotating rounds. Timing includes consuming the resolver source but excludes DOM setup. It does not measure query execution.
+The [candidate patch](../../../assets/repo/bench/ancestor-token-candidate.patch) applies to the source at `f20e7f9`. Use a temporary checkout to apply and build it. Save the original CommonJS build before applying the patch. Run `node scripts/bench/compiler.mts /path/to/before.cjs dist/nwsapi.js assets/repo/bench/ancestor-token-compiler.json`, then repeat in a fresh process with another output path. The [first final-build record](../../../assets/repo/bench/ancestor-token-compiler.json) and [confirmation](../../../assets/repo/bench/ancestor-token-compiler-confirmation.json) retain both engine hashes. They measure uncached compilation on warm Node engines using unique class suffixes and nine rotating rounds. Timing includes consuming the resolver source but excludes DOM setup. It does not measure query execution.
 
 </details>
 
@@ -1172,7 +1172,7 @@ Class-name values are still read from the element. This change does not cache DO
 <details>
 <summary>Measurement scope and reproduction</summary>
 
-Save the built CommonJS engine from `19d1630` outside the repository. Its engine code is unchanged from `f20e7f9`. Run `node scripts/repo/bench/ancestor/reads.mts --baseline /path/to/before.cjs --output assets/repo/bench/class-regex-node.json` for Node timing. Add `--memory` and a separate output path for allocation sampling. Run `node scripts/repo/bench/ancestor/browser.mts --baseline /path/to/before.cjs --output assets/repo/bench/class-regex-browser.json` for native Chromium measurements. All these comparisons use actual compiled functions from both builds.
+Save the built CommonJS engine from `19d1630` outside the repository. Its engine code is unchanged from `f20e7f9`. Run `node scripts/bench/ancestor/reads.mts --baseline /path/to/before.cjs --output assets/repo/bench/class-regex-node.json` for Node timing. Add `--memory` and a separate output path for allocation sampling. Run `node scripts/bench/ancestor/browser.mts --baseline /path/to/before.cjs --output assets/repo/bench/class-regex-browser.json` for native Chromium measurements. All these comparisons use actual compiled functions from both builds.
 
 The [Node timing](../../../assets/repo/bench/class-regex-node.json), [Node memory](../../../assets/repo/bench/class-regex-memory.json), and [browser record](../../../assets/repo/bench/class-regex-browser.json) include engine hashes and mutation checks. Timing excludes compilation and candidate lookup. Node allocation estimates are medians from three rotating rounds of 2000 calls. Browser allocation uses one sample per variant per fixture, covering 2000 calls. Samples include collected objects. Retained heap and detached-node checks are reported separately from allocation traffic.
 
@@ -1221,7 +1221,7 @@ The next experiment replaces only the benchmark candidate's `Snapshot.classOf` r
 <details>
 <summary>Measurement scope and reproduction</summary>
 
-Run `node scripts/repo/bench/ancestor/reads.mts --baseline dist/nwsapi.js --attribute-classes --warmups 1000 --iterations 3000 --output assets/repo/bench/class-attribute-node.json`. Run it separately with `--memory` and another output path for allocation profiling. Run `node scripts/repo/bench/ancestor/browser.mts --baseline dist/nwsapi.js --attribute-classes --output assets/repo/bench/class-attribute-browser.json` for native Chromium. The override requires a baseline so an unmodified engine provides the control.
+Run `node scripts/bench/ancestor/reads.mts --baseline dist/nwsapi.js --attribute-classes --warmups 1000 --iterations 3000 --output assets/repo/bench/class-attribute-node.json`. Run it separately with `--memory` and another output path for allocation profiling. Run `node scripts/bench/ancestor/browser.mts --baseline dist/nwsapi.js --attribute-classes --output assets/repo/bench/class-attribute-browser.json` for native Chromium. The override requires a baseline so an unmodified engine provides the control.
 
 The [Node timing](../../../assets/repo/bench/class-attribute-node.json), [Node memory](../../../assets/repo/bench/class-attribute-memory.json), and [browser record](../../../assets/repo/bench/class-attribute-browser.json) identify the reader override as well as the shared build hash. Timing measures warm compiled queries over preselected candidates. Node uses seven rotating rounds, 1000 warmups, and 3000 calls per batch. Browser timing uses seven rotating rounds. Node allocation is the median of three rotating samples of 2000 calls, including collected objects. Browser allocation uses one sample per variant and fixture. Setup, compilation, and candidate lookup are outside these measurements.
 
@@ -1249,7 +1249,7 @@ The cached grouped-query path previously concatenated each fetched list into a n
 <details>
 <summary>Measurement scope and reproduction</summary>
 
-Save the built CommonJS engine from `7592472` outside the repository before building the candidate. Run `node scripts/repo/bench/result-array/node.mts --baseline /path/to/before.cjs --output assets/repo/bench/result-arrays-timing.json`. Run it separately with `--memory` and another output path for allocation. Run `node scripts/repo/bench/result-array/browser.mts /path/to/before.cjs assets/repo/bench/result-arrays-browser.json` for native Chromium timing.
+Save the built CommonJS engine from `7592472` outside the repository before building the candidate. Run `node scripts/bench/result-array/node.mts --baseline /path/to/before.cjs --output assets/repo/bench/result-arrays-timing.json`. Run it separately with `--memory` and another output path for allocation. Run `node scripts/bench/result-array/browser.mts /path/to/before.cjs assets/repo/bench/result-arrays-browser.json` for native Chromium timing.
 
 The [baseline profile](../../../assets/repo/bench/result-arrays-profile.json), [Node timing](../../../assets/repo/bench/result-arrays-timing.json), [Node allocation comparison](../../../assets/repo/bench/result-arrays-memory.json), and [browser timing](../../../assets/repo/bench/result-arrays-browser.json) retain ordered-result checks and engine hashes. Timing includes warm public selection and candidate lookup, but excludes setup and compilation. The final timing runs rotate engines across nine rounds of at least 50ms after 1000 warmups. The longer batches avoid interpreting timer quantization as a speed change in tiny queries. Allocation uses three rotating samples of 2000 calls and includes collected objects. Timing within the allocation report is not used for conclusions.
 
@@ -1291,8 +1291,8 @@ if (b.nextSibling === a) {
 Save the baseline build outside the repository, insert those checks, and rebuild to reproduce the candidate. Both benchmark scripts record the build hashes. Run each command in its own process. Repeat with `separated` and `nested` in place of `adjacent`:
 
 ```sh
-node scripts/repo/bench/result-array/node.mts --baseline /tmp/before.cjs --layout adjacent --output /tmp/sibling-node.json
-node scripts/repo/bench/result-array/browser.mts /tmp/before.cjs /tmp/sibling-browser.json adjacent
+node scripts/bench/result-array/node.mts --baseline /tmp/before.cjs --layout adjacent --output /tmp/sibling-node.json
+node scripts/bench/result-array/browser.mts /tmp/before.cjs /tmp/sibling-browser.json adjacent
 ```
 
 Every layout has 256 `p` elements. The adjacent layout places them directly beside one another. The separated layout inserts text and comments between them. The nested layout gives each element its own `section` parent. Queries return 0, 1, 16, or 256 matches. Four disjoint class groups interleave in document order. A single-class query provides a control. Each variant receives 1000 warmups, followed by nine rotating timing rounds lasting at least 50ms. Ordered node identities are checked outside timing. These measurements exclude compilation and rendering.
@@ -1328,11 +1328,11 @@ A sequential prototype improved four-group queries but repeatedly revisited the 
 The baseline is the readable build from `5c37eb6`, whose engine is unchanged from `7d81ef0`. Save that build outside the repository and compare it with the current build. Every report records both hashes. Run timing and memory commands separately:
 
 ```sh
-node scripts/repo/bench/result-array/node.mts --baseline /tmp/before.cjs --layout adjacent --output /tmp/merge-node.json
-node scripts/repo/bench/result-array/browser.mts /tmp/before.cjs /tmp/merge-browser.json adjacent
-node scripts/repo/bench/result-array/node.mts --baseline /tmp/before.cjs --groups 64 --output /tmp/merge-many-node.json
-node scripts/repo/bench/result-array/browser.mts /tmp/before.cjs /tmp/merge-many-browser.json adjacent 64
-node scripts/repo/bench/result-array/node.mts --baseline /tmp/before.cjs --matches 256 --memory --output /tmp/merge-memory.json
+node scripts/bench/result-array/node.mts --baseline /tmp/before.cjs --layout adjacent --output /tmp/merge-node.json
+node scripts/bench/result-array/browser.mts /tmp/before.cjs /tmp/merge-browser.json adjacent
+node scripts/bench/result-array/node.mts --baseline /tmp/before.cjs --groups 64 --output /tmp/merge-many-node.json
+node scripts/bench/result-array/browser.mts /tmp/before.cjs /tmp/merge-many-browser.json adjacent 64
+node scripts/bench/result-array/node.mts --baseline /tmp/before.cjs --matches 256 --memory --output /tmp/merge-memory.json
 ```
 
 Repeat the first two commands with `separated` and `nested`. Each fixture has 256 `p` elements. The separated layout inserts text and comments. The nested layout places each element under a separate parent. Four disjoint class groups interleave in document order. The many-group comparison uses 64 groups. Default timing runs cover 0, 1, 16, and 256 matches, with a single-class control for each case. After 1000 warmup calls, variants rotate through nine timing rounds lasting at least 50ms. Result identities and order are checked outside timing. Setup, compilation, and rendering are excluded.
@@ -1376,12 +1376,12 @@ Before allocating a merge buffer, cached grouped queries now compare the last no
 The primary baseline is the readable build from `f1811c7`. Save that build outside the repository and compare it with the current build. Every report records the hashes. Run timing and allocation measurements in separate processes:
 
 ```sh
-node scripts/repo/bench/result-array/node.mts --baseline /tmp/before.cjs --groups 64 --output /tmp/order-many-node.json
-node scripts/repo/bench/result-array/browser.mts /tmp/before.cjs /tmp/order-many-browser.json adjacent 64
-node scripts/repo/bench/result-array/node.mts --baseline /tmp/before.cjs --output /tmp/order-node.json
-node scripts/repo/bench/result-array/browser.mts /tmp/before.cjs /tmp/order-browser.json adjacent
-node scripts/repo/bench/result-array/node.mts --baseline /tmp/before.cjs --groups 64 --matches 16 --memory --output /tmp/order-sparse-memory.json
-node scripts/repo/bench/result-array/node.mts --baseline /tmp/before.cjs --matches 256 --memory --output /tmp/order-dense-memory.json
+node scripts/bench/result-array/node.mts --baseline /tmp/before.cjs --groups 64 --output /tmp/order-many-node.json
+node scripts/bench/result-array/browser.mts /tmp/before.cjs /tmp/order-many-browser.json adjacent 64
+node scripts/bench/result-array/node.mts --baseline /tmp/before.cjs --output /tmp/order-node.json
+node scripts/bench/result-array/browser.mts /tmp/before.cjs /tmp/order-browser.json adjacent
+node scripts/bench/result-array/node.mts --baseline /tmp/before.cjs --groups 64 --matches 16 --memory --output /tmp/order-sparse-memory.json
+node scripts/bench/result-array/node.mts --baseline /tmp/before.cjs --matches 256 --memory --output /tmp/order-dense-memory.json
 ```
 
 The fixtures and timing protocol match the balanced-merge measurements above. Each timing run includes empty, single-match, sparse, and dense results. Four-group cases also run with text and comment separators and with separate parent elements, using `--layout separated` or `--layout nested` in Node and the corresponding positional argument in the browser script. No rendering work is measured. The sparse 64-group fixture has one match in each of its first 16 groups, so those runs are already ordered. Dense four-group results interleave and still require merging.
@@ -1425,9 +1425,9 @@ Cached grouped queries record the current result length before each selector gro
 The baseline is the readable build from `a2e2a80`. Save that build outside the repository and compare it with the candidate build. Reports record both hashes. The complete timing matrix uses 4 and 64 groups, adjacent elements, text and comment separators, and separate parent elements. Every run measures 0, 1, 16, and 256 matches, with a single-class control for each count. Run commands serially:
 
 ```sh
-node scripts/repo/bench/result-array/node.mts --baseline /tmp/before.cjs --groups 4 --layout adjacent --output /tmp/boundaries-node.json
-node scripts/repo/bench/result-array/browser.mts /tmp/before.cjs /tmp/boundaries-browser.json adjacent 4
-node scripts/repo/bench/result-array/node.mts --baseline /tmp/before.cjs --groups 4 --memory --output /tmp/boundaries-memory.json
+node scripts/bench/result-array/node.mts --baseline /tmp/before.cjs --groups 4 --layout adjacent --output /tmp/boundaries-node.json
+node scripts/bench/result-array/browser.mts /tmp/before.cjs /tmp/boundaries-browser.json adjacent 4
+node scripts/bench/result-array/node.mts --baseline /tmp/before.cjs --groups 4 --memory --output /tmp/boundaries-memory.json
 ```
 
 Repeat with 64 groups. For timing, repeat with `separated` and `nested` layouts. After 1000 warmups, variants rotate through nine rounds lasting at least 50ms. Setup, compilation, and rendering are excluded. Every run checks ordered node identities outside timing. Memory profiling runs in separate processes and includes collected objects across three rotating samples of 2000 calls. Its timing values are excluded from timing conclusions. Retained heap is measured after forced collection and reported separately from allocation traffic.
@@ -1484,10 +1484,10 @@ The recorded timing runs compare `a2e2a80` with `761f817`, the lazy-boundary cha
 Save the readable `a2e2a80` build as the baseline. Build `761f817` into `dist/`, then run:
 
 ```sh
-node scripts/repo/bench/compare/node.mts --baseline /tmp/before.cjs --output assets/repo/bench/mitata-node-timing.json --batch 256 --rounds 3
-node scripts/repo/bench/compare/browser/timing.mts --baseline /tmp/before.cjs --output assets/repo/bench/mitata-browser-timing.json --batch 256 --rounds 3
-node --expose-gc scripts/repo/bench/compare/node.mts --baseline /tmp/before.cjs --output assets/repo/bench/mitata-node-memory.json --mode memory --matches 1,256 --batch 64 --rounds 3
-node scripts/repo/bench/compare/browser/timing.mts --baseline /tmp/before.cjs --output assets/repo/bench/mitata-browser-memory.json --mode memory --matches 1,256 --batch 64 --rounds 3
+node scripts/bench/compare/node.mts --baseline /tmp/before.cjs --output assets/repo/bench/mitata-node-timing.json --batch 256 --rounds 3
+node scripts/bench/compare/browser/timing.mts --baseline /tmp/before.cjs --output assets/repo/bench/mitata-browser-timing.json --batch 256 --rounds 3
+node --expose-gc scripts/bench/compare/node.mts --baseline /tmp/before.cjs --output assets/repo/bench/mitata-node-memory.json --mode memory --matches 1,256 --batch 64 --rounds 3
+node scripts/bench/compare/browser/timing.mts --baseline /tmp/before.cjs --output assets/repo/bench/mitata-browser-memory.json --mode memory --matches 1,256 --batch 64 --rounds 3
 ```
 
 </details>
@@ -1528,7 +1528,7 @@ Run the [comparison commands](comparisons.md) with `--scenario ancestor`, `--sce
 
 Memory runs use three rounds and batches of 64 queries. Separate V8 allocation sampling measures 2000 calls and includes collected objects. Both runtimes measure retained heap after task-separated collection. Chromium uses its native DOM. Node uses `jsdom`.
 
-Follow-up sibling and `:has()` controls use batches of 64. The sparse Node confirmation uses batches of 256. The `validation-*-timing.json` and `validation-*-memory.json` files preserve the individual reports. `node scripts/repo/bench/compare/report.mts` generates the paired summaries and records each input hash.
+Follow-up sibling and `:has()` controls use batches of 64. The sparse Node confirmation uses batches of 256. The `validation-*-timing.json` and `validation-*-memory.json` files preserve the individual reports. `node scripts/bench/compare/report.mts` generates the paired summaries and records each input hash.
 
 The percentage tables below compare medians of per-round medians. The generated summary also reports paired changes by round ID. Those calculations can differ. Neither calculation establishes a confidence interval. Identical-build controls describe observed variation within these runs.
 
@@ -1603,14 +1603,14 @@ This pass closes the five-item follow-up without starting another optimization s
 The baseline is a readable build of `6503d35`. Save it as `baseline.cjs` in an `os.tmpdir()` directory before building the candidate. Reports preserve exact engine hashes. The initial three-round timing runs overlap the exploratory profile. The five-round confirmations run after that profile and memory profiling finish. Measurements use a shared development machine and rotating variants, not an isolated performance lab. The existing identical-build controls provide context, but this pass adds no new control run or confidence interval.
 
 ```sh
-node scripts/repo/bench/compare/bounded-profile.mts assets/repo/bench/bounded-baseline-profile.json /path/to/baseline.cjs
-node scripts/repo/bench/compare/node.mts --baseline /path/to/baseline.cjs --scenario has --matches 16 --rounds 5 --batch 64 --output assets/repo/bench/bounded-has-node-confirmation.json
-node scripts/repo/bench/compare/browser/timing.mts --baseline /path/to/baseline.cjs --scenario has --matches 16 --rounds 5 --batch 64 --output assets/repo/bench/bounded-has-browser-confirmation.json
-node --expose-gc scripts/repo/bench/compare/node.mts --baseline /path/to/baseline.cjs --scenario has --matches 16 --rounds 3 --batch 64 --mode memory --output assets/repo/bench/bounded-has-node-memory.json
-node scripts/repo/bench/compare/browser/timing.mts --baseline /path/to/baseline.cjs --scenario has --matches 16 --rounds 3 --batch 64 --mode memory --output assets/repo/bench/bounded-has-browser-memory.json
-node scripts/repo/bench/compare/node.mts --baseline /path/to/baseline.cjs --groups 64 --matches 256 --rounds 5 --batch 64 --output assets/repo/bench/bounded-grouped-node-timing.json
-node scripts/repo/bench/compare/browser/timing.mts --baseline /path/to/baseline.cjs --groups 64 --matches 256 --rounds 5 --batch 64 --output assets/repo/bench/bounded-grouped-browser-timing.json
-node scripts/repo/bench/browser-syntax.mts '/path/to/Chrome for Testing'
+node scripts/bench/compare/bounded-profile.mts assets/repo/bench/bounded-baseline-profile.json /path/to/baseline.cjs
+node scripts/bench/compare/node.mts --baseline /path/to/baseline.cjs --scenario has --matches 16 --rounds 5 --batch 64 --output assets/repo/bench/bounded-has-node-confirmation.json
+node scripts/bench/compare/browser/timing.mts --baseline /path/to/baseline.cjs --scenario has --matches 16 --rounds 5 --batch 64 --output assets/repo/bench/bounded-has-browser-confirmation.json
+node --expose-gc scripts/bench/compare/node.mts --baseline /path/to/baseline.cjs --scenario has --matches 16 --rounds 3 --batch 64 --mode memory --output assets/repo/bench/bounded-has-node-memory.json
+node scripts/bench/compare/browser/timing.mts --baseline /path/to/baseline.cjs --scenario has --matches 16 --rounds 3 --batch 64 --mode memory --output assets/repo/bench/bounded-has-browser-memory.json
+node scripts/bench/compare/node.mts --baseline /path/to/baseline.cjs --groups 64 --matches 256 --rounds 5 --batch 64 --output assets/repo/bench/bounded-grouped-node-timing.json
+node scripts/bench/compare/browser/timing.mts --baseline /path/to/baseline.cjs --groups 64 --matches 256 --rounds 5 --batch 64 --output assets/repo/bench/bounded-grouped-browser-timing.json
+node scripts/bench/browser-syntax.mts '/path/to/Chrome for Testing'
 ```
 
 Timing uses `mitata`, 1000 warmup calls, and 64-call batches. Allocation sampling measures 2000 calls per variant in each of three rounds and includes collected objects. Its timing probes are separate from the timing reports. The CPU profile uses 200 warmup calls, 200 profiled calls, and five unprofiled 200-call batches. State timings are descriptive rankings for the fixed fixture. They are not candidate comparisons.
@@ -1683,7 +1683,7 @@ This investigation returns to [PR 311](https://github.com/asamuzaK/domSelector/p
 <details>
 <summary>Workload and reproduction</summary>
 
-Run `node scripts/repo/bench/attribute/mutation.mts`. The script uses the existing 300-card component document. It checks attribute presence, exact equality, and element-scoped presence through the core and public adapter. Each case has 100 warmup cycles, five timed batches of 100 cycles, and a separate 200-cycle CPU profile. A mutation cycle changes only `data-unrelated` on the root, then runs one or four queries. Warm cycles run one query without mutation. Timed mutation cycles include the mutation cost. Identity and order checks stay outside timing.
+Run `node scripts/bench/attribute/mutation.mts`. The script uses the existing 300-card component document. It checks attribute presence, exact equality, and element-scoped presence through the core and public adapter. Each case has 100 warmup cycles, five timed batches of 100 cycles, and a separate 200-cycle CPU profile. A mutation cycle changes only `data-unrelated` on the root, then runs one or four queries. Warm cycles run one query without mutation. Timed mutation cycles include the mutation cost. Identity and order checks stay outside timing.
 
 The [recorded report](../../../assets/repo/bench/attribute-mutation.json) contains both build hashes, raw batch times, CPU sample sites, and collection-identity observations. This is a Node/`jsdom` diagnosis, not a comparison with a candidate optimization or a native-browser measurement. No allocation-byte reduction is inferred from CPU samples.
 
@@ -1715,7 +1715,7 @@ The regression fixture replaces the native collection object on every access. Af
 <details>
 <summary>Comparison method and reproduction</summary>
 
-Preserve the baseline build from `a282b8c` in a temporary directory with `nwsapi.js` and `dom-selector.js`. Build the candidate, then run `node scripts/repo/bench/attribute/identity/timing.mts "$baselineDirectory"`. An optional second argument selects the output report. The existing 300-card component fixture supplies three selectors and contexts through both the core and adapter. Each variant gets a separate document. The shared `mitata` helper runs five rotating rounds after 100 warmup cycles, with 16 cycles per sample and a 50ms minimum. Compare the medians of the five per-round medians. Mutation timings include the attribute write and all queries in that cycle.
+Preserve the baseline build from `a282b8c` in a temporary directory with `nwsapi.js` and `dom-selector.js`. Build the candidate, then run `node scripts/bench/attribute/identity/timing.mts "$baselineDirectory"`. An optional second argument selects the output report. The existing 300-card component fixture supplies three selectors and contexts through both the core and adapter. Each variant gets a separate document. The shared `mitata` helper runs five rotating rounds after 100 warmup cycles, with 16 cycles per sample and a 50ms minimum. Compare the medians of the five per-round medians. Mutation timings include the attribute write and all queries in that cycle.
 
 The [initial report](../../../assets/repo/bench/attribute-identity.json) and [confirmation report](../../../assets/repo/bench/attribute-identity-confirmation.json) retain the raw samples and build hashes. The confirmation runs after validation rather than alongside it. Node is v26.5.0. These are fixture results, not an application-wide speedup.
 
@@ -1740,7 +1740,7 @@ The [Node retention report](../../../assets/repo/bench/attribute-identity-retent
 
 The [Chromium retention report](../../../assets/repo/bench/attribute-identity-browser-retention.json) creates 40 wildcard query contexts per page, changes an unrelated attribute and a matching predicate, then detaches the contexts. All 80 observed nodes are collected in each of six page runs while the engine remains alive. These weak-reference checks cover the exercised paths, not every possible leak.
 
-Reproduce retention with `node --expose-gc scripts/repo/bench/compare/retention.mts --baseline "$baselineDirectory/nwsapi.js" --rounds 3` and `node scripts/repo/bench/attribute/identity/browser-retention.mts "$baselineDirectory/nwsapi.js"`. Reproduce the browser timing control with `node scripts/repo/bench/compare/browser/timing.mts --baseline "$baselineDirectory/nwsapi.js" --scenario has --matches 16 --rounds 5 --batch 64`.
+Reproduce retention with `node --expose-gc scripts/bench/compare/retention.mts --baseline "$baselineDirectory/nwsapi.js" --rounds 3` and `node scripts/bench/attribute/identity/browser-retention.mts "$baselineDirectory/nwsapi.js"`. Reproduce the browser timing control with `node scripts/bench/compare/browser/timing.mts --baseline "$baselineDirectory/nwsapi.js" --scenario has --matches 16 --rounds 5 --batch 64`.
 
 Validation passes 693 unit tests, 148 integration tests with one existing skip, and all 141 WPT pages in both modern and legacy builds. Package integration passes 41 assertions, and all 38 browser tests pass. Unit tests take 3.539s against the unchanged 10s budget. Accumulated coverage is 98.55% of execution lines and 96.59% of type identifiers. Formatting, lint, types, and generated checks pass.
 
@@ -1750,7 +1750,7 @@ The readable core grows by 195bytes to 167288bytes. Gzip grows by 50bytes to 404
 
 The [completion report](upstream-audit.md) reconciles the issue review, commit-message scan, and PR inventory with the landed work. The final cache-identity implementation is `eca95b8`, and its remote CI passes. Historical local reports now mark their pending statements as superseded.
 
-The disabled-fieldset validity observation is resolved by a reproducible Chromium comparison. The engine correctly excludes disabled controls from both validity pseudo-classes and preserves the first-legend exception. The saved `jsdom` matcher differs for `:valid`. No engine change is needed. The report and assertions are generated by `scripts/repo/bench/fieldset-validity.mts`.
+The disabled-fieldset validity observation is resolved by a reproducible Chromium comparison. The engine correctly excludes disabled controls from both validity pseudo-classes and preserves the first-legend exception. The saved `jsdom` matcher differs for `:valid`. No engine change is needed. The report and assertions are generated by `scripts/bench/fieldset-validity.mts`.
 
 The original audit is complete. State caching has no accepted implementation, and private host access and a CSP interpreter remain outside this audit. These decisions close the investigation without creating another optimization queue.
 
@@ -1763,7 +1763,7 @@ The comparison uses the current built engine after `61c8752`, including the wild
 <details>
 <summary>Method and reproduction</summary>
 
-Run `node scripts/repo/bench/internal-attribute-reader.mts`. An optional output argument preserves a confirmation run separately. The existing 300-card component fixture supplies document-scoped equality and document- and element-scoped presence cases. Each variant gets a separate document. The shared `mitata` helper runs five rotating rounds after 100 warmup queries, with 16 calls per sample and a 50ms minimum. Reported values are medians of the five per-round medians. Mutation cycles include an unrelated attribute write and one query. Setup and correctness assertions are outside timing.
+Run `node scripts/bench/internal-attribute-reader.mts`. An optional output argument preserves a confirmation run separately. The existing 300-card component fixture supplies document-scoped equality and document- and element-scoped presence cases. Each variant gets a separate document. The shared `mitata` helper runs five rotating rounds after 100 warmup queries, with 16 calls per sample and a 50ms minimum. Reported values are medians of the five per-round medians. Mutation cycles include an unrelated attribute write and one query. Setup and correctness assertions are outside timing.
 
 Both runs use Node v26.5.0, `jsdom` 30.0.1, and `mitata` 1.0.34. The [initial report](../../../assets/repo/bench/internal-attribute-reader.json) and [confirmation report](../../../assets/repo/bench/internal-attribute-reader-confirmation.json) preserve build hashes and raw measurements. Results describe Node with this host and fixture. No browser, allocation, retention, startup, or whole-application gain is inferred.
 
@@ -1791,7 +1791,7 @@ The adapter now uses the supplied `idlUtils` to call implementation attribute ge
 <details>
 <summary>Comparison and reproduction</summary>
 
-Preserve the build from `0d9ce0a` in a temporary directory with `nwsapi.js` and `dom-selector.js`. Run `node scripts/repo/bench/jsdom/reader/timing.mts "$baselineDirectory"`. Supply an output path as the second argument to preserve a confirmation. The three variants are the baseline adapter, the new adapter with only attribute utilities, and the new adapter with attribute utilities and the host tree. Each uses a separate document and receives implementation nodes through the public adapter boundary.
+Preserve the build from `0d9ce0a` in a temporary directory with `nwsapi.js` and `dom-selector.js`. Run `node scripts/bench/jsdom/reader/timing.mts "$baselineDirectory"`. Supply an output path as the second argument to preserve a confirmation. The three variants are the baseline adapter, the new adapter with only attribute utilities, and the new adapter with attribute utilities and the host tree. Each uses a separate document and receives implementation nodes through the public adapter boundary.
 
 The existing component, shallow and deep ancestor, and four `:has()` fixtures run through the shared `mitata` timing helper. Each case has 100 warmup calls, five rotating rounds, 16 calls per sample, and a 50ms minimum. Changes compare medians of the five round medians. Mutation cycles include one unrelated attribute write and one query. Correctness checks run outside timing.
 
@@ -1826,7 +1826,7 @@ Validation passes 698 unit tests, 155 integration tests with one existing skip, 
 
 The [retention report](../../../assets/repo/bench/jsdom-readers-retention.json) records three rotating rounds with 40 queried and detached contexts per variant. All 80 observed roots and children are collected in every run while the adapter and document remain alive. The initial harness called a native selector to obtain its fixture child and retained the last root even with the baseline. Replacing that setup lookup with direct child access removes the unrelated host query state from this retention check. No retained-byte or allocation reduction is claimed.
 
-Reproduce with `node --expose-gc scripts/repo/bench/jsdom/reader/retention.mts "$baselineDirectory"`. The check performs attribute mutations and internal tree queries, releases the public query scope, and then forces collection across four separate tasks. It covers these observed nodes rather than every possible ownership path.
+Reproduce with `node --expose-gc scripts/bench/jsdom/reader/retention.mts "$baselineDirectory"`. The check performs attribute mutations and internal tree queries, releases the public query scope, and then forces collection across four separate tasks. It covers these observed nodes rather than every possible ownership path.
 
 The readable browser core grows by 765bytes to 168059bytes. Gzip grows by 128bytes to 40558bytes, and Brotli grows by 88bytes to 32880bytes. The size chart and generated references are refreshed. The adapter is a separate artifact excluded from that core-size comparison. Broad runtime charts retain their prior measurements.
 
@@ -1840,7 +1840,7 @@ The [first comparison](../../../assets/repo/bench/close-comparisons-form-state.j
 
 Two other experiments were rejected. [Lowering the logical type-union density threshold](../../../assets/repo/bench/close-comparisons-density.json) increased the targeted query time by 13.9%. [Skipping snapshots for zero- or one-element child collections](../../../assets/repo/bench/close-comparisons-singleton.json) changed the documentation target by only 0.2%, which does not justify another branch. Both experiments are reverted.
 
-Reproduce the browser control with `node scripts/repo/bench/close-comparisons.mts --baseline /path/to/baseline.cjs --output /tmp/comparison.json`. Add `--node` for the Node control or `--profile` to capture browser CPU samples. The report records source and fixture hashes. Browser timing uses the existing native timing harness with nine rotating rounds. Node timing uses the shared Mitata helper with the same round count. Profiling is separate from timing.
+Reproduce the browser control with `node scripts/bench/close-comparisons.mts --baseline /path/to/baseline.cjs --output /tmp/comparison.json`. Add `--node` for the Node control or `--profile` to capture browser CPU samples. The report records source and fixture hashes. Browser timing uses the existing native timing harness with nine rotating rounds. Node timing uses the shared Mitata helper with the same round count. Profiling is separate from timing.
 
 The final browser and public `jsdom` measurements use an explicit `@asamuzakjp/dom-selector` 9.1.1 benchmark dependency. This prevents `jsdom`’s transitive version from silently selecting the comparison library. The published charts are regenerated against that version.
 
@@ -1967,7 +1967,7 @@ The remaining review proposals are separate follow-up work.
 To reproduce, save the baseline and patched readable builds, then run:
 
 ```sh
-node scripts/repo/bench/compilation-followup.mts before.cjs after.cjs assets/repo/bench/compilation-followup-2026-10-01.json
+node scripts/bench/compilation-followup.mts before.cjs after.cjs assets/repo/bench/compilation-followup-2026-10-01.json
 ```
 
 ## Reuse private candidates and deterministic code factories
@@ -2042,7 +2042,7 @@ configured lint, naming, and whitespace checks passed. Tests compare generated
 ASTs for identifier stability and constant placement, alongside result behavior.
 
 ```sh
-node scripts/repo/bench/preparation.mts first-batch.cjs second-batch.cjs assets/repo/bench/preparation-2026-10-01.json
+node scripts/bench/preparation.mts first-batch.cjs second-batch.cjs assets/repo/bench/preparation-2026-10-01.json
 ```
 
 ## Reuse the `:has()` existence buffer
@@ -2081,7 +2081,7 @@ are in `d8c93a2`, `32ec301`, and `9e993f8`. The v2 commits remain on local `mast
 | Sparse bulk descendant `:has()`          | Warm single-compound queries can find witnesses once and mark ancestors. Require at least 32 anchor candidates and no more than twice as many witness candidates. Reuse the ordinary candidate list so small-query fallback does not fetch it twice. Marks live only for one query.                       |
 | Compiled cache byte limits               | Keep the two-generation policy and add estimated source-byte budgets to the seven compiled resolver and plan caches. Each retains at most 2MiB of charged data, with at most 1MiB in either generation. Larger individual entries bypass retention. Other small memo tables keep their existing policies. |
 | WPT expected failures                    | Agent output was already concise. Require assertion-failure status as well as the named expectation so a timeout cannot consume an expected assertion failure.                                                                                                                                            |
-| Audit tooling                            | Add shared port fixtures and Node, Chromium, and cache-retention runners under `scripts/repo/bench/port/`. Use v3's existing comparison and browser setup tools.                                                                                                                                          |
+| Audit tooling                            | Add shared port fixtures and Node, Chromium, and cache-retention runners under `scripts/bench/port/`. Use v3's existing comparison and browser setup tools.                                                                                                                                          |
 
 The byte charges include UTF-16 keys, generated source, and estimated metadata.
 Plans charge their referenced resolvers and nested bulk plans. Shared functions
@@ -2164,9 +2164,9 @@ checks include types, lint, formatting, generated API references, and build.
 To reproduce, build and save `bcbf77b` as `before.cjs`, then build the port:
 
 ```sh
-node scripts/repo/run.mts scripts/repo/bench/port/run.mts before.cjs dist/nwsapi.js assets/repo/bench/compiler-port-node-2026-10-03.json
-node scripts/repo/run.mts scripts/repo/bench/port/browser.mts before.cjs dist/nwsapi.js assets/repo/bench/compiler-port-browser-2026-10-03.json
-node scripts/repo/run.mts scripts/repo/bench/port/memory.mts before.cjs dist/nwsapi.js assets/repo/bench/compiler-port-memory-2026-10-03.json
+node scripts/run.mts scripts/bench/port/run.mts before.cjs dist/nwsapi.js assets/repo/bench/compiler-port-node-2026-10-03.json
+node scripts/run.mts scripts/bench/port/browser.mts before.cjs dist/nwsapi.js assets/repo/bench/compiler-port-browser-2026-10-03.json
+node scripts/run.mts scripts/bench/port/memory.mts before.cjs dist/nwsapi.js assets/repo/bench/compiler-port-memory-2026-10-03.json
 ```
 
 ## 2026-10-03: Small trained planner evaluation
@@ -2330,4 +2330,4 @@ The [first](../../../assets/repo/bench/selector-algorithms-2026-10-18/lazy-type-
 and [reversed-order](../../../assets/repo/bench/selector-algorithms-2026-10-18/lazy-type-index-r2/metadata.json)
 records include rounds, fixtures, bundle hashes and compressed builds. The
 benchmark driver is
-[`nth-of-type.mts`](../../../scripts/repo/bench/position/nth-of-type.mts).
+[`nth-of-type.mts`](../../../scripts/bench/position/nth-of-type.mts).

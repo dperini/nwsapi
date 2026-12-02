@@ -1,7 +1,7 @@
 {
   "voice": "bm_george",
   "locale": "en-GB",
-  "generator": "scripts/repo/gen/guide/narration.mts",
+  "generator": "scripts/gen/guide/narration.mts",
   "sections": [
     {
       "id": "training",

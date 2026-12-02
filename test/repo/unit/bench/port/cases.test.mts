@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
 import { test } from 'vitest'
-import { cases } from '../../../../../scripts/repo/bench/port/cases.mts'
+import { cases } from '../../../../../scripts/bench/port/cases.mts'
 
 test('port comparison cases contain both exact matches and meaningful misses', () => {
   assert.equal(new Set(cases.map(entry => entry.name)).size, cases.length)

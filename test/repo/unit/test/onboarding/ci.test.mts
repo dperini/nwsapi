@@ -8,7 +8,7 @@ import {
   runOnboardingPhase,
   executeCommand,
   parseEntryManager,
-} from '../../../../../scripts/repo/test/onboarding/ci.mts'
+} from '../../../../../scripts/test/onboarding/ci.mts'
 
 test.each(['npm', 'pnpm'] as const)('accepts the %s entry manager', manager => {
   expect(parseEntryManager(manager)).toBe(manager)
@@ -66,7 +66,7 @@ test('bootstraps using the selected minimum Node executable', () => {
   expect(invocation).toEqual({
     command: '/tools/node',
     args: [
-      path.join('/checkout', 'scripts/repo/test/onboarding/run.mts'),
+      path.join('/checkout', 'scripts/test/onboarding/run.mts'),
       '--scenario',
       'bootstrap',
       '--node',
@@ -110,7 +110,7 @@ test.each([
     expect(journey).toEqual({
       command: '/tools/node',
       args: [
-        path.join('/checkout', 'scripts/repo/test/onboarding/run.mts'),
+        path.join('/checkout', 'scripts/test/onboarding/run.mts'),
         '--scenario',
         manager,
         '--node',

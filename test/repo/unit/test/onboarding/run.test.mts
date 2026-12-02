@@ -7,7 +7,7 @@ import {
   parseOnboardingControls,
   parseOnboardingOptions,
   presentOnboardingRequest,
-} from '../../../../../scripts/repo/test/onboarding/contract.mts'
+} from '../../../../../scripts/test/onboarding/contract.mts'
 
 test('onboarding control flags leave scenario arguments intact', () => {
   expect(

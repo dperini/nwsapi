@@ -16,7 +16,7 @@ test('native instrumentation preserves decisions and exposes route observations'
     'module.exports = { bulk: selectBulkHas, single: runSingle };',
   ].join('\n')
   const module = new URL(
-    '../../../../../../scripts/repo/bench/planner/has/instrument.mts',
+    '../../../../../../scripts/bench/planner/has/instrument.mts',
     import.meta.url,
   ).href
   const code = `

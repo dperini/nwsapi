@@ -26,11 +26,11 @@ vi.mock('node:fs', () => ({
           })
         : 'fixture',
 }))
-vi.mock('../../../../../../scripts/repo/bench/footprint/shared.mts', () => ({
+vi.mock('../../../../../../scripts/bench/footprint/shared.mts', () => ({
   provenance: () => ({ jsdom: 'fixture' }),
   sha256: () => 'hash',
 }))
-vi.mock('../../../../../../scripts/repo/bench/planner/measure.mts', () => ({
+vi.mock('../../../../../../scripts/bench/planner/measure.mts', () => ({
   settings: state.settings,
   assertRoutes: vi.fn(),
   measureBrowser: async (...args: unknown[]) => ({
@@ -39,37 +39,30 @@ vi.mock('../../../../../../scripts/repo/bench/planner/measure.mts', () => ({
   }),
   measureJsdom: state.measure,
 }))
-vi.mock(
-  '../../../../../../scripts/repo/bench/planner/has/fixtures.mts',
-  () => ({ fixtures: () => state.entries }),
-)
-vi.mock('../../../../../../scripts/repo/bench/planner/has/power.mts', () => ({
+vi.mock('../../../../../../scripts/bench/planner/has/fixtures.mts', () => ({
+  fixtures: () => state.entries,
+}))
+vi.mock('../../../../../../scripts/bench/planner/has/power.mts', () => ({
   checkedPower: () => 'AC',
 }))
-vi.mock(
-  '../../../../../../scripts/repo/bench/planner/has/contract.mts',
-  () => ({ contractVersion: 1, contractVectors: () => [1] }),
-)
-vi.mock(
-  '../../../../../../scripts/repo/bench/planner/has/evidence.mts',
-  () => ({
-    browserEvidence: async (entries: Array<{ id: string }>) =>
-      entries.map(entry => ({ id: entry.id })),
-    jsdomEvidence: (entries: Array<{ id: string }>) =>
-      entries.map(entry => ({ id: entry.id })),
-  }),
-)
-vi.mock(
-  '../../../../../../scripts/repo/bench/planner/has/variants.mts',
-  () => ({
-    baselinePath: () => '/fixture/baseline',
-    probeSource: () => 'probe',
-    instrumentedVariants: () => ['instrumented'],
-    variants: () => ['rule', 'trained'],
-    confirmationVariants: () => ['rule', 'confirmation'],
-    preflightVariants: () => ['rule', 'preflight'],
-  }),
-)
+vi.mock('../../../../../../scripts/bench/planner/has/contract.mts', () => ({
+  contractVersion: 1,
+  contractVectors: () => [1],
+}))
+vi.mock('../../../../../../scripts/bench/planner/has/evidence.mts', () => ({
+  browserEvidence: async (entries: Array<{ id: string }>) =>
+    entries.map(entry => ({ id: entry.id })),
+  jsdomEvidence: (entries: Array<{ id: string }>) =>
+    entries.map(entry => ({ id: entry.id })),
+}))
+vi.mock('../../../../../../scripts/bench/planner/has/variants.mts', () => ({
+  baselinePath: () => '/fixture/baseline',
+  probeSource: () => 'probe',
+  instrumentedVariants: () => ['instrumented'],
+  variants: () => ['rule', 'trained'],
+  confirmationVariants: () => ['rule', 'confirmation'],
+  preflightVariants: () => ['rule', 'preflight'],
+}))
 const argv = process.argv.slice()
 beforeEach(() => {
   vi.resetModules()
@@ -103,7 +96,7 @@ async function run(phase: string, pass?: string) {
     '/fixture/output',
     ...(pass ? [pass] : []),
   ]
-  await import('../../../../../../scripts/repo/bench/planner/has/run.mts')
+  await import('../../../../../../scripts/bench/planner/has/run.mts')
 }
 test.each(['collect', 'evaluate', 'preflight', 'confirm', 'repeat'])(
   'persists validated phase %s with frozen cases',
@@ -175,6 +168,6 @@ test.each([
 test('requires output directory', async () => {
   process.argv = [argv[0]!, 'run.mts', 'collect']
   await expect(
-    import('../../../../../../scripts/repo/bench/planner/has/run.mts'),
+    import('../../../../../../scripts/bench/planner/has/run.mts'),
   ).rejects.toBeInstanceOf(Error)
 })

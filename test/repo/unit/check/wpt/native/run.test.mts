@@ -17,51 +17,44 @@ import {
   nativeProcessCount,
   readNativeRuns,
   runNative,
-} from '../../../../../../scripts/repo/check/wpt/native/run.mts'
-import { writeNativeContract } from '../../../../../../scripts/repo/check/wpt/native/contract.mts'
+} from '../../../../../../scripts/check/wpt/native/run.mts'
+import { writeNativeContract } from '../../../../../../scripts/check/wpt/native/contract.mts'
 import type * as BrowserTools from '@puppeteer/browsers'
-import type * as NativePool from '../../../../../../scripts/repo/check/wpt/native/pool.mts'
-import type * as NodeRunner from '../../../../../../scripts/repo/lib/run-node.mts'
+import type * as NativePool from '../../../../../../scripts/check/wpt/native/pool.mts'
+import type * as NodeRunner from '../../../../../../scripts/lib/run-node.mts'
 
 const state = vi.hoisted(() => ({
   candidates: ['/case.html'],
   listed: '/case.html',
 }))
 const cli = vi.hoisted(() => ({ active: false }))
+vi.mock('../../../../../../scripts/lib/run-node.mts', async importOriginal => ({
+  ...(await importOriginal<typeof NodeRunner>()),
+  isMainModule: (url: string) => cli.active && url.endsWith('/native/run.mts'),
+}))
 vi.mock(
-  '../../../../../../scripts/repo/lib/run-node.mts',
-  async importOriginal => ({
-    ...(await importOriginal<typeof NodeRunner>()),
-    isMainModule: (url: string) =>
-      cli.active && url.endsWith('/native/run.mts'),
-  }),
-)
-vi.mock(
-  '../../../../../../scripts/repo/check/wpt/native/pool.mts',
+  '../../../../../../scripts/check/wpt/native/pool.mts',
   async importOriginal => ({
     ...(await importOriginal<typeof NativePool>()),
     nativePins: () => ({ browser: 'browser', revision: 'revision' }),
   }),
 )
-vi.mock(
-  '../../../../../../scripts/repo/check/wpt/native/discovery.mts',
-  () => ({
-    discoverNative: () => ({
-      revision: 'revision',
-      scanned: state.candidates.length,
-      filesRead: state.candidates.length,
-      candidates: state.candidates.map(testPath => ({
-        test: testPath,
-        file: testPath.slice(1),
-        reasons: ['Selector API.'],
-      })),
-    }),
+vi.mock('../../../../../../scripts/check/wpt/native/discovery.mts', () => ({
+  discoverNative: () => ({
+    revision: 'revision',
+    scanned: state.candidates.length,
+    filesRead: state.candidates.length,
+    candidates: state.candidates.map(testPath => ({
+      test: testPath,
+      file: testPath.slice(1),
+      reasons: ['Selector API.'],
+    })),
   }),
-)
-vi.mock('../../../../../../scripts/repo/check/wpt/native/contract.mts', () => ({
+}))
+vi.mock('../../../../../../scripts/check/wpt/native/contract.mts', () => ({
   writeNativeContract: vi.fn(),
 }))
-vi.mock('../../../../../../scripts/repo/check/wpt/native/scope.mts', () => ({
+vi.mock('../../../../../../scripts/check/wpt/native/scope.mts', () => ({
   classifyPool: (pool: ReturnType<typeof NativePool.passingUniverse>) => ({
     selected: {
       ...pool,
@@ -73,7 +66,7 @@ vi.mock('../../../../../../scripts/repo/check/wpt/native/scope.mts', () => ({
     pages: [],
   }),
 }))
-vi.mock('../../../../../../scripts/repo/browser.mts', () => ({
+vi.mock('../../../../../../scripts/browser.mts', () => ({
   browserInstallOptions: {},
   browserLaunchOptions: () => ({ executablePath: '/chrome' }),
   CHROME_VERSION: 'browser',
@@ -214,7 +207,7 @@ test('native runner CLI enforces replay arguments and routes ordinary and saved 
       process.argv = ['node', 'run.mts', i ? '--resume' : '--analyze']
       vi.resetModules()
       await expect(
-        import('../../../../../../scripts/repo/check/wpt/native/run.mts'),
+        import('../../../../../../scripts/check/wpt/native/run.mts'),
       ).rejects.toThrow()
     }
     process.argv = [
@@ -227,18 +220,18 @@ test('native runner CLI enforces replay arguments and routes ordinary and saved 
     ]
     vi.resetModules()
     await expect(
-      import('../../../../../../scripts/repo/check/wpt/native/run.mts'),
+      import('../../../../../../scripts/check/wpt/native/run.mts'),
     ).rejects.toThrow()
     process.argv = ['node', 'run.mts', '--directory', directory]
     vi.resetModules()
-    await import('../../../../../../scripts/repo/check/wpt/native/run.mts')
+    await import('../../../../../../scripts/check/wpt/native/run.mts')
     process.argv = ['node', 'run.mts', '--analyze', '--directory', directory]
     vi.resetModules()
-    await import('../../../../../../scripts/repo/check/wpt/native/run.mts')
+    await import('../../../../../../scripts/check/wpt/native/run.mts')
     expect(writeNativeContract).toHaveBeenCalled()
     process.argv = ['node', 'run.mts']
     vi.resetModules()
-    await import('../../../../../../scripts/repo/check/wpt/native/run.mts')
+    await import('../../../../../../scripts/check/wpt/native/run.mts')
     const temporary = vi.mocked(writeNativeContract).mock.lastCall![0]
     expect(readNativeRuns(temporary)).toHaveLength(1)
     rmSync(temporary, { recursive: true, force: true })

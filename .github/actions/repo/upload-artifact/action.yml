@@ -25,7 +25,7 @@ runs:
         ARTIFACT_RETENTION: ${{ inputs.retention-days }}
         ARTIFACT_MISSING: ${{ inputs.if-no-files-found }}
       run: >-
-        node scripts/repo/ci/artifact/upload.mts
+        node scripts/ci/artifact/upload.mts
         --name "$ARTIFACT_NAME" --path "$ARTIFACT_PATH"
         --retention-days "$ARTIFACT_RETENTION"
         --if-no-files-found "$ARTIFACT_MISSING"

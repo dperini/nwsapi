@@ -10,21 +10,21 @@ const state = vi.hoisted(() => ({
   tool: vi.fn(),
   check: vi.fn(),
 }))
-vi.mock('../../../scripts/repo/lib/run-node.mts', () => ({
+vi.mock('../../../scripts/lib/run-node.mts', () => ({
   isMainModule: (url: string) => url === state.target,
   runNode: state.node,
 }))
-vi.mock('../../../scripts/repo/lib/task.mts', () => ({ runTasks: state.tasks }))
-vi.mock('../../../scripts/repo/lib/run-tool.mts', () => ({
+vi.mock('../../../scripts/lib/task.mts', () => ({ runTasks: state.tasks }))
+vi.mock('../../../scripts/lib/run-tool.mts', () => ({
   runTool: state.tool,
 }))
-vi.mock('../../../scripts/repo/lib/tooling-scope.mts', () => ({
+vi.mock('../../../scripts/lib/tooling-scope.mts', () => ({
   toolingFiles: () => ['src/fixture.mts'],
 }))
-vi.mock('../../../scripts/repo/check/run.mts', () => ({
+vi.mock('../../../scripts/check/run.mts', () => ({
   checkCode: state.check,
 }))
-vi.mock('../../../scripts/repo/dependency/update.mts', () => ({
+vi.mock('../../../scripts/dependency/update.mts', () => ({
   updateArgs: vi.fn(),
   updateDependencies: vi.fn(),
   updateReferences: vi.fn(),
@@ -59,26 +59,20 @@ afterEach(() => vi.unstubAllGlobals())
 
 test('compatibility entrypoints forward arguments only when directly invoked', async () => {
   argv(['--check'])
-  await import('../../../scripts/repo/check.mts')
-  await import('../../../scripts/repo/update.mts')
+  await import('../../../scripts/check.mts')
+  await import('../../../scripts/update.mts')
   expect(state.node).not.toHaveBeenCalled()
   vi.resetModules()
-  state.target = new URL(
-    '../../../scripts/repo/check.mts',
-    import.meta.url,
-  ).href
-  await import('../../../scripts/repo/check.mts')
+  state.target = new URL('../../../scripts/check.mts', import.meta.url).href
+  await import('../../../scripts/check.mts')
   expect(state.node).toHaveBeenLastCalledWith(expect.any(String), ['--check'])
   expect(state.node.mock.calls.at(-1)![0].split(path.sep).slice(-2)).toEqual([
     'check',
     'run.mts',
   ])
   vi.resetModules()
-  state.target = new URL(
-    '../../../scripts/repo/update.mts',
-    import.meta.url,
-  ).href
-  await import('../../../scripts/repo/update.mts')
+  state.target = new URL('../../../scripts/update.mts', import.meta.url).href
+  await import('../../../scripts/update.mts')
   expect(state.node).toHaveBeenLastCalledWith(expect.any(String), ['--check'])
   expect(state.node.mock.calls.at(-1)![0].split(path.sep).slice(-2)).toEqual([
     'update',
@@ -87,17 +81,17 @@ test('compatibility entrypoints forward arguments only when directly invoked', a
 })
 
 test('the updater handles ordinary runs, check mode, help, and invalid arguments', async () => {
-  await import('../../../scripts/repo/update/run.mts')
+  await import('../../../scripts/update/run.mts')
   expect(state.tasks).not.toHaveBeenCalled()
   const inputs = [[], ['--check'], ['--help'], ['--invalid']]
   for (let i = 0, length = inputs.length; i < length; i += 1) {
     vi.resetModules()
     state.target = new URL(
-      '../../../scripts/repo/update/run.mts',
+      '../../../scripts/update/run.mts',
       import.meta.url,
     ).href
     argv(inputs[i]!)
-    const loading = import('../../../scripts/repo/update/run.mts')
+    const loading = import('../../../scripts/update/run.mts')
     if (i === 3) {
       await expect(loading).rejects.toBeInstanceOf(Error)
     } else {
@@ -112,7 +106,7 @@ test('the updater handles ordinary runs, check mode, help, and invalid arguments
 
 test('format forwards discovered inputs and command options to the pinned formatter', async () => {
   argv(['--check'])
-  await import('../../../scripts/repo/format.mts')
+  await import('../../../scripts/format.mts')
   expect(state.tool).toHaveBeenCalledWith([
     'node_modules/oxfmt/bin/oxfmt',
     '--config',
@@ -124,7 +118,7 @@ test('format forwards discovered inputs and command options to the pinned format
 })
 
 test('fix runs formatting and final checks even when lint fixes initially report errors', async () => {
-  const { fixCode } = await import('../../../scripts/repo/fix.mts')
+  const { fixCode } = await import('../../../scripts/fix.mts')
   const run = vi.fn()
   run.mockImplementationOnce(() => {
     throw new Error('fixture')
@@ -142,28 +136,26 @@ test('fix runs formatting and final checks even when lint fixes initially report
 })
 
 test('fix accepts its compatibility flag and rejects unrelated command options', async () => {
-  state.target = new URL('../../../scripts/repo/fix.mts', import.meta.url).href
+  state.target = new URL('../../../scripts/fix.mts', import.meta.url).href
   argv(['--all'])
-  await import('../../../scripts/repo/fix.mts')
+  await import('../../../scripts/fix.mts')
   expect(state.check).toHaveBeenCalledOnce()
   vi.resetModules()
   argv(['--invalid'])
-  await expect(import('../../../scripts/repo/fix.mts')).rejects.toBeInstanceOf(
-    Error,
-  )
+  await expect(import('../../../scripts/fix.mts')).rejects.toBeInstanceOf(Error)
 })
 
 test('type checking shows help without launching the compiler and otherwise forwards its pinned configuration', async () => {
-  await import('../../../scripts/repo/type/check.mts')
+  await import('../../../scripts/type/check.mts')
   const inputs = [['--help'], []]
   for (let i = 0, length = inputs.length; i < length; i += 1) {
     vi.resetModules()
     state.target = new URL(
-      '../../../scripts/repo/type/check.mts',
+      '../../../scripts/type/check.mts',
       import.meta.url,
     ).href
     argv(inputs[i]!)
-    await import('../../../scripts/repo/type/check.mts')
+    await import('../../../scripts/type/check.mts')
   }
   expect(state.node).toHaveBeenCalledOnce()
   expect(state.node).toHaveBeenCalledWith(expect.any(String), [
@@ -174,17 +166,17 @@ test('type checking shows help without launching the compiler and otherwise forw
 })
 
 test('coverage badge validation launches only when a saved report exists', async () => {
-  await import('../../../scripts/repo/coverage/check.mts')
+  await import('../../../scripts/coverage/check.mts')
   const inputs = [['--help'], [], []]
   for (let i = 0, length = inputs.length; i < length; i += 1) {
     vi.resetModules()
     state.target = new URL(
-      '../../../scripts/repo/coverage/check.mts',
+      '../../../scripts/coverage/check.mts',
       import.meta.url,
     ).href
     state.coverage = i === 2
     argv(inputs[i]!)
-    await import('../../../scripts/repo/coverage/check.mts')
+    await import('../../../scripts/coverage/check.mts')
   }
   expect(state.node).toHaveBeenCalledOnce()
   expect(state.node).toHaveBeenCalledWith(expect.any(String), ['--check'])

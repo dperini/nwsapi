@@ -8,12 +8,9 @@ import {
   main,
   setupGithubTools,
   toolSetupPlan,
-} from '../../../../scripts/repo/setup/tools.mts'
+} from '../../../../scripts/setup/tools.mts'
 import manifest from '../../../../.config/external-tools.json' with { type: 'json' }
-import {
-  toolPlan,
-  toolPlatform,
-} from '../../../../scripts/repo/external-tools.mts'
+import { toolPlan, toolPlatform } from '../../../../scripts/external-tools.mts'
 
 test('Jouet installation skips platforms without a pinned asset', async () => {
   const install = vi.fn()

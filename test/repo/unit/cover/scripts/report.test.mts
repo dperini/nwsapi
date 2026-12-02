@@ -6,8 +6,8 @@ import {
   collectScriptCoverage,
   writeScriptCoverage,
   checkScriptCoverage,
-} from '../../../../../scripts/repo/cover/scripts/report.mts'
-import { unexecutedScriptCoverage } from '../../../../../scripts/repo/cover/scripts/native.mts'
+} from '../../../../../scripts/cover/scripts/report.mts'
+import { unexecutedScriptCoverage } from '../../../../../scripts/cover/scripts/native.mts'
 import { executeFixture, fixture } from './fixture/input.mts'
 
 test('collection merges Node subprocesses and both test tiers while retaining untested files', async () => {

@@ -13,16 +13,16 @@ const state = vi.hoisted(() => ({
   },
 }))
 vi.mock('node:fs', () => ({ writeFileSync: state.write }))
-vi.mock('../../../../../scripts/repo/lib/paths.mts', () => ({
+vi.mock('../../../../../scripts/lib/paths.mts', () => ({
   REPO_ROOT: '/repo',
 }))
-vi.mock('../../../../../scripts/repo/lib/type-coverage.mts', () => ({
+vi.mock('../../../../../scripts/lib/type-coverage.mts', () => ({
   runTypeCoverage: (_root: string, measure: (config: string) => unknown) =>
     measure('/repo/config.json'),
   writeTypeCoverage: state.persist,
   checkTypeCoverage: state.check,
 }))
-vi.mock('../../../../../scripts/repo/cover/types/analysis.mts', () => ({
+vi.mock('../../../../../scripts/cover/types/analysis.mts', () => ({
   measureNativeTypeCoverage: (
     _config: string,
     report?:
@@ -54,7 +54,7 @@ test.each([false, true])(
     state.check.mockClear()
     vi.resetModules()
     try {
-      await import('../../../../../scripts/repo/cover/types/run.mts')
+      await import('../../../../../scripts/cover/types/run.mts')
       expect(state.persist).toHaveBeenCalledWith('/repo', state.metric)
       expect(state.check).toHaveBeenCalledWith(state.metric)
       expect(state.write).toHaveBeenCalledTimes(details ? 1 : 0)

@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
-import { fullSetupPlan, main } from '../../../../scripts/repo/setup/run.mts'
-import type { VoiceOverOptions } from '../../../../scripts/repo/setup/voiceover/run.mts'
+import { fullSetupPlan, main } from '../../../../scripts/setup/run.mts'
+import type { VoiceOverOptions } from '../../../../scripts/setup/voiceover/run.mts'
 
 test('full setup offers optional VoiceOver after core phases finish', async () => {
   const order: string[] = []

@@ -11,7 +11,7 @@ vi.mock('node:fs', () => ({
   readFileSync: mocks.read,
   writeFileSync: mocks.write,
 }))
-vi.mock('../../../../scripts/repo/lib/cli/parser.mts', () => ({
+vi.mock('../../../../scripts/lib/cli/parser.mts', () => ({
   HELP_SHOWN: Symbol('help shown'),
   runCli: () => mocks.values,
 }))
@@ -69,7 +69,7 @@ function report(pages: unknown[], status = 'expected') {
 }
 async function run(value: unknown) {
   mocks.read.mockReturnValue(JSON.stringify(value))
-  await import('../../../../scripts/repo/gen/wpt-summary.mts')
+  await import('../../../../scripts/gen/wpt-summary.mts')
 }
 beforeEach(() => {
   vi.resetModules()

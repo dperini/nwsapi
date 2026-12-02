@@ -1,17 +1,17 @@
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
-import type { ScriptCoverageExecute } from '../../../../../scripts/repo/cover/scripts/run.mts'
-import type { PythonFileCoverage } from '../../../../../scripts/repo/cover/scripts/python.mts'
+import type { ScriptCoverageExecute } from '../../../../../scripts/cover/scripts/run.mts'
+import type { PythonFileCoverage } from '../../../../../scripts/cover/scripts/python.mts'
 import { expect, test, vi } from 'vitest'
 import {
   runPythonScriptTests,
   checkPythonScriptCoverage,
-} from '../../../../../scripts/repo/cover/scripts/python.mts'
+} from '../../../../../scripts/cover/scripts/python.mts'
 import { fixture } from './fixture/input.mts'
 import {
   normalizePath,
   uvExecutablePath,
-} from '../../../../../scripts/repo/lib/paths.mts'
+} from '../../../../../scripts/lib/paths.mts'
 
 test('Python runs offline from the pinned project with branch coverage and unittest discovery', () => {
   const execute = vi.fn<ScriptCoverageExecute>()
@@ -30,7 +30,7 @@ test('Python runs offline from the pinned project with branch coverage and unitt
     'run',
     '--branch',
     '--source',
-    'scripts/repo/pytorch',
+    'scripts/pytorch',
     '--data-file',
     path.join('/report', '.coverage-python'),
     '-m',

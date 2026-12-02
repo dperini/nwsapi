@@ -4,7 +4,7 @@ import {
   createZipHeaders,
   ZIP_MAX_BYTES,
   ZIP_MAX_ENTRIES,
-} from '../../../../../../scripts/repo/ci/artifact/zip/headers.mts'
+} from '../../../../../../scripts/ci/artifact/zip/headers.mts'
 
 test('ZIP headers encode UTF-8 names, checksums, sizes, and directory offsets', () => {
   const name = 'corpus/é'

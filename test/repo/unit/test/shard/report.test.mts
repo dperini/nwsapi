@@ -6,8 +6,8 @@ import {
   type UnitShardEnvelope,
   type UnitShardIdentity,
   verifyUnitShardEnvelopes,
-} from '../../../../../scripts/repo/test/shard/report.mts'
-import { REPO_ROOT } from '../../../../../scripts/repo/lib/paths.mts'
+} from '../../../../../scripts/test/shard/report.mts'
+import { REPO_ROOT } from '../../../../../scripts/lib/paths.mts'
 
 const identity: UnitShardIdentity = {
   revision: 'revision-a',

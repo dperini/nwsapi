@@ -4,7 +4,7 @@ import { runInNewContext } from 'node:vm'
 import {
   moduleSpecifier,
   relocateImports,
-} from '../../../../scripts/repo/build/package.mts'
+} from '../../../../scripts/build/package.mts'
 
 test.each([
   ['require("./core.js")', './core.js'],
@@ -84,16 +84,16 @@ vi.mock('node:fs/promises', () => ({
   writeFile: vi.fn(),
 }))
 vi.mock('node:child_process', () => ({ execFileSync: state.exec }))
-vi.mock('../../../../scripts/repo/build/manifest.mts', () => ({
+vi.mock('../../../../scripts/build/manifest.mts', () => ({
   publishedManifest: () => ({ name: 'nwsapi' }),
   checkPackageManifest: () => ({}),
   assertPackageFiles: state.assert,
 }))
-vi.mock('../../../../scripts/repo/cli/ui/assets.mts', () => ({
+vi.mock('../../../../scripts/cli/ui/assets.mts', () => ({
   copyOpenTuiAssets: vi.fn(),
   currentOpenTuiTarget: () => ({ platform: 'darwin', arch: 'arm64' }),
 }))
-vi.mock('../../../../scripts/repo/lib/run-node.mts', () => ({
+vi.mock('../../../../scripts/lib/run-node.mts', () => ({
   isMainModule: () => state.main,
 }))
 beforeEach(() => {
@@ -113,8 +113,7 @@ test.each([
 ])('packs supported manager response shapes %#', async ({ response, cli }) => {
   state.response = JSON.stringify(response)
   vi.stubEnv('npm_execpath', cli)
-  const { packPackage } =
-    await import('../../../../scripts/repo/build/package.mts')
+  const { packPackage } = await import('../../../../scripts/build/package.mts')
   expect(await packPackage('/destination')).toEqual({ files: [] })
   expect(state.assert).toHaveBeenCalledWith([])
   expect(state.rm).toHaveBeenCalledWith('/fixture-staging', {
@@ -127,8 +126,7 @@ test.each([
 })
 test('failed staging removes the incomplete package directory', async () => {
   state.fail = true
-  const { stagePackage } =
-    await import('../../../../scripts/repo/build/package.mts')
+  const { stagePackage } = await import('../../../../scripts/build/package.mts')
   await expect(stagePackage()).rejects.toThrow()
   expect(state.rm).toHaveBeenCalledOnce()
 })
@@ -144,7 +142,7 @@ test('CLI packing prints the packed manifest', async () => {
   ]
   const log = vi.spyOn(console, 'log').mockImplementation(() => {})
   try {
-    await import('../../../../scripts/repo/build/package.mts')
+    await import('../../../../scripts/build/package.mts')
     expect(JSON.parse(log.mock.calls[0]?.[0] as string)).toEqual({ files: [] })
   } finally {
     process.argv = args

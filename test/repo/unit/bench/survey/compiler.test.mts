@@ -14,7 +14,7 @@ async function invoke(args: string[]) {
   const argv = process.argv
   process.argv = [argv[0]!, '/survey/compiler.mts', ...args]
   try {
-    await import('../../../../../scripts/repo/bench/survey/compiler.mts')
+    await import('../../../../../scripts/bench/survey/compiler.mts')
   } finally {
     process.argv = argv
   }

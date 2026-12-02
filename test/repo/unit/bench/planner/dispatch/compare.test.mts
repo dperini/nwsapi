@@ -74,11 +74,11 @@ vi.mock('node:fs', () => ({
   },
 }))
 vi.mock(
-  '../../../../../../scripts/repo/bench/planner/dispatch/fixtures.mts',
+  '../../../../../../scripts/bench/planner/dispatch/fixtures.mts',
   () => ({ split: (family: string) => family }),
 )
 async function load() {
-  return import('../../../../../../scripts/repo/bench/planner/dispatch/compare.mts')
+  return import('../../../../../../scripts/bench/planner/dispatch/compare.mts')
 }
 
 test('saved dispatch comparison preserves route differences, groups and feature slices', async () => {

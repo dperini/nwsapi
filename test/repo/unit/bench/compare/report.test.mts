@@ -10,7 +10,7 @@ vi.mock('node:fs', () => ({
   readFileSync: state.read,
   readdirSync: state.list,
 }))
-vi.mock('../../../../../scripts/repo/bench/compare/options.mts', () => ({
+vi.mock('../../../../../scripts/bench/compare/options.mts', () => ({
   writeReport: state.write,
 }))
 
@@ -42,7 +42,7 @@ test('validation report filters sorted timing inputs and compares matched round 
       ],
     }),
   )
-  await import('../../../../../scripts/repo/bench/compare/report.mts')
+  await import('../../../../../scripts/bench/compare/report.mts')
   const [output, report] = state.write.mock.calls[0]!
   assert.equal(path.basename(output), 'validation-summary.json')
   assert.deepEqual(

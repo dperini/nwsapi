@@ -1,6 +1,6 @@
 import { PassThrough } from 'node:stream'
 import { expect, test, vi } from 'vitest'
-import { createWorkerChannel } from '../../../../../scripts/repo/test/voiceover/channel.mts'
+import { createWorkerChannel } from '../../../../../scripts/test/voiceover/channel.mts'
 
 test('writes a command to an owned live worker input', () => {
   const input = new PassThrough()

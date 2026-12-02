@@ -7,7 +7,7 @@ import {
   metadata,
   options,
   writeReport,
-} from '../../../../../scripts/repo/bench/compare/options.mts'
+} from '../../../../../scripts/bench/compare/options.mts'
 
 const args = [
   '--baseline',

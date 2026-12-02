@@ -4,11 +4,11 @@ import {
   inferCase,
   matchesTitle,
   titleParts,
-} from '../../../../../../scripts/repo/check/wpt/native/inference.mts'
+} from '../../../../../../scripts/check/wpt/native/inference.mts'
 import {
   manifestSources,
   pageMetadata,
-} from '../../../../../../scripts/repo/check/wpt/native/metadata.mts'
+} from '../../../../../../scripts/check/wpt/native/metadata.mts'
 import { parse } from 'acorn'
 
 const classify = (source: string, title: string) =>

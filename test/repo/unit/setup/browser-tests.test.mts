@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest'
 import {
   browserTestsPlan,
   main,
-} from '../../../../scripts/repo/setup/browser-tests.mts'
+} from '../../../../scripts/setup/browser-tests.mts'
 
 test('browser test setup dry run lists WPT and browser targets without setup', () => {
   const log = vi.spyOn(console, 'log').mockImplementation(() => {})

@@ -13,7 +13,7 @@ vi.mock('node:fs', async () => ({
 vi.mock('node:os', () => ({
   default: { cpus: () => (state.cpu ? [{ model: 'fixture' }] : []) },
 }))
-vi.mock('../../../../scripts/repo/bench/compare/timing.mts', () => ({
+vi.mock('../../../../scripts/bench/compare/timing.mts', () => ({
   compareTiming: state.compare,
 }))
 beforeEach(() => {
@@ -32,7 +32,7 @@ async function invoke(args: string[]) {
   const argv = process.argv
   process.argv = [argv[0]!, '/compilation-followup.mts', ...args]
   try {
-    return await import('../../../../scripts/repo/bench/compilation-followup.mts')
+    return await import('../../../../scripts/bench/compilation-followup.mts')
   } finally {
     process.argv = argv
   }

@@ -85,5 +85,5 @@ class AdaptiveTrainingTests(unittest.TestCase):
     def test_script_entrypoint_propagates_missing_required_arguments(self):
         with patch.object(sys, "argv", ["adaptive_train.py"]), contextlib.redirect_stderr(io.StringIO()):
             with self.assertRaises(SystemExit) as error:
-                runpy.run_path(str(ROOT / "scripts/repo/pytorch/adaptive_train.py"), run_name="__main__")
+                runpy.run_path(str(ROOT / "scripts/pytorch/adaptive_train.py"), run_name="__main__")
         self.assertEqual(error.exception.code, 2)

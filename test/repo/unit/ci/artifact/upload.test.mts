@@ -9,7 +9,7 @@ import {
   runUpload,
   uploadArtifact,
   uploadZip,
-} from '../../../../../scripts/repo/ci/artifact/upload.mts'
+} from '../../../../../scripts/ci/artifact/upload.mts'
 const env = {
   ACTIONS_RESULTS_URL: 'https://results.example/',
   ACTIONS_RUNTIME_TOKEN:
@@ -132,18 +132,18 @@ test('CLI rejects incomplete arguments and uploads a populated path', async t =>
 })
 test('CLI entry point delegates validated arguments', async () => {
   vi.resetModules()
-  vi.doMock('../../../../../scripts/repo/lib/run-node.mts', () => ({
+  vi.doMock('../../../../../scripts/lib/run-node.mts', () => ({
     isMainModule: () => true,
   }))
   const argv = process.argv
   process.argv = ['node', 'upload.mts']
   try {
     await expect(
-      import('../../../../../scripts/repo/ci/artifact/upload.mts'),
+      import('../../../../../scripts/ci/artifact/upload.mts'),
     ).rejects.toThrow()
   } finally {
     process.argv = argv
-    vi.doUnmock('../../../../../scripts/repo/lib/run-node.mts')
+    vi.doUnmock('../../../../../scripts/lib/run-node.mts')
   }
 })
 
@@ -162,8 +162,7 @@ test('missing and nonregular inputs cannot be uploaded', async () => {
     }),
   }))
   try {
-    const module =
-      await import('../../../../../scripts/repo/ci/artifact/upload.mts')
+    const module = await import('../../../../../scripts/ci/artifact/upload.mts')
     expect(() => module.collectFiles('device')).toThrow()
   } finally {
     vi.doUnmock('node:fs')

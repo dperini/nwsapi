@@ -4,8 +4,8 @@ import {
   type SessionRuntime,
   type WorkerHandle,
   type WorkerOutcome,
-} from '../../../../../scripts/repo/test/voiceover/session.mts'
-import type { PreferenceSnapshot } from '../../../../../scripts/repo/test/voiceover/snapshot.mts'
+} from '../../../../../scripts/test/voiceover/session.mts'
+import type { PreferenceSnapshot } from '../../../../../scripts/test/voiceover/snapshot.mts'
 
 const url =
   'http://127.0.0.1:5173/model-guide-reading.html?doc=docs/repo/selector/api.md'

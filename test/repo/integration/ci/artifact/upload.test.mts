@@ -15,7 +15,7 @@ import {
   runUpload,
   uploadArtifact,
   uploadZip,
-} from '../../../../../scripts/repo/ci/artifact/upload.mts'
+} from '../../../../../scripts/ci/artifact/upload.mts'
 
 test('artifact upload creates, transfers, and finalizes the ZIP with its digest', async () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-artifact-'))

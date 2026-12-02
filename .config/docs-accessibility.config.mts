@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from '@playwright/test'
-import { browserLaunchOptions } from '../scripts/repo/browser.mts'
-import { isAgent } from '../scripts/repo/lib/is-agent.mts'
+import { browserLaunchOptions } from '../scripts/browser.mts'
+import { isAgent } from '../scripts/lib/is-agent.mts'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const port = Number(process.env['DOCS_A11Y_PORT'])
@@ -25,7 +25,7 @@ export default defineConfig({
   },
   webServer: {
     cwd: root,
-    command: `node scripts/repo/run.mts node_modules/vite/bin/vite.js --config .config/docs-accessibility-server.mts --host 127.0.0.1 --port ${port}`,
+    command: `node scripts/run.mts node_modules/vite/bin/vite.js --config .config/docs-accessibility-server.mts --host 127.0.0.1 --port ${port}`,
     url: `http://127.0.0.1:${port}/index.html`,
     reuseExistingServer: false,
     timeout: 60_000,

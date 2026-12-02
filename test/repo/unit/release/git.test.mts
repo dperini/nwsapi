@@ -7,8 +7,8 @@ import {
   git,
   prepareRelease,
   remoteRef,
-} from '../../../../scripts/repo/release/git.mts'
-import type { CommandRunner } from '../../../../scripts/repo/lib/command.mts'
+} from '../../../../scripts/release/git.mts'
+import type { CommandRunner } from '../../../../scripts/lib/command.mts'
 import {
   COMMIT,
   VERSION,
@@ -90,7 +90,7 @@ test('prepare defaults to a plan and refuses previously consumed versions', asyn
     'push',
     '--atomic',
     'origin',
-    'HEAD:refs/heads/prerelease/3.0.0',
+    'HEAD:refs/heads/prerelease/3-ts',
     `refs/tags/v${VERSION}`,
   ])
 })

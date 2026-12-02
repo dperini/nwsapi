@@ -10,7 +10,7 @@ vi.mock('@playwright/test', () => ({
   defineConfig: (config: unknown) => config,
 }))
 
-vi.mock('../../../../scripts/repo/browser.mts', () => ({
+vi.mock('../../../../scripts/browser.mts', () => ({
   browserLaunchOptions: () => ({}),
 }))
 
@@ -62,7 +62,7 @@ test('a normal terminal, CI, or empty agent flag does not imply an agent', async
   for (const key of agentKeys) {
     vi.stubEnv(key, '')
   }
-  const { isAgent } = await import('../../../../scripts/repo/lib/is-agent.mts')
+  const { isAgent } = await import('../../../../scripts/lib/is-agent.mts')
   expect(isAgent()).toBe(false)
 })
 
@@ -70,15 +70,14 @@ test('missing path, editor and terminal signatures do not imply an agent', async
   vi.stubEnv('PATH', undefined)
   vi.stubEnv('EDITOR', undefined)
   vi.stubEnv('TERM_PROGRAM', undefined)
-  const { isAgent } = await import('../../../../scripts/repo/lib/is-agent.mts')
+  const { isAgent } = await import('../../../../scripts/lib/is-agent.mts')
   expect(isAgent()).toBe(false)
 })
 
 for (const key of agentKeys) {
   test(`detects ${key}`, async () => {
     vi.stubEnv(key, '1')
-    const { isAgent } =
-      await import('../../../../scripts/repo/lib/is-agent.mts')
+    const { isAgent } = await import('../../../../scripts/lib/is-agent.mts')
     expect(isAgent()).toBe(true)
   })
 }
@@ -91,8 +90,7 @@ for (const [key, value] of [
 ] as const) {
   test(`detects the ${key} signature ${value}`, async () => {
     vi.stubEnv(key!, value)
-    const { isAgent } =
-      await import('../../../../scripts/repo/lib/is-agent.mts')
+    const { isAgent } = await import('../../../../scripts/lib/is-agent.mts')
     expect(isAgent()).toBe(true)
   })
 }
@@ -103,15 +101,14 @@ test('an interactive Kiro terminal alone is not an agent', async () => {
     configurable: true,
     value: true,
   })
-  const { isAgent } = await import('../../../../scripts/repo/lib/is-agent.mts')
+  const { isAgent } = await import('../../../../scripts/lib/is-agent.mts')
   expect(isAgent()).toBe(false)
 })
 
 for (const initial of [false, true] as const) {
   test(`memoizes the initial ${initial} result`, async () => {
     vi.stubEnv('AI_AGENT', initial ? 'codex' : undefined)
-    const { isAgent } =
-      await import('../../../../scripts/repo/lib/is-agent.mts')
+    const { isAgent } = await import('../../../../scripts/lib/is-agent.mts')
     expect(isAgent()).toBe(initial)
     vi.stubEnv('AI_AGENT', initial ? undefined : 'codex')
     expect(isAgent()).toBe(initial)

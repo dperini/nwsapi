@@ -1,18 +1,18 @@
 import { expect, test } from 'vitest'
 import path from 'node:path'
-import { normalizePath } from '../../../../../scripts/repo/lib/paths.mts'
+import { normalizePath } from '../../../../../scripts/lib/paths.mts'
 import {
   isolatedEnvironment,
   makeSandbox,
   sha256,
-} from '../../../../../scripts/repo/test/onboarding/isolation.mts'
-import { hashes } from '../../../../../scripts/repo/test/onboarding/environment.mts'
+} from '../../../../../scripts/test/onboarding/isolation.mts'
+import { hashes } from '../../../../../scripts/test/onboarding/environment.mts'
 import {
   assertHarnessResult,
   assertTaskDiscovery,
   parseHarnessJson,
-} from '../../../../../scripts/repo/test/onboarding/protocol.mts'
-import { parseJourney } from '../../../../../scripts/repo/test/onboarding/readme.mts'
+} from '../../../../../scripts/test/onboarding/protocol.mts'
+import { parseJourney } from '../../../../../scripts/test/onboarding/readme.mts'
 
 test('onboarding environment keeps scoped paths and explicit proxy or CA settings', () => {
   const env = isolatedEnvironment('/tmp/isolated', '/entry:/manager', {
@@ -51,10 +51,10 @@ test('onboarding environment keeps scoped paths and explicit proxy or CA setting
 test('README parser returns executable shell words from scoped commands', () => {
   // These markers are the runner's local contract for executable onboarding commands.
   const parsed = parseJourney(
-    '<!-- onboarding:bootstrap:start -->\n```sh\nnode scripts/repo/setup/bootstrap.mts\n```\n<!-- onboarding:bootstrap:end -->',
+    '<!-- onboarding:bootstrap:start -->\n```sh\nnode scripts/setup/bootstrap.mts\n```\n<!-- onboarding:bootstrap:end -->',
   )
   expect(parsed).toEqual([
-    { id: 'bootstrap', command: ['node', 'scripts/repo/setup/bootstrap.mts'] },
+    { id: 'bootstrap', command: ['node', 'scripts/setup/bootstrap.mts'] },
   ])
 })
 

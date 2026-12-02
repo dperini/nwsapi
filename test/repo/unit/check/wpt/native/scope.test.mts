@@ -11,22 +11,19 @@ import { expect, test, vi } from 'vitest'
 import {
   classifyPool,
   classifyScript,
-} from '../../../../../../scripts/repo/check/wpt/native/scope.mts'
-import type { passingUniverse } from '../../../../../../scripts/repo/check/wpt/native/pool.mts'
-import type * as NodeRunner from '../../../../../../scripts/repo/lib/run-node.mts'
-import type * as NativePool from '../../../../../../scripts/repo/check/wpt/native/pool.mts'
+} from '../../../../../../scripts/check/wpt/native/scope.mts'
+import type { passingUniverse } from '../../../../../../scripts/check/wpt/native/pool.mts'
+import type * as NodeRunner from '../../../../../../scripts/lib/run-node.mts'
+import type * as NativePool from '../../../../../../scripts/check/wpt/native/pool.mts'
 
 const cli = vi.hoisted(() => ({ active: false }))
+vi.mock('../../../../../../scripts/lib/run-node.mts', async importOriginal => ({
+  ...(await importOriginal<typeof NodeRunner>()),
+  isMainModule: (url: string) =>
+    cli.active && url.endsWith('/native/scope.mts'),
+}))
 vi.mock(
-  '../../../../../../scripts/repo/lib/run-node.mts',
-  async importOriginal => ({
-    ...(await importOriginal<typeof NodeRunner>()),
-    isMainModule: (url: string) =>
-      cli.active && url.endsWith('/native/scope.mts'),
-  }),
-)
-vi.mock(
-  '../../../../../../scripts/repo/check/wpt/native/pool.mts',
+  '../../../../../../scripts/check/wpt/native/pool.mts',
   async importOriginal => ({
     ...(await importOriginal<typeof NativePool>()),
     nativePins: () => ({ browser: 'browser', revision: 'revision' }),
@@ -139,7 +136,7 @@ test('pool classification resolves helpers and caches page variants without exec
     process.argv = ['node', 'scope.mts']
     vi.resetModules()
     await expect(
-      import('../../../../../../scripts/repo/check/wpt/native/scope.mts'),
+      import('../../../../../../scripts/check/wpt/native/scope.mts'),
     ).rejects.toThrow()
     process.argv = [
       'node',
@@ -152,7 +149,7 @@ test('pool classification resolves helpers and caches page variants without exec
       output,
     ]
     vi.resetModules()
-    await import('../../../../../../scripts/repo/check/wpt/native/scope.mts')
+    await import('../../../../../../scripts/check/wpt/native/scope.mts')
     expect(JSON.parse(readFileSync(output, 'utf8'))).toMatchObject({
       finalized: false,
       totals: result.totals,
@@ -160,7 +157,7 @@ test('pool classification resolves helpers and caches page variants without exec
     writeFileSync(poolFile, JSON.stringify({ ...pool, browser: 'different' }))
     vi.resetModules()
     await expect(
-      import('../../../../../../scripts/repo/check/wpt/native/scope.mts'),
+      import('../../../../../../scripts/check/wpt/native/scope.mts'),
     ).rejects.toThrow()
   } finally {
     process.argv = argv

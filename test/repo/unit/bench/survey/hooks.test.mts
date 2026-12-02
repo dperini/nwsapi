@@ -90,7 +90,7 @@ async function invoke(args: string[]) {
   const argv = process.argv
   process.argv = [argv[0]!, '/survey/hooks.mts', ...args]
   try {
-    await import('../../../../../scripts/repo/bench/survey/hooks.mts')
+    await import('../../../../../scripts/bench/survey/hooks.mts')
   } finally {
     process.argv = argv
   }

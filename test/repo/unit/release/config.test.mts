@@ -8,7 +8,7 @@ import {
   releaseTag,
   validateStageId,
   validateVersion,
-} from '../../../../scripts/repo/release/config.mts'
+} from '../../../../scripts/release/config.mts'
 import {
   RECEIPT,
   STAGE,

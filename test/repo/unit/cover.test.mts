@@ -38,7 +38,7 @@ vi.mock('istanbul-reports', () => ({
 vi.mock('../../../test/repo/e2e/upstream/manifest.mts', () => ({
   manifest: [{ path: '/fixture.html' }],
 }))
-vi.mock('../../../scripts/repo/lib/coverage/report.mts', () => ({
+vi.mock('../../../scripts/lib/coverage/report.mts', () => ({
   combineCoverage: () => ({
     getCoverageSummary: () => ({
       lines: { pct: 100 },
@@ -48,7 +48,7 @@ vi.mock('../../../scripts/repo/lib/coverage/report.mts', () => ({
   coverageReporters: () => ['json', 'html'],
   checkCoverageThresholds: state.check,
 }))
-vi.mock('../../../scripts/repo/lib/type-coverage.mts', () => ({
+vi.mock('../../../scripts/lib/type-coverage.mts', () => ({
   runTypeCoverage: () => state.types,
   writeTypeCoverage: vi.fn(),
   checkTypeCoverage: state.checkTypes,
@@ -78,12 +78,12 @@ afterEach(() => {
 })
 
 test('coverage combines both browser modes and Node tiers before enforcing gates and generating a badge', async () => {
-  await import('../../../scripts/repo/cover.mts')
+  await import('../../../scripts/cover.mts')
   expect(state.execute.mock.calls.map(call => call[1])).toEqual([
-    ['scripts/repo/test.mts', 'all', '--coverage'],
-    ['scripts/repo/test.mts', 'upstream'],
-    ['scripts/repo/test.mts', 'upstream'],
-    ['scripts/repo/gen/coverage-badge.mts'],
+    ['scripts/test.mts', 'all', '--coverage'],
+    ['scripts/test.mts', 'upstream'],
+    ['scripts/test.mts', 'upstream'],
+    ['scripts/gen/coverage-badge.mts'],
   ])
   expect(
     state.execute.mock.calls.slice(1, 3).map(call => call[2].env.NWSAPI_LEGACY),
@@ -109,9 +109,9 @@ test('coverage combines both browser modes and Node tiers before enforcing gates
 
 test('a worker override is forwarded only after positive integer validation', async () => {
   args(['--workers', '4'])
-  await import('../../../scripts/repo/cover.mts')
+  await import('../../../scripts/cover.mts')
   expect(state.execute.mock.calls[0]![1]).toEqual([
-    'scripts/repo/test.mts',
+    'scripts/test.mts',
     'all',
     '--coverage',
     '--maxWorkers',
@@ -121,20 +121,20 @@ test('a worker override is forwarded only after positive integer validation', as
   for (let i = 0, length = invalid.length; i < length; i += 1) {
     vi.resetModules()
     args(['--workers', invalid[i]!])
-    await expect(
-      import('../../../scripts/repo/cover.mts'),
-    ).rejects.toBeInstanceOf(Error)
+    await expect(import('../../../scripts/cover.mts')).rejects.toBeInstanceOf(
+      Error,
+    )
   }
   vi.resetModules()
   args(['--unknown'])
-  await expect(import('../../../scripts/repo/cover.mts')).rejects.toThrow()
+  await expect(import('../../../scripts/cover.mts')).rejects.toThrow()
 })
 
 test('missing browser execution removes temporary reports and rejects the coverage run', async () => {
   state.entries = []
-  await expect(
-    import('../../../scripts/repo/cover.mts'),
-  ).rejects.toBeInstanceOf(Error)
+  await expect(import('../../../scripts/cover.mts')).rejects.toBeInstanceOf(
+    Error,
+  )
   expect(state.remove).toHaveBeenCalledOnce()
   expect(state.check).not.toHaveBeenCalled()
 })
@@ -149,9 +149,9 @@ test('subprocess and coverage gate failures still remove their temporary artifac
         code: 'ERR_COVERAGE_FIXTURE',
       })
     })
-    await expect(
-      import('../../../scripts/repo/cover.mts'),
-    ).rejects.toMatchObject({ code: 'ERR_COVERAGE_FIXTURE' })
+    await expect(import('../../../scripts/cover.mts')).rejects.toMatchObject({
+      code: 'ERR_COVERAGE_FIXTURE',
+    })
     expect(state.remove).toHaveBeenCalledOnce()
   }
 })

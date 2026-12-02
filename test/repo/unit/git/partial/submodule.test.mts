@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createHash } from 'node:crypto'
-import type { Entry } from '../../../../../scripts/repo/git/partial/submodule.mts'
+import type { Entry } from '../../../../../scripts/git/partial/submodule.mts'
 const state = vi.hoisted(() => ({
   exists: vi.fn(),
   execute: vi.fn(),
@@ -19,7 +19,7 @@ vi.mock('node:fs', async importOriginal => ({
   existsSync: state.exists,
 }))
 vi.mock('node:child_process', () => ({ execFileSync: state.execute }))
-vi.mock('../../../../../scripts/repo/git/partial/checkout.mts', () => ({
+vi.mock('../../../../../scripts/git/partial/checkout.mts', () => ({
   parseGitmodules: state.parse,
   selectEntries: state.select,
   cloneEntry: state.clone,
@@ -93,8 +93,7 @@ afterEach(() => {
   process.argv = originalArgs
   process.exitCode = originalExit
 })
-const load = () =>
-  import('../../../../../scripts/repo/git/partial/submodule.mts')
+const load = () => import('../../../../../scripts/git/partial/submodule.mts')
 
 test('verification finds the root from subdirectories and checks the pinned object manifest', async () => {
   await load()

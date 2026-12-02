@@ -15,7 +15,7 @@ vi.mock('node:fs', async () => ({
   ...(await vi.importActual<typeof Fs>('node:fs')),
   writeFileSync: state.write,
 }))
-vi.mock('../../../../../scripts/repo/browser.mts', () => ({
+vi.mock('../../../../../scripts/browser.mts', () => ({
   browserLaunchOptions: () => ({}),
 }))
 vi.mock('@playwright/test', () => ({
@@ -131,7 +131,7 @@ async function invoke(args: string[]) {
     ...args,
   ]
   try {
-    await import('../../../../../scripts/repo/bench/ancestor/browser.mts')
+    await import('../../../../../scripts/bench/ancestor/browser.mts')
   } finally {
     process.argv = argv
   }

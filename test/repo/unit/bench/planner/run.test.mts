@@ -26,17 +26,17 @@ vi.mock('node:fs', () => ({
           })
         : 'fixture',
 }))
-vi.mock('../../../../../scripts/repo/bench/footprint/shared.mts', () => ({
+vi.mock('../../../../../scripts/bench/footprint/shared.mts', () => ({
   provenance: () => ({ candidateSha256: 'hash', jsdom: 'fixture' }),
   sha256: () => 'hash',
 }))
-vi.mock('../../../../../scripts/repo/bench/planner/fixtures.mts', () => ({
+vi.mock('../../../../../scripts/bench/planner/fixtures.mts', () => ({
   fixtures: () => state.entries,
 }))
-vi.mock('../../../../../scripts/repo/bench/planner/fit.mts', () => ({
+vi.mock('../../../../../scripts/bench/planner/fit.mts', () => ({
   fit: state.fit,
 }))
-vi.mock('../../../../../scripts/repo/bench/planner/measure.mts', () => ({
+vi.mock('../../../../../scripts/bench/planner/measure.mts', () => ({
   assertRoutes: vi.fn(),
   settings: state.settings,
   measureBrowser: async (...args: unknown[]) => ({
@@ -45,12 +45,12 @@ vi.mock('../../../../../scripts/repo/bench/planner/measure.mts', () => ({
   }),
   measureJsdom: state.measure,
 }))
-vi.mock('../../../../../scripts/repo/bench/planner/model.mts', () => ({
+vi.mock('../../../../../scripts/bench/planner/model.mts', () => ({
   train: () => ({ model: true }),
   expression: () => 'fixture',
   decide: (_model: unknown, features: number[]) => features[0] === 1,
 }))
-vi.mock('../../../../../scripts/repo/bench/planner/variants.mts', () => ({
+vi.mock('../../../../../scripts/bench/planner/variants.mts', () => ({
   variants: () => ['rule', 'narrow', 'broad'],
 }))
 const argv = process.argv.slice()
@@ -83,7 +83,7 @@ async function run(phase: string, platform = 'darwin') {
         key === 'platform' ? platform : Reflect.get(target, key),
     }),
   )
-  await import('../../../../../scripts/repo/bench/planner/run.mts')
+  await import('../../../../../scripts/bench/planner/run.mts')
 }
 test('collects frozen training and routes predictions to selected costs', async () => {
   await run('collect')
@@ -126,6 +126,6 @@ test.each(['missing', 'unknown'])('rejects invalid phase %s', async mode => {
     ...(mode === 'missing' ? [] : ['wrong', '/fixture/output']),
   ]
   await expect(
-    import('../../../../../scripts/repo/bench/planner/run.mts'),
+    import('../../../../../scripts/bench/planner/run.mts'),
   ).rejects.toBeInstanceOf(Error)
 })

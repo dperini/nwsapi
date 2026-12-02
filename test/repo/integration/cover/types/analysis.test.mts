@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test } from 'vitest'
-import { measureNativeTypeCoverage } from '../../../../../scripts/repo/cover/types/analysis.mts'
-import type { UntypedIdentifier } from '../../../../../scripts/repo/cover/types/analysis.mts'
+import { measureNativeTypeCoverage } from '../../../../../scripts/cover/types/analysis.mts'
+import type { UntypedIdentifier } from '../../../../../scripts/cover/types/analysis.mts'
 
 function fixture() {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-type-coverage-'))

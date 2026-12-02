@@ -6,8 +6,8 @@ import {
   assertZipFiles,
   writeZipBytes,
   writeZipFileEntry,
-} from '../../../../../../scripts/repo/ci/artifact/zip/file.mts'
-import { ZIP_MAX_BYTES } from '../../../../../../scripts/repo/ci/artifact/zip/headers.mts'
+} from '../../../../../../scripts/ci/artifact/zip/file.mts'
+import { ZIP_MAX_BYTES } from '../../../../../../scripts/ci/artifact/zip/headers.mts'
 
 afterEach(() => vi.restoreAllMocks())
 test.each(['', '../file', 'a\\b', 'a\0b', 'C:/file', 'a//b', './file'])(

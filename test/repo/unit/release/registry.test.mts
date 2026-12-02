@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type * as Command from '../../../../scripts/repo/lib/command.mts'
+import type * as Command from '../../../../scripts/lib/command.mts'
 import {
   approvalStage,
   npmCommand,
@@ -10,8 +10,8 @@ import {
   parseStage,
   publishedVersion,
   uploadStage,
-} from '../../../../scripts/repo/release/registry.mts'
-import type { CommandRunner } from '../../../../scripts/repo/lib/command.mts'
+} from '../../../../scripts/release/registry.mts'
+import type { CommandRunner } from '../../../../scripts/lib/command.mts'
 import {
   STAGE,
   VERSION,
@@ -190,22 +190,22 @@ test.each([new Error('denied'), 'non-error'])(
 test('default command runner is injectable without launching npm', async () => {
   vi.resetModules()
   const actual = await vi.importActual<typeof Command>(
-    '../../../../scripts/repo/lib/command.mts',
+    '../../../../scripts/lib/command.mts',
   )
   const execute = vi.fn<CommandRunner>(() => ({
     status: 0,
     stdout: 'ok',
     stderr: '',
   }))
-  vi.doMock('../../../../scripts/repo/lib/command.mts', () => ({
+  vi.doMock('../../../../scripts/lib/command.mts', () => ({
     ...actual,
     execute,
   }))
   try {
-    const module = await import('../../../../scripts/repo/release/registry.mts')
+    const module = await import('../../../../scripts/release/registry.mts')
     expect(module.npmCommand(['view'])).toBe('ok')
     expect(execute).toHaveBeenCalledOnce()
   } finally {
-    vi.doUnmock('../../../../scripts/repo/lib/command.mts')
+    vi.doUnmock('../../../../scripts/lib/command.mts')
   }
 })

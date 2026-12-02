@@ -278,7 +278,7 @@ NWSAPI_REQUIRE_AC=1 pnpm run bench:planner:dispatch:collect assets/repo/bench/di
 pnpm run bench:planner:dispatch:train --input assets/repo/bench/dispatch-new --output assets/repo/bench/dispatch-model-new
 NWSAPI_REQUIRE_AC=1 pnpm run bench:planner:dispatch:confirm assets/repo/bench/dispatch-new assets/repo/bench/dispatch-model-new assets/repo/bench/dispatch-integrated-new
 NWSAPI_REQUIRE_AC=1 pnpm run bench:planner:dispatch:confirm assets/repo/bench/dispatch-new assets/repo/bench/dispatch-model-new assets/repo/bench/dispatch-repeat-new repeat
-node scripts/repo/run.mts scripts/repo/bench/planner/dispatch/report.mts assets/repo/bench/dispatch-integrated-new assets/repo/bench/dispatch-integrated-new/report.html
+node scripts/run.mts scripts/bench/planner/dispatch/report.mts assets/repo/bench/dispatch-integrated-new assets/repo/bench/dispatch-integrated-new/report.html
 ```
 
 For an interrupted collection, append `resume` to the collection command.

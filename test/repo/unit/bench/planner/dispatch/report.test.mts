@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { JSDOM } from 'jsdom'
 import { test } from 'vitest'
-import { report } from '../../../../../../scripts/repo/bench/planner/dispatch/report.mts'
+import { report } from '../../../../../../scripts/bench/planner/dispatch/report.mts'
 
 test('dispatch reports render reserved groups and cached decision comparisons separately', () => {
   const directory = mkdtempSync(
@@ -94,9 +94,7 @@ test('dispatch reports render reserved groups and cached decision comparisons se
         dom.window.close()
       }
     }
-    const script = path.resolve(
-      'scripts/repo/bench/planner/dispatch/report.mts',
-    )
+    const script = path.resolve('scripts/bench/planner/dispatch/report.mts')
     assert.equal(spawnSync(process.execPath, [script, '--help']).status, 0)
     assert.equal(spawnSync(process.execPath, [script]).status, 1)
     assert.equal(spawnSync(process.execPath, [script, directory]).status, 1)

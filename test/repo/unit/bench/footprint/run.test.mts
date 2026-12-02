@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import type * as Fs from 'node:fs'
 import { test, vi } from 'vitest'
-import type * as Shared from '../../../../../scripts/repo/bench/footprint/shared.mts'
+import type * as Shared from '../../../../../scripts/bench/footprint/shared.mts'
 const state = vi.hoisted(() => ({
   exec: vi.fn(),
   write: vi.fn(),
@@ -14,7 +14,7 @@ vi.mock('node:fs', async importOriginal => {
   return { ...actual, writeFileSync: state.write, mkdirSync: state.mkdir }
 })
 vi.mock(
-  '../../../../../scripts/repo/bench/footprint/shared.mts',
+  '../../../../../scripts/bench/footprint/shared.mts',
   async importOriginal => {
     const actual = await importOriginal<typeof Shared>()
     return { ...actual, provenance: () => ({ fixture: true }) }
@@ -35,7 +35,7 @@ test('footprint orchestrator rotates real worker entrypoints and summarizes fres
   const load = async (args: string[]) => {
     vi.resetModules()
     process.argv = [original[0]!, 'run.mts', ...args]
-    await import('../../../../../scripts/repo/bench/footprint/run.mts')
+    await import('../../../../../scripts/bench/footprint/run.mts')
   }
   try {
     await load([

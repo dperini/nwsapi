@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'vitest'
-import { fit } from '../../../../../../scripts/repo/bench/planner/has/fit.mts'
+import { fit } from '../../../../../../scripts/bench/planner/has/fit.mts'
 
 test('has fit accepts zero counts, exports guarded routes and rejects incompatible evidence', async () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-has-fit-'))
@@ -48,7 +48,7 @@ test('has fit accepts zero counts, exports guarded routes and rejects incompatib
     assert.equal(generated.chooseInverse(48, 144, 0), true)
     assert.equal(generated.chooseInverse(48, 144, 1), false)
     assert.equal(generated.chooseInverse(48, 48, 0), true)
-    const script = path.resolve('scripts/repo/bench/planner/has/fit.mts')
+    const script = path.resolve('scripts/bench/planner/has/fit.mts')
     assert.equal(spawnSync(process.execPath, [script, directory]).status, 0)
     assert.equal(spawnSync(process.execPath, [script]).status, 1)
     write('jsdom', {

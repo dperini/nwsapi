@@ -1,6 +1,6 @@
 import { PassThrough } from 'node:stream'
 import { expect, test, vi } from 'vitest'
-import { main } from '../../../../../scripts/repo/test/voiceover/run.mts'
+import { main } from '../../../../../scripts/test/voiceover/run.mts'
 
 const url =
   'http://127.0.0.1:5173/model-guide-reading.html?doc=docs/repo/selector/api.md'

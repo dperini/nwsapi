@@ -1,4 +1,4 @@
-import { browserLaunchOptions } from '../../../scripts/repo/browser.mts'
+import { browserLaunchOptions } from '../../../scripts/browser.mts'
 import { expect, test } from 'vitest'
 import { chromium } from '@playwright/test'
 import { readFileSync } from 'node:fs'

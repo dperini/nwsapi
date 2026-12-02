@@ -180,12 +180,12 @@ Use new output directories when collecting or training again.
 ```sh
 PATH="$PWD/.cache/bin:$PATH" .cache/bin/uv run \
   --project .config/model-training --locked python \
-  scripts/repo/pytorch/dispatch_train.py \
+  scripts/pytorch/dispatch_train.py \
   --input assets/repo/bench/planner-dispatch-crossed-2026-10-05-r1 \
   --output assets/repo/bench/planner-dispatch-crossed-model-2026-10-05-r1
 
-PATH="$PWD/.cache/bin:$PATH" NWSAPI_REQUIRE_AC=1 node scripts/repo/run.mts \
-  scripts/repo/bench/planner/dispatch/confirm.mts \
+PATH="$PWD/.cache/bin:$PATH" NWSAPI_REQUIRE_AC=1 node scripts/run.mts \
+  scripts/bench/planner/dispatch/confirm.mts \
   assets/repo/bench/planner-dispatch-crossed-2026-10-05-r1 \
   assets/repo/bench/planner-dispatch-crossed-model-2026-10-05-r1 \
   assets/repo/bench/planner-dispatch-crossed-integrated-2026-10-05-r2 repeat

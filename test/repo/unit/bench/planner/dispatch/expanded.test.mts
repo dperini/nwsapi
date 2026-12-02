@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test, vi } from 'vitest'
-import { expandedFixtures } from '../../../../../../scripts/repo/bench/planner/dispatch/expanded.mts'
-import { split } from '../../../../../../scripts/repo/bench/planner/dispatch/fixtures.mts'
+import { expandedFixtures } from '../../../../../../scripts/bench/planner/dispatch/expanded.mts'
+import { split } from '../../../../../../scripts/bench/planner/dispatch/fixtures.mts'
 import { checkFixtures } from './fixture-contract.mts'
 
 const control = vi.hoisted(() => ({
@@ -13,12 +13,9 @@ const control = vi.hoisted(() => ({
   tags: [],
 }))
 
-vi.mock(
-  '../../../../../../scripts/repo/bench/planner/has/fixtures.mts',
-  () => ({
-    fixtures: () => [control],
-  }),
-)
+vi.mock('../../../../../../scripts/bench/planner/has/fixtures.mts', () => ({
+  fixtures: () => [control],
+}))
 
 test('expanded layouts preserve feature counts and keep evaluation families separate', () => {
   const all = expandedFixtures()

@@ -14,7 +14,7 @@ pages that embed helpers or mix direct parsing cases with rendering tests.
 The adapters preserve the selected inputs and reject upstream changes that
 need review.
 
-[`scripts/repo/check/wpt/source/inspect.mts`](../../../scripts/repo/check/wpt/source/inspect.mts)
+[`scripts/check/wpt/source/inspect.mts`](../../../scripts/check/wpt/source/inspect.mts)
 loads the source used by both the runner and its scope check. It also adapts
 the three matching pages and wraps upstream `.window.js` files in a page
 with testharness. The wrapper executes the original script and rejects
@@ -45,7 +45,7 @@ still vary materially across instrumented and shared CI machines. The cache
 generation fixture uses it because it must compile enough distinct selectors
 to overflow four 4,096-entry query-plan caches.
 
-`scripts/repo/gen/wpt-summary.mts` reads a complete Playwright JSON report and
+`scripts/gen/wpt-summary.mts` reads a complete Playwright JSON report and
 writes the tracked summary in `assets/repo/bench/wpt-summary.json`. Passing
 subtests and known failures remain separate in that report.
 
@@ -57,7 +57,7 @@ Run the check without launching a browser:
 pnpm run wpt-scope:check
 ```
 
-[`scripts/repo/wpt/scope/check.mts`](../../../scripts/repo/wpt/scope/check.mts)
+[`scripts/wpt/scope/check.mts`](../../../scripts/wpt/scope/check.mts)
 also runs through Playwright's global setup. It uses `jsdom` to parse HTML
 or XHTML and `acorn` to parse JavaScript. TypeScript helpers are stripped
 the same way as the test server. Comments and string contents are not

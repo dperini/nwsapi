@@ -14,13 +14,13 @@ import { afterEach, expect, test } from 'vitest'
 import {
   claimWorktree,
   lockWorktree,
-} from '../../../../../scripts/repo/develop/worktree/lease.mts'
+} from '../../../../../scripts/develop/worktree/lease.mts'
 import {
   parseWorktreeInventory,
   sweepWorktrees,
-} from '../../../../../scripts/repo/develop/worktree/sweep.mts'
-import { foldPathForCompare } from '../../../../../scripts/repo/lib/paths.mts'
-import { createVersionCheckout } from '../../../../../scripts/repo/develop/version/select.mts'
+} from '../../../../../scripts/develop/worktree/sweep.mts'
+import { foldPathForCompare } from '../../../../../scripts/lib/paths.mts'
+import { createVersionCheckout } from '../../../../../scripts/develop/version/select.mts'
 
 interface ManagedCheckout {
   root: string
@@ -58,9 +58,10 @@ function git(root: string, ...args: string[]) {
 
 function makeRepository() {
   const root = mkdtempSync(path.join(tmpdir(), 'nwsapi-lifecycle-fixture-'))
-  git(root, 'init', '-b', 'prerelease/3.0.0')
+  git(root, 'init', '-b', 'prerelease/3-ts')
   git(root, 'config', 'user.email', 'fixture@example.test')
   git(root, 'config', 'user.name', 'Fixture')
+  git(root, 'config', 'commit.gpgsign', 'false')
   writeFileSync(path.join(root, 'tracked'), 'base')
   git(root, 'add', 'tracked')
   git(root, 'commit', '-m', 'base')
@@ -82,7 +83,7 @@ async function makeManaged(options: { merge?: boolean } = {}) {
     version: 'v3',
     sourceBranch: selected.branchName,
     sourceHead: git(selected.path, 'rev-parse', 'HEAD'),
-    targetBranch: 'prerelease/3.0.0',
+    targetBranch: 'prerelease/3-ts',
     owner: 'lifecycle-test',
   }
   const lease = await claimWorktree(metadata)
@@ -282,7 +283,7 @@ test('previews and removes a released, integrated checkout while preserving its 
   ])
   expect(existsSync(fixture.path)).toBe(false)
   expect(inventoryContains(fixture)).toBe(false)
-  expect(git(fixture.root, 'branch', '--show-current')).toBe('prerelease/3.0.0')
+  expect(git(fixture.root, 'branch', '--show-current')).toBe('prerelease/3-ts')
   expect(git(fixture.root, 'rev-parse', 'HEAD')).toBe(targetHead)
   expect(git(fixture.root, 'branch', '--list', fixture.branchName)).toBe(
     fixture.branchName,

@@ -23,7 +23,7 @@ const state = vi.hoisted(() => ({
   root: '',
 }))
 vi.mock('node:child_process', () => ({ execFileSync: state.execute }))
-vi.mock('../../../../../scripts/repo/gen/guide/alignment.mts', () => ({
+vi.mock('../../../../../scripts/gen/guide/alignment.mts', () => ({
   loadNarrationAligner: async () => ({
     align: state.align,
     close: state.closeAligner,
@@ -43,10 +43,10 @@ vi.mock('../../../../../.config/guide-narration.json', () => ({
     ],
   },
 }))
-vi.mock('../../../../../scripts/repo/lib/run-node.mts', () => ({
+vi.mock('../../../../../scripts/lib/run-node.mts', () => ({
   isMainModule: () => state.main,
 }))
-vi.mock('../../../../../scripts/repo/lib/paths.mts', () => ({
+vi.mock('../../../../../scripts/lib/paths.mts', () => ({
   get REPO_ROOT() {
     return state.root
   },
@@ -83,7 +83,7 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true })
 })
 async function load() {
-  return import('../../../../../scripts/repo/gen/guide/narration.mts')
+  return import('../../../../../scripts/gen/guide/narration.mts')
 }
 function download(body: string, status = 200) {
   return vi.fn<typeof fetch>(async () => new Response(body, { status }))

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { parse } from 'yaml'
 import { expect, test } from 'vitest'
-import { REPO_ROOT } from '../../../../scripts/repo/lib/paths.mts'
+import { REPO_ROOT } from '../../../../scripts/lib/paths.mts'
 
 interface Workflow {
   jobs: Record<string, { steps?: Array<{ name?: string; run?: string }> }>
@@ -19,8 +19,7 @@ test('CI provisions full tools in the job that smoke-tests mold', () => {
 
   expect(moldJob).toBeDefined()
   expect(
-    moldJob?.steps?.find(step =>
-      step.run?.includes('scripts/repo/setup/tools.mts'),
-    )?.run,
+    moldJob?.steps?.find(step => step.run?.includes('scripts/setup/tools.mts'))
+      ?.run,
   ).toContain('--full')
 })

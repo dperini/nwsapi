@@ -25,7 +25,7 @@ jobs:
         id: plan
         env:
           ONBOARDING_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: node scripts/repo/test/onboarding/plan.mts
+        run: node scripts/test/onboarding/plan.mts
 
   bootstrap:
     needs: plan
@@ -34,7 +34,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-26.04"]' || '["ubuntu-26.04","macos-15","windows-2025"]') }}
     steps:
@@ -47,7 +47,7 @@ jobs:
           package-manager-cache: false
       - name: Bootstrap from the minimum Node version
         timeout-minutes: 30
-        run: node scripts/repo/test/onboarding/ci.mts bootstrap
+        run: node scripts/test/onboarding/ci.mts bootstrap
       - name: Upload bootstrap diagnostics
         if: always()
         uses: ./.github/actions/repo/upload-artifact
@@ -64,7 +64,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-26.04"]' || '["ubuntu-26.04","macos-15","windows-2025"]') }}
         manager: [npm, pnpm]
@@ -80,12 +80,12 @@ jobs:
         timeout-minutes: 15
         env:
           ENTRY_MANAGER: ${{ matrix.manager }}
-        run: node scripts/repo/test/onboarding/ci.mts install-manager
+        run: node scripts/test/onboarding/ci.mts install-manager
       - name: Install, use the wizard, and complete the developer journey
         timeout-minutes: 60
         env:
           ENTRY_MANAGER: ${{ matrix.manager }}
-        run: node scripts/repo/test/onboarding/ci.mts journey
+        run: node scripts/test/onboarding/ci.mts journey
       - name: Upload onboarding diagnostics
         if: always()
         uses: ./.github/actions/repo/upload-artifact

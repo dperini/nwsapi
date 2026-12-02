@@ -56,7 +56,7 @@ for (const [subpath, target] of Object.entries(metadata.exports)) {
     require.resolve(specifier),
   )
 }
-assert.throws(() => require.resolve('nwsapi/scripts/repo/release/run.mts'), {
+assert.throws(() => require.resolve('nwsapi/scripts/release/run.mts'), {
   code: 'ERR_PACKAGE_PATH_NOT_EXPORTED',
 })
 const factory = require('nwsapi') as NwsapiFactory

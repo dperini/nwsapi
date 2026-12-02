@@ -2,14 +2,14 @@ import { expect, test, vi } from 'vitest'
 import {
   checkInventory,
   inspectSelectorCalls,
-} from '../../../../../scripts/repo/wpt/inventory/check.mts'
+} from '../../../../../scripts/wpt/inventory/check.mts'
 import {
   adaptSupports,
   scriptPage,
   selectTests,
   supportSelector,
-} from '../../../../../scripts/repo/check/wpt/source/inspect.mts'
-import { inspectScript } from '../../../../../scripts/repo/wpt/scope/check.mts'
+} from '../../../../../scripts/check/wpt/source/inspect.mts'
+import { inspectScript } from '../../../../../scripts/wpt/scope/check.mts'
 import { JSDOM } from 'jsdom'
 
 test('inventory can validate silently when another audit reports its summary', () => {

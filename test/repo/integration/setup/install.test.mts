@@ -11,12 +11,9 @@ import {
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test, vi } from 'vitest'
-import type { ToolPlan } from '../../../../scripts/repo/external-tools.mts'
-import { toolDirectory } from '../../../../scripts/repo/external-tools.mts'
-import {
-  installTool,
-  stageTool,
-} from '../../../../scripts/repo/setup/install.mts'
+import type { ToolPlan } from '../../../../scripts/external-tools.mts'
+import { toolDirectory } from '../../../../scripts/external-tools.mts'
+import { installTool, stageTool } from '../../../../scripts/setup/install.mts'
 
 test('only verified archives are extracted and altered installed files are repaired', async () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-tool-install-'))

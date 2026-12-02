@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
 import { afterEach, test, vi } from 'vitest'
 import { invokeMainModule, missingMainArguments } from '../../main-module.mts'
-import { toForwardSlashes } from '../../../../../../scripts/repo/lib/paths.mts'
+import { toForwardSlashes } from '../../../../../../scripts/lib/paths.mts'
 
 const state = vi.hoisted(() => ({ read: vi.fn(), write: vi.fn() }))
 vi.mock('node:fs', () => ({
@@ -56,7 +56,7 @@ function fixtures() {
 test('diagnostic report preserves both passes, encoded labels and recorded confirmation ratios', async () => {
   fixtures()
   const { jitReport } =
-    await import('../../../../../../scripts/repo/bench/planner/dispatch/jit-report.mts')
+    await import('../../../../../../scripts/bench/planner/dispatch/jit-report.mts')
   jitReport('/fixture/first', '/fixture/repeat', '/fixture/report.html')
   assert.equal(state.write.mock.calls[0]![0], '/fixture/report.html')
   const document = new JSDOM(state.write.mock.calls[0]![1]).window.document
@@ -88,7 +88,7 @@ test('diagnostic report preserves both passes, encoded labels and recorded confi
 test('diagnostic CLI handles help, each missing argument and complete report generation', async () => {
   fixtures()
   const load = () =>
-    import('../../../../../../scripts/repo/bench/planner/dispatch/jit-report.mts')
+    import('../../../../../../scripts/bench/planner/dispatch/jit-report.mts')
   const subject = '/planner/dispatch/jit-report.mts'
   vi.spyOn(console, 'log').mockImplementation(() => {})
   await invokeMainModule(load, ['--help'], subject)

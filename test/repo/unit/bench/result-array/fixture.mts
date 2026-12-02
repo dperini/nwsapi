@@ -16,10 +16,10 @@ vi.mock('node:fs', async () => ({
   ...(await vi.importActual<typeof Fs>('node:fs')),
   writeFileSync: state.write,
 }))
-vi.mock('../../../../../scripts/repo/browser.mts', () => ({
+vi.mock('../../../../../scripts/browser.mts', () => ({
   browserLaunchOptions: () => ({}),
 }))
-vi.mock('../../../../../scripts/repo/bench/ancestor/memory.mts', () => ({
+vi.mock('../../../../../scripts/bench/ancestor/memory.mts', () => ({
   profileAncestorMemory: state.memory,
 }))
 vi.mock('@playwright/test', () => ({
@@ -96,9 +96,9 @@ export async function invoke(name: 'browser' | 'node', args: string[]) {
   ]
   try {
     if (name === 'browser') {
-      await import('../../../../../scripts/repo/bench/result-array/browser.mts')
+      await import('../../../../../scripts/bench/result-array/browser.mts')
     } else {
-      await import('../../../../../scripts/repo/bench/result-array/node.mts')
+      await import('../../../../../scripts/bench/result-array/node.mts')
     }
   } finally {
     process.argv = argv

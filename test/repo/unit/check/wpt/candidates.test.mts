@@ -5,10 +5,10 @@ import {
   auditCandidates,
   candidateSignals,
   checkCandidates,
-} from '../../../../../scripts/repo/check/wpt/candidates.mts'
-import { checkInventory } from '../../../../../scripts/repo/check/wpt/inventory.mts'
-import type * as RepoPaths from '../../../../../scripts/repo/lib/paths.mts'
-import type * as NodeRunner from '../../../../../scripts/repo/lib/run-node.mts'
+} from '../../../../../scripts/check/wpt/candidates.mts'
+import { checkInventory } from '../../../../../scripts/check/wpt/inventory.mts'
+import type * as RepoPaths from '../../../../../scripts/lib/paths.mts'
+import type * as NodeRunner from '../../../../../scripts/lib/run-node.mts'
 
 const state = await vi.hoisted(async () => {
   const { mkdtempSync } = await import('node:fs')
@@ -19,28 +19,25 @@ const state = await vi.hoisted(async () => {
     main: false,
   }
 })
-vi.mock('../../../../../scripts/repo/lib/paths.mts', async importOriginal => ({
+vi.mock('../../../../../scripts/lib/paths.mts', async importOriginal => ({
   ...(await importOriginal<typeof RepoPaths>()),
   REPO_ROOT: state.root,
 }))
-vi.mock(
-  '../../../../../scripts/repo/lib/run-node.mts',
-  async importOriginal => ({
-    ...(await importOriginal<typeof NodeRunner>()),
-    isMainModule: (url: string) =>
-      state.main && url.endsWith('/wpt/candidates.mts'),
-  }),
-)
+vi.mock('../../../../../scripts/lib/run-node.mts', async importOriginal => ({
+  ...(await importOriginal<typeof NodeRunner>()),
+  isMainModule: (url: string) =>
+    state.main && url.endsWith('/wpt/candidates.mts'),
+}))
 vi.mock('../../../../../test/repo/e2e/upstream/manifest.mts', () => ({
   manifest: [
     { path: '/selected.html' },
     { path: '/selected.window.html', script: true },
   ],
 }))
-vi.mock('../../../../../scripts/repo/check/wpt/inventory.mts', () => ({
+vi.mock('../../../../../scripts/check/wpt/inventory.mts', () => ({
   checkInventory: vi.fn(),
 }))
-vi.mock('../../../../../scripts/repo/check/wpt/scope.mts', () => ({
+vi.mock('../../../../../scripts/check/wpt/scope.mts', () => ({
   inspectWptScope: (entries: Array<{ path: string }>) => {
     if (entries[0]?.path === '/broken.window.html') {
       throw Object.assign(new Error('Unparsed candidate'), {
@@ -134,14 +131,14 @@ test('candidate CLI rejects unknown options and supports review writes and subse
     process.argv = ['node', 'candidates.mts', '--unknown']
     vi.resetModules()
     await expect(
-      import('../../../../../scripts/repo/check/wpt/candidates.mts'),
+      import('../../../../../scripts/check/wpt/candidates.mts'),
     ).rejects.toThrow()
     process.argv = ['node', 'candidates.mts', '--write']
     vi.resetModules()
-    await import('../../../../../scripts/repo/check/wpt/candidates.mts')
+    await import('../../../../../scripts/check/wpt/candidates.mts')
     process.argv = ['node', 'candidates.mts']
     vi.resetModules()
-    await import('../../../../../scripts/repo/check/wpt/candidates.mts')
+    await import('../../../../../scripts/check/wpt/candidates.mts')
   } finally {
     process.argv = argv
     state.main = false

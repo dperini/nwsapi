@@ -6,11 +6,11 @@ vi.mock('node:fs', async original => ({
   ...(await original<object>()),
   globSync: glob,
 }))
-import { toolingFiles } from '../../../../scripts/repo/lib/tooling-scope.mts'
+import { toolingFiles } from '../../../../scripts/lib/tooling-scope.mts'
 test('tooling scope uses a repository anchored sorted inventory', () => {
   expect(toolingFiles()).toEqual(['a.mts', 'src/nested/file.mts', 'z.mts'])
   expect(glob).toHaveBeenCalledWith(
-    expect.arrayContaining(['scripts/repo/**/*.mts', 'test/repo/**/*.mts']),
+    expect.arrayContaining(['scripts/**/*.mts', 'test/repo/**/*.mts']),
     { cwd: expect.any(String) },
   )
 })

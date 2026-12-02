@@ -9,7 +9,7 @@ test('native report CLI validates operands and renders recorded confirmation mea
   const directory = mkdtempSync(
     path.join(os.tmpdir(), 'nwsapi-native-dispatch-report-'),
   )
-  const script = path.resolve('scripts/repo/bench/planner/dispatch/report.mts')
+  const script = path.resolve('scripts/bench/planner/dispatch/report.mts')
   const confirmation = path.resolve(
     'assets/repo/bench/planner-dispatch-crossed-integrated-2026-10-05-r1',
   )

@@ -100,7 +100,7 @@
 </ul>
 <h3>Stylesheet subject filtering: useful, currently unsafe to enable generally</h3>
 <p>The latest <a href="https://github.com/jsdom/jsdom/blob/0a117f4581b067800fdb3287e22e7cec82221a3c/lib/jsdom/living/css/helpers/computed-style.js">computed-style matcher</a> calls <code>extractSubjects(selector, caseSensitive)</code> and caches its output on the rule. It checks ID, class and tag keys before invoking <code>check()</code>. Our adapter returns a wildcard subject, so every rule remains eligible.</p>
-<p>The exploratory probe handles only selectors consisting of one simple class. All other rules retain wildcard subjects. It records seven fresh documents for each mode, with setup excluded. The source is <a href="https://github.com/dperini/nwsapi/blob/d4a5d75449097317631fb7302b7df3bcee73371a/scripts/repo/bench/survey/hooks.mts">survey/hooks.mts</a>, and the complete observations are <a href="hooks.json">hooks.json</a>.</p>
+<p>The exploratory probe handles only selectors consisting of one simple class. All other rules retain wildcard subjects. It records seven fresh documents for each mode, with setup excluded. The source is <a href="https://github.com/dperini/nwsapi/blob/d4a5d75449097317631fb7302b7df3bcee73371a/scripts/bench/survey/hooks.mts">survey/hooks.mts</a>, and the complete observations are <a href="hooks.json">hooks.json</a>.</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Report comparison table"><table>
 <thead>
 <tr>
@@ -244,16 +244,16 @@ of power source. Both optimizations remain enabled on v3.</p>
 cp assets/repo/bench/survey-2026-10-03/dependency-manifest.json /tmp/nwsapi-survey-dependencies/package.json
 cp assets/repo/bench/survey-2026-10-03/dependency-lock.json /tmp/nwsapi-survey-dependencies/package-lock.json
 npm ci --prefix /tmp/nwsapi-survey-dependencies --ignore-scripts --no-audit --no-fund
-node scripts/repo/run.mts scripts/repo/build/run.mts
-node scripts/repo/run.mts scripts/repo/bench/survey/run.mts --dependencies /tmp/nwsapi-survey-dependencies --output assets/repo/bench/survey-new/results.json --rounds 9 --power AC
-node scripts/repo/run.mts scripts/repo/bench/atlas/run.mts --input assets/repo/bench/survey-new/results.json
-node scripts/repo/run.mts scripts/repo/bench/survey/hooks.mts --dependencies /tmp/nwsapi-survey-dependencies --output assets/repo/bench/survey-new/hooks.json
-node scripts/repo/run.mts scripts/repo/bench/survey/compiler.mts assets/repo/bench/survey-new/compiler.json
+node scripts/run.mts scripts/build/run.mts
+node scripts/run.mts scripts/bench/survey/run.mts --dependencies /tmp/nwsapi-survey-dependencies --output assets/repo/bench/survey-new/results.json --rounds 9 --power AC
+node scripts/run.mts scripts/bench/atlas/run.mts --input assets/repo/bench/survey-new/results.json
+node scripts/run.mts scripts/bench/survey/hooks.mts --dependencies /tmp/nwsapi-survey-dependencies --output assets/repo/bench/survey-new/hooks.json
+node scripts/run.mts scripts/bench/survey/compiler.mts assets/repo/bench/survey-new/compiler.json
 </code></pre>
 <p>Set <code>--power</code> to the actual power source. Omit <code>--dependencies</code> to compare the repository-pinned competitor instead. Regenerate only the charts with <code>atlas/run.mts --input path/to/results.json --output path/to/atlas</code>. Its input is a two-engine warm all-results report with <code>metadata.engines</code>, <code>metadata.rounds</code>, <code>metadata.timestamp</code>, and rows containing <code>category</code>, <code>selector</code>, <code>milliseconds</code>, <code>errors</code> and optional raw <code>samples</code> arrays. Timings are positive milliseconds or <code>null</code> for unavailable results. Each engine with an error must have a <code>null</code> timing.</p>
 <h2 id="delivered-and-remaining">Delivered and remaining</h2>
 <p>The <a href="index.html">complete HTML report</a> includes section navigation, source links, comparison tables and access to the chart explorer. Regenerate it from this Markdown with the pinned <code>marked</code> CLI:</p>
-<pre><code class="language-sh">node scripts/repo/run.mts scripts/repo/bench/survey/report.mts
+<pre><code class="language-sh">node scripts/run.mts scripts/bench/survey/report.mts
 portless nwsapi-report sh -c &#39;exec node node_modules/vite/bin/vite.js assets/repo/bench/survey-2026-10-03 --host 127.0.0.1 --port &quot;$PORT&quot; --strictPort&#39;
 </code></pre>
 <p>Open the URL printed by Portless. This machine uses <code>https://nwsapi-report.localhost:1355</code>. The first HTML render may download <code>marked</code> 18.0.14 through <code>npx</code>. Rendering does not add a runtime dependency or repeat the benchmarks.</p>

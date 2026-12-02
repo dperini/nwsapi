@@ -8,7 +8,7 @@ import {
   isExternalWptRunner,
   targetsWptRepository,
   withoutExternalGitContext,
-} from '../../../../scripts/repo/lib/external-git-environment.mts'
+} from '../../../../scripts/lib/external-git-environment.mts'
 
 const temporaryDirectories: string[] = []
 
@@ -28,7 +28,7 @@ test('external git environment removes repository context and preserves other se
     GIT_INDEX_FILE: '/work/nwsapi/.git/index',
     GIT_OBJECT_DIRECTORY: '/work/nwsapi/.git/objects',
     GIT_ALTERNATE_OBJECT_DIRECTORIES: '/work/shared/objects',
-    GIT_PREFIX: 'scripts/repo/',
+    GIT_PREFIX: 'scripts/',
     GIT_SHALLOW_FILE: '/work/nwsapi/.git/shallow',
     GIT_CONFIG_GLOBAL: '/work/user-gitconfig',
     GITHUB_TOKEN: 'preserved-for-authentication',
@@ -103,10 +103,10 @@ test('external repository matching is limited to the configured WPT checkout', (
 
 test('runner boundary matches only the public WPT qualification entrypoints', () => {
   const allowedEntries = [
-    'scripts/repo/check/wpt/native/run.mts',
-    'scripts/repo/check/wpt/native/pool.mts',
-    'scripts/repo/check/wpt/native/scope.mts',
-    'scripts/repo/wpt/native/update.mts',
+    'scripts/check/wpt/native/run.mts',
+    'scripts/check/wpt/native/pool.mts',
+    'scripts/check/wpt/native/scope.mts',
+    'scripts/wpt/native/update.mts',
   ]
   for (const entry of allowedEntries) {
     expect(
@@ -115,13 +115,13 @@ test('runner boundary matches only the public WPT qualification entrypoints', ()
   }
   expect(
     isExternalWptRunner(
-      '/checkout/scripts/repo/check/wpt/native/future.mts',
+      '/checkout/scripts/check/wpt/native/future.mts',
       '/checkout',
     ),
   ).toBe(false)
-  expect(
-    isExternalWptRunner('/checkout/scripts/repo/test.mts', '/checkout'),
-  ).toBe(false)
+  expect(isExternalWptRunner('/checkout/scripts/test.mts', '/checkout')).toBe(
+    false,
+  )
 })
 
 test('git commands with external context read the explicitly selected repository', () => {

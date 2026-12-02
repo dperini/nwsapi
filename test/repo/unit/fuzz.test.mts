@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { fuzzInvocation } from '../../../scripts/repo/fuzz.mts'
+import { fuzzInvocation } from '../../../scripts/fuzz.mts'
 
 const state = vi.hoisted(() => ({
   main: false,
@@ -12,9 +12,9 @@ const state = vi.hoisted(() => ({
   spawn: vi.fn(),
 }))
 vi.mock('node:child_process', () => ({ spawnSync: state.spawn }))
-vi.mock('../../../scripts/repo/lib/run-node.mts', () => ({
+vi.mock('../../../scripts/lib/run-node.mts', () => ({
   isMainModule: (url: string) =>
-    state.main && url.endsWith('/scripts/repo/fuzz.mts'),
+    state.main && url.endsWith('/scripts/fuzz.mts'),
 }))
 beforeEach(() => {
   vi.clearAllMocks()
@@ -69,7 +69,7 @@ test('the fuzz command handles help and propagates normal and missing child exit
     vi.resetModules()
     state.args = inputs[i]!
     state.result.status = i === 2 ? null : 3
-    await import('../../../scripts/repo/fuzz.mts')
+    await import('../../../scripts/fuzz.mts')
   }
   expect(state.spawn).toHaveBeenCalledTimes(2)
   expect(state.spawn.mock.calls.map(call => call[2].env.VITIATE_FUZZ)).toEqual([
@@ -85,7 +85,7 @@ test('a fuzz subprocess startup failure keeps its original error code', async ()
     code: 'ERR_FUZZ_FIXTURE',
   })
   vi.resetModules()
-  await expect(import('../../../scripts/repo/fuzz.mts')).rejects.toMatchObject({
+  await expect(import('../../../scripts/fuzz.mts')).rejects.toMatchObject({
     code: 'ERR_FUZZ_FIXTURE',
   })
 })

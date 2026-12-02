@@ -180,7 +180,7 @@
               "bytes": 48052072
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 42808856
             },
             {
@@ -222,7 +222,7 @@
           "heapAfterRepeat": 48584856,
           "allocationSites": [
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 43146392
             },
             {
@@ -280,7 +280,7 @@
               "bytes": 48182336
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 43062160
             },
             {
@@ -322,7 +322,7 @@
           "heapAfterRepeat": 47285096,
           "allocationSites": [
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 42821104
             },
             {
@@ -422,7 +422,7 @@
           "heapAfterRepeat": 47258144,
           "allocationSites": [
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 43522968
             },
             {
@@ -458,7 +458,7 @@
               "bytes": 552440
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 59296
             }
           ]
@@ -530,7 +530,7 @@
               "bytes": 48051312
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 43234088
             },
             {
@@ -639,7 +639,7 @@
               "bytes": 32024160
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 72800
             },
             {
@@ -651,7 +651,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             }
           ]
@@ -665,7 +665,7 @@
           "heapAfterRepeat": 43422592,
           "allocationSites": [
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 46775448
             },
             {
@@ -677,7 +677,7 @@
               "bytes": 28172032
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 63456
             },
             {
@@ -697,7 +697,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             },
             {
@@ -715,7 +715,7 @@
           "heapAfterRepeat": 43447864,
           "allocationSites": [
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 46424864
             },
             {
@@ -727,7 +727,7 @@
               "bytes": 5630632
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 68640
             },
             {
@@ -739,7 +739,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             }
           ]
@@ -753,7 +753,7 @@
           "heapAfterRepeat": 41533296,
           "allocationSites": [
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 46879968
             },
             {
@@ -765,7 +765,7 @@
               "bytes": 28300384
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 72800
             },
             {
@@ -777,7 +777,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             }
           ]
@@ -791,7 +791,7 @@
           "heapAfterRepeat": 43389584,
           "allocationSites": [
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 46449688
             },
             {
@@ -803,7 +803,7 @@
               "bytes": 5664288
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 64480
             },
             {
@@ -815,7 +815,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             }
           ]
@@ -837,7 +837,7 @@
               "bytes": 32010656
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 66560
             },
             {
@@ -865,7 +865,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             }
           ]
@@ -879,7 +879,7 @@
           "heapAfterRepeat": 43376608,
           "allocationSites": [
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 47027968
             },
             {
@@ -891,7 +891,7 @@
               "bytes": 5641160
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 72800
             },
             {
@@ -903,7 +903,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             }
           ]
@@ -925,11 +925,11 @@
               "bytes": 32151040
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 56160
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 1056
             },
             {
@@ -951,7 +951,7 @@
           "heapAfterRepeat": 43379872,
           "allocationSites": [
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 46998840
             },
             {
@@ -963,7 +963,7 @@
               "bytes": 27976312
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 68640
             },
             {
@@ -983,7 +983,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             },
             {
@@ -1142,7 +1142,7 @@
               "bytes": 3043256
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 2427640
             },
             {
@@ -1192,7 +1192,7 @@
               "bytes": 2972096
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 2449072
             },
             {
@@ -1242,7 +1242,7 @@
               "bytes": 3048464
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 2360856
             },
             {
@@ -1292,7 +1292,7 @@
               "bytes": 3040560
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 2326936
             },
             {
@@ -1392,7 +1392,7 @@
               "bytes": 2968728
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 2362920
             },
             {
@@ -1492,7 +1492,7 @@
               "bytes": 3007608
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 2405072
             },
             {
@@ -1577,7 +1577,7 @@
               "bytes": 65356768
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 66560
             },
             {
@@ -1597,7 +1597,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             },
             {
@@ -1631,11 +1631,11 @@
               "bytes": 57489936
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 14105336
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 68640
             },
             {
@@ -1647,7 +1647,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             }
           ]
@@ -1673,11 +1673,11 @@
               "bytes": 28610792
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 14012880
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 74880
             },
             {
@@ -1723,11 +1723,11 @@
               "bytes": 57336328
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 14102360
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 62400
             },
             {
@@ -1747,7 +1747,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             }
           ]
@@ -1773,11 +1773,11 @@
               "bytes": 28763392
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 13995808
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 57216
             },
             {
@@ -1793,7 +1793,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             },
             {
@@ -1819,7 +1819,7 @@
               "bytes": 65869504
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 61376
             },
             {
@@ -1831,7 +1831,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             }
           ]
@@ -1857,11 +1857,11 @@
               "bytes": 28865480
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 14115448
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 64480
             },
             {
@@ -1877,7 +1877,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             },
             {
@@ -1903,7 +1903,7 @@
               "bytes": 65409792
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 61376
             },
             {
@@ -1923,7 +1923,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             }
           ]
@@ -1949,11 +1949,11 @@
               "bytes": 57709904
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 14052832
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 69696
             },
             {
@@ -1973,7 +1973,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             }
           ]
@@ -2328,7 +2328,7 @@
               "bytes": 885024
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 72800
             },
             {
@@ -2563,7 +2563,7 @@
               "bytes": 49386272
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 49920
             },
             {
@@ -2579,7 +2579,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             },
             {
@@ -2617,11 +2617,11 @@
               "bytes": 21560728
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 2431648
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 67616
             },
             {
@@ -2667,11 +2667,11 @@
               "bytes": 21449176
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 2341664
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 73856
             },
             {
@@ -2683,7 +2683,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             }
           ]
@@ -2709,11 +2709,11 @@
               "bytes": 21538600
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 2305920
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 54080
             },
             {
@@ -2759,11 +2759,11 @@
               "bytes": 21814288
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 2404072
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 80096
             },
             {
@@ -2783,7 +2783,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             }
           ]
@@ -2805,7 +2805,7 @@
               "bytes": 49142912
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 68640
             },
             {
@@ -2825,7 +2825,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             },
             {
@@ -2859,11 +2859,11 @@
               "bytes": 21497560
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 2409456
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 62400
             },
             {
@@ -2879,7 +2879,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             },
             {
@@ -2905,7 +2905,7 @@
               "bytes": 49450752
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 68640
             },
             {
@@ -2933,7 +2933,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             }
           ]
@@ -2959,11 +2959,11 @@
               "bytes": 21218736
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 2340640
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 57216
             },
             {
@@ -2979,7 +2979,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             }
           ]
@@ -3138,7 +3138,7 @@
               "bytes": 1125312
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 319496
             }
           ]
@@ -3188,7 +3188,7 @@
               "bytes": 763896
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 311744
             }
           ]
@@ -3234,7 +3234,7 @@
               "bytes": 1042776
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 317376
             },
             {
@@ -3288,7 +3288,7 @@
               "bytes": 757624
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 285456
             }
           ]
@@ -3334,7 +3334,7 @@
               "bytes": 868896
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 59296
             },
             {
@@ -3388,7 +3388,7 @@
               "bytes": 784952
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 297456
             }
           ]
@@ -3488,7 +3488,7 @@
               "bytes": 957544
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 303088
             }
           ]
@@ -3569,7 +3569,7 @@
               "bytes": 32722048
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 49920
             },
             {
@@ -3585,7 +3585,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             },
             {
@@ -3615,11 +3615,11 @@
               "bytes": 21462832
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 2359168
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 71776
             },
             {
@@ -3639,7 +3639,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             }
           ]
@@ -3665,11 +3665,11 @@
               "bytes": 20539552
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 2368080
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 47840
             },
             {
@@ -3689,7 +3689,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             }
           ]
@@ -3715,11 +3715,11 @@
               "bytes": 21593320
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 2307424
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 58240
             },
             {
@@ -3765,11 +3765,11 @@
               "bytes": 20479232
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 2373920
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 73856
             },
             {
@@ -3811,7 +3811,7 @@
               "bytes": 32542112
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 68640
             },
             {
@@ -3827,7 +3827,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             },
             {
@@ -3865,11 +3865,11 @@
               "bytes": 20339872
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 2377976
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 70720
             },
             {
@@ -3885,7 +3885,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             },
             {
@@ -3911,7 +3911,7 @@
               "bytes": 32532768
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 52000
             },
             {
@@ -3923,7 +3923,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             }
           ]
@@ -3949,11 +3949,11 @@
               "bytes": 21447048
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 2402688
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 67616
             },
             {
@@ -3965,7 +3965,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             }
           ]
@@ -4074,7 +4074,7 @@
               "bytes": 190944
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 54080
             }
           ]
@@ -4170,7 +4170,7 @@
               "bytes": 832328
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 309624
             },
             {
@@ -4220,7 +4220,7 @@
               "bytes": 1422680
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 297464
             },
             {
@@ -4274,7 +4274,7 @@
               "bytes": 795536
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 341544
             }
           ]
@@ -4324,7 +4324,7 @@
               "bytes": 952280
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 64480
             }
           ]
@@ -4370,7 +4370,7 @@
               "bytes": 1009120
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 322848
             },
             {
@@ -4424,7 +4424,7 @@
               "bytes": 183120
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 63456
             }
           ]
@@ -4474,7 +4474,7 @@
               "bytes": 890232
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 290928
             }
           ]
@@ -4555,7 +4555,7 @@
               "bytes": 32559808
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 68640
             },
             {
@@ -4567,7 +4567,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             }
           ]
@@ -4593,11 +4593,11 @@
               "bytes": 21783776
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 2377816
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 49920
             },
             {
@@ -4643,11 +4643,11 @@
               "bytes": 20684160
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 2381592
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 62400
             },
             {
@@ -4663,7 +4663,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             },
             {
@@ -4693,11 +4693,11 @@
               "bytes": 21483896
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 2317664
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 75936
             },
             {
@@ -4709,7 +4709,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             }
           ]
@@ -4735,11 +4735,11 @@
               "bytes": 20546848
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 2356648
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 62400
             },
             {
@@ -4751,7 +4751,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             }
           ]
@@ -4773,7 +4773,7 @@
               "bytes": 32900960
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 73856
             },
             {
@@ -4785,7 +4785,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             }
           ]
@@ -4811,11 +4811,11 @@
               "bytes": 20652928
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 2380376
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 66560
             },
             {
@@ -4831,7 +4831,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             },
             {
@@ -4857,7 +4857,7 @@
               "bytes": 32755360
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 68640
             },
             {
@@ -4869,7 +4869,7 @@
               "bytes": 0
             },
             {
-              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-memory.mts:6",
+              "site": "profileAncestorMemory file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-memory.mts:6",
               "bytes": 0
             }
           ]
@@ -4895,11 +4895,11 @@
               "bytes": 21621712
             },
             {
-              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-prefix.mts:84",
+              "site": "(anonymous) file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-prefix.mts:84",
               "bytes": 2396840
             },
             {
-              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/repo/bench/ancestor-reads.mts:218",
+              "site": "query file:///Users/jdalton/projects/nwsapi/scripts/bench/ancestor-reads.mts:218",
               "bytes": 68640
             },
             {

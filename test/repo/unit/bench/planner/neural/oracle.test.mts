@@ -3,13 +3,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test, vi } from 'vitest'
-import type { TrainingRow } from '../../../../../../scripts/repo/bench/planner/neural/export.mts'
+import type { TrainingRow } from '../../../../../../scripts/bench/planner/neural/export.mts'
 import {
   comparableCosts,
   geomean,
   summarizeOracle,
   writeOracle,
-} from '../../../../../../scripts/repo/bench/planner/neural/oracle.mts'
+} from '../../../../../../scripts/bench/planner/neural/oracle.mts'
 import { invokeMainModule } from '../../main-module.mts'
 
 function row(overrides: Partial<TrainingRow> = {}): TrainingRow {
@@ -90,7 +90,7 @@ test('oracle writes corrected host summaries and CLI uses the same diagnostics',
     assert.equal(report.datasetSha256.length, 64)
     assert.equal(report.results.chromium.details.length, 1)
     const load = () =>
-      import('../../../../../../scripts/repo/bench/planner/neural/oracle.mts')
+      import('../../../../../../scripts/bench/planner/neural/oracle.mts')
     const subject = '/planner/neural/oracle.mts'
     vi.spyOn(console, 'log').mockImplementation(() => {})
     await invokeMainModule(load, ['--help'], subject)

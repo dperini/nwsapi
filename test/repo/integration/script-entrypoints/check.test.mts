@@ -7,21 +7,21 @@ import {
   discoverScriptEntrypoints,
   inspectEntrypointSource,
   runnerTargets,
-} from '../../../../scripts/repo/script-entrypoints/check.mts'
-import { REPO_ROOT } from '../../../../scripts/repo/lib/paths.mts'
+} from '../../../../scripts/script-entrypoints/check.mts'
+import { REPO_ROOT } from '../../../../scripts/lib/paths.mts'
 
 function fixture() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-entrypoints-'))
-  mkdirSync(path.join(root, 'scripts/repo/check'), { recursive: true })
+  mkdirSync(path.join(root, 'scripts/check'), { recursive: true })
   return root
 }
 
 test('extracts every local runner target from a package command', () => {
   expect(
     runnerTargets(
-      'pnpm run build && node scripts/repo/run.mts "scripts/repo/a.mts"; node scripts/repo/run.mts scripts/repo/b.mts --json',
+      'pnpm run build && node scripts/run.mts "scripts/a.mts"; node scripts/run.mts scripts/b.mts --json',
     ),
-  ).toEqual(['scripts/repo/a.mts', 'scripts/repo/b.mts'])
+  ).toEqual(['scripts/a.mts', 'scripts/b.mts'])
 })
 
 test('detects executable guards and help behavior from syntax', () => {
@@ -48,28 +48,28 @@ test('combines package targets with guarded repository scripts', t => {
     path.join(root, 'package.json'),
     JSON.stringify({
       scripts: {
-        alpha: 'node scripts/repo/run.mts scripts/repo/alpha.mts',
+        alpha: 'node scripts/run.mts scripts/alpha.mts',
       },
     }),
   )
   writeFileSync(
-    path.join(root, 'scripts/repo/alpha.mts'),
+    path.join(root, 'scripts/alpha.mts'),
     `if (process.argv.includes('-h')) process.exit(0)`,
   )
   writeFileSync(
-    path.join(root, 'scripts/repo/check/guarded.mts'),
+    path.join(root, 'scripts/check/guarded.mts'),
     `if (isMainModule(import.meta.url)) await main()`,
   )
   expect(discoverScriptEntrypoints(root)).toEqual({
     entrypoints: [
       {
-        file: 'scripts/repo/alpha.mts',
+        file: 'scripts/alpha.mts',
         packageScripts: ['alpha'],
         guarded: false,
         help: true,
       },
       {
-        file: 'scripts/repo/check/guarded.mts',
+        file: 'scripts/check/guarded.mts',
         packageScripts: [],
         guarded: true,
         help: false,
@@ -86,8 +86,8 @@ test('reports missing and escaping package targets', t => {
     path.join(root, 'package.json'),
     JSON.stringify({
       scripts: {
-        missing: 'node scripts/repo/run.mts scripts/repo/missing.mts',
-        escaping: 'node scripts/repo/run.mts ../outside.mts',
+        missing: 'node scripts/run.mts scripts/missing.mts',
+        escaping: 'node scripts/run.mts ../outside.mts',
       },
     }),
   )
@@ -98,11 +98,11 @@ test('reports missing and escaping package targets', t => {
 
 test('expensive repository commands answer help without starting work', () => {
   for (const entry of [
-    'scripts/repo/bench/build-compression.mts',
-    'scripts/repo/bench/heap-snapshot.mts',
-    'scripts/repo/bench/jsdom/override.mts',
-    'scripts/repo/bench/native/heap-snapshot.mts',
-    'scripts/repo/browser.mts',
+    'scripts/bench/build-compression.mts',
+    'scripts/bench/heap-snapshot.mts',
+    'scripts/bench/jsdom/override.mts',
+    'scripts/bench/native/heap-snapshot.mts',
+    'scripts/browser.mts',
   ]) {
     execFileSync(process.execPath, [entry, '--help'], {
       cwd: REPO_ROOT,

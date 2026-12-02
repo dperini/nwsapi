@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { beforeEach, expect, test, vi } from 'vitest'
-import type { Entry } from '../../../../../scripts/repo/git/partial/submodule.mts'
+import type { Entry } from '../../../../../scripts/git/partial/submodule.mts'
 const state = vi.hoisted(() => ({
   read: vi.fn(),
   exists: vi.fn(),
@@ -18,7 +18,7 @@ vi.mock('node:fs', async importOriginal => ({
   realpathSync: state.real,
   readdirSync: state.list,
 }))
-vi.mock('../../../../../scripts/repo/git/partial/submodule.mts', () => ({
+vi.mock('../../../../../scripts/git/partial/submodule.mts', () => ({
   ROOT: '/fixture/repo',
   git: state.git,
   tryGitText: state.text,
@@ -32,7 +32,7 @@ import {
   headOf,
   applySparse,
   cloneEntry,
-} from '../../../../../scripts/repo/git/partial/checkout.mts'
+} from '../../../../../scripts/git/partial/checkout.mts'
 const pin = 'a'.repeat(40)
 const entry: Entry = {
   name: 'fixture',

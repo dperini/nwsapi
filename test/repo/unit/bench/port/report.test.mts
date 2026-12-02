@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { test } from 'vitest'
-import { writeTimingReport } from '../../../../../scripts/repo/bench/port/report.mts'
+import { writeTimingReport } from '../../../../../scripts/bench/port/report.mts'
 
 test('timing report archives raw rounds and retains compact sample ranges with matching fingerprints', () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-port-report-'))

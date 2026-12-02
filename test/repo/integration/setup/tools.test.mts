@@ -10,9 +10,9 @@ import {
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test } from 'vitest'
-import { activateTool } from '../../../../scripts/repo/setup/tools.mts'
+import { activateTool } from '../../../../scripts/setup/tools.mts'
 import manifest from '../../../../.config/external-tools.json' with { type: 'json' }
-import { REPO_ROOT } from '../../../../scripts/repo/lib/paths.mts'
+import { REPO_ROOT } from '../../../../scripts/lib/paths.mts'
 
 test('activating Node again through its managed launcher preserves the executable', () => {
   const directory = mkdtempSync(
@@ -43,21 +43,21 @@ test('failed configuration preflight preserves existing manager launchers', () =
   const directory = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-tool-failure-'))
   try {
     const files = [
-      'scripts/repo/setup/tools.mts',
-      'scripts/repo/setup/prerequisites.mts',
-      'scripts/repo/setup/mise.mts',
-      'scripts/repo/setup/firewall.mts',
-      'scripts/repo/setup/install.mts',
-      'scripts/repo/setup/download.mts',
-      'scripts/repo/setup/archive.mts',
-      'scripts/repo/node.mts',
-      'scripts/repo/external-tools.mts',
-      'scripts/repo/lib/paths.mts',
-      'scripts/repo/lib/run-node.mts',
-      'scripts/repo/lib/external-git-environment.mts',
-      'scripts/repo/lib/platform.mts',
-      'scripts/repo/lib/tool-process.mts',
-      'scripts/repo/lib/tool-worker.mts',
+      'scripts/setup/tools.mts',
+      'scripts/setup/prerequisites.mts',
+      'scripts/setup/mise.mts',
+      'scripts/setup/firewall.mts',
+      'scripts/setup/install.mts',
+      'scripts/setup/download.mts',
+      'scripts/setup/archive.mts',
+      'scripts/node.mts',
+      'scripts/external-tools.mts',
+      'scripts/lib/paths.mts',
+      'scripts/lib/run-node.mts',
+      'scripts/lib/external-git-environment.mts',
+      'scripts/lib/platform.mts',
+      'scripts/lib/tool-process.mts',
+      'scripts/lib/tool-worker.mts',
       '.config/node-interop.json',
       '.config/generated/external-tools.mts',
     ]
@@ -81,7 +81,7 @@ test('failed configuration preflight preserves existing manager launchers', () =
       [
         '--input-type=module',
         '--eval',
-        `import { setupTools } from './scripts/repo/setup/tools.mts'
+        `import { setupTools } from './scripts/setup/tools.mts'
 try {
   await setupTools()
 } catch (error) {

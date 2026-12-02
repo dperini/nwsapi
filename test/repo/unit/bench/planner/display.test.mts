@@ -5,7 +5,7 @@ import {
   bar,
   geomean,
   timeChange,
-} from '../../../../../scripts/repo/bench/planner/display.mts'
+} from '../../../../../scripts/bench/planner/display.mts'
 
 test('planner displays geometric time changes and safe normalized bars', () => {
   assert.equal(geomean([0.5, 2]), 1)

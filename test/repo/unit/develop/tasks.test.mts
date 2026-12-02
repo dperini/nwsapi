@@ -6,11 +6,11 @@ import {
   TASKS,
   menuTasks,
   taskDisplayCommand,
-} from '../../../../scripts/repo/develop/actions.mts'
-import { taskCommand } from '../../../../scripts/repo/develop/execute.mts'
-import { choosePlain } from '../../../../scripts/repo/develop/plain.mts'
-import { menuNavigation } from '../../../../scripts/repo/develop/run.mts'
-import { REPO_ROOT } from '../../../../scripts/repo/lib/paths.mts'
+} from '../../../../scripts/develop/actions.mts'
+import { taskCommand } from '../../../../scripts/develop/execute.mts'
+import { choosePlain } from '../../../../scripts/develop/plain.mts'
+import { menuNavigation } from '../../../../scripts/develop/run.mts'
+import { REPO_ROOT } from '../../../../scripts/lib/paths.mts'
 
 const manifest = JSON.parse(
   readFileSync(new URL('../../../../package.json', import.meta.url), 'utf8'),

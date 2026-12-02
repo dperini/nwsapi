@@ -4,8 +4,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { JSDOM } from 'jsdom'
 import { test } from 'vitest'
-import { decisionView } from '../../../../../scripts/repo/bench/planner/decision.mts'
-import type { Row } from '../../../../../scripts/repo/bench/planner/measure.mts'
+import { decisionView } from '../../../../../scripts/bench/planner/decision.mts'
+import type { Row } from '../../../../../scripts/bench/planner/measure.mts'
 
 test('decision comparison enforces matching held-out evidence before rendering options', () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-decision-'))

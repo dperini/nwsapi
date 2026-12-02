@@ -64,11 +64,11 @@ vi.mock('node:fs', async () => {
     },
   }
 })
-vi.mock('../../../../scripts/repo/bench/documents.mts', () => ({
+vi.mock('../../../../scripts/bench/documents.mts', () => ({
   components: () =>
     '<main id="root"><button data-testid="btn-150"></button><input data-testid="input"></main>',
 }))
-vi.mock('../../../../scripts/repo/bench/compare/timing.mts', () => ({
+vi.mock('../../../../scripts/bench/compare/timing.mts', () => ({
   compareTiming: state.compare,
 }))
 beforeEach(() => {
@@ -87,7 +87,7 @@ async function invoke(args: string[]) {
   const argv = process.argv
   process.argv = [argv[0]!, '/internal-attribute-reader.mts', ...args]
   try {
-    await import('../../../../scripts/repo/bench/internal-attribute-reader.mts')
+    await import('../../../../scripts/bench/internal-attribute-reader.mts')
   } finally {
     process.argv = argv
   }

@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import path from 'node:path'
-import { parseProfileArgs } from '../../../../../scripts/repo/bench/profile/options.mts'
+import { parseProfileArgs } from '../../../../../scripts/bench/profile/options.mts'
 
 test('profile options support named and positional forms', () => {
   const fallback = vi.fn(() => '/tmp/default.cpuprofile')

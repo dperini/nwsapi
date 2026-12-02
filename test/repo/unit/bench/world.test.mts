@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'vitest'
-import { REPO_ROOT } from '../../../../scripts/repo/lib/paths.mts'
-import { loadEngine, world } from '../../../../scripts/repo/bench/world.mts'
+import { REPO_ROOT } from '../../../../scripts/lib/paths.mts'
+import { loadEngine, world } from '../../../../scripts/bench/world.mts'
 
 test('benchmark worlds isolate document engines and invalidate live caches without changing nodes', () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-world-'))

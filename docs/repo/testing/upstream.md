@@ -15,7 +15,7 @@ The first install needs Git and network access. Linux may also need browser syst
 pnpm exec playwright install-deps chromium
 ```
 
-The shared [browser setup](../../../scripts/repo/browser.mts) follows the explicit executable approach used by `odai`. It downloads the pinned build with `@puppeteer/browsers` and caches it outside the checkout. WPT, browser regression tests, and browser benchmarks pass that executable to Playwright and verify its version before use. Run `pnpm run setup:browser` to restore a missing installation. Updating Playwright alone does not change this browser pin. `pnpm run update` discovers the current stable and beta channels from Google, pins beta, and installs it. See [browser discovery](browser.md).
+The shared [browser setup](../../../scripts/browser.mts) follows the explicit executable approach used by `odai`. It downloads the pinned build with `@puppeteer/browsers` and caches it outside the checkout. WPT, browser regression tests, and browser benchmarks pass that executable to Playwright and verify its version before use. Run `pnpm run setup:browser` to restore a missing installation. Updating Playwright alone does not change this browser pin. `pnpm run update` discovers the current stable and beta channels from Google, pins beta, and installs it. See [browser discovery](browser.md).
 
 The runner uses the pages in [the test manifest](../../../test/repo/e2e/upstream/manifest.mts).
 The selected manifest contains **190 pages**. It does not run the complete WPT project.
@@ -53,7 +53,7 @@ To regenerate the tracked summary after a complete run:
 
 ```sh
 PLAYWRIGHT_JSON_OUTPUT_NAME=/tmp/nwsapi-wpt.json pnpm run test:wpt --reporter=dot,json
-node scripts/repo/gen/wpt-summary.mts --input /tmp/nwsapi-wpt.json
+node scripts/gen/wpt-summary.mts --input /tmp/nwsapi-wpt.json
 pnpm exec oxfmt --config .config/oxfmt.json --write assets/repo/bench/wpt-summary.json
 ```
 

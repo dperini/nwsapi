@@ -8,7 +8,7 @@ import {
   TEST_BUDGET_MS,
   testBudget,
   runBudgeted,
-} from '../../../../scripts/repo/lib/test-budget.mts'
+} from '../../../../scripts/lib/test-budget.mts'
 
 const state = vi.hoisted(() => ({
   child: undefined as ChildProcess | undefined,

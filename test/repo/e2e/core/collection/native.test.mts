@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { chromium } from '@playwright/test'
 import { expect, test } from 'vitest'
-import { browserLaunchOptions } from '../../../../../scripts/repo/browser.mts'
+import { browserLaunchOptions } from '../../../../../scripts/browser.mts'
 
 test.skipIf(!process.env['NWSAPI_BROWSER'])(
   'native chain collections preserve identity after resizing, mutations, and document switches',

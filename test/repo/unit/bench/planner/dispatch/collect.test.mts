@@ -24,27 +24,23 @@ vi.mock('node:fs', () => ({
         : state.previous
       : 'build',
 }))
-vi.mock('../../../../../../scripts/repo/bench/footprint/shared.mts', () => ({
+vi.mock('../../../../../../scripts/bench/footprint/shared.mts', () => ({
   provenance: () => ({ jsdom: 'fixture' }),
   sha256: () => 'hash',
 }))
-vi.mock('../../../../../../scripts/repo/bench/planner/has/power.mts', () => ({
+vi.mock('../../../../../../scripts/bench/planner/has/power.mts', () => ({
   checkedPower: () => 'AC',
 }))
+vi.mock('../../../../../../scripts/bench/planner/has/variants.mts', () => ({
+  baselinePath: () => '/baseline',
+  variants: () => ['baseline', 'forward', 'inverse'],
+  instrumentedVariants: () => ['trace'],
+}))
+vi.mock('../../../../../../scripts/bench/planner/neural/export.mts', () => ({
+  exportDataset: state.exported,
+}))
 vi.mock(
-  '../../../../../../scripts/repo/bench/planner/has/variants.mts',
-  () => ({
-    baselinePath: () => '/baseline',
-    variants: () => ['baseline', 'forward', 'inverse'],
-    instrumentedVariants: () => ['trace'],
-  }),
-)
-vi.mock(
-  '../../../../../../scripts/repo/bench/planner/neural/export.mts',
-  () => ({ exportDataset: state.exported }),
-)
-vi.mock(
-  '../../../../../../scripts/repo/bench/planner/dispatch/fixtures.mts',
+  '../../../../../../scripts/bench/planner/dispatch/fixtures.mts',
   () => ({
     fixtures: () =>
       Array.from({ length: 9 }, (_, index) => ({
@@ -55,27 +51,23 @@ vi.mock(
   }),
 )
 vi.mock(
-  '../../../../../../scripts/repo/bench/planner/dispatch/expanded.mts',
+  '../../../../../../scripts/bench/planner/dispatch/expanded.mts',
   () => ({
     expandedFixtures: () => [{ id: 'expanded', family: 'validation' }],
   }),
 )
-vi.mock(
-  '../../../../../../scripts/repo/bench/planner/dispatch/crossed.mts',
-  () => ({ crossedFixtures: () => [{ id: 'crossed', family: 'evaluation' }] }),
-)
-vi.mock(
-  '../../../../../../scripts/repo/bench/planner/has/evidence.mts',
-  () => ({
-    browserEvidence: async (entries: Array<{ id: string }>) =>
-      entries.map(entry => ({ id: entry.id })),
-    jsdomEvidence: (entries: Array<{ id: string }>) => {
-      state.evidence(entries)
-      return entries.map(entry => ({ id: entry.id }))
-    },
-  }),
-)
-vi.mock('../../../../../../scripts/repo/bench/planner/measure.mts', () => ({
+vi.mock('../../../../../../scripts/bench/planner/dispatch/crossed.mts', () => ({
+  crossedFixtures: () => [{ id: 'crossed', family: 'evaluation' }],
+}))
+vi.mock('../../../../../../scripts/bench/planner/has/evidence.mts', () => ({
+  browserEvidence: async (entries: Array<{ id: string }>) =>
+    entries.map(entry => ({ id: entry.id })),
+  jsdomEvidence: (entries: Array<{ id: string }>) => {
+    state.evidence(entries)
+    return entries.map(entry => ({ id: entry.id }))
+  },
+}))
+vi.mock('../../../../../../scripts/bench/planner/measure.mts', () => ({
   settings: state.settings,
   measureBrowser: async (entries: Array<{ id: string }>) => ({
     version: 'fixture',
@@ -84,7 +76,7 @@ vi.mock('../../../../../../scripts/repo/bench/planner/measure.mts', () => ({
   measureJsdom: async (entries: Array<{ id: string }>) => entries,
 }))
 async function load() {
-  return import('../../../../../../scripts/repo/bench/planner/dispatch/collect.mts')
+  return import('../../../../../../scripts/bench/planner/dispatch/collect.mts')
 }
 
 test('collection records fixture splits, attaches route evidence and resumes only unchanged inputs', async () => {

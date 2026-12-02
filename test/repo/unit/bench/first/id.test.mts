@@ -22,7 +22,7 @@ vi.mock('node:module', () => ({
     },
   }),
 }))
-vi.mock('../../../../../scripts/repo/bench/timing.mts', () => ({
+vi.mock('../../../../../scripts/bench/timing.mts', () => ({
   median: (values: number[]) =>
     values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)],
 }))
@@ -61,7 +61,7 @@ async function invoke(args: string[]) {
   const argv = process.argv
   process.argv = [argv[0]!, '/first/id.mts', ...args]
   try {
-    await import('../../../../../scripts/repo/bench/first/id.mts')
+    await import('../../../../../scripts/bench/first/id.mts')
   } finally {
     process.argv = argv
   }

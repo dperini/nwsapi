@@ -7,7 +7,7 @@ import {
   EFFECTS,
   VISITORS,
   startWizardMascot,
-} from '../../../../scripts/repo/develop/mascot.mts'
+} from '../../../../scripts/develop/mascot.mts'
 beforeEach(() => vi.stubEnv('NWSAPI_WIZARD_ANIMATIONS', '1'))
 afterEach(() => {
   vi.useRealTimers()

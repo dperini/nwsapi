@@ -14,10 +14,10 @@ import { parse, stringify } from 'yaml'
 import {
   dependencyReadiness,
   taskReadiness,
-} from '../../../../scripts/repo/setup/readiness.mts'
+} from '../../../../scripts/setup/readiness.mts'
 
 const tools = vi.hoisted(() => ({ ready: true }))
-vi.mock('../../../../scripts/repo/setup/diagnostics.mts', () => ({
+vi.mock('../../../../scripts/setup/diagnostics.mts', () => ({
   managedReady: () => tools.ready,
   managedVersions: () => ({ node: '26.6.0', npm: '12.2.0', pnpm: '12.14.0' }),
 }))

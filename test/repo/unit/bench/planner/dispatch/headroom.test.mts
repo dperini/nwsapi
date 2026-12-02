@@ -10,8 +10,8 @@ import {
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'vitest'
-import { sha256 } from '../../../../../../scripts/repo/bench/footprint/shared.mts'
-import { audit } from '../../../../../../scripts/repo/bench/planner/dispatch/headroom.mts'
+import { sha256 } from '../../../../../../scripts/bench/footprint/shared.mts'
+import { audit } from '../../../../../../scripts/bench/planner/dispatch/headroom.mts'
 import { missingMainArguments } from '../../main-module.mts'
 
 interface HeadroomSummary {
@@ -147,9 +147,7 @@ test('headroom audits only supported development controls and rejects mismatched
       boundaries.results.chromium.supportedForwardOnly.changedCases,
       0,
     )
-    const script = path.resolve(
-      'scripts/repo/bench/planner/dispatch/headroom.mts',
-    )
+    const script = path.resolve('scripts/bench/planner/dispatch/headroom.mts')
     assert.equal(spawnSync(process.execPath, [script, '--help']).status, 0)
     assert.equal(spawnSync(process.execPath, [script]).status, 1)
     assert.equal(
@@ -164,7 +162,7 @@ test('headroom audits only supported development controls and rejects mismatched
     assert.throws(() => audit(directory, directory, output))
     await missingMainArguments(
       () =>
-        import('../../../../../../scripts/repo/bench/planner/dispatch/headroom.mts'),
+        import('../../../../../../scripts/bench/planner/dispatch/headroom.mts'),
       [[], [directory], [directory, directory]],
       '/planner/dispatch/headroom.mts',
     )

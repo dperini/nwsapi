@@ -9,8 +9,8 @@ import {
   cleanSoakExceptions,
   soakPolicy,
   syncNpmSoak,
-} from '../../../scripts/repo/soak.mts'
-import { updateDependencies } from '../../../scripts/repo/dependency/update.mts'
+} from '../../../scripts/soak.mts'
+import { updateDependencies } from '../../../scripts/dependency/update.mts'
 
 const workspace =
   '# policy\nminimumReleaseAge: 1440\ncatalog:\n  example: 1.0.0\n'
@@ -22,8 +22,8 @@ afterEach(() => {
     rmSync(directory, { recursive: true, force: true }),
   )
   directories.length = 0
-  vi.doUnmock('../../../scripts/repo/lib/paths.mts')
-  vi.doUnmock('../../../scripts/repo/lib/run-node.mts')
+  vi.doUnmock('../../../scripts/lib/paths.mts')
+  vi.doUnmock('../../../scripts/lib/run-node.mts')
   vi.doUnmock('yaml')
   vi.doUnmock('node:fs')
   vi.unstubAllGlobals()
@@ -36,19 +36,19 @@ async function localModule(main = false) {
   const workspacePath = path.join(root, 'pnpm-workspace.yaml')
   writeFileSync(workspacePath, workspace)
   writeFileSync(path.join(root, '.npmrc'), 'min-release-age=1\n')
-  vi.doMock('../../../scripts/repo/lib/paths.mts', async original => ({
+  vi.doMock('../../../scripts/lib/paths.mts', async original => ({
     ...(await original<object>()),
     REPO_ROOT: root,
     WORKSPACE_PATH: workspacePath,
   }))
-  vi.doMock('../../../scripts/repo/lib/run-node.mts', () => ({
+  vi.doMock('../../../scripts/lib/run-node.mts', () => ({
     isMainModule: (url: string) => main && url.endsWith('/soak.mts'),
   }))
   vi.resetModules()
   return {
     root,
     workspacePath,
-    load: () => import('../../../scripts/repo/soak.mts'),
+    load: () => import('../../../scripts/soak.mts'),
   }
 }
 
@@ -126,7 +126,7 @@ test.each([
     }
   })
   vi.resetModules()
-  const module = await import('../../../scripts/repo/soak.mts')
+  const module = await import('../../../scripts/soak.mts')
   if (mode === 'collection-comment') {
     expect(module.cleanSoakExceptions(input, fresh)).toBe(input)
   } else {

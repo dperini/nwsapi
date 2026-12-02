@@ -1,12 +1,12 @@
 import { expect, test } from 'vitest'
-import { replaceCacheLimit } from '../../../scripts/repo/bench/cache-source.mts'
+import { replaceCacheLimit } from '../../../scripts/bench/cache-source.mts'
 import {
   compare,
   median,
   measure,
   sampleFresh,
-} from '../../../scripts/repo/bench/timing.mts'
-import { world } from '../../../scripts/repo/bench/world.mts'
+} from '../../../scripts/bench/timing.mts'
+import { world } from '../../../scripts/bench/world.mts'
 
 test('empty benchmark inputs fail before producing invalid timing results', async () => {
   expect(() => median([])).toThrow(RangeError)

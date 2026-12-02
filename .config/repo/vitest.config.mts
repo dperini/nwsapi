@@ -1,7 +1,7 @@
 import { availableParallelism } from 'node:os'
 import { defineConfig } from 'vitest/config'
 import { fileURLToPath } from 'node:url'
-import { isAgent } from '../../scripts/repo/lib/is-agent.mts'
+import { isAgent } from '../../scripts/lib/is-agent.mts'
 
 process.env['TZ'] ??= 'UTC'
 
@@ -19,6 +19,7 @@ export default defineConfig({
         }
       : {}),
     watch: process.argv.includes('--watch'),
+    bail: process.env['CI'] ? 1 : 0,
     include: [
       process.env['NWSAPI_TEST_TIER'] === 'unit'
         ? 'test/repo/unit/**/*.test.mts'
@@ -30,7 +31,7 @@ export default defineConfig({
     setupFiles: ['.config/repo/vitest/network/setup.mts'],
     forceRerunTriggers: [
       '../../src/**/*.mts',
-      '../../scripts/repo/build/run.mts',
+      '../../scripts/build/run.mts',
       '../**',
     ].map(path => fileURLToPath(new URL(path, import.meta.url))),
     environment: 'node',

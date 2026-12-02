@@ -3,9 +3,9 @@ import os from 'node:os'
 import path from 'node:path'
 import manifest from '../../../../package.json' with { type: 'json' }
 import { afterEach, expect, test, vi } from 'vitest'
-import { runJsdomCommand } from '../../../../scripts/repo/cli/jsdom.mts'
-import { installWithExecutor } from '../../../../scripts/repo/cli/jsdom/manager.mts'
-import type { PackageCommandExecutor } from '../../../../scripts/repo/cli/jsdom/manager.mts'
+import { runJsdomCommand } from '../../../../scripts/cli/jsdom.mts'
+import { installWithExecutor } from '../../../../scripts/cli/jsdom/manager.mts'
+import type { PackageCommandExecutor } from '../../../../scripts/cli/jsdom/manager.mts'
 
 type TestPackage = Record<string, unknown> & {
   dependencies?: Record<string, string>

@@ -1,5 +1,5 @@
-import type * as CompileModule from '../../../scripts/repo/compile.mts'
-import type * as CliModule from '../../../scripts/repo/cli.mts'
+import type * as CompileModule from '../../../scripts/compile.mts'
+import type * as CliModule from '../../../scripts/cli.mts'
 import { spawnSync } from 'node:child_process'
 import { expect, test } from 'vitest'
 import { createRequire } from 'node:module'
@@ -20,8 +20,8 @@ import { parse } from 'acorn'
 // dependency graph through the test runner merely to inspect generated text.
 const require = createRequire(import.meta.url)
 const { inspectSelector } =
-  require('../../../scripts/repo/compile.mts') as typeof CompileModule
-const { runCli } = require('../../../scripts/repo/cli.mts') as typeof CliModule
+  require('../../../scripts/compile.mts') as typeof CompileModule
+const { runCli } = require('../../../scripts/cli.mts') as typeof CliModule
 
 test('compiler inspection reports source, modes, helper bindings and identity selection', async () => {
   const inspect = async (selector: string, options = {}) =>

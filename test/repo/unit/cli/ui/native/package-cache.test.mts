@@ -12,8 +12,8 @@ import {
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test, vi } from 'vitest'
-import { nativeNoticeNames } from '../../../../../../scripts/repo/cli/ui/asset-manifest.mts'
-import { cachedNativePackage } from '../../../../../../scripts/repo/cli/ui/native/package-cache.mts'
+import { nativeNoticeNames } from '../../../../../../scripts/cli/ui/asset-manifest.mts'
+import { cachedNativePackage } from '../../../../../../scripts/cli/ui/native/package-cache.mts'
 
 function nativePackageFixture() {
   const bytes = Buffer.from('authenticated native package archive')

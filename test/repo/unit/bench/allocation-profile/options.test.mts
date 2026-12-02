@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { resolveSamplingInterval } from '../../../../../scripts/repo/bench/allocation-profile/options.mts'
+import { resolveSamplingInterval } from '../../../../../scripts/bench/allocation-profile/options.mts'
 
 test('allocation interval has a byte default and preserves its alias', () => {
   expect(resolveSamplingInterval()).toBe(512)

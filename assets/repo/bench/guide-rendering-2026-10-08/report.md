@@ -31,7 +31,7 @@ See [browser-checks.json](browser-checks.json). Both page types were checked at 
 
 ## Commands
 
-Build with `pnpm run guide:build`. Audit each URL with `npx lighthouse <url> --chrome-flags='--headless' --output=json --output-path=<report> --quiet`, adding `--preset=desktop` for desktop. Regenerate this table with `node scripts/repo/bench/guide/report.mts`.
+Build with `pnpm run guide:build`. Audit each URL with `npx lighthouse <url> --chrome-flags='--headless' --output=json --output-path=<report> --quiet`, adding `--preset=desktop` for desktop. Regenerate this table with `node scripts/bench/guide/report.mts`.
 
 ## Further opportunities
 

@@ -12,7 +12,7 @@ A `-stable` alias gives tooling an independent installed implementation. Updatin
 
 ## Restore or refresh the shared payload
 
-Use the tracked `scripts/repo/bootstrap/shared.mjs` entry point. Some members expose it through `pnpm run sync-shared`; check the package scripts first. Read the bootstrap's help for the supported source and refresh options.
+Use the tracked `scripts/bootstrap/shared.mjs` entry point. Some members expose it through `pnpm run sync-shared`; check the package scripts first. Read the bootstrap's help for the supported source and refresh options.
 
 Restoring the selected payload repairs missing shared files. Adopting a different payload version changes the tooling used by the member. Review that change separately from product dependency updates.
 

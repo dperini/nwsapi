@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { cleanPlan, describeClean, main } from '../../../scripts/repo/clean.mts'
+import { cleanPlan, describeClean, main } from '../../../scripts/clean.mts'
 
 test('clean plans name affected paths for each scope', () => {
   expect(cleanPlan('dependencies', '/checkout').changes).toEqual([

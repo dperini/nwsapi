@@ -135,7 +135,7 @@ selection and verifies that a DOM mutation changes the next query result.
 Run the AC measurement with:
 
 ```sh
-NWSAPI_REQUIRE_AC=1 node scripts/repo/run.mts scripts/repo/bench/planner/dispatch/runtime/cold.mts assets/repo/bench/planner-runtime-cold-2026-10-05-r3.json assets/repo/bench/planner-runtime-cold-2026-10-05-r3.baseline.cjs.gz
+NWSAPI_REQUIRE_AC=1 node scripts/run.mts scripts/bench/planner/dispatch/runtime/cold.mts assets/repo/bench/planner-runtime-cold-2026-10-05-r3.json assets/repo/bench/planner-runtime-cold-2026-10-05-r3.baseline.cjs.gz
 ```
 
 The JSON and compressed source bundles in `assets/repo/bench/planner-runtime-cold-2026-10-05-r3.json` record this pass. The cold benchmark is diagnostic and should not be read as a general speedup claim.

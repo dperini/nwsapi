@@ -7,8 +7,8 @@ import {
   measureLifecycle,
   measureLifecycleRound,
   runLifecycleQuery,
-} from '../../../../../../scripts/repo/bench/survey/lifecycle/measure.mts'
-import type { LifecycleWorld } from '../../../../../../scripts/repo/bench/survey/lifecycle/measure.mts'
+} from '../../../../../../scripts/bench/survey/lifecycle/measure.mts'
+import type { LifecycleWorld } from '../../../../../../scripts/bench/survey/lifecycle/measure.mts'
 
 const timing = {
   rounds: 3,

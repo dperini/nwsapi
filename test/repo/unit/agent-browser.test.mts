@@ -8,16 +8,16 @@ const state = vi.hoisted(() => ({
   launch: vi.fn(),
 }))
 vi.mock('@playwright/test', () => ({ chromium: { launch: state.launch } }))
-vi.mock('../../../scripts/repo/browser.mts', () => ({
+vi.mock('../../../scripts/browser.mts', () => ({
   browserLaunchOptions: () => ({ executablePath: '/chrome' }),
 }))
-vi.mock('../../../scripts/repo/lib/agent-browser.mts', () => ({
+vi.mock('../../../scripts/lib/agent-browser.mts', () => ({
   brandAgentBrowser: state.brand,
 }))
-vi.mock('../../../scripts/repo/lib/run-node.mts', () => ({
+vi.mock('../../../scripts/lib/run-node.mts', () => ({
   isMainModule: () => state.main,
 }))
-import { agentBrowserUrl, main } from '../../../scripts/repo/agent-browser.mts'
+import { agentBrowserUrl, main } from '../../../scripts/agent-browser.mts'
 
 test('the agent browser accepts web URLs and rejects executable or local-file schemes', () => {
   expect(agentBrowserUrl([])).toBe('http://127.0.0.1:8765/')
@@ -54,7 +54,7 @@ test('help and direct invocation use the same command entry', async () => {
     await main(['-h'])
     state.main = true
     vi.resetModules()
-    await import('../../../scripts/repo/agent-browser.mts')
+    await import('../../../scripts/agent-browser.mts')
     expect(log).toHaveBeenCalledTimes(3)
   } finally {
     state.main = false

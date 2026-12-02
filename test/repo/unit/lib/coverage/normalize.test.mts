@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import {
   coverageLocationKey,
   normalizeCoverageLocations,
-} from '../../../../../scripts/repo/lib/coverage/normalize.mts'
+} from '../../../../../scripts/lib/coverage/normalize.mts'
 
 test('coverage identity sorts object keys while preserving array execution order', () => {
   const location = {

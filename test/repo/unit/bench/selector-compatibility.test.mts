@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { JSDOM } from 'jsdom'
 import type * as NodeFs from 'node:fs'
 import path from 'node:path'
-import { toForwardSlashes } from '../../../../scripts/repo/lib/paths.mts'
+import { toForwardSlashes } from '../../../../scripts/lib/paths.mts'
 const state = vi.hoisted(() => ({
   write: vi.fn(),
   close: vi.fn(),
@@ -17,7 +17,7 @@ const state = vi.hoisted(() => ({
   aliases: [] as unknown[],
   route: vi.fn(),
 }))
-vi.mock('../../../../scripts/repo/browser.mts', () => ({
+vi.mock('../../../../scripts/browser.mts', () => ({
   CHROME_VERSION: '154.0',
   browserLaunchOptions: () => ({}),
 }))
@@ -236,7 +236,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 async function run() {
-  await import('../../../../scripts/repo/bench/selector-compatibility.mts')
+  await import('../../../../scripts/bench/selector-compatibility.mts')
 }
 test.each([false, true])(
   'executes real document shadow XML and API probes wrapped %s',

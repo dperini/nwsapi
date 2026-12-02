@@ -15,7 +15,7 @@ import { test } from 'vitest'
 test('atlas command regenerates portable charts, searchable HTML and the exact input report', () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-atlas-run-'))
   const input = path.join(directory, 'results.json')
-  const script = path.resolve('scripts/repo/bench/atlas/run.mts')
+  const script = path.resolve('scripts/bench/atlas/run.mts')
   const metadata = {
     engines: [{ name: 'nwsapi' }, { name: 'other' }],
     rounds: 3,

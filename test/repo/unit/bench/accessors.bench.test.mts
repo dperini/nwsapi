@@ -6,7 +6,7 @@ const state = vi.hoisted(() => ({
   windows: [] as Array<{ close: () => void }>,
 }))
 let exit: MockInstance
-vi.mock('../../../../scripts/repo/bench/documents.mts', () => ({
+vi.mock('../../../../scripts/bench/documents.mts', () => ({
   DOCUMENTS: {
     documentation: {
       html: () =>
@@ -15,10 +15,10 @@ vi.mock('../../../../scripts/repo/bench/documents.mts', () => ({
     },
   },
 }))
-vi.mock('../../../../scripts/repo/bench/timing.mts', () => ({
+vi.mock('../../../../scripts/bench/timing.mts', () => ({
   compare: state.compare,
 }))
-vi.mock('../../../../scripts/repo/bench/world.mts', () => ({
+vi.mock('../../../../scripts/bench/world.mts', () => ({
   world: (html: string) => {
     const dom = new JSDOM(html)
     state.windows.push(dom.window)
@@ -53,7 +53,7 @@ async function invoke(args: string[]) {
   const argv = process.argv
   process.argv = [argv[0]!, '/accessors.bench.mts', ...args]
   try {
-    return await import('../../../../scripts/repo/bench/accessors.bench.mts')
+    return await import('../../../../scripts/bench/accessors.bench.mts')
   } finally {
     process.argv = argv
   }

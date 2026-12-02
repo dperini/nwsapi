@@ -15,7 +15,7 @@ import { test } from 'vitest'
 import {
   exactManagerVersionCommand,
   stageCommands,
-} from '../../../../../scripts/repo/test/onboarding/environment.mts'
+} from '../../../../../scripts/test/onboarding/environment.mts'
 
 test('exact manager version command handles JavaScript launchers and native binaries', () => {
   const node = '/tools/node'

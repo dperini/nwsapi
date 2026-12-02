@@ -13,15 +13,15 @@ import {
 } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { REPO_ROOT, TSRS_CLI_PATH } from '../../../scripts/repo/lib/paths.mts'
-import { localCiInvocation } from '../../../scripts/repo/ci/local/run.mts'
+import { REPO_ROOT, TSRS_CLI_PATH } from '../../../scripts/lib/paths.mts'
+import { localCiInvocation } from '../../../scripts/ci/local/run.mts'
 
 test('local CI selects the workflow explicitly on feature branches', () => {
   const pkg = JSON.parse(
     readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'),
   )
   const entrypoint = pkg.scripts['ci:local'].split(' ').at(-1)
-  expect(entrypoint).toBe('scripts/repo/ci/local/run.mts')
+  expect(entrypoint).toBe('scripts/ci/local/run.mts')
   expect(entrypoint).toBeDefined()
   expect(existsSync(path.join(REPO_ROOT, entrypoint!))).toBe(true)
   const args = localCiInvocation().args
@@ -94,7 +94,7 @@ test('type checks pass without build outputs or an incremental cache', () => {
 })
 
 test('lint checks pass without build outputs or an incremental cache', () => {
-  const lint = spawnSync(process.execPath, ['scripts/repo/lint.mts'], {
+  const lint = spawnSync(process.execPath, ['scripts/lint.mts'], {
     cwd: root,
     encoding: 'utf8',
   })

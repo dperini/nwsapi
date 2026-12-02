@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import { compareTiming } from '../../../../../scripts/repo/bench/compare/timing.mts'
+import { compareTiming } from '../../../../../scripts/bench/compare/timing.mts'
 
 test('mitata comparisons record per-query samples and propagate query errors', async () => {
   let calls = 0

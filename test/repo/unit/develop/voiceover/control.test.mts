@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import {
   controlVoiceOver,
   voiceOverState,
-} from '../../../../../scripts/repo/develop/voiceover/control.mts'
+} from '../../../../../scripts/develop/voiceover/control.mts'
 
 const hostCommand = vi.hoisted(() =>
   vi.fn(() => {

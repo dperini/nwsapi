@@ -1,4 +1,4 @@
-import { browserLaunchOptions } from '../../../scripts/repo/browser.mts'
+import { browserLaunchOptions } from '../../../scripts/browser.mts'
 import type * as Jsdom from 'jsdom'
 import type * as NwsapiModule from '../../../dist/nwsapi.js'
 import type * as Playwright from '@playwright/test'

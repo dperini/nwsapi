@@ -6,7 +6,7 @@ vi.mock('node:fs', () => ({ readFileSync: state.read }))
 import {
   probeSource,
   variants,
-} from '../../../../../scripts/repo/bench/planner/variants.mts'
+} from '../../../../../scripts/bench/planner/variants.mts'
 const marker =
   "count > 0 && count * 3 > context.getElementsByTagName('*').length"
 const source = `module.exports=function(count,total,arity){const context={getElementsByTagName:()=>({length:total})},collections=Array(arity);return ${marker};}`

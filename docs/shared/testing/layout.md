@@ -1,6 +1,6 @@
 # Test layout
 
-Keep tests owned by the repository under `test/repo/`. Repository distributes shared runners under `scripts/shared/` and shared setup and helpers under `test/shared/`. A test of shared tooling still belongs to the repository that owns the test. The [test ownership rules](../agents.md/test-layout.md) define this boundary.
+Keep tests owned by the repository under `test/repo/`. Repository distributes shared runners under `scripts/` and shared setup and helpers under `test/shared/`. A test of shared tooling still belongs to the repository that owns the test. The [test ownership rules](../agents.md/test-layout.md) define this boundary.
 
 ## Choose a directory
 

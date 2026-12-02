@@ -36,20 +36,19 @@ vi.mock('node:fs', () => ({
   readFileSync: (file: string) =>
     file.endsWith('.gz') ? gzipSync('build') : Buffer.from('build'),
 }))
-vi.mock('../../../../../../../scripts/repo/bench/footprint/shared.mts', () => ({
+vi.mock('../../../../../../../scripts/bench/footprint/shared.mts', () => ({
   provenance: () => ({ jsdom: 'fixture' }),
   sha256: (value: string) => value.length,
 }))
+vi.mock('../../../../../../../scripts/bench/planner/has/power.mts', () => ({
+  checkedPower: () => 'AC',
+}))
 vi.mock(
-  '../../../../../../../scripts/repo/bench/planner/has/power.mts',
-  () => ({ checkedPower: () => 'AC' }),
-)
-vi.mock(
-  '../../../../../../../scripts/repo/bench/planner/has/instrument.mts',
+  '../../../../../../../scripts/bench/planner/has/instrument.mts',
   () => ({ routeBundle: (source: string) => source }),
 )
 vi.mock(
-  '../../../../../../../scripts/repo/bench/planner/dispatch/crossed.mts',
+  '../../../../../../../scripts/bench/planner/dispatch/crossed.mts',
   () => ({
     crossedFixtures: () => [
       { id: 'older', plannerFeatures: [0, 0, 0] },
@@ -62,14 +61,14 @@ vi.mock(
   }),
 )
 vi.mock(
-  '../../../../../../../scripts/repo/bench/planner/dispatch/diagnostic.mts',
+  '../../../../../../../scripts/bench/planner/dispatch/diagnostic.mts',
   () => ({
     diagnosticFixtures: () => [
       { id: 'diagnostic-one', plannerFeatures: [0, 0, 0] },
     ],
   }),
 )
-vi.mock('../../../../../../../scripts/repo/bench/planner/measure.mts', () => {
+vi.mock('../../../../../../../scripts/bench/planner/measure.mts', () => {
   const measure = async (entries: Array<{ id: string }>) =>
     entries.map(entry => ({
       id: entry.id,
@@ -87,51 +86,48 @@ vi.mock('../../../../../../../scripts/repo/bench/planner/measure.mts', () => {
     measureJsdom: measure,
   }
 })
-vi.mock(
-  '../../../../../../../scripts/repo/bench/planner/has/evidence.mts',
-  () => {
-    const evidence = (
-      entries: Array<{ id: string; plannerFeatures: number[] }>,
-      _sources: string[],
-      verify: (row: unknown) => void,
-    ) =>
-      entries.map((entry, probe) => {
-        const facts = {
-          eligible: true,
-          anchors: 32,
-          witnesses: probe === 2 ? 1 : 100,
-          denseInverse: false,
-          weakMapAvailable: true,
-        }
-        const original = probe === 2 ? 'inverse' : 'forward'
-        const route =
-          original === 'forward' && entry.plannerFeatures[2] && state.choose
-            ? 'inverse'
-            : original
-        const row = {
-          id: entry.id,
-          traces: [0, 1, 2, 3].map(index => ({
-            facts: state.missing ? undefined : facts,
-            route:
-              state.mismatch && index === 3
-                ? 'bad'
-                : index >= 2
-                  ? route
-                  : original,
-          })),
-        }
-        verify(row)
-        return row
-      })
-    return {
-      browserEvidence: async (...args: Parameters<typeof evidence>) =>
-        evidence(...args),
-      jsdomEvidence: evidence,
-    }
-  },
-)
+vi.mock('../../../../../../../scripts/bench/planner/has/evidence.mts', () => {
+  const evidence = (
+    entries: Array<{ id: string; plannerFeatures: number[] }>,
+    _sources: string[],
+    verify: (row: unknown) => void,
+  ) =>
+    entries.map((entry, probe) => {
+      const facts = {
+        eligible: true,
+        anchors: 32,
+        witnesses: probe === 2 ? 1 : 100,
+        denseInverse: false,
+        weakMapAvailable: true,
+      }
+      const original = probe === 2 ? 'inverse' : 'forward'
+      const route =
+        original === 'forward' && entry.plannerFeatures[2] && state.choose
+          ? 'inverse'
+          : original
+      const row = {
+        id: entry.id,
+        traces: [0, 1, 2, 3].map(index => ({
+          facts: state.missing ? undefined : facts,
+          route:
+            state.mismatch && index === 3
+              ? 'bad'
+              : index >= 2
+                ? route
+                : original,
+        })),
+      }
+      verify(row)
+      return row
+    })
+  return {
+    browserEvidence: async (...args: Parameters<typeof evidence>) =>
+      evidence(...args),
+    jsdomEvidence: evidence,
+  }
+})
 async function load() {
-  return import('../../../../../../../scripts/repo/bench/planner/dispatch/runtime/run.mts')
+  return import('../../../../../../../scripts/bench/planner/dispatch/runtime/run.mts')
 }
 for (const host of ['chromium', 'jsdom']) {
   vi.doMock(

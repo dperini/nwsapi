@@ -118,7 +118,7 @@ order and 24ms rounds when an initial result justifies confirmation.
 Generate the current report entirely from recorded inputs:
 
 ```sh
-node scripts/repo/run.mts scripts/repo/bench/planner/adaptive/report.mts \
+node scripts/run.mts scripts/bench/planner/adaptive/report.mts \
   assets/repo/bench/planner-adaptive-2026-10-05-r1 \
   assets/repo/bench/planner-scalar-2026-10-05-r1 \
   assets/repo/bench/planner-neural-2026-10-05-r1 \

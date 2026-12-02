@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vitest'
 
-import { readCompletedFiles } from '../../../../../../scripts/shared/test/budget/balance/input.mts'
+import { readCompletedFiles } from '../../../../../../scripts/test/budget/balance/input.mts'
 import {
   planRecoveryShards,
   verifyShardInventory,
-} from '../../../../../../scripts/shared/test/budget/balance/plan.mts'
+} from '../../../../../../scripts/test/budget/balance/plan.mts'
 
 function report() {
   return {

@@ -94,9 +94,9 @@ also need the existing rule in a production implementation.
 Run from the repository root after building:
 
 ```sh
-node scripts/repo/run.mts scripts/repo/bench/planner/run.mts collect assets/repo/bench/planner-2026-10-03
-node scripts/repo/run.mts scripts/repo/bench/planner/run.mts evaluate assets/repo/bench/planner-2026-10-03
-node scripts/repo/run.mts scripts/repo/bench/planner/report.mts assets/repo/bench/planner-2026-10-03 assets/repo/bench/survey-2026-10-03/planner.html
+node scripts/run.mts scripts/bench/planner/run.mts collect assets/repo/bench/planner-2026-10-03
+node scripts/run.mts scripts/bench/planner/run.mts evaluate assets/repo/bench/planner-2026-10-03
+node scripts/run.mts scripts/bench/planner/report.mts assets/repo/bench/planner-2026-10-03 assets/repo/bench/survey-2026-10-03/planner.html
 ```
 
 Collection compares the current rule, forced merge, and forced broad routes.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import { review } from '../../../../scripts/repo/review/run.mts'
+import { review } from '../../../../scripts/review/run.mts'
 import path from 'node:path'
 
 test('unit review failure stops at the first failing check and offers a unit retry', () => {

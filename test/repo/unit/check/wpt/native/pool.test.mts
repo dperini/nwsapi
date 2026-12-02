@@ -1,22 +1,22 @@
-import { nativeBrowserArgs } from '../../../../../../scripts/repo/check/wpt/native/browser.mts'
-import { missingNativeCandidates } from '../../../../../../scripts/repo/check/wpt/native/run.mts'
+import { nativeBrowserArgs } from '../../../../../../scripts/check/wpt/native/browser.mts'
+import { missingNativeCandidates } from '../../../../../../scripts/check/wpt/native/run.mts'
 import { expect, test, vi } from 'vitest'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { CHROME_VERSION } from '../../../../../../scripts/repo/browser.mts'
-import type * as NodeRunner from '../../../../../../scripts/repo/lib/run-node.mts'
+import { CHROME_VERSION } from '../../../../../../scripts/browser.mts'
+import type * as NodeRunner from '../../../../../../scripts/lib/run-node.mts'
 import {
   passingUniverse,
   narrowUniverse,
   nativePins,
   type NativePlan,
   type NativeReport,
-} from '../../../../../../scripts/repo/check/wpt/native/pool.mts'
+} from '../../../../../../scripts/check/wpt/native/pool.mts'
 import {
   classifyScript,
   manifestSources,
-} from '../../../../../../scripts/repo/check/wpt/native/scope.mts'
+} from '../../../../../../scripts/check/wpt/native/scope.mts'
 
 const state = vi.hoisted(() => ({
   revision: 'a'.repeat(40),
@@ -28,14 +28,10 @@ vi.mock('node:child_process', () => ({
     args.includes('config') ? state.revision : state.checkout,
   ),
 }))
-vi.mock(
-  '../../../../../../scripts/repo/lib/run-node.mts',
-  async importOriginal => ({
-    ...(await importOriginal<typeof NodeRunner>()),
-    isMainModule: (url: string) =>
-      state.main && url.endsWith('/native/pool.mts'),
-  }),
-)
+vi.mock('../../../../../../scripts/lib/run-node.mts', async importOriginal => ({
+  ...(await importOriginal<typeof NodeRunner>()),
+  isMainModule: (url: string) => state.main && url.endsWith('/native/pool.mts'),
+}))
 
 const pins = { browser: CHROME_VERSION, revision: 'a'.repeat(40) }
 const plan: NativePlan = {
@@ -203,7 +199,7 @@ test('pool CLI validates inputs, publishes digests and applies optional selector
       process.argv = ['node', 'pool.mts', ...invalid[i]!]
       vi.resetModules()
       await expect(
-        import('../../../../../../scripts/repo/check/wpt/native/pool.mts'),
+        import('../../../../../../scripts/check/wpt/native/pool.mts'),
       ).rejects.toThrow()
     }
     const options = [
@@ -216,11 +212,11 @@ test('pool CLI validates inputs, publishes digests and applies optional selector
     ]
     process.argv = ['node', 'pool.mts', ...options]
     vi.resetModules()
-    await import('../../../../../../scripts/repo/check/wpt/native/pool.mts')
+    await import('../../../../../../scripts/check/wpt/native/pool.mts')
     expect(JSON.parse(readFileSync(output, 'utf8')).cases).toHaveLength(2)
     process.argv = ['node', 'pool.mts', ...options, '--review', reviewFile]
     vi.resetModules()
-    await import('../../../../../../scripts/repo/check/wpt/native/pool.mts')
+    await import('../../../../../../scripts/check/wpt/native/pool.mts')
     const reviewed = JSON.parse(readFileSync(output, 'utf8'))
     expect(reviewed.cases).toHaveLength(1)
     expect(
@@ -347,7 +343,7 @@ test('native launcher removes merged feature overrides and keeps transport flags
 
 test('discovery reads selector metadata and script dependencies before browser qualification', async () => {
   const { discoveryMetadata } =
-    await import('../../../../../../scripts/repo/check/wpt/native/discovery.mts')
+    await import('../../../../../../scripts/check/wpt/native/discovery.mts')
   const result = discoveryMetadata(
     `<link rel="help" href="https://drafts.csswg.org/selectors-4/#relational"><script src="helper.js"></script>`,
     'case.html',

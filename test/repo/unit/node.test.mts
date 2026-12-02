@@ -3,7 +3,7 @@ import {
   main,
   nodeInteropVersions,
   nodeSetupPlan,
-} from '../../../scripts/repo/node.mts'
+} from '../../../scripts/node.mts'
 
 test('Node interoperability plans exact version installs under the managed runtime root', () => {
   expect(nodeInteropVersions(['26.12.1'])).toEqual(['26.12.1'])

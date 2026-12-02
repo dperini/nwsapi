@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { main } from '../../../../scripts/repo/setup/node-preflight.mts'
+import { main } from '../../../../scripts/setup/node-preflight.mts'
 
 test('the install preflight rejects unpatched Node and permits fixed releases', () => {
   const log = vi.fn()

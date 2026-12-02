@@ -1,9 +1,9 @@
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { RELEASE } from '../../../scripts/repo/release/config.mts'
-import { integrity } from '../../../scripts/repo/release/artifact.mts'
-import type { CommandRunner } from '../../../scripts/repo/lib/command.mts'
+import { RELEASE } from '../../../scripts/release/config.mts'
+import { integrity } from '../../../scripts/release/artifact.mts'
+import type { CommandRunner } from '../../../scripts/lib/command.mts'
 
 export const VERSION = '3.0.0-prerelease.1'
 export const COMMIT = 'a'.repeat(40)

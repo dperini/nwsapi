@@ -20,7 +20,7 @@ import {
   supportSelector,
   webkitEdit,
   walkAst,
-} from '../../../../../../scripts/repo/check/wpt/source/inspect.mts'
+} from '../../../../../../scripts/check/wpt/source/inspect.mts'
 
 const statement = (source: string) =>
   parse(source, { ecmaVersion: 'latest' }).body[0]!

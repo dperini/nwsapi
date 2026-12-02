@@ -216,18 +216,18 @@ Use the pinned Node, Python, and PyTorch tools from the repository. Output
 directories must be new so existing measurements stay intact.
 
 ```sh
-PATH="$PWD/.cache/bin:$PATH" NWSAPI_REQUIRE_AC=1 node scripts/repo/run.mts \
-  scripts/repo/bench/planner/dispatch/collect.mts \
+PATH="$PWD/.cache/bin:$PATH" NWSAPI_REQUIRE_AC=1 node scripts/run.mts \
+  scripts/bench/planner/dispatch/collect.mts \
   assets/repo/bench/planner-dispatch-expanded-2026-10-05-r1 expanded
 
 PATH="$PWD/.cache/bin:$PATH" .cache/bin/uv run \
   --project .config/model-training --locked python \
-  scripts/repo/pytorch/dispatch_train.py \
+  scripts/pytorch/dispatch_train.py \
   --input assets/repo/bench/planner-dispatch-expanded-2026-10-05-r1 \
   --output assets/repo/bench/planner-dispatch-expanded-model-2026-10-05-r2
 
-PATH="$PWD/.cache/bin:$PATH" NWSAPI_REQUIRE_AC=1 node scripts/repo/run.mts \
-  scripts/repo/bench/planner/dispatch/confirm.mts \
+PATH="$PWD/.cache/bin:$PATH" NWSAPI_REQUIRE_AC=1 node scripts/run.mts \
+  scripts/bench/planner/dispatch/confirm.mts \
   assets/repo/bench/planner-dispatch-expanded-2026-10-05-r1 \
   assets/repo/bench/planner-dispatch-expanded-model-2026-10-05-r2 \
   assets/repo/bench/planner-dispatch-expanded-integrated-2026-10-05-r2 repeat

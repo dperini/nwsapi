@@ -12,8 +12,8 @@ vi.mock('rolldown', () => ({ rolldown: bundle.build }))
 import {
   nativePage,
   nativeSources,
-} from '../../../../../scripts/repo/bench/native/host.mts'
-import type { NativeGlobals } from '../../../../../scripts/repo/bench/native/host.mts'
+} from '../../../../../scripts/bench/native/host.mts'
+import type { NativeGlobals } from '../../../../../scripts/bench/native/host.mts'
 
 afterEach(() => {
   vi.unstubAllGlobals()

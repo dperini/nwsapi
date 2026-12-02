@@ -3,8 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, test, vi } from 'vitest'
-import type * as RunNode from '../../../../scripts/repo/lib/run-node.mts'
-import { normalizePath } from '../../../../scripts/repo/lib/paths.mts'
+import type * as RunNode from '../../../../scripts/lib/run-node.mts'
+import { normalizePath } from '../../../../scripts/lib/paths.mts'
 
 const bundler = vi.hoisted(() => ({
   build: vi.fn(),
@@ -12,10 +12,7 @@ const bundler = vi.hoisted(() => ({
   close: vi.fn(),
 }))
 vi.mock('rolldown', () => ({ rolldown: bundler.build }))
-import {
-  fileSizes,
-  sizeReport,
-} from '../../../../scripts/repo/bench/filesize.mts'
+import { fileSizes, sizeReport } from '../../../../scripts/bench/filesize.mts'
 afterEach(() => vi.clearAllMocks())
 
 test('file sizes compare UTF-8 artifacts and fingerprint included competitor modules', async () => {
@@ -84,27 +81,24 @@ test('file-size command writes structured comparisons and supports help without 
     ],
   })
   vi.spyOn(console, 'log').mockImplementation(() => {})
-  vi.doMock(
-    '../../../../scripts/repo/lib/run-node.mts',
-    async importOriginal => ({
-      ...(await importOriginal<typeof RunNode>()),
-      isMainModule: () => true,
-    }),
-  )
+  vi.doMock('../../../../scripts/lib/run-node.mts', async importOriginal => ({
+    ...(await importOriginal<typeof RunNode>()),
+    isMainModule: () => true,
+  }))
   try {
     vi.resetModules()
     process.argv = [originalArgs[0]!, 'filesize.mts', '--output', output]
-    await import('../../../../scripts/repo/bench/filesize.mts')
+    await import('../../../../scripts/bench/filesize.mts')
     const report = JSON.parse(readFileSync(output, 'utf8'))
     assert.equal(report.rows.length, 2)
     vi.clearAllMocks()
     vi.resetModules()
     process.argv = [originalArgs[0]!, 'filesize.mts', '--help']
-    await import('../../../../scripts/repo/bench/filesize.mts')
+    await import('../../../../scripts/bench/filesize.mts')
     assert.equal(bundler.build.mock.calls.length, 0)
   } finally {
     process.argv = originalArgs
-    vi.doUnmock('../../../../scripts/repo/lib/run-node.mts')
+    vi.doUnmock('../../../../scripts/lib/run-node.mts')
     vi.resetModules()
     rmSync(directory, { recursive: true, force: true })
   }

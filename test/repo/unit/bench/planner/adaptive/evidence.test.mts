@@ -3,11 +3,11 @@ import { compileFunction } from 'node:vm'
 import { JSDOM } from 'jsdom'
 import { test, vi } from 'vitest'
 const state = vi.hoisted(() => ({ failure: '', closed: vi.fn() }))
-vi.mock('../../../../../../scripts/repo/browser.mts', () => ({
+vi.mock('../../../../../../scripts/browser.mts', () => ({
   browserLaunchOptions: () => ({ executablePath: '/fixture/chrome' }),
 }))
 vi.mock(
-  '../../../../../../scripts/repo/bench/planner/adaptive/variants.mts',
+  '../../../../../../scripts/bench/planner/adaptive/variants.mts',
   () => ({
     adaptiveBundle: (mode: string, prefix: number) => {
       const observations =
@@ -53,7 +53,7 @@ vi.mock('@playwright/test', () => ({
 import {
   nativeObservations,
   nodeObservations,
-} from '../../../../../../scripts/repo/bench/planner/adaptive/evidence.mts'
+} from '../../../../../../scripts/bench/planner/adaptive/evidence.mts'
 const entries = [
   {
     id: 'fixture',

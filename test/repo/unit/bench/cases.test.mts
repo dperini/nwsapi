@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
 import { test } from 'vitest'
-import { cases } from '../../../../scripts/repo/bench/cases.mts'
-import { DOCUMENTS } from '../../../../scripts/repo/bench/documents.mts'
+import { cases } from '../../../../scripts/bench/cases.mts'
+import { DOCUMENTS } from '../../../../scripts/bench/documents.mts'
 
 test('benchmark selector catalog resolves against each owning workload without syntax failures', () => {
   const groups = Object.entries(cases)

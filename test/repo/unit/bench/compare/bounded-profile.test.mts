@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import type * as Fixtures from '../../../../../scripts/repo/bench/compare/fixture.mts'
+import type * as Fixtures from '../../../../../scripts/bench/compare/fixture.mts'
 import type * as Jsdom from 'jsdom'
 import {
   mkdirSync,
@@ -74,9 +74,9 @@ vi.mock('jsdom', async () => {
   }
 })
 
-vi.mock('../../../../../scripts/repo/bench/compare/fixture.mts', async () => {
+vi.mock('../../../../../scripts/bench/compare/fixture.mts', async () => {
   const actual = await vi.importActual<typeof Fixtures>(
-    '../../../../../scripts/repo/bench/compare/fixture.mts',
+    '../../../../../scripts/bench/compare/fixture.mts',
   )
   return {
     ...actual,
@@ -120,7 +120,7 @@ test('bounded CPU profiler separates warmup, samples and timings and verifies or
       output,
       ...(file ? [file] : []),
     ]
-    await import('../../../../../scripts/repo/bench/compare/bounded-profile.mts')
+    await import('../../../../../scripts/bench/compare/bounded-profile.mts')
   }
   try {
     await load(engine)

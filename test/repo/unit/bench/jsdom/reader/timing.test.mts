@@ -1,5 +1,5 @@
 import { invoke, state } from './fixture.mts'
-import { ADAPTER_BUILD_PATH } from '../../../../../../scripts/repo/lib/paths.mts'
+import { ADAPTER_BUILD_PATH } from '../../../../../../scripts/lib/paths.mts'
 import { expect, test } from 'vitest'
 test.each([false, true])(
   'reader timing checks real host implementation identities explicitOutput=%s',

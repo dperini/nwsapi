@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test } from 'vitest'
-import { TSRS_CLI_PATH } from '../../../scripts/repo/lib/paths.mts'
+import { TSRS_CLI_PATH } from '../../../scripts/lib/paths.mts'
 
 test('type checks reject changed ambient declarations after successful runs', t => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-typecheck-'))

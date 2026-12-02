@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
-import type { Fixture } from '../../../../../../scripts/repo/bench/planner/fixtures.mts'
+import type { Fixture } from '../../../../../../scripts/bench/planner/fixtures.mts'
 
 export function checkFixtures(entries: Fixture[]) {
   assert.equal(new Set(entries.map(entry => entry.id)).size, entries.length)

@@ -6,7 +6,7 @@ import {
   nativeProcessMarker,
   nativeScriptCoverage,
   unexecutedScriptCoverage,
-} from '../../../../../scripts/repo/cover/scripts/native.mts'
+} from '../../../../../scripts/cover/scripts/native.mts'
 import { executeFixture, fixture } from './fixture/input.mts'
 
 test('process markers identify the PID and worker, not the timestamp', () => {

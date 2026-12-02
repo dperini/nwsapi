@@ -6,7 +6,7 @@ import {
   checkPackageManifest,
   packageLayout,
   publishedManifest,
-} from '../../../../scripts/repo/build/manifest.mts'
+} from '../../../../scripts/build/manifest.mts'
 
 test('published exports preserve deep imports and point only to allowed files', () => {
   const layout = packageLayout('published')
@@ -44,16 +44,16 @@ test('CommonJS metadata and direct manifest verification are supported', async (
   expect(() =>
     assertPackageManifest({ ...packageLayout('output'), type: 'commonjs' }),
   ).not.toThrow()
-  vi.doMock('../../../../scripts/repo/lib/run-node.mts', () => ({
+  vi.doMock('../../../../scripts/lib/run-node.mts', () => ({
     isMainModule: (url: string) => url.endsWith('/build/manifest.mts'),
   }))
   vi.resetModules()
   const log = vi.spyOn(console, 'log').mockImplementation(() => {})
   try {
-    await import('../../../../scripts/repo/build/manifest.mts')
+    await import('../../../../scripts/build/manifest.mts')
     expect(log).toHaveBeenCalledOnce()
   } finally {
-    vi.doUnmock('../../../../scripts/repo/lib/run-node.mts')
+    vi.doUnmock('../../../../scripts/lib/run-node.mts')
     vi.resetModules()
   }
 })
@@ -80,7 +80,7 @@ test('staging drops contributor scripts and dependencies without changing its in
 test.each([
   ['files', ['dist/**']],
   ['main', './src/nwsapi.js'],
-  ['bin', { nwsapi: './scripts/repo/release/run.mts' }],
+  ['bin', { nwsapi: './scripts/release/run.mts' }],
   ['exports', { '.': './dist/nwsapi.js', './*': './*' }],
   ['type', 'module'],
 ])('rejects incompatible %s metadata before staging', (key, value) => {

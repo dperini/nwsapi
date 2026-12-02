@@ -12,12 +12,12 @@ import os from 'node:os'
 import {
   packRelease,
   integrity,
-} from '../../../../scripts/repo/release/artifact.mts'
+} from '../../../../scripts/release/artifact.mts'
 import { allPackageFiles } from '../../../../.config/build.config.mts'
-import { REPO_ROOT } from '../../../../scripts/repo/lib/paths.mts'
+import { REPO_ROOT } from '../../../../scripts/lib/paths.mts'
 import { COMMIT, VERSION } from '../../util/release-fixture.mts'
 
-vi.mock('../../../../scripts/repo/cli/ui/assets.mts', () => ({
+vi.mock('../../../../scripts/cli/ui/assets.mts', () => ({
   copyOpenTuiAssets: vi.fn(),
   currentOpenTuiTarget: vi.fn(() => ({ platform: 'darwin', arch: 'arm64' })),
 }))

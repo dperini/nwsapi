@@ -6,10 +6,10 @@ import {
   checkSvgs,
   findUnoptimizedSvgs,
   optimiseRepoSvg,
-} from '../../../../scripts/repo/svg/check.mts'
-import { IMPORTANT_ICON_REL_PATH } from '../../../../scripts/repo/lib/paths.mts'
-import type * as RepoPaths from '../../../../scripts/repo/lib/paths.mts'
-import type * as NodeRunner from '../../../../scripts/repo/lib/run-node.mts'
+} from '../../../../scripts/svg/check.mts'
+import { IMPORTANT_ICON_REL_PATH } from '../../../../scripts/lib/paths.mts'
+import type * as RepoPaths from '../../../../scripts/lib/paths.mts'
+import type * as NodeRunner from '../../../../scripts/lib/run-node.mts'
 
 const state = await vi.hoisted(async () => {
   const { mkdtempSync } = await import('node:fs')
@@ -20,11 +20,11 @@ const state = await vi.hoisted(async () => {
     main: false,
   }
 })
-vi.mock('../../../../scripts/repo/lib/paths.mts', async importOriginal => ({
+vi.mock('../../../../scripts/lib/paths.mts', async importOriginal => ({
   ...(await importOriginal<typeof RepoPaths>()),
   REPO_ROOT: state.root,
 }))
-vi.mock('../../../../scripts/repo/lib/run-node.mts', async importOriginal => ({
+vi.mock('../../../../scripts/lib/run-node.mts', async importOriginal => ({
   ...(await importOriginal<typeof NodeRunner>()),
   isMainModule: (url: string) => state.main && url.endsWith('/svg/check.mts'),
 }))
@@ -87,15 +87,13 @@ test('SVG CLI rejects unknown options and supports fix and validation modes', as
   try {
     process.argv = ['node', 'check.mts', '--unknown']
     vi.resetModules()
-    await expect(
-      import('../../../../scripts/repo/svg/check.mts'),
-    ).rejects.toThrow()
+    await expect(import('../../../../scripts/svg/check.mts')).rejects.toThrow()
     process.argv = ['node', 'check.mts', '--fix']
     vi.resetModules()
-    await import('../../../../scripts/repo/svg/check.mts')
+    await import('../../../../scripts/svg/check.mts')
     process.argv = ['node', 'check.mts']
     vi.resetModules()
-    await import('../../../../scripts/repo/svg/check.mts')
+    await import('../../../../scripts/svg/check.mts')
   } finally {
     process.argv = argv
     state.main = false

@@ -15,15 +15,15 @@ vi.mock('node:fs', async () => ({
   writeFileSync: state.write,
   mkdtempSync: () => '/profile',
 }))
-vi.mock('../../../../scripts/repo/bench/documents.mts', () => ({
+vi.mock('../../../../scripts/bench/documents.mts', () => ({
   components: () =>
     '<main id="root"><section class="card"><button class="primary" data-testid="btn-150"></button><input class="input"></section></main>',
 }))
-vi.mock('../../../../scripts/repo/bench/timing.mts', () => ({
+vi.mock('../../../../scripts/bench/timing.mts', () => ({
   timingEngine: 'fixture',
   sample: state.sample,
 }))
-vi.mock('../../../../scripts/repo/bench/ancestor/memory.mts', () => ({
+vi.mock('../../../../scripts/bench/ancestor/memory.mts', () => ({
   profileAncestorMemory: state.memory,
 }))
 vi.mock('node:inspector/promises', () => ({
@@ -77,11 +77,11 @@ export async function invoke(
   process.argv = [argv[0]!, `/bench/${name}.mts`, ...args]
   try {
     if (name === 'candidate-memory') {
-      await import('../../../../scripts/repo/bench/candidate-memory.mts')
+      await import('../../../../scripts/bench/candidate-memory.mts')
     } else if (name === 'cold-first-profile') {
-      await import('../../../../scripts/repo/bench/cold-first-profile.mts')
+      await import('../../../../scripts/bench/cold-first-profile.mts')
     } else {
-      await import('../../../../scripts/repo/bench/compiler.mts')
+      await import('../../../../scripts/bench/compiler.mts')
     }
   } finally {
     process.argv = argv

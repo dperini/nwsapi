@@ -3,9 +3,9 @@ import {
   installNodeVersions,
   nodeInteropEnvironment,
   resolveNodeRuntime,
-} from '../../../scripts/repo/node.mts'
-import { packPackage } from '../../../scripts/repo/build/package.mts'
-import { assetFiles } from '../../../scripts/repo/cli/ui/asset-manifest.mts'
+} from '../../../scripts/node.mts'
+import { packPackage } from '../../../scripts/build/package.mts'
+import { assetFiles } from '../../../scripts/cli/ui/asset-manifest.mts'
 import type * as NodeChildProcess from 'node:child_process'
 import type * as NodeFs from 'node:fs'
 import { createRequire } from 'node:module'

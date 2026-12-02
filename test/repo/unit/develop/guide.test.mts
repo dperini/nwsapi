@@ -1,11 +1,11 @@
 import { expect, test, vi } from 'vitest'
 const run = vi.hoisted(() => vi.fn())
-vi.mock('../../../../scripts/repo/lib/run-node.mts', () => ({
+vi.mock('../../../../scripts/lib/run-node.mts', () => ({
   isMainModule: () => false,
   runNode: run,
 }))
-import { main } from '../../../../scripts/repo/develop/guide.mts'
-import { formatCommandHelp } from '../../../../scripts/repo/develop/help.mts'
+import { main } from '../../../../scripts/develop/guide.mts'
+import { formatCommandHelp } from '../../../../scripts/develop/help.mts'
 
 test('guide help uses project commands without starting Vite', () => {
   run.mockClear()

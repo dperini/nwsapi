@@ -16,7 +16,7 @@ import {
   readReviewFailures,
   retainFailedReviewReports,
   reviewFailures,
-} from '../../../../../scripts/repo/test/onboarding/reports.mts'
+} from '../../../../../scripts/test/onboarding/reports.mts'
 
 test('emits readable output and safely escapes Actions annotations only in CI', () => {
   const output: string[] = []

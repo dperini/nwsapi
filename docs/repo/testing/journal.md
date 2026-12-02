@@ -10,7 +10,7 @@ Run the ordinary command with coverage enabled:
 pnpm run test:unit --coverage
 ```
 
-This invokes `scripts/repo/run.mts` and `scripts/repo/test.mts`. The wrapper disables Node's compile cache for precise V8 coverage. The unit lane uses two thread workers. Its 10s budget includes the build, runner startup, tests, and coverage reporting.
+This invokes `scripts/run.mts` and `scripts/test.mts`. The wrapper disables Node's compile cache for precise V8 coverage. The unit lane uses two thread workers. Its 10s budget includes the build, runner startup, tests, and coverage reporting.
 
 For a focused investigation, append test paths to the same command. Vitest's `--reporter=json` and `--outputFile` options can retain individual test timings and coverage maps in an owned directory under `os.tmpdir()`. Keep the complete lane measurement as the evidence for meeting its budget.
 
@@ -84,4 +84,4 @@ Typed imports now connect the adapter and legacy tests to their actual API contr
 
 Additional behavior tests cover legacy attribute values, URL reads, sibling traversal, connection checks, and missing query arguments. The completed run measured **99.08% executable lines** and **99.00% typed identifiers**. Execution lines and typed identifiers each have an independent 99 percent threshold. Neither metric borrows coverage from the other.
 
-Run `node scripts/repo/cover/types/run.mts --details` to list untyped identifiers in `coverage/type-coverage-details.json`. The report ranks files by their uncovered counts and records each identifier's source offset. This makes future gaps actionable without excluding files or suppressing compiler errors.
+Run `node scripts/cover/types/run.mts --details` to list untyped identifiers in `coverage/type-coverage-details.json`. The report ranks files by their uncovered counts and records each identifier's source offset. This makes future gaps actionable without excluding files or suppressing compiler errors.

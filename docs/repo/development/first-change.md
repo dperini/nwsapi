@@ -16,7 +16,7 @@ The install prepares pinned tools and builds the package. Tools stay in `.cache/
 
 If installation is interrupted, rerun `pnpm i`. Verified tool downloads are reused, and the package manager checks dependency state. If setup needs repair after installation, run `pnpm go`.
 
-Next, run `pnpm run dev`. Choose **Open documentation**, **Review my changes**, or setup diagnostics.
+Next, run `pnpm run wiz`. Choose **Open documentation**, **Review my changes**, or setup diagnostics.
 
 If setup fails, resolve the reported error. If it mentions a missing tool or wrong version, check readiness from the contributor menu or run:
 
@@ -35,7 +35,7 @@ With Node.js 26.12.1 and npm 12.2.0, install and open the same contributor menu 
 
 ```sh
 npm i
-npm run dev
+npm run wiz
 ```
 
 If setup needs repair, use `npm run go` with this entry path.
@@ -134,9 +134,9 @@ The menu's keyboard controls, plain mode, and cancellation behavior are in the
 <details>
 <summary>Automate contributor tasks</summary>
 
-`pnpm --silent run dev --list --json` provides the
+`pnpm --silent run wiz --list --json` provides the
 ordered choices for its interface. It can run one with
-`pnpm --silent run dev --task setup:check --json`. See the
+`pnpm --silent run wiz --task setup:check --json`. See the
 [agent harness contract](toolchain.md#agent-harnesses) for output and task
 lifecycle details.
 

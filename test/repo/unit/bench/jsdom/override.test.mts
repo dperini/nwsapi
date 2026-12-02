@@ -1,7 +1,7 @@
 import { JSDOM } from 'jsdom'
 import { beforeEach, expect, test, vi } from 'vitest'
 import path from 'node:path'
-import { toForwardSlashes } from '../../../../../scripts/repo/lib/paths.mts'
+import { toForwardSlashes } from '../../../../../scripts/lib/paths.mts'
 const state = vi.hoisted(() => ({
   write: vi.fn(),
   remove: vi.fn(),
@@ -88,27 +88,27 @@ vi.mock('node:module', () => ({
     )
   },
 }))
-vi.mock('../../../../../scripts/repo/build/package.mts', () => ({
+vi.mock('../../../../../scripts/build/package.mts', () => ({
   packPackage: state.pack,
 }))
-vi.mock('../../../../../scripts/repo/bench/cases.mts', () => ({
+vi.mock('../../../../../scripts/bench/cases.mts', () => ({
   cases: {
     components: { basic: ['.item', '.missing'] },
     documentation: { basic: ['.item'] },
     atomic: { basic: ['.item'] },
   },
 }))
-vi.mock('../../../../../scripts/repo/bench/documents.mts', () => ({
+vi.mock('../../../../../scripts/bench/documents.mts', () => ({
   DOCUMENTS: {
     components: { html: () => '<i class="item"></i><i class="item"></i>' },
     documentation: { html: () => '<i class="item"></i><i class="item"></i>' },
     atomic: { html: () => '<i class="item"></i><i class="item"></i>' },
   },
 }))
-vi.mock('../../../../../scripts/repo/bench/compare/timing.mts', () => ({
+vi.mock('../../../../../scripts/bench/compare/timing.mts', () => ({
   compareTiming: state.compare,
 }))
-vi.mock('../../../../../scripts/repo/bench/footprint/shared.mts', async () => {
+vi.mock('../../../../../scripts/bench/footprint/shared.mts', async () => {
   const { createHash } = await import('node:crypto')
   return {
     provenance: () => ({ candidateVersion: '3', competitorVersion: '6' }),
@@ -116,7 +116,7 @@ vi.mock('../../../../../scripts/repo/bench/footprint/shared.mts', async () => {
       createHash('sha256').update(input).digest('hex'),
   }
 })
-vi.mock('../../../../../scripts/repo/gen/jsdom-benchmark.mts', () => ({
+vi.mock('../../../../../scripts/gen/jsdom-benchmark.mts', () => ({
   writeJsdomBenchmark: state.generate,
 }))
 beforeEach(() => {
@@ -138,7 +138,7 @@ async function invoke(args: string[] = []) {
   const argv = process.argv
   process.argv = [argv[0]!, '/jsdom/override.mts', ...args]
   try {
-    await import('../../../../../scripts/repo/bench/jsdom/override.mts')
+    await import('../../../../../scripts/bench/jsdom/override.mts')
   } finally {
     process.argv = argv
   }

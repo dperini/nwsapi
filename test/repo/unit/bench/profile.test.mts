@@ -22,7 +22,7 @@ vi.mock('node:inspector/promises', () => ({
     post = state.post
   },
 }))
-vi.mock('../../../../scripts/repo/bench/documents.mts', () => ({
+vi.mock('../../../../scripts/bench/documents.mts', () => ({
   DOCUMENTS: {
     components: {
       html: () =>
@@ -31,7 +31,7 @@ vi.mock('../../../../scripts/repo/bench/documents.mts', () => ({
     atomic: { html: () => '<aside/>' },
   },
 }))
-vi.mock('../../../../scripts/repo/bench/cases.mts', () => ({
+vi.mock('../../../../scripts/bench/cases.mts', () => ({
   cases: { components: { basic: ['.card'] }, atomic: { basic: ['aside'] } },
 }))
 vi.mock('../../../../dist/nwsapi.js', () => ({
@@ -108,7 +108,7 @@ async function invoke(args: string[]) {
   const argv = process.argv
   process.argv = [argv[0]!, '/profile.mts', ...args]
   try {
-    await import('../../../../scripts/repo/bench/profile.mts')
+    await import('../../../../scripts/bench/profile.mts')
   } finally {
     process.argv = argv
   }

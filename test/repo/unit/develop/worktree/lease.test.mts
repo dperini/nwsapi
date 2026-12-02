@@ -13,7 +13,7 @@ import {
   claimWorktree,
   inspectPulse,
   withCurrentWorktreeLease,
-} from '../../../../../scripts/repo/develop/worktree/lease.mts'
+} from '../../../../../scripts/develop/worktree/lease.mts'
 
 function metadata(root: string) {
   return {
@@ -23,7 +23,7 @@ function metadata(root: string) {
     version: 'v3' as const,
     sourceBranch: 'agent/v3-test',
     sourceHead: 'abc123',
-    targetBranch: 'prerelease/3.0.0',
+    targetBranch: 'prerelease/3-ts',
     owner: 'test',
   }
 }

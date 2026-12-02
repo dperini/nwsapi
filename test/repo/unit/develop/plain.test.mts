@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest'
 import {
   choosePlain,
   returnToMenu,
-} from '../../../../scripts/repo/develop/plain.mts'
+} from '../../../../scripts/develop/plain.mts'
 
 function answers(values: string[]) {
   return vi.fn(async () => {

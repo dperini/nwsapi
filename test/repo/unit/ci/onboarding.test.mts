@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { parse } from 'yaml'
 import { expect, test } from 'vitest'
-import { REPO_ROOT } from '../../../../scripts/repo/lib/paths.mts'
-import { ONBOARDING_INPUT_PATHS } from '../../../../scripts/repo/test/onboarding/plan.mts'
+import { REPO_ROOT } from '../../../../scripts/lib/paths.mts'
+import { ONBOARDING_INPUT_PATHS } from '../../../../scripts/test/onboarding/plan.mts'
 
 interface Workflow {
   on: Record<string, { paths?: string[] }>

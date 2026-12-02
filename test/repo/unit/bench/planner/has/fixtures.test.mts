@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test, vi } from 'vitest'
 
-vi.mock('../../../../../../scripts/repo/bench/documents.mts', () => ({
+vi.mock('../../../../../../scripts/bench/documents.mts', () => ({
   DOCUMENTS: {
     documentation: { html: () => '<main></main>' },
     components: { html: () => '<main></main>' },
@@ -11,7 +11,7 @@ vi.mock('../../../../../../scripts/repo/bench/documents.mts', () => ({
 
 test('workload fixtures with no eligible anchors retain a finite ratio and skip route probes', async () => {
   const { fixtures } =
-    await import('../../../../../../scripts/repo/bench/planner/has/fixtures.mts')
+    await import('../../../../../../scripts/bench/planner/has/fixtures.mts')
   const pages = fixtures().filter(entry => entry.family.startsWith('page-'))
   assert.equal(pages.length, 12)
   for (let index = 0, length = pages.length; index < length; index += 1) {

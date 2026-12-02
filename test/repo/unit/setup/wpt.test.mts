@@ -1,19 +1,15 @@
 import { expect, test, vi } from 'vitest'
-import {
-  main,
-  setupWpt,
-  wptSetupPlan,
-} from '../../../../scripts/repo/setup/wpt.mts'
+import { main, setupWpt, wptSetupPlan } from '../../../../scripts/setup/wpt.mts'
 
 test('CLI clones then verifies through the default runner', async () => {
   vi.resetModules()
   const run = vi.fn()
-  vi.doMock('../../../../scripts/repo/lib/run-node.mts', () => ({
+  vi.doMock('../../../../scripts/lib/run-node.mts', () => ({
     isMainModule: () => true,
     runNode: run,
   }))
   try {
-    await import('../../../../scripts/repo/setup/wpt.mts')
+    await import('../../../../scripts/setup/wpt.mts')
     expect(run.mock.calls.map(([, args]) => args)).toEqual([
       ['clone', 'upstream/wpt'],
       ['verify', 'upstream/wpt'],
@@ -23,7 +19,7 @@ test('CLI clones then verifies through the default runner', async () => {
       { externalGit: true },
     ])
   } finally {
-    vi.doUnmock('../../../../scripts/repo/lib/run-node.mts')
+    vi.doUnmock('../../../../scripts/lib/run-node.mts')
   }
 })
 test('an explicit runner observes exactly the two checkout operations', () => {

@@ -11,8 +11,8 @@ import {
   OPENTUI_VERSION,
   sharedNoticePackages,
   sharedAssetKeys,
-} from '../../../../../scripts/repo/cli/ui/asset-manifest.mts'
-import { copyAssetIfChanged } from '../../../../../scripts/repo/cli/ui/assets.mts'
+} from '../../../../../scripts/cli/ui/asset-manifest.mts'
+import { copyAssetIfChanged } from '../../../../../scripts/cli/ui/assets.mts'
 
 test('native asset pins match the optional packages in pnpm-lock.yaml', async () => {
   const source = await readFile('pnpm-lock.yaml', 'utf8')

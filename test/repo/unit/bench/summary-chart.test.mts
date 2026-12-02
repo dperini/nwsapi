@@ -4,8 +4,8 @@ import { test } from 'vitest'
 import {
   geometricSpeedup,
   summaryChart,
-} from '../../../../scripts/repo/bench/summary-chart.mts'
-import type { SummaryMetric } from '../../../../scripts/repo/bench/summary-chart.mts'
+} from '../../../../scripts/bench/summary-chart.mts'
+import type { SummaryMetric } from '../../../../scripts/bench/summary-chart.mts'
 
 test('summary chart preserves the three measured scales and validates all inputs', () => {
   assert.equal(

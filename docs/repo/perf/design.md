@@ -307,23 +307,23 @@ Run each profile on its own.
 If you omit the output path, the tool creates a file in an operating-system temporary directory and prints its location.
 
 ```sh
-node scripts/repo/bench/profile.mts select
-node scripts/repo/bench/profile.mts cold
-node scripts/repo/bench/profile.mts first
-node scripts/repo/bench/profile.mts match
-node scripts/repo/bench/profile.mts resolver
+node scripts/bench/profile.mts select
+node scripts/bench/profile.mts cold
+node scripts/bench/profile.mts first
+node scripts/bench/profile.mts match
+node scripts/bench/profile.mts resolver
 ```
 
 To compare two saved engine files, pass their paths and the result path:
 
 ```sh
-node scripts/repo/bench/compiler.mts before.cjs after.cjs compiler.json
+node scripts/bench/compiler.mts before.cjs after.cjs compiler.json
 ```
 
 To inspect V8 compiler output, run:
 
 ```sh
-node --trace-opt --trace-deopt --print-bytecode --print-bytecode-filter=Resolver --print-opt-code --print-opt-code-filter=Resolver scripts/repo/bench/profile.mts first > v8.log 2>&1
+node --trace-opt --trace-deopt --print-bytecode --print-bytecode-filter=Resolver --print-opt-code --print-opt-code-filter=Resolver scripts/bench/profile.mts first > v8.log 2>&1
 ```
 
 Open `.cpuprofile` files in Chrome DevTools to inspect which functions called each other.
@@ -391,8 +391,8 @@ The change reduces DOM work across these compilation stages.
 To reproduce the profiles, run:
 
 ```sh
-node scripts/repo/bench/cold-first-profile.mts
-node --trace-opt --trace-deopt scripts/repo/bench/profile.mts first
+node scripts/bench/cold-first-profile.mts
+node --trace-opt --trace-deopt scripts/bench/profile.mts first
 pnpm run compile -- --mode match ".card > button.primary"
 ```
 
@@ -443,9 +443,9 @@ These results describe first matches on the component test page.
 Run the focused tools with saved CommonJS engine files:
 
 ```sh
-node scripts/repo/bench/profile.mts first-class
-node --trace-opt --trace-deopt scripts/repo/bench/profile.mts first-class
-node scripts/repo/bench/first/cache.mts before-cold.cjs cold-fix.cjs
+node scripts/bench/profile.mts first-class
+node --trace-opt --trace-deopt scripts/bench/profile.mts first-class
+node scripts/bench/first/cache.mts before-cold.cjs cold-fix.cjs
 ```
 
 The benchmark uses an operating-system temporary directory if you omit the output argument.
