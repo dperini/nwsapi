@@ -2157,7 +2157,15 @@
           // E ~ F (F relative sibling of E)
           case '~':
             match = selector.match(Patterns.relative);
-            source = 'var N' + k + '=e;while(e&&(e=e.previousElementSibling)){' + source + '}e=N' + k + ';';
+            if (mode === true) {
+              S_VARS.push('M' + k + '=(typeof Set==="function"?new Set():null)');
+              source =
+                'var N' + k + '=e;while(e&&(e=e.previousElementSibling)){' +
+                'if(M' + k + '&&M' + k + '.has(e)){break;}' + source +
+                'if(M' + k + '){M' + k + '.add(e);}}e=N' + k + ';';
+            } else {
+              source = 'var N' + k + '=e;while(e&&(e=e.previousElementSibling)){' + source + '}e=N' + k + ';';
+            }
             break;
 
           // *** Adjacent sibling combinator
