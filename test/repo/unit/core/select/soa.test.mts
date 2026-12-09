@@ -95,8 +95,7 @@ test('2nd-query admission gate, childList reset, and attribute patching', () => 
   added.id = 'c'
   added.className = 'item'
   list.append(added)
-  assert.equal(getSoaSnapshot(engine, doc), undefined)
-  assert.ok(getSoaSnapshot(engine, doc))
+  assert.equal(getSoaSnapshot(engine, doc), snap)
   nwIds(nw, 'ul.list > li.item:not(.active)', doc, ['c'])
 })
 
@@ -166,7 +165,7 @@ test('35+ distinct classes stay in SoA and unsupported selector/context fallback
   assert.deepEqual(selectSoa(engine, '[class~=""]', doc), [])
 
   doc.getElementById('d2')!.className = 'c30 c35'
-  assert.equal(getSoaSnapshot(engine, doc), undefined)
+  assert.equal(getSoaSnapshot(engine, doc), snap)
   assert.deepEqual(ids(Array.from(nw.select('div.c35', doc))), ['d2'])
   eqIds(engine, 'div.c30', doc, ['d1', 'd2'])
   eqIds(engine, 'div.c35', doc, ['d2'])

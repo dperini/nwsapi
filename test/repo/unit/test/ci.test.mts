@@ -38,7 +38,7 @@ vi.mock('node:fs', () => ({ appendFileSync: state.append }))
 vi.mock('../../../../scripts/lib/run-node.mts', () => ({
   isMainModule: (url: string) =>
     state.main &&
-    fileURLToPath(url).endsWith(path.join('scripts', 'repo', 'test', 'ci.mts')),
+    fileURLToPath(url).endsWith(path.join('scripts', 'test', 'ci.mts')),
   runNode: state.run,
 }))
 vi.mock('../../../../scripts/lib/test-budget.mts', () => ({
@@ -236,7 +236,7 @@ test('every shared and lane-specific driver selects its owning test contract', (
     const [file, lane] = drivers[i]!
     expect(planCiTests([file])[lane]).toBe(true)
   }
-  expect(planCiTests(['scripts\\repo\\fixture.js']).relatedFiles).toEqual([
+  expect(planCiTests(['scripts\\fixture.js']).relatedFiles).toEqual([
     'scripts/fixture.js',
   ])
 })

@@ -180,6 +180,7 @@
     "bench:allocation-profile": "node scripts/run.mts scripts/bench/allocation-profile.mts",
     "bench:cache": "node scripts/run.mts scripts/bench/run.mts cache",
     "bench:jsdom": "pnpm run build && node scripts/run.mts scripts/bench/jsdom/override.mts",
+    "bench:jsdom:workload": "pnpm run build && node scripts/run.mts scripts/bench/jsdom/live-workload.mts",
     "bench:memory": "node scripts/run.mts scripts/bench/run.mts memory",
     "bench:memory-browser-profile": "node scripts/run.mts scripts/bench/native/heap-snapshot.mts",
     "bench:memory-profile": "node scripts/run.mts scripts/bench/heap-snapshot.mts",

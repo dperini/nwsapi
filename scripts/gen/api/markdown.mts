@@ -133,8 +133,26 @@ export function renderApiMarkdown(
     ],
     [
       'Compile and extend selectors',
-      ['compile', 'registerCombinator', 'registerOperator', 'registerSelector'],
-      'Advanced APIs for compiled resolvers and trusted selector extensions.',
+      [
+        'compile',
+        'compileSet',
+        'watch',
+        'registerCombinator',
+        'registerOperator',
+        'registerSelector',
+      ],
+      'Advanced APIs for compiled resolvers, single-pass selector sets, live watchers, and trusted selector extensions.',
+    ],
+    [
+      'Inspect and distill selectors',
+      [
+        'explain',
+        'repairSelector',
+        'minimalSelector',
+        'distill',
+        'createWebMcpTools',
+      ],
+      'Diagnostics, query-plan profiling, fuzzy typo repair, unique selector synthesis, and AI-agent WebMCP tools.',
     ],
     [
       'Override browser DOM methods',

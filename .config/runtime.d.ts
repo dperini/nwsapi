@@ -5,6 +5,16 @@ import type {
 import type { RoutePlannerHost } from '../src/core/select/has/policy.mts'
 import type { BulkHasPlanner } from '../src/core/state/types.mts'
 import type { LegacyHookFactory } from '../src/core/state/legacy.mts'
+import type { WatchChange, WatchHandle } from '../src/core/cache/soa/watch.mts'
+import type { SelectorSet } from '../src/core/set/index.mts'
+import type { SelectorExplanation } from '../src/core/inspect/explain.mts'
+import type { RepairSuggestion } from '../src/core/inspect/repair.mts'
+import type { MinimalSelectorOptions } from '../src/core/inspect/minimal.mts'
+import type {
+  DistillOptions,
+  DistillResult,
+} from '../src/core/inspect/distill.mts'
+import type { WebMcpToolDescriptor } from '../src/core/inspect/webmcp.mts'
 export type NwsapiCollection = Element[] | NodeListOf<Element>
 export type NwsapiContext = Document | DocumentFragment | Element
 
@@ -111,6 +121,27 @@ export interface NwsapiEngine {
   down?(element: Element, expression?: string | number | null): Element | null
   next?(element: Element, expression?: string | number): Element | null
   previous?(element: Element, expression?: string | number): Element | null
+  watch(
+    selector: string,
+    callback: (change: WatchChange) => void,
+    context?: NwsapiContext | null,
+  ): WatchHandle
+  compileSet(selectors: readonly string[]): SelectorSet
+  explain(selector: string, context?: NwsapiContext | null): SelectorExplanation
+  repairSelector(
+    selector: string,
+    context?: NwsapiContext | null,
+  ): RepairSuggestion[]
+  minimalSelector(
+    element: Element,
+    context?: NwsapiContext | null,
+    options?: MinimalSelectorOptions,
+  ): string
+  distill(
+    context?: NwsapiContext | null,
+    options?: DistillOptions,
+  ): DistillResult
+  createWebMcpTools(context?: NwsapiContext | null): WebMcpToolDescriptor[]
 }
 declare global {
   const NW: { Dom: NwsapiEngine }
