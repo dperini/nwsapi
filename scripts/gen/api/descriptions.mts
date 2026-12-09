@@ -29,6 +29,20 @@ export const descriptions: Record<string, string> = {
     'Adds an attribute operator using a resolver with `p1`, `p2`, and `p3` fields.',
   registerSelector:
     'Adds a selector pattern and a compiler callback that returns `source` and `status`.',
+  watch:
+    'Watches a selector on the document or context via the incremental SoA mutation hook and invokes the callback when matches change.',
+  compileSet:
+    'Compiles multiple CSS selectors into a rightmost-key indexed `SelectorSet` for single-pass matching and CSS cascade resolution.',
+  explain:
+    'Runs EXPLAIN ANALYZE on a selector, returning strategy, specificity, pruning funnel, timing, hints, and fuzzy repairs.',
+  repairSelector:
+    'Suggests fuzzy repairs for a zero-match selector against the live SoA document index.',
+  minimalSelector:
+    'Synthesizes the shortest stable unique CSS4 selector for an element using SoA posting-list cardinalities.',
+  distill:
+    'Distills a DOM subtree into a compact list of visible interactive and landmark elements with unique minimal selectors.',
+  createWebMcpTools:
+    'Creates WebMCP-compatible tool descriptors exposing explain, repair, minimal selector, and DOM distillation.',
   CFG: 'Contains the compiler syntax settings.',
   Config: 'Contains the active options. Use `configure()` to change them.',
   Snapshot:

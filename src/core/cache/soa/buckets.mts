@@ -9,6 +9,20 @@ export interface ClassInternState {
   hasOverflow: boolean
 }
 
+export function internName(ids: Map<string, number>, name: string): number {
+  let id = ids.get(name)
+  if (id === undefined) {
+    id = ids.size + 1
+    ids.set(name, id)
+  }
+  return id
+}
+
+export function internId(idIds: Map<string, number>, el: Element): number {
+  const raw = typeof el.id === 'string' ? el.id : el.getAttribute('id') || ''
+  return raw ? internName(idIds, raw) : 0
+}
+
 function isSpace(c: number): boolean {
   return c === 32 || c === 9 || c === 10 || c === 12 || c === 13
 }
@@ -248,6 +262,158 @@ export function hasOverflowClass(
 ): boolean {
   const mask = getOverflowMembership(snap, classId)
   return mask !== undefined && mask[idx] === 1
+}
+
+/**
+ * Shifts dense indices stored in `snap.overflowClassNodes` after a splice.
+ */
+export function shiftOverflowNodes(
+  snap: SoaSnapshot,
+  threshold: number,
+  delta: number,
+  removeStart: number,
+  removeEnd: number,
+): void {
+  const overflow = snap.overflowClassNodes
+  if (!overflow) {
+    return
+  }
+  overflow.forEach((bucket, id) => {
+    const next: number[] = []
+    for (let i = 0, len = bucket.length; i < len; i++) {
+      const idx = bucket[i]!
+      if (idx >= removeStart && idx < removeEnd) {
+        continue
+      }
+      next[next.length] = idx >= threshold ? idx + delta : idx
+    }
+    if (next.length === 0) {
+      overflow.delete(id)
+    } else {
+      overflow.set(id, new Int32Array(next))
+    }
+  })
+  snap.overflowMembership = null
+}
+
+function mergeSingleOverflowBucket(
+  existing: Int32Array,
+  added: number[],
+): Int32Array {
+  const merged = new Int32Array(existing.length + added.length)
+  let a = 0
+  let b = 0
+  let out = 0
+  const aLen = existing.length
+  const bLen = added.length
+  while (a < aLen && b < bLen) {
+    const av = existing[a]!
+    const bv = added[b]!
+    if (av < bv) {
+      merged[out++] = av
+      a++
+    } else if (bv < av) {
+      merged[out++] = bv
+      b++
+    } else {
+      merged[out++] = av
+      a++
+      b++
+    }
+  }
+  while (a < aLen) {
+    merged[out++] = existing[a++]!
+  }
+  while (b < bLen) {
+    merged[out++] = added[b++]!
+  }
+  return out === merged.length ? merged : merged.subarray(0, out)
+}
+
+/**
+ * Merges newly interned overflow class node indices into
+ * `snap.overflowClassNodes`.
+ */
+export function mergeOverflowInserts(
+  snap: SoaSnapshot,
+  overflowLists: Map<number, number[]> | null,
+): void {
+  if (!overflowLists || overflowLists.size === 0) {
+    return
+  }
+  let overflow = snap.overflowClassNodes
+  if (!overflow) {
+    overflow = new snap.MapCtor<number, Int32Array>()
+    snap.overflowClassNodes = overflow
+  }
+  overflowLists.forEach((added, id) => {
+    const existing = overflow!.get(id)
+    if (!existing || existing.length === 0) {
+      overflow!.set(id, new Int32Array(added))
+      return
+    }
+    overflow!.set(id, mergeSingleOverflowBucket(existing, added))
+  })
+  snap.overflowMembership = null
+}
+
+/**
+ * Clears all derived lookup caches on `snap` after structural splices.
+ */
+export function invalidateDerivedCaches(snap: SoaSnapshot): void {
+  snap.nodeToDense = null
+  snap.tagBuckets = null
+  snap.idBuckets = null
+  for (let b = 0; b < MAX_CLASS_BITS; b++) {
+    snap.classBuckets[b] = undefined
+  }
+  snap.overflowMembership = null
+  snap.attrIndex = null
+  snap.formFlags = null
+  snap.resolvedPlans = null
+  snap.lastPlanSel = null
+  snap.lastPlanVal = null
+  snap.matchedDenseBytes = 0
+}
+
+/**
+ * Flushes sibling child counts at `depth` during depth-first traversal.
+ */
+export function flushSiblings(
+  sibsAtDepth: number[][],
+  depth: number,
+  childCntArr: number[],
+): void {
+  const sibs = sibsAtDepth[depth]!
+  const count = sibs.length
+  for (let i = 0; i < count; i++) {
+    childCntArr[sibs[i]!] = count
+  }
+  sibs.length = 0
+}
+
+/**
+ * Recomputes `prevSiblingIdx`, `childIndex`, and `childCount` for `parentIdx`.
+ */
+export function updateParentChildrenMeta(
+  snap: SoaSnapshot,
+  parentIdx: number,
+): void {
+  const children: number[] = []
+  let child = snap.firstChildIdx[parentIdx]!
+  let prev = -1
+  while (child >= 0) {
+    snap.prevSiblingIdx[child] = prev
+    children[children.length] = child
+    prev = child
+    child = snap.nextSiblingIdx[child]!
+  }
+  const count = children.length
+  for (let i = 0; i < count; i++) {
+    const idx = children[i]!
+    snap.childIndex[idx] = i + 1
+    snap.childCount[idx] = count
+  }
 }
 
 /**

@@ -1,6 +1,16 @@
 import { routePlannerPolicy } from '../select/has/policy.mts'
 import type { RoutePlannerHost } from '../select/has/policy.mts'
-import type { BulkHasPlanner } from '../state/types.mts'
+import type { BulkHasPlanner, EngineContext } from '../state/types.mts'
+import { watchSelector } from '../cache/soa/watch.mts'
+import type { WatchChange } from '../cache/soa/watch.mts'
+import { compileSelectorSet } from '../set/index.mts'
+import { explainSelector } from '../inspect/explain.mts'
+import { repairSelector } from '../inspect/repair.mts'
+import { minimalSelector } from '../inspect/minimal.mts'
+import type { MinimalSelectorOptions } from '../inspect/minimal.mts'
+import { distillDom } from '../inspect/distill.mts'
+import type { DistillOptions } from '../inspect/distill.mts'
+import { createWebMcpTools } from '../inspect/webmcp.mts'
 import { hasChild } from '../match/child.mts'
 import {
   forgivingWeight,
@@ -351,6 +361,48 @@ export function initializeApi(engine: EngineState) {
         engine.selectorGeneration++
         engine.configure({}, true)
       }
+    },
+
+    watch: function (
+      selector: string,
+      callback: (change: WatchChange) => void,
+      context?: EngineContext | null,
+    ) {
+      return watchSelector(engine, selector, callback, context)
+    },
+
+    compileSet: function (selectors: readonly string[]) {
+      return compileSelectorSet(engine, selectors)
+    },
+
+    explain: function (selector: string, context?: EngineContext | null) {
+      return explainSelector(engine, selector, context)
+    },
+
+    repairSelector: function (
+      selector: string,
+      context?: EngineContext | null,
+    ) {
+      return repairSelector(engine, selector, context)
+    },
+
+    minimalSelector: function (
+      element: Element,
+      context?: EngineContext | null,
+      options?: MinimalSelectorOptions,
+    ) {
+      return minimalSelector(engine, element, context, options)
+    },
+
+    distill: function (
+      context?: EngineContext | null,
+      options?: DistillOptions,
+    ) {
+      return distillDom(engine, context, options)
+    },
+
+    createWebMcpTools: function (context?: EngineContext | null) {
+      return createWebMcpTools(engine, context)
     },
   }
 }

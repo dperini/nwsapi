@@ -371,10 +371,10 @@ test('Pass D: matchedDense caching returns fresh arrays and invalidates on attri
   // Element-rooted 1-step slice uses matchedDense accurately.
   eqIds(engine, '[data-foo="on"]', doc.getElementById('root')!, ['b1'])
 
-  // Non-class/non-id attribute mutation (data-foo) immediately invalidates matchedDense.
+  // Non-class/non-id attribute mutation (data-foo) selectively invalidates attribute plans.
   doc.getElementById('s1')!.setAttribute('data-foo', 'on')
   assert.equal(getSoaSnapshot(engine, doc), snap)
-  assert.equal(snap.resolvedPlans, null)
+  assert.equal(snap.resolvedPlans?.size ?? 0, 0)
   assert.equal(snap.lastPlanSel, null)
   assert.equal(snap.lastPlanVal, null)
   eqIds(engine, '[data-foo="on"]', doc, ['b1', 's1'])
@@ -388,22 +388,21 @@ test('Pass D: matchedDense caching returns fresh arrays and invalidates on attri
   eqIds(engine, 'button:enabled', doc, ['b2'])
   assert.equal(firstSoa(engine, 'button:enabled', doc)?.id, 'b2')
 
-  // Unindexed attribute mutation on any element also clears resolvedPlans.
+  // Unindexed attribute mutation preserves unrelated pure tag/class resolvedPlans.
   eqIds(engine, 'div > button.btn', doc, ['b1', 'b2'])
   assert.ok(snap.resolvedPlans !== null)
   doc.getElementById('b2')!.setAttribute('data-unrelated', '1')
   assert.equal(getSoaSnapshot(engine, doc), snap)
-  assert.equal(snap.resolvedPlans, null)
+  assert.ok(snap.resolvedPlans !== null)
 
-  // childList mutation drops the snapshot immediately even on inline warm hit.
+  // Small childList mutation patches the snapshot incrementally without dropping it.
   eqIds(engine, 'div > button.btn', doc, ['b1', 'b2'])
   const b3 = doc.createElement('button')
   b3.id = 'b3'
   b3.className = 'btn'
   doc.getElementById('root')!.append(b3)
-  assert.equal(selectSoa(engine, 'div > button.btn', doc), undefined)
   eqIds(engine, 'div > button.btn', doc, ['b1', 'b2', 'b3'])
-  assert.notEqual(getSoaSnapshot(engine, doc), snap)
+  assert.equal(getSoaSnapshot(engine, doc), snap)
   nwIds(nw, 'div > button.btn', doc, ['b1', 'b2', 'b3'])
 })
 

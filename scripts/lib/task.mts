@@ -66,11 +66,8 @@ export function discoverTasks(kind: TaskKind, root = REPO_ROOT): Task[] {
       tasks.set(task.entry, task)
     }
   }
-  for (const owner of ['repo', 'fleet']) {
-    const directory = path.join(root, 'scripts', owner)
-    if (!existsSync(directory)) {
-      continue
-    }
+  const directory = path.join(root, 'scripts')
+  if (existsSync(directory)) {
     for (const entry of files(directory, kind)) {
       const parent = path.dirname(entry)
       // Root compatibility loaders delegate to the umbrella, so exclude them.

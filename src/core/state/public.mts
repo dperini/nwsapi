@@ -3,6 +3,13 @@ import type {
   Configure,
 } from '../initialize/configuration.mts'
 import type { RoutePlannerHost } from '../select/has/policy.mts'
+import type { WatchChange, WatchHandle } from '../cache/soa/watch.mts'
+import type { SelectorSet } from '../set/index.mts'
+import type { SelectorExplanation } from '../inspect/explain.mts'
+import type { RepairSuggestion } from '../inspect/repair.mts'
+import type { MinimalSelectorOptions } from '../inspect/minimal.mts'
+import type { DistillOptions, DistillResult } from '../inspect/distill.mts'
+import type { WebMcpToolDescriptor } from '../inspect/webmcp.mts'
 import type {
   BulkHasPlanner,
   LegacyHookFactory,
@@ -304,5 +311,31 @@ export interface PublicState {
       rexp: RegExp,
       func: SelectorExtension['Callback'],
     ) => void
+    watch: (
+      selector: string,
+      callback: (change: WatchChange) => void,
+      context?: EngineContext | null,
+    ) => WatchHandle
+    compileSet: (selectors: readonly string[]) => SelectorSet
+    explain: (
+      selector: string,
+      context?: EngineContext | null,
+    ) => SelectorExplanation
+    repairSelector: (
+      selector: string,
+      context?: EngineContext | null,
+    ) => RepairSuggestion[]
+    minimalSelector: (
+      element: Element,
+      context?: EngineContext | null,
+      options?: MinimalSelectorOptions,
+    ) => string
+    distill: (
+      context?: EngineContext | null,
+      options?: DistillOptions,
+    ) => DistillResult
+    createWebMcpTools: (
+      context?: EngineContext | null,
+    ) => WebMcpToolDescriptor[]
   }
 }
