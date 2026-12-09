@@ -154,6 +154,13 @@ export function watchSelector(
       ? (scope as Document)
       : scope.ownerDocument || engine.doc
   const deps = extractWatchDeps(selector)
+  const cell = ensureSoaCell(engine, doc)
+  if (cell) {
+    const stale = cell.current.observer.takeRecords()
+    if (stale.length > 0) {
+      cell.onExternalFlush?.(stale)
+    }
+  }
   let current = Array.from(engine.select(selector, scope))
   let evaluations = 1
   let skipped = 0
@@ -185,7 +192,6 @@ export function watchSelector(
     }
   }
 
-  const cell = ensureSoaCell(engine, doc)
   const entry: SoaWatcherEntry = {
     onMutations: records => {
       evaluate(records)

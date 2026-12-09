@@ -1,5 +1,6 @@
-import { readClassString } from './buckets.mts'
+import { MAX_CLASS_BITS, readClassString } from './buckets.mts'
 import { asciiLower } from './snapshot.mts'
+import type { SoaSnapshot } from './snapshot.mts'
 
 const FNV_OFFSET = 0x811c9dc5
 const FNV_PRIME = 0x01000193
@@ -81,23 +82,79 @@ export function elementSelfBloom(el: Element): [number, number] {
   return [lo, hi]
 }
 
+function buildTokenBloomTable(
+  ids: Map<string, number>,
+  prefix: number,
+  oneBased: boolean,
+): { lo: Uint32Array; hi: Uint32Array } {
+  const size = ids.size + (oneBased ? 1 : 0)
+  const lo = new Uint32Array(size)
+  const hi = new Uint32Array(size)
+  ids.forEach((id, token) => {
+    if (id < size) {
+      const bits = hashBloomBits(prefix, token)
+      lo[id] = bits[0]
+      hi[id] = bits[1]
+    }
+  })
+  return { lo, hi }
+}
+
 /**
- * Builds strict-ancestor 64-bit Bloom arrays (`lo`, `hi`) in one linear
- * document-order pass over `nodes` and `parentIdx`.
+ * Builds strict-ancestor 64-bit Bloom arrays (`lo`, `hi`) purely from already
+ * interned SoA integer arrays with ZERO DOM property reads.
  */
-export function buildAncestorBlooms(
-  nodes: Element[],
+export function buildAncestorBloomsFromSoa(
+  tagId: Int32Array,
+  idId: Int32Array,
+  classBits: Int32Array,
   parentIdx: Int32Array,
+  tagIds: Map<string, number>,
+  idIds: Map<string, number>,
+  classIds: Map<string, number>,
+  overflowClassNodes: Map<number, Int32Array> | null,
 ): { ancestorBloomLo: Uint32Array; ancestorBloomHi: Uint32Array } {
-  const len = nodes.length
+  const len = tagId.length
+  const tagTbl = buildTokenBloomTable(tagIds, 116, true)
+  const idTbl = buildTokenBloomTable(idIds, 105, true)
+  const clsTbl = buildTokenBloomTable(classIds, 99, false)
   const selfLo = new Uint32Array(len)
   const selfHi = new Uint32Array(len)
+
+  for (let d = 0; d < len; d++) {
+    const tid = tagId[d]!
+    const iid = idId[d]!
+    let lo = (tagTbl.lo[tid]! | idTbl.lo[iid]!) >>> 0
+    let hi = (tagTbl.hi[tid]! | idTbl.hi[iid]!) >>> 0
+    let bits = classBits[d]!
+    while (bits !== 0) {
+      const lsb = bits & -bits
+      const bit = 31 - Math.clz32(lsb)
+      lo = (lo | clsTbl.lo[bit]!) >>> 0
+      hi = (hi | clsTbl.hi[bit]!) >>> 0
+      bits ^= lsb
+    }
+    selfLo[d] = lo
+    selfHi[d] = hi
+  }
+
+  if (overflowClassNodes !== null) {
+    overflowClassNodes.forEach((bucket, cid) => {
+      if (cid >= MAX_CLASS_BITS && cid < clsTbl.lo.length) {
+        const cLo = clsTbl.lo[cid]!
+        const cHi = clsTbl.hi[cid]!
+        for (let i = 0, bLen = bucket.length; i < bLen; i++) {
+          const d = bucket[i]!
+          selfLo[d] = (selfLo[d]! | cLo) >>> 0
+          selfHi[d] = (selfHi[d]! | cHi) >>> 0
+        }
+      }
+    })
+  }
+
   const ancestorBloomLo = new Uint32Array(len)
   const ancestorBloomHi = new Uint32Array(len)
   for (let d = 0; d < len; d++) {
-    const self = elementSelfBloom(nodes[d]!)
-    selfLo[d] = self[0]
-    selfHi[d] = self[1]
     const p = parentIdx[d]!
     if (p >= 0) {
       ancestorBloomLo[d] = (ancestorBloomLo[p]! | selfLo[p]!) >>> 0
@@ -139,6 +196,27 @@ export function recomputeSubtreeBlooms(
     ancestorBloomLo[d] = (ancestorBloomLo[p]! | pSelfLo) >>> 0
     ancestorBloomHi[d] = (ancestorBloomHi[p]! | pSelfHi) >>> 0
   }
+}
+
+/**
+ * Ensures `snap.ancestorBloomLo` and `snap.ancestorBloomHi` are populated.
+ */
+export function ensureAncestorBlooms(snap: SoaSnapshot): void {
+  if (snap.ancestorBloomLo.length === snap.nodes.length) {
+    return
+  }
+  const built = buildAncestorBloomsFromSoa(
+    snap.tagId,
+    snap.idId,
+    snap.classBits,
+    snap.parentIdx,
+    snap.tagIds,
+    snap.idIds,
+    snap.classIds,
+    snap.overflowClassNodes,
+  )
+  snap.ancestorBloomLo = built.ancestorBloomLo
+  snap.ancestorBloomHi = built.ancestorBloomHi
 }
 
 /**

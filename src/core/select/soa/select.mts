@@ -11,6 +11,7 @@ import type { SoaExecCtx } from './match.mts'
 import { scanMultiArmBuckets } from './multi.mts'
 import type { Arm, ResolvedStep } from './plan.mts'
 import { buildPreparedSoa } from './prepare.mts'
+import { scanElemSoa } from './elem-cache.mts'
 import {
   lowerBound,
   scanAttrPresence1,
@@ -50,6 +51,9 @@ export interface PreparedSoa {
   formFlags: Uint8Array | null
   matchedDense: Int32Array | null
   matchedNodes: Element[] | null
+  lastElemCtx: Element | null
+  lastElemNodes: Element[] | null
+  elemCache: Map<number, Element[]> | null
 }
 
 const EMPTY_NODES: Element[] = []
@@ -360,51 +364,6 @@ function scanDocSoa(
   return out
 }
 
-function scanElemSoa(
-  engine: EngineState,
-  snap: SoaSnapshot,
-  prepared: PreparedSoa,
-  ctx: Element,
-  firstOnly: boolean,
-): Element[] | Element | null | undefined {
-  const rootDense = getNodeDense(snap, ctx)
-  if (rootDense === undefined) {
-    return undefined
-  }
-  const { mode, matchedDense } = prepared
-  const start = rootDense + 1
-  const end = snap.subtreeEnd[rootDense]!
-  if (start >= end || mode.kind === 'empty') {
-    return firstOnly ? null : []
-  }
-  if (mode.kind === 'exact') {
-    return scanExactBucket(
-      snap.nodes,
-      mode.bucket,
-      start,
-      end,
-      firstOnly,
-      false,
-    )
-  }
-  if (
-    matchedDense !== null &&
-    mode.kind !== 'multi' &&
-    mode.arm.steps.length === 1
-  ) {
-    return scanExactBucket(
-      snap.nodes,
-      matchedDense,
-      start,
-      end,
-      firstOnly,
-      false,
-    )
-  }
-  const exec: SoaExecCtx = { engine, snap, formFlags: prepared.formFlags }
-  return runSoaMode(exec, mode, start, end, false, firstOnly)
-}
-
 function scanSoa(
   engine: EngineState,
   sel: string,
@@ -422,19 +381,34 @@ function scanSoa(
   }
   return isDoc
     ? scanDocSoa(engine, snap, prepared, firstOnly)
-    : scanElemSoa(engine, snap, prepared, ctx as Element, firstOnly)
+    : scanElemSoa(engine, snap, prepared, ctx as Element, firstOnly, runSoaMode)
 }
 
-function getInlinePrepared(
+function pickInlineNodes(
+  prepared: PreparedSoa | null,
+  doc: Document,
+  ctx: EngineContext,
+  isDoc: boolean,
+): Element[] | undefined {
+  if (!prepared || (prepared.formFlags !== null && doc.designMode === 'on')) {
+    return undefined
+  }
+  if (isDoc) {
+    return prepared.matchedNodes !== null ? prepared.matchedNodes : undefined
+  }
+  return prepared.lastElemCtx === ctx && prepared.lastElemNodes !== null
+    ? prepared.lastElemNodes
+    : undefined
+}
+
+function getInlineMatched(
   engine: EngineState,
   sel: string,
   ctx: EngineContext,
-): PreparedSoa | undefined {
-  if (
-    ctx !== engine.doc ||
-    engine.soaLastDoc !== ctx ||
-    !isSoaEnabled(engine)
-  ) {
+): Element[] | undefined {
+  const isDoc = ctx === engine.doc
+  const doc = isDoc ? ctx : ctx.nodeType === 1 ? ctx.ownerDocument : null
+  if (doc === null || engine.soaLastDoc !== doc || !isSoaEnabled(engine)) {
     return undefined
   }
   const cell = engine.soaLastState as SoaStateCell | undefined
@@ -447,16 +421,16 @@ function getInlinePrepared(
     return undefined
   }
   const snap = cell.current.snapshot
-  const key = engine.Config.IDS_DUPES ? sel : '\0' + sel
+  const key = engine.Config.IDS_DUPES ? sel : (isDoc ? '\0' : '\x01') + sel
   if (snap.lastPlanSel !== key) {
     return undefined
   }
-  const prepared = snap.lastPlanVal as PreparedSoa | null
-  return prepared &&
-    prepared.matchedNodes !== null &&
-    (prepared.formFlags === null || (ctx as Document).designMode !== 'on')
-    ? prepared
-    : undefined
+  return pickInlineNodes(
+    snap.lastPlanVal as PreparedSoa | null,
+    doc as Document,
+    ctx,
+    isDoc,
+  )
 }
 
 /**
@@ -467,9 +441,9 @@ export function selectSoa(
   selector: string,
   context: EngineContext,
 ): Element[] | undefined {
-  const prepared = getInlinePrepared(engine, selector, context)
-  if (prepared !== undefined) {
-    return copyNodes(prepared.matchedNodes!)
+  const matched = getInlineMatched(engine, selector, context)
+  if (matched !== undefined) {
+    return copyNodes(matched)
   }
   return scanSoa(engine, selector, context, false) as Element[] | undefined
 }
@@ -482,10 +456,9 @@ export function firstSoa(
   selector: string,
   context: EngineContext,
 ): Element | null | undefined {
-  const prepared = getInlinePrepared(engine, selector, context)
-  if (prepared !== undefined) {
-    const nodes = prepared.matchedNodes!
-    return nodes.length > 0 ? nodes[0]! : null
+  const matched = getInlineMatched(engine, selector, context)
+  if (matched !== undefined) {
+    return matched.length > 0 ? matched[0]! : null
   }
   return scanSoa(engine, selector, context, true) as Element | null | undefined
 }

@@ -1,0 +1,151 @@
+import { getNodeDense } from '../../cache/soa/snapshot.mts'
+import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
+import type { EngineState } from '../../state/types.mts'
+import type { SoaExecCtx } from './match.mts'
+import { scanExactBucket } from './scan.mts'
+import type { PreparedMode, PreparedSoa } from './select.mts'
+
+const EMPTY_NODES: Element[] = []
+const MAX_MATCHED_DENSE_BYTES = 524288
+
+function copyNodes(nodes: Element[]): Element[] {
+  const len = nodes.length
+  return len === 0 ? [] : len === 1 ? [nodes[0]!] : nodes.slice()
+}
+
+function readCachedElem(
+  nodes: Element[],
+  firstOnly: boolean,
+): Element[] | Element | null {
+  return firstOnly ? (nodes.length > 0 ? nodes[0]! : null) : copyNodes(nodes)
+}
+
+function cacheElemResult(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  prepared: PreparedSoa,
+  ctx: Element,
+  rootDense: number,
+  results: Element[],
+): void {
+  const len = results.length
+  const stored = len === 0 ? EMPTY_NODES : results.slice()
+  const totalBytes = len * 8
+  const maxBytes = Math.min(
+    engine.Config.CACHE_BYTES || MAX_MATCHED_DENSE_BYTES,
+    MAX_MATCHED_DENSE_BYTES,
+  )
+  if (totalBytes > maxBytes || snap.matchedDenseBytes + totalBytes > maxBytes) {
+    return
+  }
+  prepared.lastElemCtx = ctx
+  prepared.lastElemNodes = stored
+  let cache = prepared.elemCache
+  if (cache === null) {
+    cache = new snap.MapCtor<number, Element[]>()
+    prepared.elemCache = cache
+  }
+  if (!cache.has(rootDense)) {
+    snap.matchedDenseBytes += totalBytes
+  }
+  cache.set(rootDense, stored)
+}
+
+function computeElemResult(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  prepared: PreparedSoa,
+  start: number,
+  end: number,
+  firstOnly: boolean,
+  runMode: (
+    exec: SoaExecCtx,
+    mode: PreparedMode,
+    start: number,
+    end: number,
+    fullDoc: boolean,
+    firstOnly: boolean,
+  ) => Element[] | Element | null,
+): Element[] | Element | null {
+  const { mode, matchedDense } = prepared
+  if (mode.kind === 'exact') {
+    return scanExactBucket(
+      snap.nodes,
+      mode.bucket,
+      start,
+      end,
+      firstOnly,
+      false,
+    )
+  }
+  if (
+    matchedDense !== null &&
+    mode.kind !== 'empty' &&
+    mode.kind !== 'multi' &&
+    mode.arm.steps.length === 1
+  ) {
+    return scanExactBucket(
+      snap.nodes,
+      matchedDense,
+      start,
+      end,
+      firstOnly,
+      false,
+    )
+  }
+  const exec: SoaExecCtx = { engine, snap, formFlags: prepared.formFlags }
+  return runMode(exec, mode, start, end, false, firstOnly)
+}
+
+/**
+ * Evaluates an element-rooted SoA query with per-element-root result caching.
+ */
+export function scanElemSoa(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  prepared: PreparedSoa,
+  ctx: Element,
+  firstOnly: boolean,
+  runMode: (
+    exec: SoaExecCtx,
+    mode: PreparedMode,
+    start: number,
+    end: number,
+    fullDoc: boolean,
+    firstOnly: boolean,
+  ) => Element[] | Element | null,
+): Element[] | Element | null | undefined {
+  if (prepared.lastElemCtx === ctx && prepared.lastElemNodes !== null) {
+    return readCachedElem(prepared.lastElemNodes, firstOnly)
+  }
+  const rootDense = getNodeDense(snap, ctx)
+  if (rootDense === undefined) {
+    return undefined
+  }
+  const cachedByRoot = prepared.elemCache?.get(rootDense)
+  if (cachedByRoot !== undefined) {
+    prepared.lastElemCtx = ctx
+    prepared.lastElemNodes = cachedByRoot
+    return readCachedElem(cachedByRoot, firstOnly)
+  }
+  const start = rootDense + 1
+  const end = snap.subtreeEnd[rootDense]!
+  const out =
+    start >= end || prepared.mode.kind === 'empty'
+      ? firstOnly
+        ? null
+        : []
+      : computeElemResult(
+          engine,
+          snap,
+          prepared,
+          start,
+          end,
+          firstOnly,
+          runMode,
+        )
+  if (!firstOnly) {
+    cacheElemResult(engine, snap, prepared, ctx, rootDense, out as Element[])
+  }
+  return out
+}

@@ -10,11 +10,13 @@ import type { EngineContext, EngineState } from '../state/types.mts'
 import { buildRuleBuckets } from './compile.mts'
 import type { CompiledRuleArm, CompiledRuleBuckets } from './compile.mts'
 import {
-  buildResolvedSnapBuckets,
-  nextStamp,
-  scanSnapNode,
-} from './resolve.mts'
-import type { ResolvedSnapBuckets } from './resolve.mts'
+  cloneMatchGroups,
+  countNonEmpty,
+  emptyMatchGroups,
+  evalSnapRulesFast,
+  groupArmsByRule,
+} from './fast.mts'
+import { nextStamp } from './resolve.mts'
 import { compareSpecificity } from './specificity.mts'
 import type { Specificity } from './specificity.mts'
 
@@ -215,26 +217,14 @@ export function compileSelectorSet(
 ): SelectorSet {
   const buckets = buildRuleBuckets(selectors)
   const ruleCount = buckets.selectors.length
+  const armsByRule = groupArmsByRule(buckets.arms, ruleCount)
   const seenStamp = new Uint32Array(ruleCount)
   const stampRef = { value: 0 }
   const scratchArms: CompiledRuleArm[] = []
-  let cachedSnap: SoaSnapshot | null = null
-  let cachedGen = -1
-  let cachedResolved: ResolvedSnapBuckets | null = null
-
-  const getResolved = (snap: SoaSnapshot): ResolvedSnapBuckets => {
-    if (
-      cachedSnap === snap &&
-      cachedGen === snap.generation &&
-      cachedResolved !== null
-    ) {
-      return cachedResolved
-    }
-    cachedSnap = snap
-    cachedGen = snap.generation
-    cachedResolved = buildResolvedSnapBuckets(buckets, snap)
-    return cachedResolved
-  }
+  let cachedResSnap: SoaSnapshot | null = null
+  let cachedResScope: EngineContext | null = null
+  let cachedResGen = -1
+  let cachedRes: SelectorSetResult | null = null
 
   const matchElement = (element: Element): number[] => {
     if (!element || element.nodeType !== 1 || ruleCount === 0) {
@@ -305,59 +295,63 @@ export function compileSelectorSet(
 
   const matchAll = (context?: EngineContext | null): SelectorSetResult => {
     const scope: EngineContext = context || engine.doc
-    const matches: Element[][] = []
-    for (let r = 0; r < ruleCount; r++) {
-      matches[r] = []
-    }
     if (ruleCount === 0) {
       return {
-        matches,
+        matches: [],
         matchedRuleCount: 0,
         elementsScanned: 0,
         bloomPruned: 0,
       }
     }
     const range = resolveSnapRange(engine, scope)
-    let bloomPruned = 0
-    let elementsScanned = 0
-    if (range) {
-      const resolved = getResolved(range.snap)
-      elementsScanned = range.end - range.start
-      for (let d = range.start; d < range.end; d++) {
-        bloomPruned += scanSnapNode(
+    if (
+      range &&
+      cachedRes !== null &&
+      cachedResSnap === range.snap &&
+      cachedResScope === scope &&
+      cachedResGen === range.snap.generation
+    ) {
+      return {
+        matches: cloneMatchGroups(cachedRes.matches),
+        matchedRuleCount: cachedRes.matchedRuleCount,
+        elementsScanned: cachedRes.elementsScanned,
+        bloomPruned: cachedRes.bloomPruned,
+      }
+    }
+    const matches = emptyMatchGroups(ruleCount)
+    const bloomPruned = range
+      ? evalSnapRulesFast(engine, scope, range, buckets, armsByRule, matches)
+      : 0
+    const elementsScanned = range
+      ? range.end - range.start
+      : matchAllDomFallback(
           engine,
-          range.snap,
-          d,
-          resolved,
+          scope,
+          buckets,
+          scratchArms,
           seenStamp,
           stampRef,
           matches,
         )
-      }
-    } else {
-      elementsScanned = matchAllDomFallback(
-        engine,
-        scope,
-        buckets,
-        scratchArms,
-        seenStamp,
-        stampRef,
-        matches,
-      )
-    }
-
-    let matchedRuleCount = 0
-    for (let r = 0; r < ruleCount; r++) {
-      if (matches[r]!.length > 0) {
-        matchedRuleCount++
-      }
-    }
-    return {
+    const matchedRuleCount = countNonEmpty(matches)
+    const result: SelectorSetResult = {
       matches,
       matchedRuleCount,
       elementsScanned,
       bloomPruned,
     }
+    if (range) {
+      cachedResSnap = range.snap
+      cachedResScope = scope
+      cachedResGen = range.snap.generation
+      cachedRes = {
+        matches: cloneMatchGroups(matches),
+        matchedRuleCount,
+        elementsScanned,
+        bloomPruned,
+      }
+    }
+    return result
   }
 
   return {

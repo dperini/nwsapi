@@ -124,7 +124,7 @@ test('posting lists, DFS sibling/child links, and attribute bucket invalidation'
   s1.className = 'alpha'
   assert.equal(getSoaSnapshot(engine, doc), snap)
   assert.ok(snap.classBuckets[alphaBit] !== undefined)
-  assert.equal(snap.classBuckets[betaBit], undefined)
+  assert.deepEqual(Array.from(snap.classBuckets[betaBit] ?? []), [dE1])
   assert.deepEqual(Array.from(getClassBucket(snap, betaBit) ?? []), [dE1])
   assert.deepEqual(ids(selectSoa(engine, '.beta', doc)), ['e1'])
 

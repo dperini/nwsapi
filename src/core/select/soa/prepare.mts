@@ -115,5 +115,13 @@ export function buildPreparedSoa(
   } else {
     mode = { kind: 'multi', arms }
   }
-  return { mode, formFlags, matchedDense: null, matchedNodes: null }
+  return {
+    mode,
+    formFlags,
+    matchedDense: null,
+    matchedNodes: null,
+    lastElemCtx: null,
+    lastElemNodes: null,
+    elemCache: null,
+  }
 }

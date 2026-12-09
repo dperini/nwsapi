@@ -1,6 +1,6 @@
 import type { EngineState } from '../../state/types.mts'
 import type { AttrIndex } from './attr.mts'
-import { buildAncestorBlooms } from './bloom.mts'
+import { buildAncestorBloomsFromSoa } from './bloom.mts'
 import {
   flushSiblings,
   internClassTokens,
@@ -128,6 +128,13 @@ export function getNodeDense(
 function notifyWatchers(cell: SoaStateCell, records: MutationRecord[]): void {
   const watchers = cell.watchers
   if (!watchers || watchers.size === 0 || records.length === 0) {
+    return
+  }
+  if (watchers.size === 1) {
+    const first = watchers.values().next().value
+    if (first) {
+      first.onMutations(records)
+    }
     return
   }
   const list = Array.from(watchers)
@@ -260,9 +267,18 @@ function buildSoaSnapshot(
     })
   }
   const parentIdx = new Int32Array(parentArr)
-  const { ancestorBloomLo, ancestorBloomHi } = buildAncestorBlooms(
-    nodes,
+  const tagId = new Int32Array(tagArr)
+  const idId = new Int32Array(idArr)
+  const classBits = new Int32Array(classArr)
+  const { ancestorBloomLo, ancestorBloomHi } = buildAncestorBloomsFromSoa(
+    tagId,
+    idId,
+    classBits,
     parentIdx,
+    tagIds,
+    idIds,
+    classState.classIds,
+    overflowClassNodes,
   )
   return {
     nodes,
@@ -271,11 +287,11 @@ function buildSoaSnapshot(
     firstChildIdx: new Int32Array(firstChildArr),
     nextSiblingIdx: new Int32Array(nextSibArr),
     subtreeEnd: new Int32Array(subtreeArr),
-    tagId: new Int32Array(tagArr),
+    tagId,
     tagIds,
-    idId: new Int32Array(idArr),
+    idId,
     idIds,
-    classBits: new Int32Array(classArr),
+    classBits,
     classIds: classState.classIds,
     classExact: true,
     overflowClassNodes,

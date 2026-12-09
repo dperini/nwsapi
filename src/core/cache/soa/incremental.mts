@@ -16,7 +16,56 @@ import {
 } from './splice.mts'
 
 const MAX_INCREMENTAL_BATCH_NODES = 256
-const FORM_ATTRS = /^(?:disabled|readonly|required|type|contenteditable)$/
+const FORM_ATTR_SET = new Set([
+  'disabled',
+  'readonly',
+  'required',
+  'type',
+  'contenteditable',
+])
+
+function patchSortedBucket(
+  bucket: Int32Array,
+  d: number,
+  add: boolean,
+): Int32Array {
+  let lo = 0
+  let hi = bucket.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (bucket[mid]! < d) {
+      lo = mid + 1
+    } else {
+      hi = mid
+    }
+  }
+  const present = lo < bucket.length && bucket[lo] === d
+  if (add) {
+    if (present) {
+      return bucket
+    }
+    const next = new Int32Array(bucket.length + 1)
+    if (lo > 0) {
+      next.set(bucket.subarray(0, lo), 0)
+    }
+    next[lo] = d
+    if (lo < bucket.length) {
+      next.set(bucket.subarray(lo), lo + 1)
+    }
+    return next
+  }
+  if (!present) {
+    return bucket
+  }
+  const next = new Int32Array(bucket.length - 1)
+  if (lo > 0) {
+    next.set(bucket.subarray(0, lo), 0)
+  }
+  if (lo + 1 < bucket.length) {
+    next.set(bucket.subarray(lo + 1), lo)
+  }
+  return next
+}
 
 function removeOverflowNodeAt(
   overflow: Map<number, Int32Array>,
@@ -57,10 +106,9 @@ export function patchClassWithOverflow(
   el: Element,
   d: number,
 ): boolean {
-  const overflowLists = new snap.MapCtor<number, number[]>()
   const state: ClassInternState = {
     classIds: snap.classIds,
-    overflowLists,
+    overflowLists: null,
     MapCtor: snap.MapCtor,
     hasOverflow: false,
   }
@@ -70,19 +118,27 @@ export function patchClassWithOverflow(
   let diff = oldBits ^ newBits
   for (let b = 0; diff !== 0 && b < MAX_CLASS_BITS; b++, diff >>>= 1) {
     if ((diff & 1) !== 0) {
-      snap.classBuckets[b] = undefined
+      const existing = snap.classBuckets[b]
+      if (existing !== undefined) {
+        snap.classBuckets[b] = patchSortedBucket(
+          existing,
+          d,
+          (newBits & (1 << b)) !== 0,
+        )
+      }
     }
   }
   if (snap.overflowClassNodes !== null || state.hasOverflow) {
     const overflow =
       snap.overflowClassNodes ||
       (snap.overflowClassNodes = new snap.MapCtor<number, Int32Array>())
+    const overflowLists = state.overflowLists
     overflow.forEach((bucket, id) => {
-      if (!overflowLists.has(id)) {
+      if (!overflowLists || !overflowLists.has(id)) {
         removeOverflowNodeAt(overflow, id, bucket, d)
       }
     })
-    if (overflowLists.size > 0) {
+    if (overflowLists && overflowLists.size > 0) {
       mergeOverflowInserts(snap, overflowLists)
     } else {
       snap.overflowMembership = null
@@ -122,14 +178,22 @@ export function selectivelyClearPlansForAttr(
   if (!plans || plans.size === 0) {
     return
   }
-  const keysToDelete: string[] = []
+  let keysToDelete: string[] | null = null
   plans.forEach((_val, key) => {
     if (key.includes('[') || key.includes(':')) {
-      keysToDelete[keysToDelete.length] = key
+      if (keysToDelete === null) {
+        keysToDelete = [key]
+      } else {
+        keysToDelete[keysToDelete.length] = key
+      }
     }
   })
-  for (let i = 0, len = keysToDelete.length; i < len; i++) {
-    const k = keysToDelete[i]!
+  if (keysToDelete === null) {
+    return
+  }
+  const list = keysToDelete as string[]
+  for (let i = 0, len = list.length; i < len; i++) {
+    const k = list[i]!
     plans.delete(k)
     if (snap.lastPlanSel === k) {
       snap.lastPlanSel = null
@@ -160,7 +224,7 @@ export function patchAttr(
     return false
   }
   const lower = asciiLower(attrName)
-  const affectsForm = FORM_ATTRS.test(lower)
+  const affectsForm = FORM_ATTR_SET.has(lower)
   selectivelyClearPlansForAttr(snap, lower, affectsForm)
   snap.attrIndex?.delete(lower)
   const prevAttrGen = snap.attrGens.get(lower) ?? 0

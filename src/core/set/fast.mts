@@ -1,0 +1,180 @@
+import { ancestorBloomMayMatch } from '../cache/soa/bloom.mts'
+import {
+  getClassBucket,
+  getIdBucket,
+  getTagBucket,
+} from '../cache/soa/buckets.mts'
+import type { SoaSnapshot } from '../cache/soa/snapshot.mts'
+import { selectSoa } from '../select/soa/select.mts'
+import type { EngineContext, EngineState } from '../state/types.mts'
+import type { CompiledRuleArm, CompiledRuleBuckets } from './compile.mts'
+
+const EMPTY_BUCKET = new Int32Array(0)
+
+function armKeyBucket(
+  snap: SoaSnapshot,
+  arm: CompiledRuleArm,
+): Int32Array | null {
+  if (arm.bucketKind === 'id') {
+    const id = snap.idIds.get(arm.bucketKey)
+    return id !== undefined
+      ? (getIdBucket(snap, id) ?? EMPTY_BUCKET)
+      : EMPTY_BUCKET
+  }
+  if (arm.bucketKind === 'class') {
+    const cid = snap.classIds.get(arm.bucketKey)
+    return cid !== undefined
+      ? (getClassBucket(snap, cid) ?? EMPTY_BUCKET)
+      : EMPTY_BUCKET
+  }
+  if (arm.bucketKind === 'tag') {
+    const tid = snap.tagIds.get(arm.bucketKey)
+    return tid !== undefined
+      ? (getTagBucket(snap, tid) ?? EMPTY_BUCKET)
+      : EMPTY_BUCKET
+  }
+  return null
+}
+
+function prefilterRuleWithBloom(
+  snap: SoaSnapshot,
+  arms: CompiledRuleArm[],
+  start: number,
+  end: number,
+): { possible: boolean; pruned: number } {
+  let pruned = 0
+  let anyPossible = false
+  for (let i = 0, len = arms.length; i < len; i++) {
+    const arm = arms[i]!
+    const bucket = armKeyBucket(snap, arm)
+    if (bucket === null) {
+      anyPossible = true
+      continue
+    }
+    if (bucket.length === 0) {
+      pruned++
+      continue
+    }
+    const checkBloom = arm.ancestorBloomLo !== 0 || arm.ancestorBloomHi !== 0
+    let branchHasCandidate = false
+    for (let j = 0, bLen = bucket.length; j < bLen; j++) {
+      const d = bucket[j]!
+      if (d < start) {
+        continue
+      }
+      if (d >= end) {
+        break
+      }
+      if (
+        checkBloom &&
+        !ancestorBloomMayMatch(
+          snap.ancestorBloomLo,
+          snap.ancestorBloomHi,
+          d,
+          arm.ancestorBloomLo,
+          arm.ancestorBloomHi,
+        )
+      ) {
+        pruned++
+        continue
+      }
+      branchHasCandidate = true
+      if (!checkBloom) {
+        break
+      }
+    }
+    if (branchHasCandidate) {
+      anyPossible = true
+    }
+  }
+  return { possible: anyPossible, pruned }
+}
+
+/**
+ * Shallow-clones match groups so callers receive independent arrays.
+ */
+export function cloneMatchGroups(groups: Element[][]): Element[][] {
+  const len = groups.length
+  const out: Element[][] = []
+  for (let i = 0; i < len; i++) {
+    const g = groups[i]!
+    out[i] = g.length === 0 ? [] : g.slice()
+  }
+  return out
+}
+
+/**
+ * Partitions compiled rule arms by source rule index.
+ */
+export function groupArmsByRule(
+  arms: CompiledRuleArm[],
+  ruleCount: number,
+): CompiledRuleArm[][] {
+  const byRule: CompiledRuleArm[][] = []
+  for (let r = 0; r < ruleCount; r++) {
+    byRule[r] = []
+  }
+  for (let i = 0, len = arms.length; i < len; i++) {
+    const arm = arms[i]!
+    const list = byRule[arm.index]!
+    list[list.length] = arm
+  }
+  return byRule
+}
+
+/**
+ * Evaluates all rules in a `SelectorSet` against a SoA snapshot range,
+ * skipping dead keys and ancestor-Bloom-pruned rules in O(1).
+ */
+export function evalSnapRulesFast(
+  engine: EngineState,
+  scope: EngineContext,
+  range: { snap: SoaSnapshot; start: number; end: number },
+  buckets: CompiledRuleBuckets,
+  armsByRule: CompiledRuleArm[][],
+  matches: Element[][],
+): number {
+  let bloomPruned = 0
+  const ruleCount = buckets.selectors.length
+  for (let r = 0; r < ruleCount; r++) {
+    const pre = prefilterRuleWithBloom(
+      range.snap,
+      armsByRule[r]!,
+      range.start,
+      range.end,
+    )
+    bloomPruned += pre.pruned
+    if (!pre.possible) {
+      continue
+    }
+    const sel = buckets.selectors[r]!
+    const soaOut = selectSoa(engine, sel, scope)
+    matches[r] =
+      soaOut !== undefined ? soaOut : Array.from(engine.select(sel, scope))
+  }
+  return bloomPruned
+}
+
+/**
+ * Counts how many rule buckets produced at least one match.
+ */
+export function countNonEmpty(matches: Element[][]): number {
+  let count = 0
+  for (let r = 0, len = matches.length; r < len; r++) {
+    if (matches[r]!.length > 0) {
+      count++
+    }
+  }
+  return count
+}
+
+/**
+ * Allocates an empty match bucket array for each rule.
+ */
+export function emptyMatchGroups(ruleCount: number): Element[][] {
+  const matches: Element[][] = []
+  for (let r = 0; r < ruleCount; r++) {
+    matches[r] = []
+  }
+  return matches
+}
