@@ -1,4 +1,5 @@
 import type { EngineState } from '../../state/types.mts'
+import { bitsetWordCount, setBitsetBit } from './bitset.mts'
 import { asciiLower } from './snapshot.mts'
 import type { SoaSnapshot } from './snapshot.mts'
 
@@ -7,8 +8,10 @@ export type AttrOp = '' | '=' | '^=' | '$=' | '*=' | '~=' | '|='
 export interface AttrIndex {
   dense: Int32Array
   presence: Uint8Array
+  presenceBitset: Uint32Array | null
   valuesByDense: Array<string | null> | null
   byExact: Map<string, Int32Array> | null
+  byExactBitset: Map<string, Uint32Array> | null
 }
 
 const XHTML_NS = 'http://www.w3.org/1999/xhtml'
@@ -60,59 +63,102 @@ function patchSortedInt32(
   return next
 }
 
+function patchExactBuckets(
+  byExact: Map<string, Int32Array>,
+  d: number,
+  oldVal: string | null,
+  newVal: string | null,
+): void {
+  if (oldVal !== null) {
+    const oldBucket = byExact.get(oldVal)
+    if (oldBucket !== undefined) {
+      const next = patchSortedInt32(oldBucket, d, false)
+      if (next.length === 0) {
+        byExact.delete(oldVal)
+      } else {
+        byExact.set(oldVal, next)
+      }
+    }
+  }
+  if (newVal !== null) {
+    const newBucket = byExact.get(newVal)
+    if (newBucket !== undefined) {
+      byExact.set(newVal, patchSortedInt32(newBucket, d, true))
+    } else {
+      const single = new Int32Array(1)
+      single[0] = d
+      byExact.set(newVal, single)
+    }
+  }
+}
+
+function patchExactBitsets(
+  byExactBits: Map<string, Uint32Array>,
+  capacity: number,
+  d: number,
+  oldVal: string | null,
+  newVal: string | null,
+): void {
+  if (oldVal !== null) {
+    const oldBits = byExactBits.get(oldVal)
+    if (oldBits !== undefined) {
+      setBitsetBit(oldBits, d, false)
+    }
+  }
+  if (newVal !== null) {
+    let newBits = byExactBits.get(newVal)
+    if (newBits === undefined) {
+      newBits = new Uint32Array(bitsetWordCount(capacity))
+      byExactBits.set(newVal, newBits)
+    }
+    setBitsetBit(newBits, d, true)
+  }
+}
+
 /**
  * Patches an already-built `AttrIndex` in place for a SINGLE mutated node `d`
- * (1 DOM read instead of rebuilding across all N elements).
+ * (1 DOM read instead of rebuilding across all N elements). Returns `false`
+ * when cached values prove nothing changed, allowing callers to skip plan
+ * eviction.
  */
 export function patchAttrIndexEntry(
   snap: SoaSnapshot,
   lowerName: string,
   d: number,
   el: Element,
-): void {
+): boolean {
   const idx = snap.attrIndex?.get(lowerName)
   if (idx === undefined) {
-    return
+    return true
   }
   const newVal = el.getAttribute(lowerName)
   const hasNow = newVal !== null
   const hadBefore = idx.presence[d] === 1
+  let changed = hasNow !== hadBefore
 
-  if (hasNow !== hadBefore) {
+  if (changed) {
     idx.presence[d] = hasNow ? 1 : 0
     idx.dense = patchSortedInt32(idx.dense, d, hasNow)
-  }
-
-  if (idx.valuesByDense !== null) {
-    const oldVal = idx.valuesByDense[d] ?? null
-    if (oldVal !== newVal) {
-      idx.valuesByDense[d] = newVal
-      const byExact = idx.byExact
-      if (byExact !== null) {
-        if (oldVal !== null) {
-          const oldBucket = byExact.get(oldVal)
-          if (oldBucket !== undefined) {
-            const next = patchSortedInt32(oldBucket, d, false)
-            if (next.length === 0) {
-              byExact.delete(oldVal)
-            } else {
-              byExact.set(oldVal, next)
-            }
-          }
-        }
-        if (newVal !== null) {
-          const newBucket = byExact.get(newVal)
-          if (newBucket !== undefined) {
-            byExact.set(newVal, patchSortedInt32(newBucket, d, true))
-          } else {
-            const single = new Int32Array(1)
-            single[0] = d
-            byExact.set(newVal, single)
-          }
-        }
-      }
+    if (idx.presenceBitset !== null) {
+      setBitsetBit(idx.presenceBitset, d, hasNow)
     }
   }
+
+  if (idx.valuesByDense === null) {
+    return true
+  }
+  const oldVal = idx.valuesByDense[d] ?? null
+  if (oldVal !== newVal) {
+    changed = true
+    idx.valuesByDense[d] = newVal
+    if (idx.byExact !== null) {
+      patchExactBuckets(idx.byExact, d, oldVal, newVal)
+    }
+    if (idx.byExactBitset !== null) {
+      patchExactBitsets(idx.byExactBitset, snap.capacity, d, oldVal, newVal)
+    }
+  }
+  return changed
 }
 
 /**
@@ -144,8 +190,10 @@ export function getAttrIndex(
   const created: AttrIndex = {
     dense: new Int32Array(denseArr),
     presence,
+    presenceBitset: null,
     valuesByDense: null,
     byExact: null,
+    byExactBitset: null,
   }
   if (!map) {
     map = new snap.MapCtor<string, AttrIndex>()
@@ -153,6 +201,58 @@ export function getAttrIndex(
   }
   map.set(name, created)
   return created
+}
+
+/**
+ * Returns (lazily building) the dense bitset-of-32 for attribute presence.
+ */
+export function getAttrPresenceBitset(
+  snap: SoaSnapshot,
+  idx: AttrIndex,
+): Uint32Array {
+  let bits = idx.presenceBitset
+  if (bits !== null) {
+    return bits
+  }
+  bits = new Uint32Array(bitsetWordCount(snap.capacity))
+  const { dense } = idx
+  for (let i = 0, len = dense.length; i < len; i++) {
+    const d = dense[i]!
+    bits[d >>> 5] = (bits[d >>> 5]! | (1 << (d & 31))) >>> 0
+  }
+  idx.presenceBitset = bits
+  return bits
+}
+
+/**
+ * Returns (lazily building) the dense bitset-of-32 for exact `[name="value"]`.
+ */
+export function getAttrExactBitset(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  name: string,
+  value: string,
+): Uint32Array | undefined {
+  const bucket = getAttrExactBucket(engine, snap, name, value)
+  if (!bucket || bucket.length === 0) {
+    return undefined
+  }
+  const idx = snap.attrIndex!.get(name)!
+  let map = idx.byExactBitset
+  if (map === null) {
+    map = new snap.MapCtor<string, Uint32Array>()
+    idx.byExactBitset = map
+  }
+  let bits = map.get(value)
+  if (bits === undefined) {
+    bits = new Uint32Array(bitsetWordCount(snap.capacity))
+    for (let i = 0, len = bucket.length; i < len; i++) {
+      const d = bucket[i]!
+      bits[d >>> 5] = (bits[d >>> 5]! | (1 << (d & 31))) >>> 0
+    }
+    map.set(value, bits)
+  }
+  return bits
 }
 
 /**

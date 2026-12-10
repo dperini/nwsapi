@@ -1,7 +1,12 @@
 import { ancestorBloomMayMatch } from '../../cache/soa/bloom.mts'
 import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
-import { isFastChainStep, matchesPos } from './match.mts'
+import { isFastChainStep } from './match.mts'
 import type { SoaExecCtx } from './match.mts'
+import {
+  matchChainStep,
+  matchSimpleStep,
+  scanMixedChain,
+} from './mixed-chain.mts'
 import type { Arm, ResolvedStep } from './plan.mts'
 
 interface SiblingMemoStack {
@@ -9,50 +14,6 @@ interface SiblingMemoStack {
   end: number[]
   prevD: number[]
   matched: number[]
-}
-
-function matchSimpleStep(
-  d: number,
-  tagId: Int32Array,
-  classBits: Int32Array,
-  classBitsHi: Int32Array,
-  formFlags: Uint8Array | null,
-  s: ResolvedStep,
-): boolean {
-  const t = s.tagId
-  if (t !== 0 && tagId[d] !== t) {
-    return false
-  }
-  const pm = s.posMask
-  if ((classBits[d]! & (pm | s.negMask)) !== pm) {
-    return false
-  }
-  const pmH = s.posMaskHi
-  const mH = pmH | s.negMaskHi
-  if (mH !== 0 && (classBitsHi[d]! & mH) !== pmH) {
-    return false
-  }
-  const fm = s.formMask
-  return fm === 0 || (formFlags![d]! & fm) === fm
-}
-
-function matchChainStep(
-  d: number,
-  tagId: Int32Array,
-  classBits: Int32Array,
-  classBitsHi: Int32Array,
-  formFlags: Uint8Array | null,
-  snap: SoaSnapshot,
-  s: ResolvedStep,
-): boolean {
-  if (!matchSimpleStep(d, tagId, classBits, classBitsHi, formFlags, s)) {
-    return false
-  }
-  const ext = s.extraPosTables
-  if (ext !== null && ext[0]![d] !== 1) {
-    return false
-  }
-  return s.pos === null || matchesPos(snap, d, s.pos)
 }
 
 function popClosedParents(stack: SiblingMemoStack, d: number): void {
@@ -426,7 +387,7 @@ function scanDescendantChain(
   return null
 }
 
-function fastChainKind(steps: ResolvedStep[], combs: number[]): -1 | 0 | 1 {
+function fastChainKind(steps: ResolvedStep[], combs: number[]): -1 | 0 | 1 | 2 {
   const len = steps.length
   if (len < 2 || len > 4) {
     return -1
@@ -441,6 +402,7 @@ function fastChainKind(steps: ResolvedStep[], combs: number[]): -1 | 0 | 1 {
   }
   let allDirect = true
   let allDesc = true
+  let hasGenSib = false
   for (let i = 0, cLen = combs.length; i < cLen; i++) {
     const c = combs[i]!
     if (c !== 1 && c !== 2) {
@@ -449,13 +411,17 @@ function fastChainKind(steps: ResolvedStep[], combs: number[]): -1 | 0 | 1 {
     if (c !== 0) {
       allDesc = false
     }
+    if (c === 3) {
+      hasGenSib = true
+    }
   }
-  return allDirect ? 1 : allDesc ? 0 : -1
+  return allDirect ? 1 : allDesc ? 0 : hasGenSib ? -1 : 2
 }
 
 /**
- * Dispatches fast-chain multi-step combinator scans (`>`/`+`, ` `, or 2-step
- * `~`), returning `undefined` when full recursive `matchesArm` is required.
+ * Dispatches fast-chain multi-step combinator scans (`>`/`+`, ` `, mixed
+ * ` `/`>`/`+`, or 2-step `~`), caching `arm.chainKind` so repeated span scans
+ * skip classification. Returns `undefined` when full `matchesArm` is required.
  */
 export function scanFastChain(
   ctx: SoaExecCtx,
@@ -466,12 +432,19 @@ export function scanFastChain(
   firstOnly: boolean,
   results: Element[] | null,
 ): Element | null | undefined {
-  const kind = fastChainKind(arm.steps, arm.combs)
+  let kind = arm.chainKind
+  if (kind === undefined) {
+    kind = fastChainKind(arm.steps, arm.combs)
+    arm.chainKind = kind
+  }
   if (kind === 1) {
     return scanDirectChain(ctx, arm, bucket, lo, hi, firstOnly, results)
   }
   if (kind === 0) {
     return scanDescendantChain(ctx, arm, bucket, lo, hi, firstOnly, results)
+  }
+  if (kind === 2) {
+    return scanMixedChain(ctx, arm, bucket, lo, hi, firstOnly, results)
   }
   return undefined
 }

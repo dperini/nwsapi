@@ -1,4 +1,5 @@
 import { patchAttrIndexEntry } from './attr.mts'
+import { setBitsetBit } from './bitset.mts'
 import {
   internClassTokens,
   internId,
@@ -9,6 +10,11 @@ import {
   readClassString,
 } from './buckets.mts'
 import type { ClassInternState } from './buckets.mts'
+import {
+  clearPlanCaches,
+  evictPlansForClassDiff,
+  selectivelyClearPlansForAttr,
+} from './evict.mts'
 import { asciiLower, getNodeDense } from './snapshot.mts'
 import type { SoaSnapshot } from './snapshot.mts'
 import {
@@ -17,6 +23,8 @@ import {
   spliceInsertElement,
   spliceRemoveNode,
 } from './splice.mts'
+
+export { selectivelyClearPlansForAttr }
 
 const MAX_INCREMENTAL_BATCH_NODES = 256
 const FORM_ATTR_SET = new Set([
@@ -27,31 +35,9 @@ const FORM_ATTR_SET = new Set([
   'contenteditable',
 ])
 
-interface EvictablePlan {
-  matchedNodes?: Element[] | null
-  matchedDense?: Int32Array | null
-  elemCache?: Map<number, Element[]> | null
-}
-
-function planByteCost(plan: unknown): number {
-  if (!plan || typeof plan !== 'object') {
-    return 0
-  }
-  const p = plan as EvictablePlan
-  let bytes = 0
-  if (p.matchedNodes) {
-    bytes += p.matchedNodes.length * 8
-  }
-  if (p.matchedDense) {
-    bytes += p.matchedDense.byteLength
-  }
-  if (p.elemCache) {
-    p.elemCache.forEach(list => {
-      bytes += list.length * 8
-    })
-  }
-  return bytes
-}
+export let lastPatchClassDiffLo = 0
+export let lastPatchClassDiffHi = 0
+export let lastPatchClassOverflowChanged = false
 
 function patchSortedBucket(
   bucket: Int32Array,
@@ -101,7 +87,7 @@ function removeOverflowNodeAt(
   id: number,
   bucket: Int32Array,
   d: number,
-): void {
+): boolean {
   let lo = 0
   let hi = bucket.length
   while (lo < hi) {
@@ -113,7 +99,7 @@ function removeOverflowNodeAt(
     }
   }
   if (lo >= bucket.length || bucket[lo] !== d) {
-    return
+    return false
   }
   const next = new Int32Array(bucket.length - 1)
   if (lo > 0) {
@@ -127,6 +113,7 @@ function removeOverflowNodeAt(
   } else {
     overflow.set(id, next)
   }
+  return true
 }
 
 function patchClassWordBuckets(
@@ -136,34 +123,39 @@ function patchClassWordBuckets(
   newWord: number,
   baseCid: number,
 ): void {
-  for (
-    let b = 0, diff = diffWord;
-    diff !== 0 && b < MAX_CLASS_BITS;
-    b++, diff >>>= 1
-  ) {
-    if ((diff & 1) !== 0) {
-      const cid = baseCid + b
-      const existing = snap.classBuckets[cid]
-      if (existing !== undefined) {
-        snap.classBuckets[cid] = patchSortedBucket(
-          existing,
-          d,
-          (newWord & (1 << b)) !== 0,
-        )
-      }
+  let diff = diffWord
+  while (diff !== 0) {
+    const lsb = diff & -diff
+    const b = 31 - Math.clz32(lsb)
+    const cid = baseCid + b
+    const present = (newWord & lsb) !== 0
+    const existing = snap.classBuckets[cid]
+    if (existing !== undefined) {
+      snap.classBuckets[cid] = patchSortedBucket(existing, d, present)
     }
+    const bs = snap.classBitsets[cid]
+    if (bs !== undefined) {
+      setBitsetBit(bs, d, present)
+    }
+    diff ^= lsb
   }
+}
+
+function hasAttrClassPlan(snap: SoaSnapshot): boolean {
+  return snap.attrIndex !== null && snap.attrIndex.has('class')
 }
 
 /**
  * Patches an element's 60-bit class bitmask AND any overflow class buckets
- * (`>= 60`) in place without invalidating the entire `SoaSnapshot`.
+ * (`>= 60`) in place without invalidating unrelated cached plans or rebuilding
+ * document-wide token Bloom tables.
  */
 export function patchClassWithOverflow(
   snap: SoaSnapshot,
   el: Element,
   d: number,
 ): boolean {
+  const prevClassSize = snap.classIds.size
   const state: ClassInternState = {
     classIds: snap.classIds,
     overflowLists: null,
@@ -175,11 +167,17 @@ export function patchClassWithOverflow(
   const hadOverflow = (oldHi & OVERFLOW_CLASS_FLAG) !== 0
   const newLo = internClassTokens(state, readClassString(el), d)
   const newHi = lastInternClassHi
+  const diffLo = oldLo ^ newLo
+  const diffHi = (oldHi ^ newHi) & ~OVERFLOW_CLASS_FLAG
+  const newClassInterned = snap.classIds.size !== prevClassSize
+  let overflowChanged = false
+
   snap.classBits[d] = newLo
   snap.classBitsHi[d] = newHi
 
-  patchClassWordBuckets(snap, d, oldLo ^ newLo, newLo, 0)
-  const diffHi = (oldHi ^ newHi) & ~OVERFLOW_CLASS_FLAG
+  if (diffLo !== 0) {
+    patchClassWordBuckets(snap, d, diffLo, newLo, 0)
+  }
   if (diffHi !== 0) {
     snap.overflowMembership = null
     patchClassWordBuckets(snap, d, diffHi, newHi, MAX_CLASS_BITS)
@@ -193,148 +191,56 @@ export function patchClassWithOverflow(
     if (hadOverflow) {
       overflow.forEach((bucket, id) => {
         if (!overflowLists || !overflowLists.has(id)) {
-          removeOverflowNodeAt(overflow, id, bucket, d)
+          if (removeOverflowNodeAt(overflow, id, bucket, d)) {
+            overflowChanged = true
+          }
         }
       })
     }
     if (overflowLists && overflowLists.size > 0) {
       mergeOverflowInserts(snap, overflowLists)
-    } else {
+      overflowChanged = true
+    } else if (overflowChanged) {
       snap.overflowMembership = null
     }
   }
 
-  recomputeSubtreeBlooms(snap, d)
+  lastPatchClassDiffLo = diffLo
+  lastPatchClassDiffHi = diffHi
+  lastPatchClassOverflowChanged = overflowChanged
+
+  if (diffLo !== 0 || diffHi !== 0 || overflowChanged) {
+    evictPlansForClassDiff(
+      snap,
+      diffLo,
+      diffHi,
+      overflowChanged,
+      newClassInterned,
+    )
+    recomputeSubtreeBlooms(snap, d)
+  } else if (hasAttrClassPlan(snap)) {
+    evictPlansForClassDiff(snap, 0, 0, false, false)
+  }
   snap.classGen++
   snap.generation++
   snap.incrementalPatches++
   return true
 }
 
-function evictMatchingPlans(
+function patchAttrClassOrId(
   snap: SoaSnapshot,
-  plans: Map<string, unknown> | null,
-  isElem: boolean,
-): void {
-  if (!plans || plans.size === 0) {
-    return
-  }
-  let keysToDelete: string[] | null = null
-  plans.forEach((_val, key) => {
-    if (key.includes('[') || key.includes(':')) {
-      if (keysToDelete === null) {
-        keysToDelete = [key]
-      } else {
-        keysToDelete[keysToDelete.length] = key
-      }
-    }
-  })
-  if (keysToDelete === null) {
-    return
-  }
-  const list = keysToDelete as string[]
-  for (let i = 0, len = list.length; i < len; i++) {
-    const k = list[i]!
-    const evicted = plans.get(k)
-    if (evicted !== undefined) {
-      snap.matchedDenseBytes = Math.max(
-        0,
-        snap.matchedDenseBytes - planByteCost(evicted),
-      )
-    }
-    plans.delete(k)
-    if (isElem) {
-      if (snap.lastElemPlanSel === k) {
-        snap.lastElemPlanSel = null
-        snap.lastElemPlanVal = null
-      }
-    } else if (snap.lastPlanSel === k) {
-      snap.lastPlanSel = null
-      snap.lastPlanVal = null
-    }
-  }
-}
-
-/**
- * Selectively evicts cached `resolvedPlans`/`elemPlans` entries that could
- * depend on `attrLower`, keeping unrelated tag/class/id query plans hot across
- * mutations and accurately accounting for evicted `matchedDenseBytes`.
- */
-export function selectivelyClearPlansForAttr(
-  snap: SoaSnapshot,
-  attrLower: string,
-  affectsForm: boolean,
-): void {
-  if (attrLower === 'class' || attrLower === 'id' || affectsForm) {
-    snap.resolvedPlans = null
-    snap.elemPlans = null
-    snap.lastPlanSel = null
-    snap.lastPlanVal = null
-    snap.lastElemPlanSel = null
-    snap.lastElemPlanVal = null
-    snap.matchedDenseBytes = 0
-    return
-  }
-  evictMatchingPlans(snap, snap.resolvedPlans, false)
-  evictMatchingPlans(snap, snap.elemPlans, true)
-}
-
-/**
- * Incrementally patches an `attributes` mutation record on `target` into
- * `snap`, updating any cached `AttrIndex` in place for node `d` only.
- */
-export function patchAttr(
-  snap: SoaSnapshot,
-  target: Node,
-  attrName: string | null,
+  el: Element,
+  lower: string,
+  hasAttrIdx: boolean,
 ): boolean {
-  if (target.nodeType !== 1) {
-    return true
-  }
-  if (!attrName) {
-    snap.attrIndex = null
-    snap.formFlags = null
-    snap.formEditableReady = false
-    snap.resolvedPlans = null
-    snap.elemPlans = null
-    snap.lastPlanSel = null
-    snap.lastPlanVal = null
-    snap.lastElemPlanSel = null
-    snap.lastElemPlanVal = null
-    snap.matchedDenseBytes = 0
-    return false
-  }
-  const lower = asciiLower(attrName)
-  const affectsForm = FORM_ATTR_SET.has(lower)
-  selectivelyClearPlansForAttr(snap, lower, affectsForm)
-  const prevAttrGen = snap.attrGens.get(lower) ?? 0
-  snap.attrGens.set(lower, prevAttrGen + 1)
-  if (affectsForm) {
-    snap.formFlags = null
-    snap.formEditableReady = false
-  }
-  const el = target as Element
-  const hasAttrIdx = snap.attrIndex !== null && snap.attrIndex.has(lower)
-  if (lower !== 'class' && lower !== 'id') {
-    if (hasAttrIdx) {
-      const d = getNodeDense(snap, el)
-      if (d !== undefined) {
-        patchAttrIndexEntry(snap, lower, d, el)
-      } else {
-        snap.attrIndex!.delete(lower)
-      }
-    }
-    snap.generation++
-    snap.incrementalPatches++
-    return true
-  }
   const d = getNodeDense(snap, el)
   if (d === undefined) {
     return false
   }
-  if (hasAttrIdx) {
-    patchAttrIndexEntry(snap, lower, d, el)
-  }
+  snap.attrGens.set(lower, (snap.attrGens.get(lower) ?? 0) + 1)
+  const attrChanged = hasAttrIdx
+    ? patchAttrIndexEntry(snap, lower, d, el)
+    : false
   if (lower === 'class') {
     return patchClassWithOverflow(snap, el, d)
   }
@@ -342,9 +248,66 @@ export function patchAttr(
   if (snap.idId[d] !== newId) {
     snap.idId[d] = newId
     snap.idBuckets = null
+    selectivelyClearPlansForAttr(snap, lower, false)
     recomputeSubtreeBlooms(snap, d)
+  } else if (attrChanged) {
+    selectivelyClearPlansForAttr(snap, lower, false)
   }
   snap.idGen++
+  snap.generation++
+  snap.incrementalPatches++
+  return true
+}
+
+/**
+ * Incrementally patches an `attributes` mutation record on `target` into
+ * `snap`, updating any cached `AttrIndex` in place for node `d` only and
+ * evicting ONLY plans whose dependencies intersect the mutated attribute/class.
+ */
+export function patchAttr(
+  snap: SoaSnapshot,
+  target: Node,
+  attrName: string | null,
+): boolean {
+  lastPatchClassDiffLo = 0
+  lastPatchClassDiffHi = 0
+  lastPatchClassOverflowChanged = false
+  if (target.nodeType !== 1) {
+    return true
+  }
+  if (!attrName) {
+    snap.attrIndex = null
+    snap.formFlags = null
+    snap.formEditableReady = false
+    clearPlanCaches(snap)
+    return false
+  }
+  const lower = asciiLower(attrName)
+  const el = target as Element
+  const hasAttrIdx = snap.attrIndex !== null && snap.attrIndex.has(lower)
+  if (lower === 'class' || lower === 'id') {
+    return patchAttrClassOrId(snap, el, lower, hasAttrIdx)
+  }
+  const affectsForm = FORM_ATTR_SET.has(lower)
+  let changed = true
+  if (hasAttrIdx) {
+    const d = getNodeDense(snap, el)
+    if (d !== undefined) {
+      changed = patchAttrIndexEntry(snap, lower, d, el)
+    } else {
+      snap.attrIndex!.delete(lower)
+    }
+  }
+  if (changed) {
+    if (affectsForm) {
+      snap.formFlags = null
+      snap.formEditableReady = false
+      clearPlanCaches(snap)
+    } else {
+      selectivelyClearPlansForAttr(snap, lower, false)
+    }
+  }
+  snap.attrGens.set(lower, (snap.attrGens.get(lower) ?? 0) + 1)
   snap.generation++
   snap.incrementalPatches++
   return true
@@ -366,7 +329,6 @@ function applyRemovedNodes(
   touched: number,
 ): number {
   let count = touched
-  // Iterate in reverse so removing tail siblings hits the O(1) tail fast path!
   for (let i = removedNodes.length - 1; i >= 0; i--) {
     const node = removedNodes[i]!
     if (node.nodeType !== 1) {
@@ -413,7 +375,6 @@ function applyAddedNodes(
       return -1
     }
     count += added
-    // Re-lookup parentIdx only if an insertion shifted indices before it
     if (snap.nodes[parentIdx] !== target) {
       parentIdx = getNodeDense(snap, target as Element)
       if (parentIdx === undefined) {

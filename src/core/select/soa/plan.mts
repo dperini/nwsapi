@@ -65,6 +65,7 @@ export interface Arm<Step> {
   combs: number[]
   ancestorBloomLo?: number | undefined
   ancestorBloomHi?: number | undefined
+  chainKind?: number | undefined
 }
 
 export interface SoaPlan {

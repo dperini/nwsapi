@@ -1,5 +1,13 @@
-import { getAttrExactBucket } from '../../cache/soa/attr.mts'
+import {
+  getAttrExactBitset,
+  getAttrPresenceBitset,
+} from '../../cache/soa/attr.mts'
+import { getClassBitset, getTagBitset } from '../../cache/soa/bitset.mts'
 import { ensureAncestorBlooms } from '../../cache/soa/bloom.mts'
+import {
+  MAX_CLASS_BITS,
+  MAX_CLASS_BITS_TOTAL,
+} from '../../cache/soa/buckets.mts'
 import { getFormFlags } from '../../cache/soa/form.mts'
 import { computeAncestorSpans } from '../../cache/soa/snapshot.mts'
 import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
@@ -11,10 +19,130 @@ import {
   pickSmallestBucket,
 } from './match.mts'
 import { getEligiblePlan, resolveActiveArms } from './plan.mts'
-import type { Arm, ResolvedStep } from './plan.mts'
+import type { Arm, ParsedStep, ResolvedStep, SoaPlan } from './plan.mts'
 import type { PreparedMode, PreparedSoa } from './select.mts'
 
 const ANCESTOR_SPAN_LIMIT = 128
+
+interface PlanDeps {
+  depClassLo: number
+  depClassHi: number
+  depClassOverflow: boolean
+  depUnknownClass: boolean
+  depAllClasses: boolean
+  depId: boolean
+  depForm: boolean
+  depAttrs: string[] | null
+}
+
+function addDepAttr(deps: PlanDeps, name: string): void {
+  if (name === 'class') {
+    deps.depAllClasses = true
+  } else if (name === 'id') {
+    deps.depId = true
+  }
+  const list = deps.depAttrs
+  if (list === null) {
+    deps.depAttrs = [name]
+    return
+  }
+  for (let i = 0, len = list.length; i < len; i++) {
+    if (list[i] === name) {
+      return
+    }
+  }
+  list[list.length] = name
+}
+
+function addDepClasses(
+  deps: PlanDeps,
+  classes: string[],
+  classIds: Map<string, number>,
+): void {
+  for (let i = 0, len = classes.length; i < len; i++) {
+    const id = classIds.get(classes[i]!)
+    if (id === undefined) {
+      deps.depUnknownClass = true
+    } else if (id < MAX_CLASS_BITS) {
+      deps.depClassLo |= 1 << id
+    } else if (id < MAX_CLASS_BITS_TOTAL) {
+      deps.depClassHi |= 1 << (id - MAX_CLASS_BITS)
+    } else {
+      deps.depClassOverflow = true
+    }
+  }
+}
+
+function collectStepDeps(
+  deps: PlanDeps,
+  step: ParsedStep,
+  classIds: Map<string, number>,
+): void {
+  if (step.id !== null) {
+    deps.depId = true
+  }
+  if (step.formMask !== 0) {
+    deps.depForm = true
+  }
+  if (step.posClasses.length > 0) {
+    addDepClasses(deps, step.posClasses, classIds)
+  }
+  if (step.negClasses.length > 0) {
+    addDepClasses(deps, step.negClasses, classIds)
+  }
+  if (step.attrPreds !== null) {
+    for (let i = 0, len = step.attrPreds.length; i < len; i++) {
+      addDepAttr(deps, step.attrPreds[i]!.name)
+    }
+  }
+  if (step.negAttrNames !== null) {
+    for (let i = 0, len = step.negAttrNames.length; i < len; i++) {
+      addDepAttr(deps, step.negAttrNames[i]!)
+    }
+  }
+  if (step.hasChild !== null) {
+    for (let i = 0, len = step.hasChild.length; i < len; i++) {
+      collectStepDeps(deps, step.hasChild[i]!, classIds)
+    }
+  }
+}
+
+function computePlanDeps(plan: SoaPlan, snap: SoaSnapshot): PlanDeps {
+  const deps: PlanDeps = {
+    depClassLo: 0,
+    depClassHi: 0,
+    depClassOverflow: false,
+    depUnknownClass: false,
+    depAllClasses: false,
+    depId: plan.hasId,
+    depForm: plan.usesForm,
+    depAttrs: null,
+  }
+  const { arms } = plan
+  const { classIds } = snap
+  for (let i = 0, aLen = arms.length; i < aLen; i++) {
+    const steps = arms[i]!.steps
+    for (let j = 0, sLen = steps.length; j < sLen; j++) {
+      collectStepDeps(deps, steps[j]!, classIds)
+    }
+  }
+  return deps
+}
+
+function hasEmptyNonRightmostStep(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  arm: Arm<ResolvedStep>,
+): boolean {
+  const { steps } = arm
+  for (let j = steps.length - 2; j >= 0; j--) {
+    const cand = pickSmallestBucket(engine, snap, steps[j]!)
+    if (cand !== null && cand.length === 0) {
+      return true
+    }
+  }
+  return false
+}
 
 function findBestAncestorSpans(
   engine: EngineState,
@@ -56,12 +184,11 @@ function findBestAncestorSpans(
 
 /**
  * Strips a redundant exact-attribute predicate when `bucket` was already
- * produced by that exact attribute's `byExact` posting list, avoiding a
- * duplicate per-node value comparison during the scan.
+ * produced by that exact attribute's `byExact` posting list (reusing the
+ * already-built `p.attrIdx.byExact` map without re-calling
+ * `getAttrExactBucket`).
  */
 function stripSatisfiedExactAttr(
-  engine: EngineState,
-  snap: SoaSnapshot,
   arm: Arm<ResolvedStep>,
   bucket: Int32Array,
 ): void {
@@ -73,7 +200,7 @@ function stripSatisfiedExactAttr(
   for (let i = 0, len = preds.length; i < len; i++) {
     const p = preds[i]!
     if (p.op === '=' && !p.htmlCI) {
-      const exact = getAttrExactBucket(engine, snap, p.name, p.value)
+      const exact = p.attrIdx.byExact?.get(p.value)
       if (exact === bucket) {
         if (len === 1) {
           lastStep.attrPreds = null
@@ -86,35 +213,127 @@ function stripSatisfiedExactAttr(
   }
 }
 
+function pushClassBitsets(
+  snap: SoaSnapshot,
+  mask: number,
+  baseCid: number,
+  out: Uint32Array[],
+  requireAll: boolean,
+): boolean {
+  let bits = mask
+  while (bits !== 0) {
+    const lsb = bits & -bits
+    const bs = getClassBitset(snap, baseCid + (31 - Math.clz32(lsb)))
+    if (bs) {
+      out[out.length] = bs
+    } else if (requireAll) {
+      return false
+    }
+    bits ^= lsb
+  }
+  return true
+}
+
+function collectBitsetPos(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  step: ResolvedStep,
+): Uint32Array[] | 'empty' | null {
+  const pos: Uint32Array[] = []
+  if (step.tagId > 0) {
+    const bs = getTagBitset(snap, step.tagId)
+    if (!bs) {
+      return 'empty'
+    }
+    pos[pos.length] = bs
+  }
+  if (
+    !pushClassBitsets(snap, step.posMask, 0, pos, true) ||
+    !pushClassBitsets(snap, step.posMaskHi, MAX_CLASS_BITS, pos, true)
+  ) {
+    return 'empty'
+  }
+  const preds = step.attrPreds
+  if (preds !== null) {
+    for (let i = 0, len = preds.length; i < len; i++) {
+      const p = preds[i]!
+      if (p.op === '') {
+        pos[pos.length] = getAttrPresenceBitset(snap, p.attrIdx)
+      } else if (p.op === '=' && !p.htmlCI) {
+        const bs = getAttrExactBitset(engine, snap, p.name, p.value)
+        if (!bs) {
+          return 'empty'
+        }
+        pos[pos.length] = bs
+      } else {
+        return null
+      }
+    }
+  }
+  return pos.length > 0 ? pos : null
+}
+
+function collectBitsetNeg(
+  snap: SoaSnapshot,
+  step: ResolvedStep,
+): Uint32Array[] | null {
+  const neg: Uint32Array[] = []
+  pushClassBitsets(snap, step.negMask, 0, neg, false)
+  pushClassBitsets(snap, step.negMaskHi, MAX_CLASS_BITS, neg, false)
+  const negAttrs = step.negAttrIdxs
+  if (negAttrs !== null) {
+    for (let i = 0, len = negAttrs.length; i < len; i++) {
+      neg[neg.length] = getAttrPresenceBitset(snap, negAttrs[i]!)
+    }
+  }
+  return neg.length > 0 ? neg : null
+}
+
+function tryBuildBitsetMode(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  step: ResolvedStep,
+): PreparedMode | null {
+  if (
+    snap.nodes.length < 64 ||
+    step.idId !== 0 ||
+    step.extraPosTables !== null ||
+    step.extraNegTables !== null ||
+    step.pos !== null ||
+    step.hasChild !== null ||
+    step.formMask !== 0
+  ) {
+    return null
+  }
+  const pos = collectBitsetPos(engine, snap, step)
+  if (pos === 'empty') {
+    return { kind: 'empty' }
+  }
+  if (pos === null) {
+    return null
+  }
+  const neg = collectBitsetNeg(snap, step)
+  if (pos.length < 2 && neg === null) {
+    return null
+  }
+  return { kind: 'bitset', posBitsets: pos, negBitsets: neg }
+}
+
 function ensureArmBloom(snap: SoaSnapshot, arm: Arm<ResolvedStep>): void {
   if ((arm.ancestorBloomLo ?? 0) !== 0 || (arm.ancestorBloomHi ?? 0) !== 0) {
     ensureAncestorBlooms(snap)
   }
 }
 
-function buildSingleArmMode(
+function finalizeBucketMode(
   engine: EngineState,
   snap: SoaSnapshot,
   arm: Arm<ResolvedStep>,
+  lastStep: ResolvedStep,
+  bucket: Int32Array,
+  single: boolean,
 ): PreparedMode {
-  const { steps } = arm
-  const lastStep = steps[steps.length - 1]!
-  const bucket = pickSmallestBucket(engine, snap, lastStep)
-  if (bucket !== null && bucket.length === 0) {
-    return { kind: 'empty' }
-  }
-  const single = steps.length === 1
-  if (single && lastStep.hasChild !== null) {
-    return { kind: 'hasChild', arm, bucket }
-  }
-  if (!bucket) {
-    ensureArmBloom(snap, arm)
-    return { kind: 'dense', arm }
-  }
-  if (single && isExactBucketStep(lastStep)) {
-    return { kind: 'exact', bucket, pureIdSingle: lastStep.idId > 0 }
-  }
-  stripSatisfiedExactAttr(engine, snap, arm, bucket)
+  stripSatisfiedExactAttr(arm, bucket)
   const spans = findBestAncestorSpans(engine, snap, arm, bucket)
   ensureArmBloom(snap, arm)
   if (spans !== null) {
@@ -133,9 +352,68 @@ function buildSingleArmMode(
     : { kind: 'bucket', arm, bucket }
 }
 
+function buildSingleArmMode(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  arm: Arm<ResolvedStep>,
+): PreparedMode {
+  const { steps } = arm
+  const lastStep = steps[steps.length - 1]!
+  const bucket = pickSmallestBucket(engine, snap, lastStep)
+  if (bucket !== null && bucket.length === 0) {
+    return { kind: 'empty' }
+  }
+  const single = steps.length === 1
+  if (!single && hasEmptyNonRightmostStep(engine, snap, arm)) {
+    return { kind: 'empty' }
+  }
+  if (single && lastStep.hasChild !== null) {
+    return { kind: 'hasChild', arm, bucket }
+  }
+  if (!bucket) {
+    ensureArmBloom(snap, arm)
+    return { kind: 'dense', arm }
+  }
+  if (single && isExactBucketStep(lastStep)) {
+    return { kind: 'exact', bucket, pureIdSingle: lastStep.idId > 0 }
+  }
+  if (single && bucket.length >= 64) {
+    const bitsetMode = tryBuildBitsetMode(engine, snap, lastStep)
+    if (bitsetMode !== null) {
+      return bitsetMode
+    }
+  }
+  return finalizeBucketMode(engine, snap, arm, lastStep, bucket, single)
+}
+
+function buildMultiArmMode(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  arms: Array<Arm<ResolvedStep>>,
+): PreparedMode {
+  const liveArms: Array<Arm<ResolvedStep>> = []
+  for (let i = 0, len = arms.length; i < len; i++) {
+    const a = arms[i]!
+    if (a.steps.length > 1 && hasEmptyNonRightmostStep(engine, snap, a)) {
+      continue
+    }
+    liveArms[liveArms.length] = a
+  }
+  if (liveArms.length === 0) {
+    return { kind: 'empty' }
+  }
+  if (liveArms.length === 1) {
+    return buildSingleArmMode(engine, snap, liveArms[0]!)
+  }
+  for (let i = 0, len = liveArms.length; i < len; i++) {
+    ensureArmBloom(snap, liveArms[i]!)
+  }
+  return { kind: 'multi', arms: liveArms }
+}
+
 /**
  * Resolves a selector against `snap` and constructs a `PreparedSoa` execution
- * plan.
+ * plan tagged with fine-grained mutation dependencies.
  */
 export function buildPreparedSoa(
   engine: EngineState,
@@ -154,22 +432,14 @@ export function buildPreparedSoa(
   if (plan.usesForm && !formFlags) {
     return undefined
   }
+  const deps = computePlanDeps(plan, snap)
   const arms = resolveActiveArms(engine, plan, snap)
-  let mode: PreparedMode
-  if (arms.length === 0) {
-    mode = { kind: 'empty' }
-  } else if (arms.length === 1) {
-    mode = buildSingleArmMode(engine, snap, arms[0]!)
-  } else {
-    for (let i = 0, len = arms.length; i < len; i++) {
-      const a = arms[i]!
-      if ((a.ancestorBloomLo ?? 0) !== 0 || (a.ancestorBloomHi ?? 0) !== 0) {
-        ensureAncestorBlooms(snap)
-        break
-      }
-    }
-    mode = { kind: 'multi', arms }
-  }
+  const mode: PreparedMode =
+    arms.length === 0
+      ? { kind: 'empty' }
+      : arms.length === 1
+        ? buildSingleArmMode(engine, snap, arms[0]!)
+        : buildMultiArmMode(engine, snap, arms)
   return {
     mode,
     formFlags,
@@ -179,5 +449,16 @@ export function buildPreparedSoa(
     lastElemCtx: null,
     lastElemNodes: null,
     elemCache: null,
+    lastElemFirstCtx: null,
+    lastElemFirstNode: undefined,
+    elemFirstCache: null,
+    depClassLo: deps.depClassLo,
+    depClassHi: deps.depClassHi,
+    depClassOverflow: deps.depClassOverflow,
+    depUnknownClass: deps.depUnknownClass,
+    depAllClasses: deps.depAllClasses,
+    depId: deps.depId,
+    depForm: deps.depForm,
+    depAttrs: deps.depAttrs,
   }
 }

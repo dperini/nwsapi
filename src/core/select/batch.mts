@@ -1,7 +1,14 @@
-import { ensureSoaCell, getOrBuildSoaSnapshot } from '../cache/soa/snapshot.mts'
+import { getOrBuildSoaSnapshot } from '../cache/soa/snapshot.mts'
 import type { SoaSnapshot, SoaStateCell } from '../cache/soa/snapshot.mts'
 import type { EngineContext, EngineState } from '../state/types.mts'
-import { scanSoaOnSnap, selectSoaReadonly } from './soa/select.mts'
+import {
+  countSoa,
+  countSoaOnSnap,
+  isSoaEnabled,
+  scanSoaOnSnap,
+  selectSoaReadonly,
+  syncIdsDupesMode,
+} from './soa/select.mts'
 
 export interface BatchQuery {
   select: (selector: string, context?: EngineContext | null) => Element[]
@@ -22,7 +29,7 @@ function resolveDoc(
   engine: EngineState,
   scope: EngineContext,
 ): Document | null {
-  return scope.nodeType === 9
+  return scope === engine.doc || scope.nodeType === 9
     ? (scope as Document)
     : scope.ownerDocument || engine.doc || null
 }
@@ -47,14 +54,19 @@ export function selectReadonlyQuery(
 
 /**
  * Counts elements matching `selector` within `context` without allocating a
- * copy of the result array.
+ * copy of the result array (and with zero allocations on exact/bitset modes).
  */
 export function countQuery(
   engine: EngineState,
   selector: string,
   context?: EngineContext | null,
 ): number {
-  return selectReadonlyQuery(engine, selector, context).length
+  const scope: EngineContext = context || engine.doc
+  const hit = countSoa(engine, selector, scope)
+  if (hit !== undefined) {
+    return hit
+  }
+  return selectReadonlyQuery(engine, selector, scope).length
 }
 
 /**
@@ -76,30 +88,96 @@ export function forEachQuery(
 function createBatchQuery(
   engine: EngineState,
   defaultScope: EngineContext,
+  doc: Document | null,
   snap: SoaSnapshot | undefined,
 ): BatchQuery {
-  const doc = resolveDoc(engine, defaultScope)
+  const soaOk = snap !== undefined && isSoaEnabled(engine)
+  const defaultIsDoc = defaultScope === doc || defaultScope.nodeType === 9
+  if (soaOk) {
+    syncIdsDupesMode(engine, snap!)
+  }
+
+  let lastScope: EngineContext = defaultScope
+  let lastScopeIsDoc = defaultIsDoc
+  let lastScopeSameDoc = soaOk
+
+  let hitSel1: string | null = null
+  let hitScope1: EngineContext | null = null
+  let hitList1: readonly Element[] | null = null
+  let hitSel2: string | null = null
+  let hitScope2: EngineContext | null = null
+  let hitList2: readonly Element[] | null = null
+
+  let countSel1: string | null = null
+  let countScope1: EngineContext | null = null
+  let countVal1 = -1
+
+  const resolveScopeFlags = (scope: EngineContext): boolean => {
+    if (scope === defaultScope) {
+      lastScope = scope
+      lastScopeIsDoc = defaultIsDoc
+      lastScopeSameDoc = soaOk
+      return soaOk
+    }
+    if (scope === lastScope) {
+      return lastScopeSameDoc
+    }
+    lastScope = scope
+    if (!soaOk) {
+      lastScopeIsDoc = false
+      lastScopeSameDoc = false
+      return false
+    }
+    const isDoc = scope === doc || scope.nodeType === 9
+    lastScopeIsDoc = isDoc
+    lastScopeSameDoc = isDoc ? scope === doc : scope.ownerDocument === doc
+    return lastScopeSameDoc
+  }
+
+  const recordListHit = (
+    selector: string,
+    scope: EngineContext,
+    list: readonly Element[],
+  ): void => {
+    hitSel2 = hitSel1
+    hitScope2 = hitScope1
+    hitList2 = hitList1
+    hitSel1 = selector
+    hitScope1 = scope
+    hitList1 = list
+  }
+
   const runReadonly = (
     selector: string,
     context?: EngineContext | null,
   ): readonly Element[] => {
     const scope = context || defaultScope
-    if (snap !== undefined) {
-      const isDoc = scope === doc || scope.nodeType === 9
-      const targetDoc = isDoc ? scope : scope.ownerDocument
-      if (targetDoc === doc) {
-        const hit = scanSoaOnSnap(
-          engine,
-          snap,
-          selector,
-          scope,
-          isDoc,
-          false,
-          true,
-        ) as readonly Element[] | undefined
-        if (hit !== undefined) {
-          return hit
-        }
+    if (hitSel1 === selector && hitScope1 === scope && hitList1 !== null) {
+      return hitList1
+    }
+    if (hitSel2 === selector && hitScope2 === scope && hitList2 !== null) {
+      const list = hitList2
+      hitSel2 = hitSel1
+      hitScope2 = hitScope1
+      hitList2 = hitList1
+      hitSel1 = selector
+      hitScope1 = scope
+      hitList1 = list
+      return list
+    }
+    if (resolveScopeFlags(scope)) {
+      const hit = scanSoaOnSnap(
+        engine,
+        snap!,
+        selector,
+        scope,
+        lastScopeIsDoc,
+        false,
+        true,
+      ) as readonly Element[] | undefined
+      if (hit !== undefined) {
+        recordListHit(selector, scope, hit)
+        return hit
       }
     }
     return selectReadonlyQuery(engine, selector, scope)
@@ -114,28 +192,49 @@ function createBatchQuery(
     selectReadonly: runReadonly,
     first(selector: string, context?: EngineContext | null): Element | null {
       const scope = context || defaultScope
-      if (snap !== undefined) {
-        const isDoc = scope === doc || scope.nodeType === 9
-        const targetDoc = isDoc ? scope : scope.ownerDocument
-        if (targetDoc === doc) {
-          const hit = scanSoaOnSnap(
-            engine,
-            snap,
-            selector,
-            scope,
-            isDoc,
-            true,
-            false,
-          ) as Element | null | undefined
-          if (hit !== undefined) {
-            return hit
-          }
+      if (hitSel1 === selector && hitScope1 === scope && hitList1 !== null) {
+        return hitList1.length > 0 ? hitList1[0]! : null
+      }
+      if (hitSel2 === selector && hitScope2 === scope && hitList2 !== null) {
+        return hitList2.length > 0 ? hitList2[0]! : null
+      }
+      if (resolveScopeFlags(scope)) {
+        const hit = scanSoaOnSnap(
+          engine,
+          snap!,
+          selector,
+          scope,
+          lastScopeIsDoc,
+          true,
+          false,
+        ) as Element | null | undefined
+        if (hit !== undefined) {
+          return hit
         }
       }
       return engine.first(selector, scope)
     },
     count(selector: string, context?: EngineContext | null): number {
-      return runReadonly(selector, context).length
+      const scope = context || defaultScope
+      if (countSel1 === selector && countScope1 === scope && countVal1 >= 0) {
+        return countVal1
+      }
+      if (hitSel1 === selector && hitScope1 === scope && hitList1 !== null) {
+        return hitList1.length
+      }
+      if (hitSel2 === selector && hitScope2 === scope && hitList2 !== null) {
+        return hitList2.length
+      }
+      if (resolveScopeFlags(scope)) {
+        const c = countSoaOnSnap(engine, snap!, selector, scope, lastScopeIsDoc)
+        if (c !== undefined) {
+          countSel1 = selector
+          countScope1 = scope
+          countVal1 = c
+          return c
+        }
+      }
+      return selectReadonlyQuery(engine, selector, scope).length
     },
     forEach(
       selector: string,
@@ -168,14 +267,15 @@ export function runBatchQuery<T>(
     typeof contextOrFn === 'function' || !contextOrFn ? engine.doc : contextOrFn
   const doc = resolveDoc(engine, scope)
   const snap = doc ? getOrBuildSoaSnapshot(engine, doc) : undefined
-  const cell: SoaStateCell | undefined = doc
-    ? ensureSoaCell(engine, doc)
-    : undefined
+  const cell: SoaStateCell | undefined =
+    doc && engine.soaLastDoc === doc
+      ? (engine.soaLastState as SoaStateCell | undefined)
+      : undefined
   if (cell) {
     cell.frozenBatchDepth++
   }
   try {
-    return fn(createBatchQuery(engine, scope, snap))
+    return fn(createBatchQuery(engine, scope, doc, snap))
   } finally {
     if (cell) {
       cell.frozenBatchDepth--

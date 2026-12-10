@@ -1,3 +1,7 @@
+import {
+  countIntersectedBitsets,
+  scanIntersectedBitsets,
+} from '../../cache/soa/bitset.mts'
 import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
 import type { EngineState } from '../../state/types.mts'
 import { pickSmallestBucket, scanHasChildBucket } from './match.mts'
@@ -6,6 +10,7 @@ import { scanMultiArmBuckets } from './multi.mts'
 import type { Arm, ResolvedStep } from './plan.mts'
 import {
   lowerBound,
+  lowerBoundFrom,
   scanAttrPresence1,
   scanBucketRange,
   scanBySpans,
@@ -122,6 +127,15 @@ export function runSoaMode(
         firstOnly,
         capOne,
       )
+    case 'bitset':
+      return scanIntersectedBitsets(
+        exec.snap.nodes,
+        mode.posBitsets,
+        mode.negBitsets,
+        start,
+        end,
+        firstOnly,
+      )
     case 'hasChild':
       return runHasChildMode(exec, mode.arm, mode.bucket, start, end, firstOnly)
     case 'spanned':
@@ -153,17 +167,64 @@ export function runSoaMode(
   }
 }
 
+/**
+ * Zero-allocation count of entries in `bucket` within `[start, end)`.
+ */
+export function countExactBucket(
+  bucket: Int32Array,
+  totalNodes: number,
+  start: number,
+  end: number,
+  capOne: boolean,
+): number {
+  const lo = start === 0 ? 0 : lowerBound(bucket, start)
+  const hi =
+    end === totalNodes ? bucket.length : lowerBoundFrom(bucket, end, lo)
+  const len = hi - lo
+  return capOne && len > 1 ? 1 : len
+}
+
+/**
+ * Zero-allocation count for `empty`, `exact`, and `bitset` modes, returning
+ * `-1` when full materialization is required.
+ */
+export function countModeFast(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  mode: PreparedMode,
+  start: number,
+  end: number,
+  docRooted: boolean,
+): number {
+  if (mode.kind === 'empty') {
+    return 0
+  }
+  if (mode.kind === 'exact') {
+    return countExactBucket(
+      mode.bucket,
+      snap.nodes.length,
+      start,
+      end,
+      docRooted && mode.pureIdSingle && !engine.Config.IDS_DUPES,
+    )
+  }
+  if (mode.kind === 'bitset') {
+    return countIntersectedBitsets(mode.posBitsets, mode.negBitsets, start, end)
+  }
+  return -1
+}
+
 function cacheMatchedResult(
   engine: EngineState,
   snap: SoaSnapshot,
   prepared: PreparedSoa,
   results: Element[],
-): void {
+): boolean {
   const len = results.length
   if (len === 0) {
     prepared.matchedNodes = EMPTY_NODES
     prepared.firstNode = null
-    return
+    return true
   }
   prepared.firstNode = results[0]!
   const totalBytes = len * 8
@@ -172,10 +233,11 @@ function cacheMatchedResult(
     MAX_MATCHED_DENSE_BYTES,
   )
   if (totalBytes > maxBytes || snap.matchedDenseBytes + totalBytes > maxBytes) {
-    return
+    return false
   }
-  prepared.matchedNodes = results.slice()
+  prepared.matchedNodes = results
   snap.matchedDenseBytes += totalBytes
+  return true
 }
 
 function evalDocSoaFresh(
@@ -205,7 +267,7 @@ function evalDocSoaFresh(
 
 /**
  * Evaluates a document-rooted `PreparedSoa`, consulting and populating
- * `matchedNodes`/`firstNode` caches.
+ * `matchedNodes`/`firstNode` caches without double-copying on cache fill.
  */
 export function scanDocSoa(
   engine: EngineState,
@@ -234,8 +296,10 @@ export function scanDocSoa(
     prepared.firstNode = out as Element | null
     return out
   }
-  cacheMatchedResult(engine, snap, prepared, out as Element[])
-  return readonlyView && prepared.matchedNodes !== null
-    ? prepared.matchedNodes
-    : out
+  const arr = out as Element[]
+  const cached = cacheMatchedResult(engine, snap, prepared, arr)
+  if (readonlyView) {
+    return prepared.matchedNodes !== null ? prepared.matchedNodes : arr
+  }
+  return cached ? copyNodes(arr) : arr
 }

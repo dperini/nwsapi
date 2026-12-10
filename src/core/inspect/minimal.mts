@@ -17,11 +17,15 @@ import {
   isBucketAndTagUniqueInRange,
   isBucketUniqueInRange,
   isClassPairUniqueInRange,
+  isUnanchoredChainUniqueOnSnap,
   isUniqueMatch,
+  makeNthSegSpec,
+  nthChildSegment,
   sortClassesByRarity,
   splitClasses,
+  verifyAnchoredCandidate,
 } from './uniqueness.mts'
-import type { ScoredClass } from './uniqueness.mts'
+import type { ChainSeg, ScoredClass } from './uniqueness.mts'
 
 export interface MinimalSelectorOptions {
   /**
@@ -287,36 +291,6 @@ function trySingleElementSelector(
   )
 }
 
-function nthChildSegment(
-  el: Element,
-  snap: SoaSnapshot | undefined,
-  denseIdx: number,
-): string {
-  const tag = asciiLower(el.localName)
-  if (snap && denseIdx >= 0) {
-    const count = snap.childCount[denseIdx]!
-    if (count <= 1) {
-      return tag
-    }
-    return `${tag}:nth-child(${snap.childIndex[denseIdx]!})`
-  }
-  const parent = el.parentElement
-  if (!parent) {
-    return tag
-  }
-  let idx = 1
-  let total = 0
-  let cur = parent.firstElementChild
-  while (cur) {
-    total++
-    if (cur === el) {
-      idx = total
-    }
-    cur = cur.nextElementSibling
-  }
-  return total > 1 ? `${tag}:nth-child(${idx})` : tag
-}
-
 function stepSelectorSegment(
   engine: EngineState,
   el: Element,
@@ -324,35 +298,70 @@ function stepSelectorSegment(
   curDense: number,
   scope: EngineContext,
   snap: SoaSnapshot | undefined,
+  scopeStart: number,
+  scopeEnd: number,
+  elDense: number,
   segments: string[],
+  segSpecs: ChainSeg[],
 ): string | null {
   const scored = sortClassesByRarity(splitClasses(readClassString(cur)), snap)
   const usedClass = scored.length > 0
+  const tag = asciiLower(cur.localName)
+  const curTagId = snap && curDense >= 0 ? snap.tagId[curDense]! : 0
   const seg = usedClass
-    ? `${asciiLower(cur.localName)}.${escapeIdent(scored[0]!.cls)}`
-    : nthChildSegment(cur, snap, curDense)
+    ? `${tag}.${escapeIdent(scored[0]!.cls)}`
+    : nthChildSegment(cur, tag, snap, curDense)
+  const spec: ChainSeg = usedClass
+    ? { tagId: curTagId, classId: scored[0]!.cid, childIdx: 0 }
+    : makeNthSegSpec(snap, curDense, curTagId)
   segments.unshift(seg)
-  const candidate = segments.join(' > ')
-  if (isUniqueMatch(engine, candidate, el, scope)) {
-    return candidate
+  segSpecs.unshift(spec)
+  const useSnapCheck = snap !== undefined && elDense >= 0 && curDense >= 0
+  if (useSnapCheck) {
+    if (
+      isUnanchoredChainUniqueOnSnap(
+        snap,
+        segSpecs,
+        scopeStart,
+        scopeEnd,
+        elDense,
+      )
+    ) {
+      return segments.join(' > ')
+    }
+  } else {
+    const candidate = segments.join(' > ')
+    if (isUniqueMatch(engine, candidate, el, scope)) {
+      return candidate
+    }
   }
   if (!usedClass) {
     return null
   }
-  // If class-based segment wasn't unique among siblings, replace with nth-child
-  const nthSeg = nthChildSegment(cur, snap, curDense)
+  const nthSeg = nthChildSegment(cur, tag, snap, curDense)
   if (nthSeg === seg) {
     return null
   }
   segments[0] = nthSeg
+  segSpecs[0] = makeNthSegSpec(snap, curDense, curTagId)
+  if (useSnapCheck) {
+    return isUnanchoredChainUniqueOnSnap(
+      snap,
+      segSpecs,
+      scopeStart,
+      scopeEnd,
+      elDense,
+    )
+      ? segments.join(' > ')
+      : null
+  }
   const nthCand = segments.join(' > ')
   return isUniqueMatch(engine, nthCand, el, scope) ? nthCand : null
 }
 
 /**
  * Fast internal entry point reusing an already-validated `SoaSnapshot` and
- * known `[scopeStart, scopeEnd)` + `elDense` (avoids repeated `takeRecords()`
- * inside `distillDom()`).
+ * known `[scopeStart, scopeEnd)` + `elDense`.
  */
 export function minimalSelectorOnSnap(
   engine: EngineState,
@@ -377,9 +386,8 @@ export function minimalSelectorOnSnap(
   if (direct !== null) {
     return direct
   }
-
-  // Walk upward building shortest scoped child chain until unique
   const segments: string[] = []
+  const segSpecs: ChainSeg[] = []
   let cur: Element | null = el
   let curDense = elDense
   while (cur && cur !== scope) {
@@ -397,7 +405,20 @@ export function minimalSelectorOnSnap(
       if (anchor !== null) {
         segments.unshift(anchor)
         const candidate = segments.join(' > ')
-        if (isUniqueMatch(engine, candidate, el, scope)) {
+        if (
+          verifyAnchoredCandidate(
+            engine,
+            el,
+            scope,
+            snap,
+            scopeStart,
+            scopeEnd,
+            elDense,
+            curDense,
+            segSpecs,
+            candidate,
+          )
+        ) {
           return candidate
         }
         break
@@ -410,15 +431,18 @@ export function minimalSelectorOnSnap(
       curDense,
       scope,
       snap,
+      scopeStart,
+      scopeEnd,
+      elDense,
       segments,
+      segSpecs,
     )
     if (matched !== null) {
       return matched
     }
     if (snap && curDense >= 0) {
-      const pIdx = snap.parentIdx[curDense]!
-      curDense = pIdx
-      cur = pIdx >= 0 ? snap.nodes[pIdx]! : null
+      curDense = snap.parentIdx[curDense]!
+      cur = curDense >= 0 ? snap.nodes[curDense]! : null
     } else {
       cur = cur.parentElement
       curDense = -1

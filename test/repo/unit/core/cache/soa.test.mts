@@ -377,10 +377,12 @@ test('Pass D: matchedDense caching returns fresh arrays and invalidates on attri
   // Element-rooted 1-step slice uses matchedDense accurately.
   eqIds(engine, '[data-foo="on"]', doc.getElementById('root')!, ['b1'])
 
-  // Non-class/non-id attribute mutation (data-foo) selectively invalidates attribute plans.
+  // Non-class/non-id attribute mutation (data-foo) selectively invalidates attribute plans
+  // while preserving unrelated cached tag plans across class/attribute edits.
   doc.getElementById('s1')!.setAttribute('data-foo', 'on')
   assert.equal(getSoaSnapshot(engine, doc), snap)
-  assert.equal(snap.resolvedPlans?.size ?? 0, 0)
+  assert.equal(snap.resolvedPlans?.has('[data-foo="on"]') ?? false, false)
+  assert.equal(snap.resolvedPlans?.has('button') ?? false, true)
   assert.equal(snap.lastPlanSel, null)
   assert.equal(snap.lastPlanVal, null)
   eqIds(engine, '[data-foo="on"]', doc, ['b1', 's1'])

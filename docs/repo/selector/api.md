@@ -24,7 +24,7 @@ Select descendants, test a match, count or iterate zero-copy, run frozen read ba
 | Method | Result |
 | --- | --- |
 | [`closest(selectors, element, callback)`](../../../src/core/ancestor/closest.mts#L3) | Returns the nearest match, starting with the element, or `null`. |
-| [`first(selectors, context, callback)`](../../../src/core/first/select.mts#L18) | Returns the first matching descendant, or `null`. |
+| [`first(selectors, context, callback)`](../../../src/core/first/select.mts#L59) | Returns the first matching descendant, or `null`. |
 | [`match(selectors, element, callback)`](../../../src/core/match/selector.mts#L68) | Returns whether the element matches. |
 | [`select(selectors, context, callback)`](../../../src/core/select/all.mts#L14) | Returns matching descendants. Results are arrays by default. `NODE_LIST` can enable static NodeList results. |
 | [`selectReadonly(selector, context)`](../../../src/core/initialize/api.mts#L434) | Returns a zero-copy readonly view of matching descendants without copying the cached array. |
@@ -48,7 +48,7 @@ Change engine options and error handling.
 
 | Method | Result |
 | --- | --- |
-| [`configure(option, clear)`](../../../src/core/initialize/configure.mts#L4) | Reads or changes options. Pass `true` as the second argument to clear compiled selectors. |
+| [`configure(option, clear)`](../../../src/core/initialize/configure.mts#L5) | Reads or changes options. Pass `true` as the second argument to clear compiled selectors. |
 | [`emit(message, proto)`](../../../src/core/validation/error.mts#L2) | Reports an error using the configured error policy. |
 | [`registerLegacyHooks(factory)`](../../../src/core/initialize/api.mts#L276) | Registers the optional DOM compatibility module on this engine. Returns false when hooks are already registered. |
 | [`useRoutePlanner(host)`](../../../src/core/initialize/api.mts#L261) | Selects the Chromium or jsdom routing policy. Pass null to disable the planner and clear its callback. |

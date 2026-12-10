@@ -1,3 +1,4 @@
+import { clearPlanCaches } from './evict.mts'
 import type { SoaSnapshot } from './snapshot.mts'
 
 export const MAX_CLASS_BITS = 30
@@ -387,23 +388,21 @@ export function invalidateDerivedCaches(
 ): void {
   if (!keepNodeToDense) {
     snap.nodeToDense = null
+    snap._spliceCount = 0
+    snap._spliceNew = null
   }
   snap.tagBuckets = null
   snap.idBuckets = null
+  snap.tagBitsets = null
   for (let b = 0; b < MAX_CLASS_BITS_TOTAL; b++) {
     snap.classBuckets[b] = undefined
+    snap.classBitsets[b] = undefined
   }
   snap.overflowMembership = null
   snap.attrIndex = null
   snap.formFlags = null
   snap.formEditableReady = false
-  snap.resolvedPlans = null
-  snap.elemPlans = null
-  snap.lastPlanSel = null
-  snap.lastPlanVal = null
-  snap.lastElemPlanSel = null
-  snap.lastElemPlanVal = null
-  snap.matchedDenseBytes = 0
+  clearPlanCaches(snap)
 }
 
 /**

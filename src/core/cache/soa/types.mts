@@ -19,6 +19,17 @@ export interface SoaSnapshot {
   _childCount: Int32Array
   _bloomLo: Uint32Array
   _bloomHi: Uint32Array
+  _selfBloomLo: Uint32Array
+  _selfBloomHi: Uint32Array
+  _tagBloomLo: Uint32Array
+  _tagBloomHi: Uint32Array
+  _tagBloomLen: number
+  _idBloomLo: Uint32Array
+  _idBloomHi: Uint32Array
+  _idBloomLen: number
+  _classBloomLo: Uint32Array
+  _classBloomHi: Uint32Array
+  _classBloomLen: number
   parentIdx: Int32Array
   prevSiblingIdx: Int32Array
   firstChildIdx: Int32Array
@@ -40,9 +51,15 @@ export interface SoaSnapshot {
   childIndex: Int32Array
   childCount: Int32Array
   nodeToDense: WeakMap<Element, number> | null
+  _spliceCount: number
+  _splicePos: Int32Array
+  _spliceDelta: Int32Array
+  _spliceNew: Map<Element, number> | null
   tagBuckets: Array<Int32Array | undefined> | null
   classBuckets: Array<Int32Array | undefined>
   idBuckets: Array<Int32Array | undefined> | null
+  tagBitsets: Array<Uint32Array | undefined> | null
+  classBitsets: Array<Uint32Array | undefined>
   MapCtor: MapConstructor
   WeakMapCtor: WeakMapConstructor
   resolvedPlans: Map<string, unknown> | null
@@ -50,8 +67,12 @@ export interface SoaSnapshot {
   matchedDenseBytes: number
   lastPlanSel: string | null
   lastPlanVal: unknown
+  prevPlanSel: string | null
+  prevPlanVal: unknown
   lastElemPlanSel: string | null
   lastElemPlanVal: unknown
+  prevElemPlanSel: string | null
+  prevElemPlanVal: unknown
   lastIdsDupes: boolean
   ancestorBloomLo: Uint32Array
   ancestorBloomHi: Uint32Array
@@ -64,8 +85,19 @@ export interface SoaSnapshot {
   incrementalPatches: number
 }
 
+export interface SoaMutationSummary {
+  classDiffLo: number
+  classDiffHi: number
+  classOverflowChanged: boolean
+  hasNonClassAttr: boolean
+  hasChildList: boolean
+}
+
 export interface SoaWatcherEntry {
-  onMutations: (records: MutationRecord[]) => void
+  onMutations: (
+    records: MutationRecord[],
+    summary: SoaMutationSummary | null,
+  ) => void
 }
 
 export type SoaState =
@@ -75,6 +107,9 @@ export type SoaState =
 export interface SoaStateCell {
   current: SoaState
   frozenBatchDepth: number
-  watchers?: Set<SoaWatcherEntry>
+  lastHookVersion: number
+  domHooksEpoch: number
+  domHooksActive: boolean
+  watchers?: SoaWatcherEntry[]
   onExternalFlush?: (records: MutationRecord[]) => void
 }

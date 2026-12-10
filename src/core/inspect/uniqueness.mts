@@ -1,5 +1,6 @@
 import {
   getClassBucket,
+  getTagBucket,
   hasOverflowClass,
   MAX_CLASS_BITS,
   MAX_CLASS_BITS_TOTAL,
@@ -7,6 +8,12 @@ import {
 import type { SoaSnapshot } from '../cache/soa/snapshot.mts'
 
 import type { EngineContext, EngineState } from '../state/types.mts'
+
+export interface ChainSeg {
+  tagId: number
+  classId: number
+  childIdx: number
+}
 
 export interface ScoredClass {
   cls: string
@@ -219,4 +226,203 @@ export function sortClassesByRarity(
     scored[j + 1] = cur
   }
   return scored
+}
+
+function matchesChainSeg(snap: SoaSnapshot, d: number, seg: ChainSeg): boolean {
+  if (seg.tagId > 0 && snap.tagId[d] !== seg.tagId) {
+    return false
+  }
+  if (seg.childIdx > 0 && snap.childIndex[d] !== seg.childIdx) {
+    return false
+  }
+  const cid = seg.classId
+  if (cid >= 0) {
+    if (cid < MAX_CLASS_BITS) {
+      return (snap.classBits[d]! & (1 << cid)) !== 0
+    }
+    if (cid < MAX_CLASS_BITS_TOTAL) {
+      return (snap.classBitsHi[d]! & (1 << (cid - MAX_CLASS_BITS))) !== 0
+    }
+    return hasOverflowClass(snap, d, cid)
+  }
+  return true
+}
+
+/**
+ * Top-down 2-hit-abort verifier for `anchor > segs[0] > ... > segs[k-1]`
+ * where `anchorDense` is already proven globally unique in `snap`.
+ */
+export function isAnchoredChainUniqueOnSnap(
+  snap: SoaSnapshot,
+  anchorDense: number,
+  segs: ChainSeg[],
+  targetDense: number,
+): boolean {
+  const depthLimit = segs.length
+  if (depthLimit === 0) {
+    return anchorDense === targetDense
+  }
+  const { firstChildIdx, nextSiblingIdx } = snap
+  let hits = 0
+  let sawTarget = false
+
+  const walk = (parent: number, depth: number): boolean => {
+    const seg = segs[depth]!
+    const isLast = depth === depthLimit - 1
+    for (let c = firstChildIdx[parent]!; c >= 0; c = nextSiblingIdx[c]!) {
+      if (!matchesChainSeg(snap, c, seg)) {
+        continue
+      }
+      if (isLast) {
+        hits++
+        if (c === targetDense) {
+          sawTarget = true
+        }
+        if (hits > 1) {
+          return false
+        }
+      } else if (!walk(c, depth + 1)) {
+        return false
+      }
+    }
+    return true
+  }
+
+  return walk(anchorDense, 0) && hits === 1 && sawTarget
+}
+
+function matchesParentChain(
+  snap: SoaSnapshot,
+  d: number,
+  segs: ChainSeg[],
+): boolean {
+  const { parentIdx } = snap
+  let cur = d
+  for (let j = segs.length - 2; j >= 0; j--) {
+    cur = parentIdx[cur]!
+    if (cur < 0 || !matchesChainSeg(snap, cur, segs[j]!)) {
+      return false
+    }
+  }
+  return true
+}
+
+function pickLeafChainBucket(
+  snap: SoaSnapshot,
+  leaf: ChainSeg,
+): Int32Array | undefined {
+  let bucket = leaf.tagId > 0 ? getTagBucket(snap, leaf.tagId) : undefined
+  if (leaf.classId >= 0) {
+    const cb = getClassBucket(snap, leaf.classId)
+    if (cb && (!bucket || cb.length < bucket.length)) {
+      bucket = cb
+    }
+  }
+  return bucket
+}
+
+/**
+ * Bottom-up 2-hit-abort verifier for an unanchored child chain
+ * `segs[0] > ... > segs[k-1]` within `[scopeStart, scopeEnd)`.
+ */
+export function isUnanchoredChainUniqueOnSnap(
+  snap: SoaSnapshot,
+  segs: ChainSeg[],
+  scopeStart: number,
+  scopeEnd: number,
+  targetDense: number,
+): boolean {
+  const k = segs.length
+  if (k === 0) {
+    return false
+  }
+  const leaf = segs[k - 1]!
+  const bucket = pickLeafChainBucket(snap, leaf)
+  if (!bucket || bucket.length === 0) {
+    return false
+  }
+  const lo = scopeStart === 0 ? 0 : lowerBoundInt32(bucket, scopeStart)
+  let foundTarget = false
+  for (let i = lo, len = bucket.length; i < len; i++) {
+    const d = bucket[i]!
+    if (d >= scopeEnd) {
+      break
+    }
+    if (!matchesChainSeg(snap, d, leaf) || !matchesParentChain(snap, d, segs)) {
+      continue
+    }
+    if (d !== targetDense) {
+      return false
+    }
+    foundTarget = true
+  }
+  return foundTarget
+}
+
+/**
+ * Formats a `tag` or `tag:nth-child(n)` segment using SoA child metadata when
+ * available.
+ */
+export function nthChildSegment(
+  el: Element,
+  tag: string,
+  snap: SoaSnapshot | undefined,
+  denseIdx: number,
+): string {
+  if (snap && denseIdx >= 0) {
+    return snap.childCount[denseIdx]! <= 1
+      ? tag
+      : `${tag}:nth-child(${snap.childIndex[denseIdx]!})`
+  }
+  const parent = el.parentElement
+  if (!parent) {
+    return tag
+  }
+  let idx = 1
+  let total = 0
+  let cur = parent.firstElementChild
+  while (cur) {
+    total++
+    if (cur === el) {
+      idx = total
+    }
+    cur = cur.nextElementSibling
+  }
+  return total > 1 ? `${tag}:nth-child(${idx})` : tag
+}
+
+export function makeNthSegSpec(
+  snap: SoaSnapshot | undefined,
+  curDense: number,
+  tagId: number,
+): ChainSeg {
+  const childIdx =
+    snap && curDense >= 0 && snap.childCount[curDense]! > 1
+      ? snap.childIndex[curDense]!
+      : 0
+  return { tagId, classId: -1, childIdx }
+}
+
+export function verifyAnchoredCandidate(
+  engine: EngineState,
+  el: Element,
+  scope: EngineContext,
+  snap: SoaSnapshot | undefined,
+  scopeStart: number,
+  scopeEnd: number,
+  elDense: number,
+  curDense: number,
+  segSpecs: ChainSeg[],
+  candidate: string,
+): boolean {
+  if (
+    snap &&
+    elDense >= 0 &&
+    curDense >= 0 &&
+    scopeStart === 0 &&
+    scopeEnd >= snap.nodes.length
+  ) {
+    return isAnchoredChainUniqueOnSnap(snap, curDense, segSpecs, elDense)
+  }
+  return isUniqueMatch(engine, candidate, el, scope)
 }

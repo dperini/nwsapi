@@ -1,3 +1,5 @@
+import { getAttrIndex } from '../cache/soa/attr.mts'
+import type { AttrIndex } from '../cache/soa/attr.mts'
 import {
   asciiLower,
   getNodeDense,
@@ -5,6 +7,14 @@ import {
 } from '../cache/soa/snapshot.mts'
 import type { SoaSnapshot } from '../cache/soa/snapshot.mts'
 import type { EngineContext, EngineState } from '../state/types.mts'
+import {
+  buildTagKindTables,
+  INTERACTIVE_ROLES,
+  INTERACTIVE_TAGS,
+  LANDMARK_TAGS,
+  readBoundedText,
+  readElementLabel,
+} from './text.mts'
 import { minimalSelectorOnSnap } from './minimal.mts'
 
 export interface DistilledElement {
@@ -40,57 +50,14 @@ export interface DistillResult {
   elements: DistilledElement[]
 }
 
-const INTERACTIVE_TAGS = new Set([
-  'a',
-  'button',
-  'input',
-  'select',
-  'textarea',
-  'summary',
-  'details',
-])
-
-const INTERACTIVE_ROLES = new Set([
-  'button',
-  'link',
-  'checkbox',
-  'radio',
-  'textbox',
-  'combobox',
-  'listbox',
-  'menuitem',
-  'option',
-  'searchbox',
-  'slider',
-  'spinbutton',
-  'switch',
-  'tab',
-])
-
-const LANDMARK_TAGS = new Set([
-  'main',
-  'nav',
-  'header',
-  'footer',
-  'form',
-  'h1',
-  'h2',
-  'h3',
-  'dialog',
-])
+const HIDDEN_STYLE_RE = /display\s*:\s*none|visibility\s*:\s*hidden/i
 
 function isHiddenElement(el: Element): boolean {
-  if (el.hasAttribute('hidden')) {
-    return true
-  }
-  if (el.getAttribute('aria-hidden') === 'true') {
+  if (el.hasAttribute('hidden') || el.getAttribute('aria-hidden') === 'true') {
     return true
   }
   const style = el.getAttribute('style')
-  if (style && /display\s*:\s*none|visibility\s*:\s*hidden/i.test(style)) {
-    return true
-  }
-  return false
+  return Boolean(style && HIDDEN_STYLE_RE.test(style))
 }
 
 function isInteractiveElement(
@@ -102,113 +69,24 @@ function isInteractiveElement(
     if (tag === 'a') {
       return el.hasAttribute('href')
     }
-    if (
-      tag === 'input' &&
-      asciiLower(el.getAttribute('type') || '') === 'hidden'
-    ) {
-      return false
-    }
-    return true
+    return (
+      tag !== 'input' || asciiLower(el.getAttribute('type') || '') !== 'hidden'
+    )
   }
   if (role && INTERACTIVE_ROLES.has(role)) {
     return true
   }
   const tabIndex = el.getAttribute('tabindex')
-  if (tabIndex !== null && tabIndex !== '-1') {
-    return true
-  }
-  return el.getAttribute('contenteditable') === 'true'
-}
-
-function pushChildrenReversed(stack: Node[], node: Node): void {
-  const base = stack.length
-  let c = node.firstChild
-  while (c) {
-    stack[stack.length] = c
-    c = c.nextSibling
-  }
-  for (let l = base, r = stack.length - 1; l < r; l++, r--) {
-    const tmp = stack[l]!
-    stack[l] = stack[r]!
-    stack[r] = tmp
-  }
-}
-
-function appendCollapsedText(
-  state: { out: string; pendingSpace: boolean },
-  raw: string,
-  targetLen: number,
-): void {
-  for (let i = 0, len = raw.length; i < len; i++) {
-    if (state.out.length >= targetLen) {
-      return
-    }
-    const c = raw.charCodeAt(i)
-    if (c === 32 || c === 9 || c === 10 || c === 12 || c === 13) {
-      if (state.out.length > 0) {
-        state.pendingSpace = true
-      }
-      continue
-    }
-    if (state.pendingSpace) {
-      state.out += ' '
-      state.pendingSpace = false
-      if (state.out.length >= targetLen) {
-        return
-      }
-    }
-    state.out += raw.charAt(i)
-  }
-}
-
-/**
- * Collects collapsed visible text up to `maxLen` characters via an early-abort
- * depth-first walk so large landmark containers (`<main>`, `<nav>`, `<form>`)
- * never serialize megabytes of `el.textContent`.
- */
-function readBoundedText(el: Element, maxLen: number): string {
-  if (maxLen <= 0) {
-    return ''
-  }
-  const targetLen = maxLen + 1
-  const state = { out: '', pendingSpace: false }
-  const stack: Node[] = []
-  pushChildrenReversed(stack, el)
-
-  while (stack.length > 0 && state.out.length < targetLen) {
-    const node = stack.pop()!
-    if (node.nodeType === 3) {
-      appendCollapsedText(state, node.nodeValue || '', targetLen)
-    } else if (node.nodeType === 1) {
-      pushChildrenReversed(stack, node)
-    }
-  }
-  if (state.out.length <= maxLen) {
-    return state.out
-  }
-  return state.out.slice(0, Math.max(0, maxLen - 1)) + '…'
-}
-
-const LABEL_ATTRS = ['aria-label', 'placeholder', 'title', 'alt'] as const
-
-function readElementLabel(el: Element): string | null {
-  for (let i = 0, len = LABEL_ATTRS.length; i < len; i++) {
-    const val = el.getAttribute(LABEL_ATTRS[i]!)
-    if (val) {
-      return val
-    }
-  }
-  return null
+  return (
+    (tabIndex !== null && tabIndex !== '-1') ||
+    el.getAttribute('contenteditable') === 'true'
+  )
 }
 
 function distillSingleElement(
   engine: EngineState,
   el: Element,
   scope: EngineContext,
-  snap: SoaSnapshot | undefined,
-  scopeStart: number,
-  scopeEnd: number,
-  denseIdx: number,
   interactiveOnly: boolean,
   maxTextLength: number,
 ): DistilledElement | null {
@@ -227,10 +105,10 @@ function distillSingleElement(
       engine,
       el,
       scope,
-      snap,
-      scopeStart,
-      scopeEnd,
-      denseIdx,
+      undefined,
+      0,
+      0x7fffffff,
+      -1,
       true,
     ),
     tag,
@@ -246,6 +124,147 @@ function distillSingleElement(
   }
 }
 
+interface SnapAttrPres {
+  hidden: Uint8Array
+  ariaHidden: Uint8Array
+  style: Uint8Array
+  role: Uint8Array
+  tab: Uint8Array
+  ce: Uint8Array
+  checkHidden: boolean
+}
+
+function loadSnapAttrPres(
+  engine: EngineState,
+  snap: SoaSnapshot,
+): SnapAttrPres {
+  const hiddenIdx: AttrIndex = getAttrIndex(engine, snap, 'hidden')
+  const ariaHiddenIdx: AttrIndex = getAttrIndex(engine, snap, 'aria-hidden')
+  const styleIdx: AttrIndex = getAttrIndex(engine, snap, 'style')
+  const roleIdx: AttrIndex = getAttrIndex(engine, snap, 'role')
+  const tabIdx: AttrIndex = getAttrIndex(engine, snap, 'tabindex')
+  const ceIdx: AttrIndex = getAttrIndex(engine, snap, 'contenteditable')
+  return {
+    hidden: hiddenIdx.presence,
+    ariaHidden: ariaHiddenIdx.presence,
+    style: styleIdx.presence,
+    role: roleIdx.presence,
+    tab: tabIdx.presence,
+    ce: ceIdx.presence,
+    checkHidden:
+      hiddenIdx.dense.length > 0 ||
+      ariaHiddenIdx.dense.length > 0 ||
+      styleIdx.dense.length > 0,
+  }
+}
+
+function isHiddenAt(el: Element, i: number, pres: SnapAttrPres): boolean {
+  if (pres.hidden[i] === 1) {
+    return true
+  }
+  if (pres.ariaHidden[i] === 1 && el.getAttribute('aria-hidden') === 'true') {
+    return true
+  }
+  if (pres.style[i] === 1) {
+    const style = el.getAttribute('style')
+    return Boolean(style && HIDDEN_STYLE_RE.test(style))
+  }
+  return false
+}
+
+function checkInteractiveFlag(
+  el: Element,
+  kind: number,
+  role: string | null,
+  i: number,
+  pres: SnapAttrPres,
+  href: string | null,
+  type: string | null,
+): boolean {
+  if (kind === 1) {
+    return true
+  }
+  if (kind === 2) {
+    return href !== null
+  }
+  if (kind === 3) {
+    return asciiLower(type || '') !== 'hidden'
+  }
+  if (role !== null && INTERACTIVE_ROLES.has(role)) {
+    return true
+  }
+  if (pres.tab[i] === 1) {
+    const tabIndex = el.getAttribute('tabindex')
+    if (tabIndex !== null && tabIndex !== '-1') {
+      return true
+    }
+  }
+  return pres.ce[i] === 1 && el.getAttribute('contenteditable') === 'true'
+}
+
+function distillCandidateFromSnap(
+  engine: EngineState,
+  el: Element,
+  tag: string,
+  kind: number,
+  i: number,
+  scope: EngineContext,
+  snap: SoaSnapshot,
+  scopeStart: number,
+  scopeEnd: number,
+  interactiveOnly: boolean,
+  maxTextLength: number,
+  pres: SnapAttrPres,
+): DistilledElement | null {
+  const roleAttr = pres.role[i] === 1 ? el.getAttribute('role') : null
+  const role = roleAttr ? asciiLower(roleAttr) : null
+  const href = kind === 2 ? el.getAttribute('href') : null
+  const type = kind === 3 ? el.getAttribute('type') : null
+  const interactive = checkInteractiveFlag(el, kind, role, i, pres, href, type)
+  if (
+    (interactiveOnly && !interactive) ||
+    (!interactive && kind !== 4 && !role)
+  ) {
+    return null
+  }
+  return {
+    selector: minimalSelectorOnSnap(
+      engine,
+      el,
+      scope,
+      snap,
+      scopeStart,
+      scopeEnd,
+      i,
+      true,
+    ),
+    tag,
+    role,
+    label: readElementLabel(el),
+    text: readBoundedText(el, maxTextLength),
+    interactive,
+    disabled:
+      el.hasAttribute('disabled') ||
+      el.getAttribute('aria-disabled') === 'true',
+    href: kind === 2 ? href : el.getAttribute('href'),
+    type: kind === 3 ? type : el.getAttribute('type'),
+  }
+}
+
+function shouldSkipSnapNode(
+  kind: number,
+  i: number,
+  interactiveOnly: boolean,
+  pres: SnapAttrPres,
+): boolean {
+  return (
+    (kind === 0 || (interactiveOnly && kind === 4)) &&
+    pres.role[i] === 0 &&
+    pres.tab[i] === 0 &&
+    pres.ce[i] === 0
+  )
+}
+
 function distillFromSnap(
   engine: EngineState,
   snap: SoaSnapshot,
@@ -255,38 +274,44 @@ function distillFromSnap(
   maxElements: number,
   maxTextLength: number,
 ): DistillResult {
-  const { nodes, subtreeEnd } = snap
+  const { nodes, subtreeEnd, tagId } = snap
   const elements: DistilledElement[] = []
-  let start = 0
-  let end = nodes.length
-  let selectorScopeStart = 0
-  if (scopeDense >= 0) {
-    start = scopeDense
-    selectorScopeStart = scopeDense + 1
-    end = subtreeEnd[scopeDense]!
-  }
+  const start = scopeDense >= 0 ? scopeDense : 0
+  const selectorScopeStart = scopeDense >= 0 ? scopeDense + 1 : 0
+  const end = scopeDense >= 0 ? subtreeEnd[scopeDense]! : nodes.length
+  const { tagKind, tagNames } = buildTagKindTables(snap)
+  const pres = loadSnapAttrPres(engine, snap)
+
+  let count = 0
   for (let i = start; i < end; i++) {
-    if (elements.length >= maxElements) {
+    if (count >= maxElements) {
       break
     }
-    const el = nodes[i]!
-    if (isHiddenElement(el)) {
+    if (pres.checkHidden && isHiddenAt(nodes[i]!, i, pres)) {
       i = subtreeEnd[i]! - 1
       continue
     }
-    const item = distillSingleElement(
+    const tid = tagId[i]!
+    const kind = tagKind[tid]!
+    if (shouldSkipSnapNode(kind, i, interactiveOnly, pres)) {
+      continue
+    }
+    const item = distillCandidateFromSnap(
       engine,
-      el,
+      nodes[i]!,
+      tagNames[tid]!,
+      kind,
+      i,
       scope,
       snap,
       selectorScopeStart,
       end,
-      i,
       interactiveOnly,
       maxTextLength,
+      pres,
     )
     if (item) {
-      elements[elements.length] = item
+      elements[count++] = item
     }
   }
   return {
@@ -305,8 +330,9 @@ function distillFromDom(
 ): DistillResult {
   const elements: DistilledElement[] = []
   const nodes = Array.from(engine.byTag('*', scope))
+  let count = 0
   for (let i = 0, len = nodes.length; i < len; i++) {
-    if (elements.length >= maxElements) {
+    if (count >= maxElements) {
       break
     }
     const el = nodes[i]!
@@ -317,15 +343,11 @@ function distillFromDom(
       engine,
       el,
       scope,
-      undefined,
-      0,
-      0x7fffffff,
-      -1,
       interactiveOnly,
       maxTextLength,
     )
     if (item) {
-      elements[elements.length] = item
+      elements[count++] = item
     }
   }
   return {

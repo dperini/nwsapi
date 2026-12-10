@@ -1,16 +1,18 @@
 import type { EngineState } from '../../state/types.mts'
+import { buildSoaSnapshot } from './build.mts'
 import {
-  flushSiblings,
-  internClassTokens,
-  internId,
-  internName,
-  lastInternClassHi,
-  MAX_CLASS_BITS_TOTAL,
-  readClassString,
-} from './buckets.mts'
-import type { ClassInternState } from './buckets.mts'
-import { patchAttr, patchChildListRecord } from './incremental.mts'
-import type { SoaSnapshot, SoaStateCell } from './types.mts'
+  getDomHookToggleEpoch,
+  getDomHookVersion,
+  isDomHooksActive,
+} from './dom-hooks.mts'
+import {
+  lastPatchClassDiffHi,
+  lastPatchClassDiffLo,
+  lastPatchClassOverflowChanged,
+  patchAttr,
+  patchChildListRecord,
+} from './incremental.mts'
+import type { SoaMutationSummary, SoaSnapshot, SoaStateCell } from './types.mts'
 
 export {
   computeAncestorSpans,
@@ -22,15 +24,58 @@ export {
   resolveOverflowTables,
 } from './buckets.mts'
 export type {
+  SoaMutationSummary,
   SoaSnapshot,
   SoaState,
   SoaStateCell,
   SoaWatcherEntry,
 } from './types.mts'
 
-const EMPTY_U32 = new Uint32Array(0)
-
 let documentStates: WeakMap<Document, SoaStateCell> | null = null
+
+const LOWER_NODE_NAME_CACHE: Record<string, string> = {
+  A: 'a',
+  ARTICLE: 'article',
+  ASIDE: 'aside',
+  BODY: 'body',
+  BUTTON: 'button',
+  DIV: 'div',
+  FOOTER: 'footer',
+  FORM: 'form',
+  H1: 'h1',
+  H2: 'h2',
+  H3: 'h3',
+  H4: 'h4',
+  HEADER: 'header',
+  HTML: 'html',
+  IMG: 'img',
+  INPUT: 'input',
+  LABEL: 'label',
+  LI: 'li',
+  MAIN: 'main',
+  NAV: 'nav',
+  OL: 'ol',
+  OPTION: 'option',
+  P: 'p',
+  SECTION: 'section',
+  SELECT: 'select',
+  SPAN: 'span',
+  TABLE: 'table',
+  TBODY: 'tbody',
+  TD: 'td',
+  TEXTAREA: 'textarea',
+  TH: 'th',
+  TR: 'tr',
+  UL: 'ul',
+}
+
+/**
+ * Lowercases an element's `nodeName` without allocating on common HTML tags.
+ */
+export function lowerNodeName(nodeName: string): string {
+  const cached = LOWER_NODE_NAME_CACHE[nodeName]
+  return cached !== undefined ? cached : asciiLower(nodeName)
+}
 
 /**
  * Lowercases ASCII uppercase letters in `name` without allocating when clean.
@@ -61,7 +106,8 @@ function createObserver(
 
 /**
  * Returns the dense index for `el` in `snap`, lazily building
- * `snap.nodeToDense`.
+ * `snap.nodeToDense` and replaying the O(1) splice-offset log when mid-tree
+ * splices occurred.
  */
 export function getNodeDense(
   snap: SoaSnapshot,
@@ -75,25 +121,65 @@ export function getNodeDense(
       map.set(nodes[d]!, d)
     }
     snap.nodeToDense = map
+    snap._spliceCount = 0
+    snap._spliceNew = null
+    return map.get(el)
   }
-  return map.get(el)
+  const sCount = snap._spliceCount
+  if (sCount === 0) {
+    return map.get(el)
+  }
+  const added = snap._spliceNew
+  if (added !== null) {
+    const addedIdx = added.get(el)
+    if (addedIdx !== undefined) {
+      return addedIdx
+    }
+  }
+  let idx = map.get(el)
+  if (idx === undefined) {
+    return undefined
+  }
+  const posArr = snap._splicePos
+  const deltaArr = snap._spliceDelta
+  for (let i = 0; i < sCount; i++) {
+    const pos = posArr[i]!
+    const delta = deltaArr[i]!
+    if (delta > 0) {
+      if (idx >= pos) {
+        idx += delta
+      }
+    } else {
+      const remEnd = pos - delta
+      if (idx >= remEnd) {
+        idx += delta
+      } else if (idx >= pos) {
+        return undefined
+      }
+    }
+  }
+  return idx >= 0 && idx < snap.nodes.length && snap.nodes[idx] === el
+    ? idx
+    : undefined
 }
 
-function notifyWatchers(cell: SoaStateCell, records: MutationRecord[]): void {
+function notifyWatchers(
+  cell: SoaStateCell,
+  records: MutationRecord[],
+  summary: SoaMutationSummary | null,
+): void {
   const watchers = cell.watchers
-  if (!watchers || watchers.size === 0 || records.length === 0) {
+  if (!watchers || watchers.length === 0 || records.length === 0) {
     return
   }
-  if (watchers.size === 1) {
-    const first = watchers.values().next().value
-    if (first) {
-      first.onMutations(records)
-    }
+  const len = watchers.length
+  if (len === 1) {
+    watchers[0]!.onMutations(records, summary)
     return
   }
-  const list = Array.from(watchers)
-  for (let i = 0, len = list.length; i < len; i++) {
-    list[i]!.onMutations(records)
+  const copy = watchers.slice()
+  for (let i = 0; i < len; i++) {
+    copy[i]!.onMutations(records, summary)
   }
 }
 
@@ -101,20 +187,48 @@ export function applyMutations(
   cell: SoaStateCell,
   records: MutationRecord[],
 ): void {
+  const hasWatchers = Boolean(cell.watchers && cell.watchers.length > 0)
+  let summary: SoaMutationSummary | null = hasWatchers
+    ? {
+        classDiffLo: 0,
+        classDiffHi: 0,
+        classOverflowChanged: false,
+        hasNonClassAttr: false,
+        hasChildList: false,
+      }
+    : null
   for (let i = 0, len = records.length; i < len; i++) {
     const state = cell.current
     const rec = records[i]!
     let invalidate = false
     if (state.kind === 'ready') {
       if (rec.type === 'childList') {
+        if (summary !== null) {
+          summary.hasChildList = true
+        }
         invalidate = !patchChildListRecord(state.snapshot, rec)
       } else if (rec.type === 'attributes') {
         invalidate = !patchAttr(state.snapshot, rec.target, rec.attributeName)
+        if (summary !== null) {
+          if (
+            rec.attributeName !== null &&
+            asciiLower(rec.attributeName) === 'class'
+          ) {
+            summary.classDiffLo |= lastPatchClassDiffLo
+            summary.classDiffHi |= lastPatchClassDiffHi
+            if (lastPatchClassOverflowChanged) {
+              summary.classOverflowChanged = true
+            }
+          } else {
+            summary.hasNonClassAttr = true
+          }
+        }
       }
     } else if (rec.type === 'childList') {
       invalidate = true
     }
     if (invalidate) {
+      summary = null
       if (state.kind === 'warming') {
         state.queries = 0
       } else {
@@ -127,199 +241,58 @@ export function applyMutations(
       break
     }
   }
-  notifyWatchers(cell, records)
+  notifyWatchers(cell, records, summary)
 }
 
-function allocBackedInt32(src: number[], cap: number): Int32Array {
-  const backing = new Int32Array(cap)
-  backing.set(src, 0)
-  return backing
-}
-
-function buildSoaSnapshot(
+/**
+ * Drains pending `MutationObserver` records on `cell`, skipping the C++
+ * `takeRecords()` crossing when inside a frozen batch or when opt-in
+ * `DOM_HOOKS` prove zero mutations occurred since the last sync.
+ */
+export function syncSoaCell(
+  engine: EngineState,
   doc: Document,
-  MapCtor: MapConstructor,
-  WeakMapCtor: WeakMapConstructor,
-): SoaSnapshot | undefined {
-  const root = doc.documentElement
-  if (!root) {
-    return undefined
+  cell: SoaStateCell,
+): void {
+  if (cell.frozenBatchDepth > 0) {
+    return
   }
-  const nodes: Element[] = []
-  const parentArr: number[] = []
-  const prevSibArr: number[] = []
-  const firstChildArr: number[] = []
-  const nextSibArr: number[] = []
-  const subtreeArr: number[] = []
-  const tagArr: number[] = []
-  const idArr: number[] = []
-  const classArr: number[] = []
-  const classHiArr: number[] = []
-  const childIdxArr: number[] = []
-  const childCntArr: number[] = []
-  const tagIds = new MapCtor<string, number>()
-  const idIds = new MapCtor<string, number>()
-  const classState: ClassInternState = {
-    classIds: new MapCtor<string, number>(),
-    overflowLists: null,
-    MapCtor,
-    hasOverflow: false,
-  }
-  const openStack: number[] = []
-  const sibsAtDepth: number[][] = [[]]
-  let depth = 0
-  let cur: Element | null = root
-
-  while (cur) {
-    const d = nodes.length
-    nodes[d] = cur
-    parentArr[d] = openStack.length > 0 ? openStack[openStack.length - 1]! : -1
-    firstChildArr[d] = -1
-    nextSibArr[d] = -1
-    tagArr[d] = internName(tagIds, asciiLower(cur.localName))
-    idArr[d] = internId(idIds, cur)
-    classArr[d] = internClassTokens(classState, readClassString(cur), d)
-    classHiArr[d] = lastInternClassHi
-    const sibs = sibsAtDepth[depth] || (sibsAtDepth[depth] = [])
-    const prev = sibs.length > 0 ? sibs[sibs.length - 1]! : -1
-    prevSibArr[d] = prev
-    if (prev >= 0) {
-      nextSibArr[prev] = d
-    } else if (parentArr[d]! >= 0) {
-      firstChildArr[parentArr[d]!] = d
+  if (engine.Config['DOM_HOOKS']) {
+    const epoch = getDomHookToggleEpoch()
+    if (cell.domHooksEpoch !== epoch) {
+      cell.domHooksEpoch = epoch
+      cell.domHooksActive = isDomHooksActive(doc)
     }
-    sibs[sibs.length] = d
-    childIdxArr[d] = sibs.length
-
-    const firstChild: Element | null = cur.firstElementChild
-    if (firstChild) {
-      openStack[openStack.length] = d
-      depth++
-      cur = firstChild
-      continue
-    }
-
-    subtreeArr[d] = nodes.length
-    let next: Element | null = null
-    while (openStack.length > 0) {
-      const sibling: Element | null = cur.nextElementSibling
-      if (sibling) {
-        next = sibling
-        break
+    if (cell.domHooksActive) {
+      const ver = getDomHookVersion()
+      if (cell.lastHookVersion === ver) {
+        return
       }
-      flushSiblings(sibsAtDepth, depth, childCntArr)
-      const finished = openStack.pop()!
-      depth--
-      subtreeArr[finished] = nodes.length
-      cur = nodes[finished]!
+      cell.lastHookVersion = ver
     }
-    if (openStack.length === 0 && !next) {
-      flushSiblings(sibsAtDepth, 0, childCntArr)
-    }
-    cur = next
   }
-
-  const len = nodes.length
-  const capacity = Math.max(64, len + Math.max(32, len >> 2))
-  const classBuckets: Array<Int32Array | undefined> = []
-  classBuckets.length = MAX_CLASS_BITS_TOTAL
-  let overflowClassNodes: Map<number, Int32Array> | null = null
-  if (classState.overflowLists) {
-    overflowClassNodes = new MapCtor<number, Int32Array>()
-    classState.overflowLists.forEach((arr, id) => {
-      overflowClassNodes!.set(id, new Int32Array(arr))
-    })
-  }
-  const _parentIdx = allocBackedInt32(parentArr, capacity)
-  const _prevSiblingIdx = allocBackedInt32(prevSibArr, capacity)
-  const _firstChildIdx = allocBackedInt32(firstChildArr, capacity)
-  const _nextSiblingIdx = allocBackedInt32(nextSibArr, capacity)
-  const _subtreeEnd = allocBackedInt32(subtreeArr, capacity)
-  const _tagId = allocBackedInt32(tagArr, capacity)
-  const _idId = allocBackedInt32(idArr, capacity)
-  const _classBits = allocBackedInt32(classArr, capacity)
-  const _classBitsHi = allocBackedInt32(classHiArr, capacity)
-  const _childIndex = allocBackedInt32(childIdxArr, capacity)
-  const _childCount = allocBackedInt32(childCntArr, capacity)
-
-  return {
-    nodes,
-    capacity,
-    _parentIdx,
-    _prevSiblingIdx,
-    _firstChildIdx,
-    _nextSiblingIdx,
-    _subtreeEnd,
-    _tagId,
-    _idId,
-    _classBits,
-    _classBitsHi,
-    _childIndex,
-    _childCount,
-    _bloomLo: EMPTY_U32,
-    _bloomHi: EMPTY_U32,
-    parentIdx: _parentIdx.subarray(0, len),
-    prevSiblingIdx: _prevSiblingIdx.subarray(0, len),
-    firstChildIdx: _firstChildIdx.subarray(0, len),
-    nextSiblingIdx: _nextSiblingIdx.subarray(0, len),
-    subtreeEnd: _subtreeEnd.subarray(0, len),
-    tagId: _tagId.subarray(0, len),
-    tagIds,
-    idId: _idId.subarray(0, len),
-    idIds,
-    classBits: _classBits.subarray(0, len),
-    classBitsHi: _classBitsHi.subarray(0, len),
-    classIds: classState.classIds,
-    classExact: true,
-    overflowClassNodes,
-    overflowMembership: null,
-    attrIndex: null,
-    formFlags: null,
-    formEditableReady: false,
-    childIndex: _childIndex.subarray(0, len),
-    childCount: _childCount.subarray(0, len),
-    nodeToDense: null,
-    tagBuckets: null,
-    classBuckets,
-    idBuckets: null,
-    MapCtor,
-    WeakMapCtor,
-    resolvedPlans: null,
-    elemPlans: null,
-    matchedDenseBytes: 0,
-    lastPlanSel: null,
-    lastPlanVal: null,
-    lastElemPlanSel: null,
-    lastElemPlanVal: null,
-    lastIdsDupes: true,
-    ancestorBloomLo: EMPTY_U32,
-    ancestorBloomHi: EMPTY_U32,
-    ancestorBloomReady: false,
-    generation: 0,
-    structureGen: 0,
-    classGen: 0,
-    idGen: 0,
-    attrGens: new MapCtor<string, number>(),
-    incrementalPatches: 0,
+  const records = cell.current.observer.takeRecords()
+  if (records.length > 0) {
+    applyMutations(cell, records)
   }
 }
 
 /**
  * Ensures `doc` has an observed `SoaStateCell` attached for incremental
- * updates and live selector watchers.
+ * updates and live selector watchers. Checks the inline `soaLastDoc` cache
+ * FIRST before touching DOM `defaultView?.MutationObserver`.
  */
 export function ensureSoaCell(
   engine: EngineState,
   doc: Document,
 ): SoaStateCell | undefined {
+  if (engine.soaLastDoc === doc && engine.soaLastState !== undefined) {
+    return engine.soaLastState as SoaStateCell
+  }
   const { MapCtor, WeakMapCtor } = engine.primordials
-  const ObserverCtor =
-    doc.defaultView?.MutationObserver ||
-    (typeof MutationObserver === 'function' ? MutationObserver : undefined)
   if (
     !MapCtor ||
     !WeakMapCtor ||
-    typeof ObserverCtor !== 'function' ||
     typeof Int32Array !== 'function' ||
     typeof Uint8Array !== 'function'
   ) {
@@ -333,6 +306,12 @@ export function ensureSoaCell(
   }
   let cell = states.get(doc)
   if (!cell) {
+    const ObserverCtor =
+      doc.defaultView?.MutationObserver ||
+      (typeof MutationObserver === 'function' ? MutationObserver : undefined)
+    if (typeof ObserverCtor !== 'function') {
+      return undefined
+    }
     const created: SoaStateCell = {
       current: {
         kind: 'warming',
@@ -340,6 +319,9 @@ export function ensureSoaCell(
         observer: createObserver(doc, ObserverCtor),
       },
       frozenBatchDepth: 0,
+      lastHookVersion: getDomHookVersion(),
+      domHooksEpoch: 0,
+      domHooksActive: false,
     }
     created.onExternalFlush = records => {
       applyMutations(created, records)
@@ -363,12 +345,7 @@ export function getOrBuildSoaSnapshot(
   if (!cell) {
     return undefined
   }
-  if (cell.frozenBatchDepth === 0) {
-    const records = cell.current.observer.takeRecords()
-    if (records.length > 0) {
-      applyMutations(cell, records)
-    }
-  }
+  syncSoaCell(engine, doc, cell)
   if (cell.current.kind === 'ready') {
     engine.soaLastDoc = doc
     engine.soaLastState = cell
@@ -378,6 +355,7 @@ export function getOrBuildSoaSnapshot(
   const snapshot = buildSoaSnapshot(doc, MapCtor!, WeakMapCtor!)
   if (snapshot) {
     cell.current = { kind: 'ready', snapshot, observer: cell.current.observer }
+    cell.lastHookVersion = getDomHookVersion()
     engine.soaLastDoc = doc
     engine.soaLastState = cell
   }
@@ -392,12 +370,7 @@ function getWarmingSoaSnapshot(
   if (!cell) {
     return undefined
   }
-  if (cell.frozenBatchDepth === 0) {
-    const records = cell.current.observer.takeRecords()
-    if (records.length > 0) {
-      applyMutations(cell, records)
-    }
-  }
+  syncSoaCell(engine, doc, cell)
   engine.soaLastDoc = doc
   engine.soaLastState = cell
   const state = cell.current
@@ -411,6 +384,7 @@ function getWarmingSoaSnapshot(
   const snapshot = buildSoaSnapshot(doc, MapCtor!, WeakMapCtor!)
   if (snapshot) {
     cell.current = { kind: 'ready', snapshot, observer: state.observer }
+    cell.lastHookVersion = getDomHookVersion()
   }
   return snapshot
 }
@@ -449,12 +423,7 @@ export function getSoaSnapshot(
         ? (engine.soaLastState as SoaStateCell | undefined)
         : documentStates.get(doc)
     if (cell !== undefined && cell.current.kind === 'ready') {
-      if (cell.frozenBatchDepth === 0) {
-        const records = cell.current.observer.takeRecords()
-        if (records.length > 0) {
-          applyMutations(cell, records)
-        }
-      }
+      syncSoaCell(engine, doc, cell)
       if (cell.current.kind === 'ready') {
         engine.soaLastDoc = doc
         engine.soaLastState = cell

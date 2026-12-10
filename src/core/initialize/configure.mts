@@ -1,4 +1,5 @@
 import type { EngineState } from '../state/types.mts'
+import { setDomHooksEnabled } from '../cache/soa/dom-hooks.mts'
 import { resetSoaState } from '../cache/soa/snapshot.mts'
 import { validateCacheOptions } from './configuration.mts'
 export function configure(
@@ -56,6 +57,10 @@ function applyOption(engine: EngineState, key: string, value: unknown) {
   }
   const changed = engine.Config[key] !== !!value
   engine.Config[key] = !!value
+  if (key === 'DOM_HOOKS' && changed) {
+    setDomHooksEnabled(engine.doc, !!value)
+    return false
+  }
   if (key === 'LEGACY' && changed) {
     engine.matcherDoc = engine.matcherCache = null
     return true

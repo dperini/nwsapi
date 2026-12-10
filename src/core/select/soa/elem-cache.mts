@@ -1,6 +1,7 @@
 import { getNodeDense } from '../../cache/soa/snapshot.mts'
 import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
 import type { EngineState } from '../../state/types.mts'
+import { countModeFast } from './exec.mts'
 import type { SoaExecCtx } from './match.mts'
 import { scanExactBucket } from './scan.mts'
 import type { PreparedMode, PreparedSoa } from './select.mts'
@@ -73,6 +74,7 @@ function ensureMatchedDense(
     matchedNodes === null ||
     mode.kind === 'empty' ||
     mode.kind === 'exact' ||
+    mode.kind === 'bitset' ||
     mode.kind === 'multi' ||
     mode.arm.steps.length !== 1
   ) {
@@ -143,8 +145,84 @@ function computeElemResult(
   return runMode(exec, mode, start, end, false, firstOnly)
 }
 
+function cacheElemFirstResult(
+  snap: SoaSnapshot,
+  prepared: PreparedSoa,
+  ctx: Element,
+  rootDense: number,
+  hit: Element | null,
+): void {
+  prepared.lastElemFirstCtx = ctx
+  prepared.lastElemFirstNode = hit
+  let cache = prepared.elemFirstCache
+  if (cache === null) {
+    cache = new snap.MapCtor<number, Element | null>()
+    prepared.elemFirstCache = cache
+  }
+  cache.set(rootDense, hit)
+}
+
 /**
- * Evaluates an element-rooted SoA query with per-element-root result caching.
+ * Zero-allocation count for an element-rooted `PreparedSoa`, returning `-1`
+ * when full materialization is required or `undefined` when `ctx` is not in
+ * `snap`.
+ */
+export function countElemSoaFast(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  prepared: PreparedSoa,
+  ctx: Element,
+): number | undefined {
+  if (prepared.lastElemCtx === ctx && prepared.lastElemNodes !== null) {
+    return prepared.lastElemNodes.length
+  }
+  const rootDense = getNodeDense(snap, ctx)
+  if (rootDense === undefined) {
+    return undefined
+  }
+  const cachedByRoot = prepared.elemCache?.get(rootDense)
+  if (cachedByRoot !== undefined) {
+    prepared.lastElemCtx = ctx
+    prepared.lastElemNodes = cachedByRoot
+    return cachedByRoot.length
+  }
+  const start = rootDense + 1
+  const end = snap.subtreeEnd[rootDense]!
+  if (start >= end) {
+    return 0
+  }
+  return countModeFast(engine, snap, prepared.mode, start, end, false)
+}
+
+function lookupFastElemHit(
+  prepared: PreparedSoa,
+  ctx: Element,
+  firstOnly: boolean,
+  readonlyView: boolean,
+): Element[] | Element | null | undefined {
+  if (firstOnly) {
+    if (
+      prepared.lastElemFirstCtx === ctx &&
+      prepared.lastElemFirstNode !== undefined
+    ) {
+      return prepared.lastElemFirstNode
+    }
+    if (prepared.lastElemCtx === ctx && prepared.lastElemNodes !== null) {
+      return prepared.lastElemNodes.length > 0
+        ? prepared.lastElemNodes[0]!
+        : null
+    }
+    return undefined
+  }
+  if (prepared.lastElemCtx === ctx && prepared.lastElemNodes !== null) {
+    return readCachedElem(prepared.lastElemNodes, false, readonlyView)
+  }
+  return undefined
+}
+
+/**
+ * Evaluates an element-rooted SoA query with per-element-root result caching
+ * for both `select` and `first`.
  */
 export function scanElemSoa(
   engine: EngineState,
@@ -162,12 +240,21 @@ export function scanElemSoa(
   ) => Element[] | Element | null,
   readonlyView = false,
 ): Element[] | Element | null | undefined {
-  if (prepared.lastElemCtx === ctx && prepared.lastElemNodes !== null) {
-    return readCachedElem(prepared.lastElemNodes, firstOnly, readonlyView)
+  const fastHit = lookupFastElemHit(prepared, ctx, firstOnly, readonlyView)
+  if (fastHit !== undefined) {
+    return fastHit
   }
   const rootDense = getNodeDense(snap, ctx)
   if (rootDense === undefined) {
     return undefined
+  }
+  if (firstOnly) {
+    const cachedFirst = prepared.elemFirstCache?.get(rootDense)
+    if (cachedFirst !== undefined) {
+      prepared.lastElemFirstCtx = ctx
+      prepared.lastElemFirstNode = cachedFirst
+      return cachedFirst
+    }
   }
   const cachedByRoot = prepared.elemCache?.get(rootDense)
   if (cachedByRoot !== undefined) {
@@ -191,8 +278,10 @@ export function scanElemSoa(
           firstOnly,
           runMode,
         )
-  if (!firstOnly) {
-    cacheElemResult(engine, snap, prepared, ctx, rootDense, out as Element[])
+  if (firstOnly) {
+    cacheElemFirstResult(snap, prepared, ctx, rootDense, out as Element | null)
+    return out
   }
+  cacheElemResult(engine, snap, prepared, ctx, rootDense, out as Element[])
   return out
 }

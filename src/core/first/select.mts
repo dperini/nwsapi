@@ -1,11 +1,6 @@
 import { firstCandidates } from './candidates.mts'
-import {
-  firstId,
-  firstSimple,
-  notifyFirst,
-  syncLookupContext,
-} from './simple.mts'
-import { firstSoa } from '../select/soa/select.mts'
+import { firstId, firstSimple, notifyFirst } from './simple.mts'
+import { firstSoa, firstSoaIfReady } from '../select/soa/select.mts'
 import type {
   EngineState,
   CompiledResolver,
@@ -14,6 +9,52 @@ import type {
   FilteredNthState,
   FirstPositionState,
 } from '../state/types.mts'
+
+let coldFirstStreakDoc: Document | null = null
+let coldFirstStreakCount = 0
+
+function firstModern(
+  engine: EngineState,
+  selectors: string,
+  lookupContext: EngineContext,
+  context: EngineContext | null | undefined,
+  callback: ElementCallback,
+) {
+  const c0 = selectors.charCodeAt(0)
+  if (c0 === 35 /* '#' */ || c0 === 91 /* '[' */) {
+    const id = firstId(engine, selectors, lookupContext)
+    if (id !== false) {
+      return notifyFirst(id, callback)
+    }
+  }
+  const readySoa = firstSoaIfReady(engine, selectors, lookupContext)
+  if (readySoa !== undefined) {
+    return notifyFirst(readySoa, callback)
+  }
+  if (coldFirstStreakDoc !== engine.doc) {
+    coldFirstStreakDoc = engine.doc
+    coldFirstStreakCount = 1
+  } else {
+    coldFirstStreakCount++
+  }
+  if (coldFirstStreakCount >= 2) {
+    const soa = firstSoa(engine, selectors, lookupContext)
+    if (soa !== undefined) {
+      return notifyFirst(soa, callback)
+    }
+  }
+  const simple = firstSimple(engine, selectors, lookupContext)
+  if (simple !== false) {
+    return notifyFirst(simple, callback)
+  }
+  if (coldFirstStreakCount < 2) {
+    const soa = firstSoa(engine, selectors, lookupContext)
+    if (soa !== undefined) {
+      return notifyFirst(soa, callback)
+    }
+  }
+  return engine.firstCompiled(selectors, context, callback)
+}
 
 export function first(
   engine: EngineState,
@@ -26,21 +67,15 @@ export function first(
     return null
   }
   const lookupContext = context || engine.doc
+  if (engine.lastContext !== lookupContext) {
+    engine.lastContext = engine.switchContext(lookupContext)
+  }
+  if (!engine.Config.LEGACY && typeof selectors === 'string' && selectors) {
+    return firstModern(engine, selectors, lookupContext, context, callback)
+  }
   const id = firstId(engine, selectors, lookupContext)
   if (id !== false) {
     return notifyFirst(id, callback)
-  }
-  const simple = firstSimple(engine, selectors, lookupContext)
-  if (simple !== false) {
-    return notifyFirst(simple, callback)
-  }
-  if (!engine.Config.LEGACY && typeof selectors === 'string' && selectors) {
-    syncLookupContext(engine, lookupContext)
-    const soa = firstSoa(engine, selectors, lookupContext)
-    if (soa !== undefined) {
-      return notifyFirst(soa, callback)
-    }
-    return engine.firstCompiled(selectors, context, callback)
   }
   return (
     engine.select(

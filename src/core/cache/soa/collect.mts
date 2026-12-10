@@ -7,7 +7,8 @@ import {
   readClassString,
 } from './buckets.mts'
 import type { ClassInternState } from './buckets.mts'
-import { asciiLower } from './snapshot.mts'
+import { lowerNodeName } from './snapshot.mts'
+import { ensureBitsetCapacity } from './tail-buckets.mts'
 import type { SoaSnapshot } from './types.mts'
 
 export interface SubtreeCollectResult {
@@ -25,22 +26,34 @@ export interface SubtreeCollectResult {
   childCntArr: number[]
   bloomLoArr: number[] | null
   bloomHiArr: number[] | null
+  selfLoArr: number[] | null
+  selfHiArr: number[] | null
   overflowLists: Map<number, number[]> | null
 }
 
-export const BACKING_INT32_PAIRS = [
-  ['_parentIdx', 'parentIdx', 'parentArr'],
-  ['_prevSiblingIdx', 'prevSiblingIdx', 'prevSibArr'],
-  ['_firstChildIdx', 'firstChildIdx', 'firstChildArr'],
-  ['_nextSiblingIdx', 'nextSiblingIdx', 'nextSibArr'],
-  ['_subtreeEnd', 'subtreeEnd', 'subtreeArr'],
-  ['_tagId', 'tagId', 'tagArr'],
-  ['_idId', 'idId', 'idArr'],
-  ['_classBits', 'classBits', 'classArr'],
-  ['_classBitsHi', 'classBitsHi', 'classHiArr'],
-  ['_childIndex', 'childIndex', 'childIdxArr'],
-  ['_childCount', 'childCount', 'childCntArr'],
-] as const
+function growInt32(
+  src: Int32Array,
+  curLen: number,
+  nextCap: number,
+): Int32Array {
+  const next = new Int32Array(nextCap)
+  if (curLen > 0) {
+    next.set(src.subarray(0, curLen), 0)
+  }
+  return next
+}
+
+function growUint32(
+  src: Uint32Array,
+  curLen: number,
+  nextCap: number,
+): Uint32Array {
+  const next = new Uint32Array(nextCap)
+  if (curLen > 0) {
+    next.set(src.subarray(0, curLen), 0)
+  }
+  return next
+}
 
 /**
  * Ensures the geometric backing TypedArrays of `snap` hold at least `needed`
@@ -52,27 +65,37 @@ export function ensureSnapCapacity(snap: SoaSnapshot, needed: number): void {
   }
   const nextCap = Math.max(needed, snap.capacity * 2, 64)
   const curLen = snap.nodes.length
-  for (let i = 0, len = BACKING_INT32_PAIRS.length; i < len; i++) {
-    const [backingKey, viewKey] = BACKING_INT32_PAIRS[i]!
-    const next = new Int32Array(nextCap)
-    if (curLen > 0) {
-      next.set(snap[backingKey].subarray(0, curLen), 0)
-    }
-    snap[backingKey] = next
-    snap[viewKey] = next.subarray(0, curLen)
-  }
+  snap._parentIdx = growInt32(snap._parentIdx, curLen, nextCap)
+  snap.parentIdx = snap._parentIdx.subarray(0, curLen)
+  snap._prevSiblingIdx = growInt32(snap._prevSiblingIdx, curLen, nextCap)
+  snap.prevSiblingIdx = snap._prevSiblingIdx.subarray(0, curLen)
+  snap._firstChildIdx = growInt32(snap._firstChildIdx, curLen, nextCap)
+  snap.firstChildIdx = snap._firstChildIdx.subarray(0, curLen)
+  snap._nextSiblingIdx = growInt32(snap._nextSiblingIdx, curLen, nextCap)
+  snap.nextSiblingIdx = snap._nextSiblingIdx.subarray(0, curLen)
+  snap._subtreeEnd = growInt32(snap._subtreeEnd, curLen, nextCap)
+  snap.subtreeEnd = snap._subtreeEnd.subarray(0, curLen)
+  snap._tagId = growInt32(snap._tagId, curLen, nextCap)
+  snap.tagId = snap._tagId.subarray(0, curLen)
+  snap._idId = growInt32(snap._idId, curLen, nextCap)
+  snap.idId = snap._idId.subarray(0, curLen)
+  snap._classBits = growInt32(snap._classBits, curLen, nextCap)
+  snap.classBits = snap._classBits.subarray(0, curLen)
+  snap._classBitsHi = growInt32(snap._classBitsHi, curLen, nextCap)
+  snap.classBitsHi = snap._classBitsHi.subarray(0, curLen)
+  snap._childIndex = growInt32(snap._childIndex, curLen, nextCap)
+  snap.childIndex = snap._childIndex.subarray(0, curLen)
+  snap._childCount = growInt32(snap._childCount, curLen, nextCap)
+  snap.childCount = snap._childCount.subarray(0, curLen)
   if (snap.ancestorBloomReady) {
-    const nextLo = new Uint32Array(nextCap)
-    const nextHi = new Uint32Array(nextCap)
-    if (curLen > 0) {
-      nextLo.set(snap._bloomLo.subarray(0, curLen), 0)
-      nextHi.set(snap._bloomHi.subarray(0, curLen), 0)
-    }
-    snap._bloomLo = nextLo
-    snap._bloomHi = nextHi
-    snap.ancestorBloomLo = nextLo.subarray(0, curLen)
-    snap.ancestorBloomHi = nextHi.subarray(0, curLen)
+    snap._bloomLo = growUint32(snap._bloomLo, curLen, nextCap)
+    snap._bloomHi = growUint32(snap._bloomHi, curLen, nextCap)
+    snap._selfBloomLo = growUint32(snap._selfBloomLo, curLen, nextCap)
+    snap._selfBloomHi = growUint32(snap._selfBloomHi, curLen, nextCap)
+    snap.ancestorBloomLo = snap._bloomLo.subarray(0, curLen)
+    snap.ancestorBloomHi = snap._bloomHi.subarray(0, curLen)
   }
+  ensureBitsetCapacity(snap, nextCap)
   snap.capacity = nextCap
 }
 
@@ -205,7 +228,7 @@ export function collectSubtreeElements(
     parentArr[localIdx] = pLocal >= 0 ? insertPos + pLocal : parentIdx
     firstChildArr[localIdx] = -1
     nextSibArr[localIdx] = -1
-    const tag = asciiLower(cur.nodeName)
+    const tag = lowerNodeName(cur.nodeName)
     tagArr[localIdx] = internName(snap.tagIds, tag)
     const rawId =
       typeof cur.id === 'string' ? cur.id : cur.getAttribute('id') || ''
@@ -275,6 +298,8 @@ export function collectSubtreeElements(
     childCntArr,
     bloomLoArr,
     bloomHiArr,
+    selfLoArr,
+    selfHiArr,
     overflowLists: classState.overflowLists,
   }
 }
