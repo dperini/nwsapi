@@ -1,6 +1,8 @@
 import type { SoaSnapshot } from './snapshot.mts'
 
 export const MAX_CLASS_BITS = 30
+export const MAX_CLASS_BITS_TOTAL = 60
+export const OVERFLOW_CLASS_FLAG = 1 << 30
 
 export interface ClassInternState {
   classIds: Map<string, number>
@@ -62,8 +64,16 @@ function recordOverflowNode(
 }
 
 /**
- * Interns whitespace-delimited class tokens into a 30-bit bitmask and records
- * any overflow class IDs (`>= 30`).
+ * Scratch output for the high 30-bit class word + overflow flag (zero alloc).
+ */
+export let lastInternClassHi = 0
+
+/**
+ * Interns whitespace-delimited class tokens into two 30-bit bitmasks (60 fast
+ * bitwise classes total) and records any overflow class IDs (`>= 60`). Returns
+ * the low 30-bit word and stores the high word (plus bit 30
+ * `OVERFLOW_CLASS_FLAG` when any class `>= 60` is present) in
+ * `lastInternClassHi`.
  */
 export function internClassTokens(
   state: ClassInternState,
@@ -71,9 +81,11 @@ export function internClassTokens(
   denseIdx: number,
 ): number {
   if (!raw) {
+    lastInternClassHi = 0
     return 0
   }
-  let bits = 0
+  let bitsLo = 0
+  let bitsHi = 0
   for (let i = 0, len = raw.length; i < len;) {
     while (i < len && isSpace(raw.charCodeAt(i))) {
       i++
@@ -92,13 +104,17 @@ export function internClassTokens(
       state.classIds.set(token, id)
     }
     if (id < MAX_CLASS_BITS) {
-      bits |= 1 << id
+      bitsLo |= 1 << id
+    } else if (id < MAX_CLASS_BITS_TOTAL) {
+      bitsHi |= 1 << (id - MAX_CLASS_BITS)
     } else {
+      bitsHi |= OVERFLOW_CLASS_FLAG
       recordOverflowNode(state, id, denseIdx)
     }
     i = end + 1
   }
-  return bits
+  lastInternClassHi = bitsHi
+  return bitsLo
 }
 
 /**
@@ -193,26 +209,27 @@ export function getClassBucket(
   if (classId < 0) {
     return undefined
   }
-  if (classId >= MAX_CLASS_BITS) {
+  if (classId >= MAX_CLASS_BITS_TOTAL) {
     return snap.overflowClassNodes?.get(classId)
   }
   const existing = snap.classBuckets[classId]
   if (existing !== undefined) {
     return existing
   }
-  const mask = 1 << classId
-  const { classBits } = snap
-  const len = classBits.length
+  const isHi = classId >= MAX_CLASS_BITS
+  const mask = 1 << (isHi ? classId - MAX_CLASS_BITS : classId)
+  const col = isHi ? snap.classBitsHi : snap.classBits
+  const len = col.length
   let count = 0
   for (let i = 0; i < len; i++) {
-    if ((classBits[i]! & mask) !== 0) {
+    if ((col[i]! & mask) !== 0) {
       count++
     }
   }
   const bucket = new Int32Array(count)
   if (count > 0) {
     for (let i = 0, pos = 0; i < len; i++) {
-      if ((classBits[i]! & mask) !== 0) {
+      if ((col[i]! & mask) !== 0) {
         bucket[pos++] = i
       }
     }
@@ -222,8 +239,9 @@ export function getClassBucket(
 }
 
 /**
- * Returns the dense membership mask for overflow `classId >= 30`, or
- * `undefined` if `classId` is not an overflow class or has no matching nodes.
+ * Returns the dense membership mask for `classId >= 30` (fast 30..59 bitmask
+ * classes or `>= 60` overflow classes), or `undefined` if `classId < 30` or
+ * has no matching nodes.
  */
 export function getOverflowMembership(
   snap: SoaSnapshot,
@@ -235,8 +253,8 @@ export function getOverflowMembership(
   let map = snap.overflowMembership
   let mask = map ? map.get(classId) : undefined
   if (mask === undefined) {
-    const bucket = snap.overflowClassNodes?.get(classId)
-    if (!bucket) {
+    const bucket = getClassBucket(snap, classId)
+    if (!bucket || bucket.length === 0) {
       return undefined
     }
     mask = new Uint8Array(snap.nodes.length)
@@ -253,13 +271,16 @@ export function getOverflowMembership(
 }
 
 /**
- * Checks whether dense node `idx` has overflow class `classId >= 30`.
+ * Checks whether dense node `idx` has overflow class `classId >= 60`.
  */
 export function hasOverflowClass(
   snap: SoaSnapshot,
   idx: number,
   classId: number,
 ): boolean {
+  if ((snap.classBitsHi[idx]! & OVERFLOW_CLASS_FLAG) === 0) {
+    return false
+  }
   const mask = getOverflowMembership(snap, classId)
   return mask !== undefined && mask[idx] === 1
 }
@@ -360,19 +381,28 @@ export function mergeOverflowInserts(
 /**
  * Clears all derived lookup caches on `snap` after structural splices.
  */
-export function invalidateDerivedCaches(snap: SoaSnapshot): void {
-  snap.nodeToDense = null
+export function invalidateDerivedCaches(
+  snap: SoaSnapshot,
+  keepNodeToDense = false,
+): void {
+  if (!keepNodeToDense) {
+    snap.nodeToDense = null
+  }
   snap.tagBuckets = null
   snap.idBuckets = null
-  for (let b = 0; b < MAX_CLASS_BITS; b++) {
+  for (let b = 0; b < MAX_CLASS_BITS_TOTAL; b++) {
     snap.classBuckets[b] = undefined
   }
   snap.overflowMembership = null
   snap.attrIndex = null
   snap.formFlags = null
+  snap.formEditableReady = false
   snap.resolvedPlans = null
+  snap.elemPlans = null
   snap.lastPlanSel = null
   snap.lastPlanVal = null
+  snap.lastElemPlanSel = null
+  snap.lastElemPlanVal = null
   snap.matchedDenseBytes = 0
 }
 
@@ -441,7 +471,8 @@ export function resolveOverflowTables(
 }
 
 /**
- * Returns the dense-index bucket for `idId`, lazily building ID buckets.
+ * Returns the dense-index bucket for `idId`, lazily building ID buckets as a
+ * direct dense array (no Map copy).
  */
 export function getIdBucket(
   snap: SoaSnapshot,
@@ -452,15 +483,8 @@ export function getIdBucket(
   }
   let buckets = snap.idBuckets
   if (buckets === null) {
-    const arr = buildBucketsFromDense(snap.idId, snap.idIds.size)
-    buckets = new snap.MapCtor<number, Int32Array>()
-    for (let id = 1, len = arr.length; id < len; id++) {
-      const bucket = arr[id]
-      if (bucket) {
-        buckets.set(id, bucket)
-      }
-    }
+    buckets = buildBucketsFromDense(snap.idId, snap.idIds.size)
     snap.idBuckets = buckets
   }
-  return buckets.get(idId)
+  return buckets[idId]
 }

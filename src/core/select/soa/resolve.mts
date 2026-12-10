@@ -1,0 +1,170 @@
+import { getAttrIndex, getAttrValues } from '../../cache/soa/attr.mts'
+import type { AttrIndex } from '../../cache/soa/attr.mts'
+import {
+  MAX_CLASS_BITS,
+  MAX_CLASS_BITS_TOTAL,
+} from '../../cache/soa/buckets.mts'
+import { asciiLower, resolveOverflowTables } from '../../cache/soa/snapshot.mts'
+import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
+import type { EngineState } from '../../state/types.mts'
+import type {
+  Arm,
+  ParsedAttrPred,
+  ParsedStep,
+  ResolvedAttrPred,
+  ResolvedStep,
+  SoaPlan,
+} from './plan.mts'
+
+function resolveClasses(
+  classes: string[],
+  ids: Map<string, number>,
+  req: boolean,
+): { mask: number; maskHi: number; extra: number[] | null } | null {
+  let mask = 0
+  let maskHi = 0
+  let extra: number[] | null = null
+  for (let i = 0, len = classes.length; i < len; i++) {
+    const id = ids.get(classes[i]!)
+    if (id === undefined) {
+      if (req) {
+        return null
+      }
+    } else if (id < MAX_CLASS_BITS) {
+      mask |= 1 << id
+    } else if (id < MAX_CLASS_BITS_TOTAL) {
+      maskHi |= 1 << (id - MAX_CLASS_BITS)
+    } else {
+      ;(extra || (extra = []))[extra.length] = id
+    }
+  }
+  return { mask, maskHi, extra }
+}
+
+function resolveAttrPreds(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  preds: ParsedAttrPred[] | null,
+): ResolvedAttrPred[] | null {
+  if (!preds) {
+    return null
+  }
+  const htmlTable = engine.HTML_TABLE
+  const out: ResolvedAttrPred[] = []
+  for (let i = 0, len = preds.length; i < len; i++) {
+    const p = preds[i]!
+    const htmlCI = p.op !== '' && Boolean(htmlTable?.[p.name])
+    const attrIdx = getAttrIndex(engine, snap, p.name)
+    const valuesByDense =
+      p.op !== '' ? getAttrValues(engine, snap, p.name, attrIdx) : null
+    out[i] = {
+      name: p.name,
+      op: p.op,
+      value: p.value,
+      valueLower: htmlCI ? asciiLower(p.value) : p.value,
+      htmlCI,
+      attrIdx,
+      valuesByDense,
+    }
+  }
+  return out
+}
+
+function resolveNegAttrIdxs(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  names: string[] | null,
+): AttrIndex[] | null {
+  if (!names) {
+    return null
+  }
+  const out: AttrIndex[] = []
+  for (let i = 0, len = names.length; i < len; i++) {
+    out[i] = getAttrIndex(engine, snap, names[i]!)
+  }
+  return out
+}
+
+function resolveStep(
+  engine: EngineState,
+  s: ParsedStep,
+  snap: SoaSnapshot,
+): ResolvedStep | null {
+  if (s.impossible) {
+    return null
+  }
+  const tagId = s.tag === null ? 0 : snap.tagIds.get(s.tag)
+  const idId = s.id === null ? 0 : snap.idIds.get(s.id)
+  const pos = resolveClasses(s.posClasses, snap.classIds, true)
+  if (tagId === undefined || idId === undefined || pos === null) {
+    return null
+  }
+  const neg = resolveClasses(s.negClasses, snap.classIds, false)!
+  const extraPosTables = resolveOverflowTables(snap, pos.extra, true)
+  if (
+    (pos.mask & neg.mask) !== 0 ||
+    (pos.maskHi & neg.maskHi) !== 0 ||
+    extraPosTables === undefined
+  ) {
+    return null
+  }
+  const extraNegTables = resolveOverflowTables(snap, neg.extra, false) ?? null
+  let hasChild: ResolvedStep[] | null = null
+  if (s.hasChild !== null) {
+    hasChild = []
+    for (let i = 0, len = s.hasChild.length; i < len; i++) {
+      const childResolved = resolveStep(engine, s.hasChild[i]!, snap)
+      if (!childResolved) {
+        return null
+      }
+      hasChild[i] = childResolved
+    }
+  }
+  return {
+    tagId,
+    idId,
+    posMask: pos.mask,
+    negMask: neg.mask,
+    posMaskHi: pos.maskHi,
+    negMaskHi: neg.maskHi,
+    extraPosClasses: pos.extra,
+    extraPosTables,
+    extraNegTables,
+    pos: s.pos,
+    attrPreds: resolveAttrPreds(engine, snap, s.attrPreds),
+    negAttrNames: s.negAttrNames,
+    negAttrIdxs: resolveNegAttrIdxs(engine, snap, s.negAttrNames),
+    hasChild,
+    formMask: s.formMask,
+  }
+}
+
+/**
+ * Resolves a parsed SoA plan against `snap` interns, dropping unsatisfiable
+ * arms.
+ */
+export function resolveActiveArms(
+  engine: EngineState,
+  plan: SoaPlan,
+  snap: SoaSnapshot,
+): Array<Arm<ResolvedStep>> {
+  const active: Array<Arm<ResolvedStep>> = []
+  armLoop: for (let i = 0, len = plan.arms.length; i < len; i++) {
+    const arm = plan.arms[i]!
+    const steps: ResolvedStep[] = []
+    for (let j = 0, sLen = arm.steps.length; j < sLen; j++) {
+      const resolved = resolveStep(engine, arm.steps[j]!, snap)
+      if (!resolved) {
+        continue armLoop
+      }
+      steps[j] = resolved
+    }
+    active[active.length] = {
+      steps,
+      combs: arm.combs,
+      ancestorBloomLo: arm.ancestorBloomLo,
+      ancestorBloomHi: arm.ancestorBloomHi,
+    }
+  }
+  return active
+}

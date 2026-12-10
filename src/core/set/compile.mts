@@ -1,11 +1,15 @@
 import { hashBloomBits } from '../cache/soa/bloom.mts'
 import { asciiLower } from '../cache/soa/snapshot.mts'
+import { extractRuleSetDeps } from './deps.mts'
+import type { RuleSetDeps } from './deps.mts'
 import type { ScanState, Specificity } from './specificity.mts'
 import {
   computeSpecificity,
   consumeNested,
   splitTopLevelCommas,
 } from './specificity.mts'
+
+export type { RuleSetDeps }
 
 export interface RuleKeyInfo {
   bucketKind: 'id' | 'class' | 'tag' | 'universal'
@@ -220,17 +224,14 @@ export function analyzeSelectorBranch(branch: string): RuleKeyInfo {
     bucketKey = rightmost.tag
   }
 
-  // Compute strict-ancestor Bloom filter from every compound separated from
-  // the subject by at least one descendant (' ') or child ('>') combinator.
+  // Compute strict-ancestor Bloom filter from every compound whose outgoing
+  // combinator is descendant (' ') or child ('>'). Sibling combinators ('+',
+  // '~') step sideways to siblings/uncles, which are NOT ancestors of the subject.
   let bloomLo = 0
   let bloomHi = 0
-  let seenAncestorComb = false
   for (let i = combinators.length - 1; i >= 0; i--) {
     const comb = combinators[i]!
-    if (comb === ' ' || comb === '>') {
-      seenAncestorComb = true
-    }
-    if (!seenAncestorComb) {
+    if (comb !== ' ' && comb !== '>') {
       continue
     }
     const toks = extractCompoundTokens(compounds[i]!)
@@ -268,6 +269,7 @@ export interface CompiledRuleBuckets {
   byClass: Map<string, CompiledRuleArm[]>
   byTag: Map<string, CompiledRuleArm[]>
   universal: CompiledRuleArm[]
+  deps: RuleSetDeps
 }
 
 function pushBucket(
@@ -349,5 +351,6 @@ export function buildRuleBuckets(
     byClass,
     byTag,
     universal,
+    deps: extractRuleSetDeps(copy, arms),
   }
 }

@@ -1,4 +1,5 @@
-import { getAttrIndex } from '../../cache/soa/attr.mts'
+import { getAttrExactBucket } from '../../cache/soa/attr.mts'
+import { ensureAncestorBlooms } from '../../cache/soa/bloom.mts'
 import { getFormFlags } from '../../cache/soa/form.mts'
 import { computeAncestorSpans } from '../../cache/soa/snapshot.mts'
 import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
@@ -53,6 +54,44 @@ function findBestAncestorSpans(
   return total < bucket.length ? spans : null
 }
 
+/**
+ * Strips a redundant exact-attribute predicate when `bucket` was already
+ * produced by that exact attribute's `byExact` posting list, avoiding a
+ * duplicate per-node value comparison during the scan.
+ */
+function stripSatisfiedExactAttr(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  arm: Arm<ResolvedStep>,
+  bucket: Int32Array,
+): void {
+  const lastStep = arm.steps[arm.steps.length - 1]!
+  const preds = lastStep.attrPreds
+  if (!preds || preds.length === 0) {
+    return
+  }
+  for (let i = 0, len = preds.length; i < len; i++) {
+    const p = preds[i]!
+    if (p.op === '=' && !p.htmlCI) {
+      const exact = getAttrExactBucket(engine, snap, p.name, p.value)
+      if (exact === bucket) {
+        if (len === 1) {
+          lastStep.attrPreds = null
+        } else {
+          lastStep.attrPreds = preds.filter((_, idx) => idx !== i)
+        }
+        return
+      }
+    }
+  }
+}
+
+function ensureArmBloom(snap: SoaSnapshot, arm: Arm<ResolvedStep>): void {
+  if ((arm.ancestorBloomLo ?? 0) !== 0 || (arm.ancestorBloomHi ?? 0) !== 0) {
+    ensureAncestorBlooms(snap)
+  }
+}
+
 function buildSingleArmMode(
   engine: EngineState,
   snap: SoaSnapshot,
@@ -69,18 +108,25 @@ function buildSingleArmMode(
     return { kind: 'hasChild', arm, bucket }
   }
   if (!bucket) {
+    ensureArmBloom(snap, arm)
     return { kind: 'dense', arm }
   }
   if (single && isExactBucketStep(lastStep)) {
     return { kind: 'exact', bucket, pureIdSingle: lastStep.idId > 0 }
   }
+  stripSatisfiedExactAttr(engine, snap, arm, bucket)
   const spans = findBestAncestorSpans(engine, snap, arm, bucket)
+  ensureArmBloom(snap, arm)
   if (spans !== null) {
     return { kind: 'spanned', arm, bucket, spans }
   }
   if (single && isAttrOnlyStep(lastStep)) {
-    const attr = getAttrIndex(engine, snap, lastStep.attrPreds![0]!.name)
-    return { kind: 'attrOnly', arm, bucket, attr }
+    return {
+      kind: 'attrOnly',
+      arm,
+      bucket,
+      attr: lastStep.attrPreds![0]!.attrIdx,
+    }
   }
   return single && isSimpleStep(lastStep)
     ? { kind: 'simple1', arm, bucket }
@@ -102,7 +148,9 @@ export function buildPreparedSoa(
   if (!plan) {
     return null
   }
-  const formFlags = plan.usesForm ? getFormFlags(engine, snap) : null
+  const formFlags = plan.usesForm
+    ? getFormFlags(engine, snap, plan.usesEditable)
+    : null
   if (plan.usesForm && !formFlags) {
     return undefined
   }
@@ -113,6 +161,13 @@ export function buildPreparedSoa(
   } else if (arms.length === 1) {
     mode = buildSingleArmMode(engine, snap, arms[0]!)
   } else {
+    for (let i = 0, len = arms.length; i < len; i++) {
+      const a = arms[i]!
+      if ((a.ancestorBloomLo ?? 0) !== 0 || (a.ancestorBloomHi ?? 0) !== 0) {
+        ensureAncestorBlooms(snap)
+        break
+      }
+    }
     mode = { kind: 'multi', arms }
   }
   return {
@@ -120,6 +175,7 @@ export function buildPreparedSoa(
     formFlags,
     matchedDense: null,
     matchedNodes: null,
+    firstNode: undefined,
     lastElemCtx: null,
     lastElemNodes: null,
     elemCache: null,

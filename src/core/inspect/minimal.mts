@@ -1,12 +1,27 @@
+import { getAttrExactBucket } from '../cache/soa/attr.mts'
 import {
-  getClassBucket,
   getIdBucket,
   getTagBucket,
   readClassString,
 } from '../cache/soa/buckets.mts'
-import { asciiLower, getOrBuildSoaSnapshot } from '../cache/soa/snapshot.mts'
+import {
+  asciiLower,
+  getNodeDense,
+  getOrBuildSoaSnapshot,
+} from '../cache/soa/snapshot.mts'
 import type { SoaSnapshot } from '../cache/soa/snapshot.mts'
 import type { EngineContext, EngineState } from '../state/types.mts'
+import {
+  escapeAttrValue,
+  escapeIdent,
+  isBucketAndTagUniqueInRange,
+  isBucketUniqueInRange,
+  isClassPairUniqueInRange,
+  isUniqueMatch,
+  sortClassesByRarity,
+  splitClasses,
+} from './uniqueness.mts'
+import type { ScoredClass } from './uniqueness.mts'
 
 export interface MinimalSelectorOptions {
   /**
@@ -27,107 +42,14 @@ const STABLE_ATTRS = [
   'role',
 ]
 
-function escapeIdent(ident: string): string {
-  let out = ''
-  for (let i = 0, len = ident.length; i < len; i++) {
-    const ch = ident.charAt(i)
-    const c = ident.charCodeAt(i)
-    if (
-      (i === 0 && c >= 48 && c <= 57) ||
-      !(
-        (c >= 65 && c <= 90) ||
-        (c >= 97 && c <= 122) ||
-        (c >= 48 && c <= 57) ||
-        c === 45 ||
-        c === 95
-      )
-    ) {
-      out += '\\' + ch
-    } else {
-      out += ch
-    }
-  }
-  return out
-}
-
-function escapeAttrValue(val: string): string {
-  return val.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
-}
-
-function splitClasses(raw: string): string[] {
-  if (!raw) {
-    return []
-  }
-  const tokens: string[] = []
-  for (let i = 0, len = raw.length; i < len;) {
-    while (i < len && raw.charCodeAt(i) <= 32) {
-      i++
-    }
-    if (i >= len) {
-      break
-    }
-    let end = i + 1
-    while (end < len && raw.charCodeAt(end) > 32) {
-      end++
-    }
-    tokens[tokens.length] = raw.slice(i, end)
-    i = end + 1
-  }
-  return tokens
-}
-
-function isUniqueMatch(
-  engine: EngineState,
-  selector: string,
-  el: Element,
-  scope: EngineContext,
-): boolean {
-  try {
-    const hits = engine.select(selector, scope)
-    return hits.length === 1 && hits[0] === el
-  } catch {
-    return false
-  }
-}
-
-function sortClassesByRarity(
-  classes: string[],
-  snap: SoaSnapshot | undefined,
-): string[] {
-  if (!snap || classes.length <= 1) {
-    return classes
-  }
-  const scored: Array<{ cls: string; count: number }> = []
-  for (let i = 0, len = classes.length; i < len; i++) {
-    const cls = classes[i]!
-    const cid = snap.classIds.get(cls)
-    const bucket = cid !== undefined ? getClassBucket(snap, cid) : undefined
-    scored[scored.length] = {
-      cls,
-      count: bucket ? bucket.length : Number.MAX_SAFE_INTEGER,
-    }
-  }
-  for (let i = 1, len = scored.length; i < len; i++) {
-    const cur = scored[i]!
-    let j = i - 1
-    while (j >= 0 && scored[j]!.count > cur.count) {
-      scored[j + 1] = scored[j]!
-      j--
-    }
-    scored[j + 1] = cur
-  }
-  const out: string[] = []
-  for (let i = 0, len = scored.length; i < len; i++) {
-    out[i] = scored[i]!.cls
-  }
-  return out
-}
-
 function tryUniqueIdSelector(
   engine: EngineState,
   el: Element,
   scope: EngineContext,
   snap: SoaSnapshot | undefined,
+  scopeStart: number,
+  scopeEnd: number,
+  denseIdx: number,
   stable: boolean,
 ): string | null {
   const id = typeof el.id === 'string' ? el.id : el.getAttribute('id') || ''
@@ -135,16 +57,15 @@ function tryUniqueIdSelector(
     return null
   }
   const idSel = '#' + escapeIdent(id)
-  const idInt = snap?.idIds.get(id)
-  const bucket =
-    idInt !== undefined && snap ? getIdBucket(snap, idInt) : undefined
-  if (
-    (bucket && bucket.length === 1 && snap!.nodes[bucket[0]!] === el) ||
-    isUniqueMatch(engine, idSel, el, scope)
-  ) {
-    return idSel
+  if (snap && denseIdx >= 0) {
+    const idInt = snap.idIds.get(id)
+    const bucket = idInt !== undefined ? getIdBucket(snap, idInt) : undefined
+    if (isBucketUniqueInRange(bucket, scopeStart, scopeEnd, denseIdx)) {
+      return idSel
+    }
+    return null
   }
-  return null
+  return isUniqueMatch(engine, idSel, el, scope) ? idSel : null
 }
 
 function tryUniqueAttrSelector(
@@ -152,7 +73,12 @@ function tryUniqueAttrSelector(
   el: Element,
   tag: string,
   scope: EngineContext,
+  snap: SoaSnapshot | undefined,
+  scopeStart: number,
+  scopeEnd: number,
+  denseIdx: number,
 ): string | null {
+  const wantTagId = snap ? (snap.tagIds.get(tag) ?? 0) : 0
   for (let i = 0, len = STABLE_ATTRS.length; i < len; i++) {
     const attr = STABLE_ATTRS[i]!
     const val = el.getAttribute(attr)
@@ -160,6 +86,28 @@ function tryUniqueAttrSelector(
       continue
     }
     const escaped = escapeAttrValue(val)
+    if (snap && denseIdx >= 0) {
+      const bucket = getAttrExactBucket(engine, snap, attr, val)
+      if (bucket) {
+        if (isBucketUniqueInRange(bucket, scopeStart, scopeEnd, denseIdx)) {
+          return `${tag}[${attr}="${escaped}"]`
+        }
+        if (
+          wantTagId > 0 &&
+          isBucketAndTagUniqueInRange(
+            snap,
+            bucket,
+            wantTagId,
+            scopeStart,
+            scopeEnd,
+            denseIdx,
+          )
+        ) {
+          return `${tag}[${attr}="${escaped}"]`
+        }
+      }
+      continue
+    }
     const attrSel = `${tag}[${attr}="${escaped}"]`
     if (isUniqueMatch(engine, attrSel, el, scope)) {
       return attrSel
@@ -178,15 +126,57 @@ function tryUniqueTagSelector(
   tag: string,
   scope: EngineContext,
   snap: SoaSnapshot | undefined,
+  scopeStart: number,
+  scopeEnd: number,
+  denseIdx: number,
 ): string | null {
-  if (snap) {
+  if (snap && denseIdx >= 0) {
     const tid = snap.tagIds.get(tag)
     const tBucket = tid !== undefined ? getTagBucket(snap, tid) : undefined
-    return tBucket && tBucket.length === 1 && snap.nodes[tBucket[0]!] === el
+    return isBucketUniqueInRange(tBucket, scopeStart, scopeEnd, denseIdx)
       ? tag
       : null
   }
   return isUniqueMatch(engine, tag, el, scope) ? tag : null
+}
+
+function trySingleClassItem(
+  engine: EngineState,
+  el: Element,
+  tag: string,
+  scope: EngineContext,
+  snap: SoaSnapshot | undefined,
+  scopeStart: number,
+  scopeEnd: number,
+  denseIdx: number,
+  wantTagId: number,
+  item: ScoredClass,
+): string | null {
+  const cSel = '.' + escapeIdent(item.cls)
+  if (snap && denseIdx >= 0 && item.bucket) {
+    if (isBucketUniqueInRange(item.bucket, scopeStart, scopeEnd, denseIdx)) {
+      return cSel
+    }
+    if (
+      wantTagId > 0 &&
+      isBucketAndTagUniqueInRange(
+        snap,
+        item.bucket,
+        wantTagId,
+        scopeStart,
+        scopeEnd,
+        denseIdx,
+      )
+    ) {
+      return tag + cSel
+    }
+    return null
+  }
+  if (isUniqueMatch(engine, cSel, el, scope)) {
+    return cSel
+  }
+  const tcSel = tag + cSel
+  return isUniqueMatch(engine, tcSel, el, scope) ? tcSel : null
 }
 
 function tryUniqueClassSelector(
@@ -195,24 +185,49 @@ function tryUniqueClassSelector(
   tag: string,
   scope: EngineContext,
   snap: SoaSnapshot | undefined,
+  scopeStart: number,
+  scopeEnd: number,
+  denseIdx: number,
 ): string | null {
-  const classes = sortClassesByRarity(splitClasses(readClassString(el)), snap)
-  for (let i = 0, len = classes.length; i < len; i++) {
-    const cSel = '.' + escapeIdent(classes[i]!)
-    if (isUniqueMatch(engine, cSel, el, scope)) {
-      return cSel
-    }
-    const tcSel = tag + cSel
-    if (isUniqueMatch(engine, tcSel, el, scope)) {
-      return tcSel
+  const scored = sortClassesByRarity(splitClasses(readClassString(el)), snap)
+  if (scored.length === 0) {
+    return null
+  }
+  const wantTagId = snap ? (snap.tagIds.get(tag) ?? 0) : 0
+  for (let i = 0, len = scored.length; i < len; i++) {
+    const hit = trySingleClassItem(
+      engine,
+      el,
+      tag,
+      scope,
+      snap,
+      scopeStart,
+      scopeEnd,
+      denseIdx,
+      wantTagId,
+      scored[i]!,
+    )
+    if (hit !== null) {
+      return hit
     }
   }
-  if (classes.length >= 2) {
-    const pairSel =
-      '.' + escapeIdent(classes[0]!) + '.' + escapeIdent(classes[1]!)
-    if (isUniqueMatch(engine, pairSel, el, scope)) {
-      return pairSel
+  if (scored.length >= 2) {
+    const first = scored[0]!
+    const second = scored[1]!
+    const pairSel = '.' + escapeIdent(first.cls) + '.' + escapeIdent(second.cls)
+    if (snap && denseIdx >= 0 && first.bucket && second.cid >= 0) {
+      return isClassPairUniqueInRange(
+        snap,
+        first.bucket,
+        second.cid,
+        scopeStart,
+        scopeEnd,
+        denseIdx,
+      )
+        ? pairSel
+        : null
     }
+    return isUniqueMatch(engine, pairSel, el, scope) ? pairSel : null
   }
   return null
 }
@@ -222,60 +237,194 @@ function trySingleElementSelector(
   el: Element,
   scope: EngineContext,
   snap: SoaSnapshot | undefined,
+  scopeStart: number,
+  scopeEnd: number,
+  denseIdx: number,
   stable: boolean,
 ): string | null {
   const tag = asciiLower(el.localName)
   return (
-    tryUniqueIdSelector(engine, el, scope, snap, stable) ??
-    tryUniqueAttrSelector(engine, el, tag, scope) ??
-    tryUniqueTagSelector(engine, el, tag, scope, snap) ??
-    tryUniqueClassSelector(engine, el, tag, scope, snap)
+    tryUniqueIdSelector(
+      engine,
+      el,
+      scope,
+      snap,
+      scopeStart,
+      scopeEnd,
+      denseIdx,
+      stable,
+    ) ??
+    tryUniqueAttrSelector(
+      engine,
+      el,
+      tag,
+      scope,
+      snap,
+      scopeStart,
+      scopeEnd,
+      denseIdx,
+    ) ??
+    tryUniqueTagSelector(
+      engine,
+      el,
+      tag,
+      scope,
+      snap,
+      scopeStart,
+      scopeEnd,
+      denseIdx,
+    ) ??
+    tryUniqueClassSelector(
+      engine,
+      el,
+      tag,
+      scope,
+      snap,
+      scopeStart,
+      scopeEnd,
+      denseIdx,
+    )
   )
 }
 
-function nthOfTypeSegment(el: Element): string {
+function nthChildSegment(
+  el: Element,
+  snap: SoaSnapshot | undefined,
+  denseIdx: number,
+): string {
   const tag = asciiLower(el.localName)
+  if (snap && denseIdx >= 0) {
+    const count = snap.childCount[denseIdx]!
+    if (count <= 1) {
+      return tag
+    }
+    return `${tag}:nth-child(${snap.childIndex[denseIdx]!})`
+  }
   const parent = el.parentElement
   if (!parent) {
     return tag
   }
   let idx = 1
-  let totalSame = 0
+  let total = 0
   let cur = parent.firstElementChild
   while (cur) {
-    if (asciiLower(cur.localName) === tag) {
-      totalSame++
-      if (cur === el) {
-        idx = totalSame
-      }
+    total++
+    if (cur === el) {
+      idx = total
     }
     cur = cur.nextElementSibling
   }
-  return totalSame > 1 ? `${tag}:nth-of-type(${idx})` : tag
+  return total > 1 ? `${tag}:nth-child(${idx})` : tag
 }
 
 function stepSelectorSegment(
   engine: EngineState,
   el: Element,
   cur: Element,
+  curDense: number,
   scope: EngineContext,
   snap: SoaSnapshot | undefined,
   segments: string[],
 ): string | null {
-  const classes = sortClassesByRarity(splitClasses(readClassString(cur)), snap)
-  const seg =
-    classes.length > 0
-      ? `${asciiLower(cur.localName)}.${escapeIdent(classes[0]!)}`
-      : nthOfTypeSegment(cur)
+  const scored = sortClassesByRarity(splitClasses(readClassString(cur)), snap)
+  const usedClass = scored.length > 0
+  const seg = usedClass
+    ? `${asciiLower(cur.localName)}.${escapeIdent(scored[0]!.cls)}`
+    : nthChildSegment(cur, snap, curDense)
   segments.unshift(seg)
   const candidate = segments.join(' > ')
   if (isUniqueMatch(engine, candidate, el, scope)) {
     return candidate
   }
-  // If class-based segment wasn't unique among siblings, replace with nth-of-type
-  segments[0] = nthOfTypeSegment(cur)
+  if (!usedClass) {
+    return null
+  }
+  // If class-based segment wasn't unique among siblings, replace with nth-child
+  const nthSeg = nthChildSegment(cur, snap, curDense)
+  if (nthSeg === seg) {
+    return null
+  }
+  segments[0] = nthSeg
   const nthCand = segments.join(' > ')
   return isUniqueMatch(engine, nthCand, el, scope) ? nthCand : null
+}
+
+/**
+ * Fast internal entry point reusing an already-validated `SoaSnapshot` and
+ * known `[scopeStart, scopeEnd)` + `elDense` (avoids repeated `takeRecords()`
+ * inside `distillDom()`).
+ */
+export function minimalSelectorOnSnap(
+  engine: EngineState,
+  el: Element,
+  scope: EngineContext,
+  snap: SoaSnapshot | undefined,
+  scopeStart: number,
+  scopeEnd: number,
+  elDense: number,
+  stable: boolean,
+): string {
+  const direct = trySingleElementSelector(
+    engine,
+    el,
+    scope,
+    snap,
+    scopeStart,
+    scopeEnd,
+    elDense,
+    stable,
+  )
+  if (direct !== null) {
+    return direct
+  }
+
+  // Walk upward building shortest scoped child chain until unique
+  const segments: string[] = []
+  let cur: Element | null = el
+  let curDense = elDense
+  while (cur && cur !== scope) {
+    if (cur !== el) {
+      const anchor = trySingleElementSelector(
+        engine,
+        cur,
+        scope,
+        snap,
+        scopeStart,
+        scopeEnd,
+        curDense,
+        stable,
+      )
+      if (anchor !== null) {
+        segments.unshift(anchor)
+        const candidate = segments.join(' > ')
+        if (isUniqueMatch(engine, candidate, el, scope)) {
+          return candidate
+        }
+        break
+      }
+    }
+    const matched = stepSelectorSegment(
+      engine,
+      el,
+      cur,
+      curDense,
+      scope,
+      snap,
+      segments,
+    )
+    if (matched !== null) {
+      return matched
+    }
+    if (snap && curDense >= 0) {
+      const pIdx = snap.parentIdx[curDense]!
+      curDense = pIdx
+      cur = pIdx >= 0 ? snap.nodes[pIdx]! : null
+    } else {
+      cur = cur.parentElement
+      curDense = -1
+    }
+  }
+  return segments.join(' > ') || asciiLower(el.localName)
 }
 
 /**
@@ -296,32 +445,27 @@ export function minimalSelector(
       ? (scope as Document)
       : scope.ownerDocument || engine.doc
   const snap = doc ? getOrBuildSoaSnapshot(engine, doc) : undefined
-
-  const direct = trySingleElementSelector(engine, el, scope, snap, stable)
-  if (direct !== null) {
-    return direct
-  }
-
-  // Walk upward building shortest scoped child chain until unique
-  const segments: string[] = []
-  let cur: Element | null = el
-  while (cur && cur !== scope) {
-    if (cur !== el) {
-      const anchor = trySingleElementSelector(engine, cur, scope, snap, stable)
-      if (anchor !== null) {
-        segments.unshift(anchor)
-        const candidate = segments.join(' > ')
-        if (isUniqueMatch(engine, candidate, el, scope)) {
-          return candidate
-        }
-        break
+  let scopeStart = 0
+  let scopeEnd = snap ? snap.nodes.length : 0x7fffffff
+  let elDense = -1
+  if (snap) {
+    if (scope.nodeType === 1) {
+      const sd = getNodeDense(snap, scope as Element)
+      if (sd !== undefined) {
+        scopeStart = sd + 1
+        scopeEnd = snap.subtreeEnd[sd]!
       }
     }
-    const matched = stepSelectorSegment(engine, el, cur, scope, snap, segments)
-    if (matched !== null) {
-      return matched
-    }
-    cur = cur.parentElement
+    elDense = getNodeDense(snap, el) ?? -1
   }
-  return segments.join(' > ') || asciiLower(el.localName)
+  return minimalSelectorOnSnap(
+    engine,
+    el,
+    scope,
+    snap,
+    scopeStart,
+    scopeEnd,
+    elDense,
+    stable,
+  )
 }

@@ -1,4 +1,7 @@
-import { ancestorBloomMayMatch } from '../cache/soa/bloom.mts'
+import {
+  ancestorBloomMayMatch,
+  ensureAncestorBlooms,
+} from '../cache/soa/bloom.mts'
 import {
   getClassBucket,
   getIdBucket,
@@ -214,6 +217,7 @@ function appendBucketStages(
     bucket &&
     (primary.ancestorBloomLo !== 0 || primary.ancestorBloomHi !== 0)
   ) {
+    ensureAncestorBlooms(snap)
     let bloomSurvivors = 0
     for (let i = 0, len = bucket.length; i < len; i++) {
       if (

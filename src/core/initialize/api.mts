@@ -35,6 +35,13 @@ import {
 } from '../select/chain/chain.mts'
 import { optimize } from '../compile/optimize.mts'
 import { select } from '../select/all.mts'
+import {
+  countQuery,
+  forEachQuery,
+  runBatchQuery,
+  selectReadonlyQuery,
+} from '../select/batch.mts'
+import type { BatchQuery } from '../select/batch.mts'
 import { first, firstCompiled, selectChildren } from '../first/select.mts'
 import { firstClass } from '../first/class.mts'
 import { firstMatch, has, hasCandidates } from '../match/relative.mts'
@@ -403,6 +410,32 @@ export function initializeApi(engine: EngineState) {
 
     createWebMcpTools: function (context?: EngineContext | null) {
       return createWebMcpTools(engine, context)
+    },
+
+    batch: function <T>(
+      contextOrFn: EngineContext | ((q: BatchQuery) => T) | null | undefined,
+      fn?: (q: BatchQuery) => T,
+    ): T {
+      return runBatchQuery(engine, contextOrFn, fn)
+    },
+
+    count: function (selector: string, context?: EngineContext | null) {
+      return countQuery(engine, selector, context)
+    },
+
+    forEach: function (
+      selector: string,
+      callback: (element: Element, index: number) => void,
+      context?: EngineContext | null,
+    ) {
+      forEachQuery(engine, selector, callback, context)
+    },
+
+    selectReadonly: function (
+      selector: string,
+      context?: EngineContext | null,
+    ) {
+      return selectReadonlyQuery(engine, selector, context)
     },
   }
 }

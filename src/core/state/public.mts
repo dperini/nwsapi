@@ -10,6 +10,7 @@ import type { RepairSuggestion } from '../inspect/repair.mts'
 import type { MinimalSelectorOptions } from '../inspect/minimal.mts'
 import type { DistillOptions, DistillResult } from '../inspect/distill.mts'
 import type { WebMcpToolDescriptor } from '../inspect/webmcp.mts'
+import type { BatchQuery } from '../select/batch.mts'
 import type {
   BulkHasPlanner,
   LegacyHookFactory,
@@ -337,5 +338,19 @@ export interface PublicState {
     createWebMcpTools: (
       context?: EngineContext | null,
     ) => WebMcpToolDescriptor[]
+    batch: <T>(
+      contextOrFn: EngineContext | ((q: BatchQuery) => T) | null | undefined,
+      fn?: (q: BatchQuery) => T,
+    ) => T
+    count: (selector: string, context?: EngineContext | null) => number
+    forEach: (
+      selector: string,
+      callback: (element: Element, index: number) => void,
+      context?: EngineContext | null,
+    ) => void
+    selectReadonly: (
+      selector: string,
+      context?: EngineContext | null,
+    ) => readonly Element[]
   }
 }

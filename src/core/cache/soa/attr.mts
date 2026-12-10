@@ -17,6 +17,104 @@ function isCssSpace(c: number): boolean {
   return c === 32 || c === 9 || c === 10 || c === 12 || c === 13
 }
 
+function patchSortedInt32(
+  bucket: Int32Array,
+  d: number,
+  add: boolean,
+): Int32Array {
+  let lo = 0
+  let hi = bucket.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (bucket[mid]! < d) {
+      lo = mid + 1
+    } else {
+      hi = mid
+    }
+  }
+  const present = lo < bucket.length && bucket[lo] === d
+  if (add) {
+    if (present) {
+      return bucket
+    }
+    const next = new Int32Array(bucket.length + 1)
+    if (lo > 0) {
+      next.set(bucket.subarray(0, lo), 0)
+    }
+    next[lo] = d
+    if (lo < bucket.length) {
+      next.set(bucket.subarray(lo), lo + 1)
+    }
+    return next
+  }
+  if (!present) {
+    return bucket
+  }
+  const next = new Int32Array(bucket.length - 1)
+  if (lo > 0) {
+    next.set(bucket.subarray(0, lo), 0)
+  }
+  if (lo + 1 < bucket.length) {
+    next.set(bucket.subarray(lo + 1), lo)
+  }
+  return next
+}
+
+/**
+ * Patches an already-built `AttrIndex` in place for a SINGLE mutated node `d`
+ * (1 DOM read instead of rebuilding across all N elements).
+ */
+export function patchAttrIndexEntry(
+  snap: SoaSnapshot,
+  lowerName: string,
+  d: number,
+  el: Element,
+): void {
+  const idx = snap.attrIndex?.get(lowerName)
+  if (idx === undefined) {
+    return
+  }
+  const newVal = el.getAttribute(lowerName)
+  const hasNow = newVal !== null
+  const hadBefore = idx.presence[d] === 1
+
+  if (hasNow !== hadBefore) {
+    idx.presence[d] = hasNow ? 1 : 0
+    idx.dense = patchSortedInt32(idx.dense, d, hasNow)
+  }
+
+  if (idx.valuesByDense !== null) {
+    const oldVal = idx.valuesByDense[d] ?? null
+    if (oldVal !== newVal) {
+      idx.valuesByDense[d] = newVal
+      const byExact = idx.byExact
+      if (byExact !== null) {
+        if (oldVal !== null) {
+          const oldBucket = byExact.get(oldVal)
+          if (oldBucket !== undefined) {
+            const next = patchSortedInt32(oldBucket, d, false)
+            if (next.length === 0) {
+              byExact.delete(oldVal)
+            } else {
+              byExact.set(oldVal, next)
+            }
+          }
+        }
+        if (newVal !== null) {
+          const newBucket = byExact.get(newVal)
+          if (newBucket !== undefined) {
+            byExact.set(newVal, patchSortedInt32(newBucket, d, true))
+          } else {
+            const single = new Int32Array(1)
+            single[0] = d
+            byExact.set(newVal, single)
+          }
+        }
+      }
+    }
+  }
+}
+
 /**
  * Builds or retrieves the lazy per-attribute presence index for `name` on
  * `snap`.
@@ -185,6 +283,33 @@ function matchesAttrOp(actual: string, op: AttrOp, expected: string): boolean {
 }
 
 /**
+ * Evaluates a pre-resolved attribute predicate with zero per-node Map lookups
+ * or repeated `asciiLower(expected)` calls.
+ */
+export function matchesResolvedAttrPredicate(
+  snap: SoaSnapshot,
+  idx: number,
+  attrIdx: AttrIndex,
+  valuesByDense: Array<string | null> | null,
+  op: AttrOp,
+  expected: string,
+  expectedLower: string,
+  htmlCI: boolean,
+): boolean {
+  if (op === '') {
+    return attrIdx.presence[idx] === 1
+  }
+  const actual = valuesByDense![idx]
+  if (actual === null || actual === undefined) {
+    return false
+  }
+  if (htmlCI && snap.nodes[idx]!.namespaceURI === XHTML_NS) {
+    return matchesAttrOp(asciiLower(actual), op, expectedLower)
+  }
+  return matchesAttrOp(actual, op, expected)
+}
+
+/**
  * Evaluates a single attribute predicate against dense node `idx`.
  */
 export function matchesAttrPredicate(
@@ -200,12 +325,15 @@ export function matchesAttrPredicate(
   if (op === '') {
     return attrIdx.presence[idx] === 1
   }
-  const actual = getAttrValues(engine, snap, name, attrIdx)[idx]
-  if (actual === null || actual === undefined) {
-    return false
-  }
-  if (htmlCI && snap.nodes[idx]!.namespaceURI === XHTML_NS) {
-    return matchesAttrOp(asciiLower(actual), op, asciiLower(expected))
-  }
-  return matchesAttrOp(actual, op, expected)
+  const values = getAttrValues(engine, snap, name, attrIdx)
+  return matchesResolvedAttrPredicate(
+    snap,
+    idx,
+    attrIdx,
+    values,
+    op,
+    expected,
+    htmlCI ? asciiLower(expected) : expected,
+    htmlCI,
+  )
 }

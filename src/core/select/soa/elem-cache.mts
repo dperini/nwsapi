@@ -16,8 +16,12 @@ function copyNodes(nodes: Element[]): Element[] {
 function readCachedElem(
   nodes: Element[],
   firstOnly: boolean,
+  readonlyView: boolean,
 ): Element[] | Element | null {
-  return firstOnly ? (nodes.length > 0 ? nodes[0]! : null) : copyNodes(nodes)
+  if (firstOnly) {
+    return nodes.length > 0 ? nodes[0]! : null
+  }
+  return readonlyView ? nodes : copyNodes(nodes)
 }
 
 function cacheElemResult(
@@ -45,10 +49,56 @@ function cacheElemResult(
     cache = new snap.MapCtor<number, Element[]>()
     prepared.elemCache = cache
   }
-  if (!cache.has(rootDense)) {
-    snap.matchedDenseBytes += totalBytes
+  const prev = cache.get(rootDense)
+  if (prev !== undefined) {
+    snap.matchedDenseBytes = Math.max(
+      0,
+      snap.matchedDenseBytes - prev.length * 8,
+    )
   }
+  snap.matchedDenseBytes += totalBytes
   cache.set(rootDense, stored)
+}
+
+function ensureMatchedDense(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  prepared: PreparedSoa,
+): Int32Array | null {
+  if (prepared.matchedDense !== null) {
+    return prepared.matchedDense
+  }
+  const { mode, matchedNodes } = prepared
+  if (
+    matchedNodes === null ||
+    mode.kind === 'empty' ||
+    mode.kind === 'exact' ||
+    mode.kind === 'multi' ||
+    mode.arm.steps.length !== 1
+  ) {
+    return null
+  }
+  const len = matchedNodes.length
+  if (len === 0) {
+    const empty = new Int32Array(0)
+    prepared.matchedDense = empty
+    return empty
+  }
+  const bytes = len * 4
+  const maxBytes = Math.min(
+    engine.Config.CACHE_BYTES || MAX_MATCHED_DENSE_BYTES,
+    MAX_MATCHED_DENSE_BYTES,
+  )
+  if (snap.matchedDenseBytes + bytes > maxBytes) {
+    return null
+  }
+  const dense = new Int32Array(len)
+  for (let i = 0; i < len; i++) {
+    dense[i] = getNodeDense(snap, matchedNodes[i]!)!
+  }
+  prepared.matchedDense = dense
+  snap.matchedDenseBytes += bytes
+  return dense
 }
 
 function computeElemResult(
@@ -67,7 +117,7 @@ function computeElemResult(
     firstOnly: boolean,
   ) => Element[] | Element | null,
 ): Element[] | Element | null {
-  const { mode, matchedDense } = prepared
+  const { mode } = prepared
   if (mode.kind === 'exact') {
     return scanExactBucket(
       snap.nodes,
@@ -78,12 +128,8 @@ function computeElemResult(
       false,
     )
   }
-  if (
-    matchedDense !== null &&
-    mode.kind !== 'empty' &&
-    mode.kind !== 'multi' &&
-    mode.arm.steps.length === 1
-  ) {
+  const matchedDense = ensureMatchedDense(engine, snap, prepared)
+  if (matchedDense !== null) {
     return scanExactBucket(
       snap.nodes,
       matchedDense,
@@ -114,9 +160,10 @@ export function scanElemSoa(
     fullDoc: boolean,
     firstOnly: boolean,
   ) => Element[] | Element | null,
+  readonlyView = false,
 ): Element[] | Element | null | undefined {
   if (prepared.lastElemCtx === ctx && prepared.lastElemNodes !== null) {
-    return readCachedElem(prepared.lastElemNodes, firstOnly)
+    return readCachedElem(prepared.lastElemNodes, firstOnly, readonlyView)
   }
   const rootDense = getNodeDense(snap, ctx)
   if (rootDense === undefined) {
@@ -126,7 +173,7 @@ export function scanElemSoa(
   if (cachedByRoot !== undefined) {
     prepared.lastElemCtx = ctx
     prepared.lastElemNodes = cachedByRoot
-    return readCachedElem(cachedByRoot, firstOnly)
+    return readCachedElem(cachedByRoot, firstOnly, readonlyView)
   }
   const start = rootDense + 1
   const end = snap.subtreeEnd[rootDense]!

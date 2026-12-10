@@ -1,29 +1,13 @@
-import {
-  applyMutations,
-  getNodeDense,
-  getSoaSnapshot,
-} from '../../cache/soa/snapshot.mts'
-import type { SoaSnapshot, SoaStateCell } from '../../cache/soa/snapshot.mts'
 import type { AttrIndex } from '../../cache/soa/attr.mts'
+import { applyMutations, getSoaSnapshot } from '../../cache/soa/snapshot.mts'
+import type { SoaSnapshot, SoaStateCell } from '../../cache/soa/snapshot.mts'
 import type { EngineContext, EngineState } from '../../state/types.mts'
-import { pickSmallestBucket, scanHasChildBucket } from './match.mts'
-import type { SoaExecCtx } from './match.mts'
-import { scanMultiArmBuckets } from './multi.mts'
+import { scanElemSoa } from './elem-cache.mts'
 import type { Arm, ResolvedStep } from './plan.mts'
 import { buildPreparedSoa } from './prepare.mts'
-import { scanElemSoa } from './elem-cache.mts'
-import {
-  lowerBound,
-  scanAttrPresence1,
-  scanBucketRange,
-  scanBySpans,
-  scanDenseRange,
-  scanExactBucket,
-  scanSimple1,
-} from './scan.mts'
+import { copyNodes, runSoaMode, scanDocSoa } from './exec.mts'
 
 const RESOLVED_PLAN_LIMIT = 256
-const MAX_MATCHED_DENSE_BYTES = 524288
 
 export type PreparedMode =
   | { kind: 'empty' }
@@ -51,21 +35,10 @@ export interface PreparedSoa {
   formFlags: Uint8Array | null
   matchedDense: Int32Array | null
   matchedNodes: Element[] | null
+  firstNode: Element | null | undefined
   lastElemCtx: Element | null
   lastElemNodes: Element[] | null
   elemCache: Map<number, Element[]> | null
-}
-
-const EMPTY_NODES: Element[] = []
-let emptyDense: Int32Array | null = null
-
-function getEmptyDense(): Int32Array {
-  return emptyDense || (emptyDense = new Int32Array(0))
-}
-
-function copyNodes(nodes: Element[]): Element[] {
-  const len = nodes.length
-  return len === 0 ? [] : len === 1 ? [nodes[0]!] : nodes.slice()
 }
 
 function isSoaEnabled(engine: EngineState): boolean {
@@ -77,31 +50,55 @@ function isSoaEnabled(engine: EngineState): boolean {
   )
 }
 
+function subtractPlanBytes(snap: SoaSnapshot, plan: PreparedSoa): void {
+  let bytes = 0
+  if (plan.matchedNodes !== null) {
+    bytes += plan.matchedNodes.length * 8
+  }
+  if (plan.matchedDense !== null) {
+    bytes += plan.matchedDense.byteLength
+  }
+  if (plan.elemCache !== null) {
+    plan.elemCache.forEach(list => {
+      bytes += list.length * 8
+    })
+  }
+  snap.matchedDenseBytes = Math.max(0, snap.matchedDenseBytes - bytes)
+}
+
 function cacheResolvedPlan(
   snap: SoaSnapshot,
-  key: string,
+  sel: string,
   prepared: PreparedSoa | null,
+  useElemMap: boolean,
 ): void {
-  let plans = snap.resolvedPlans as Map<string, PreparedSoa | null> | null
+  let plans = (useElemMap ? snap.elemPlans : snap.resolvedPlans) as Map<
+    string,
+    PreparedSoa | null
+  > | null
   if (!plans) {
     plans = new snap.MapCtor<string, PreparedSoa | null>()
-    snap.resolvedPlans = plans
+    if (useElemMap) {
+      snap.elemPlans = plans
+    } else {
+      snap.resolvedPlans = plans
+    }
   } else if (plans.size >= RESOLVED_PLAN_LIMIT) {
     const oldestKey = plans.keys().next().value!
     const oldest = plans.get(oldestKey)
     if (oldest) {
-      if (oldest.matchedNodes !== null) {
-        snap.matchedDenseBytes -= oldest.matchedNodes.length * 8
-      }
-      if (oldest.matchedDense !== null) {
-        snap.matchedDenseBytes -= oldest.matchedDense.byteLength
-      }
+      subtractPlanBytes(snap, oldest)
     }
     plans.delete(oldestKey)
   }
-  plans.set(key, prepared)
-  snap.lastPlanSel = key
-  snap.lastPlanVal = prepared
+  plans.set(sel, prepared)
+  if (useElemMap) {
+    snap.lastElemPlanSel = sel
+    snap.lastElemPlanVal = prepared
+  } else {
+    snap.lastPlanSel = sel
+    snap.lastPlanVal = prepared
+  }
 }
 
 function getReadySnap(
@@ -120,6 +117,47 @@ function getReadySnap(
   return doc ? getSoaSnapshot(engine, doc) : undefined
 }
 
+function syncIdsDupesMode(engine: EngineState, snap: SoaSnapshot): void {
+  const cur = Boolean(engine.Config.IDS_DUPES)
+  if (snap.lastIdsDupes !== cur) {
+    snap.lastIdsDupes = cur
+    snap.resolvedPlans = null
+    snap.elemPlans = null
+    snap.lastPlanSel = null
+    snap.lastPlanVal = null
+    snap.lastElemPlanSel = null
+    snap.lastElemPlanVal = null
+    snap.matchedDenseBytes = 0
+  }
+}
+
+function lookupCachedPlan(
+  snap: SoaSnapshot,
+  sel: string,
+  useElemMap: boolean,
+): PreparedSoa | null | undefined {
+  if (useElemMap) {
+    if (snap.lastElemPlanSel === sel) {
+      return snap.lastElemPlanVal as PreparedSoa | null
+    }
+    const found = snap.elemPlans?.get(sel) as PreparedSoa | null | undefined
+    if (found !== undefined) {
+      snap.lastElemPlanSel = sel
+      snap.lastElemPlanVal = found
+    }
+    return found
+  }
+  if (snap.lastPlanSel === sel) {
+    return snap.lastPlanVal as PreparedSoa | null
+  }
+  const found = snap.resolvedPlans?.get(sel) as PreparedSoa | null | undefined
+  if (found !== undefined) {
+    snap.lastPlanSel = sel
+    snap.lastPlanVal = found
+  }
+  return found
+}
+
 function getPreparedForSnap(
   engine: EngineState,
   snap: SoaSnapshot,
@@ -127,20 +165,15 @@ function getPreparedForSnap(
   docRooted: boolean,
   ctx: EngineContext,
 ): PreparedSoa | undefined {
-  const key = engine.Config.IDS_DUPES ? sel : (docRooted ? '\0' : '\x01') + sel
-  let prepared =
-    snap.lastPlanSel === key
-      ? (snap.lastPlanVal as PreparedSoa | null)
-      : (snap.resolvedPlans?.get(key) as PreparedSoa | null | undefined)
+  syncIdsDupesMode(engine, snap)
+  const useElemMap = !engine.Config.IDS_DUPES && !docRooted
+  let prepared = lookupCachedPlan(snap, sel, useElemMap)
   if (prepared === undefined) {
     prepared = buildPreparedSoa(engine, snap, sel, ctx, docRooted)
     if (prepared === undefined) {
       return undefined
     }
-    cacheResolvedPlan(snap, key, prepared)
-  } else if (snap.lastPlanSel !== key) {
-    snap.lastPlanSel = key
-    snap.lastPlanVal = prepared
+    cacheResolvedPlan(snap, sel, prepared, useElemMap)
   }
   if (!prepared) {
     return undefined
@@ -154,214 +187,38 @@ function getPreparedForSnap(
   return prepared
 }
 
-function runBucketRangeMode(
-  exec: SoaExecCtx,
-  mode: Extract<PreparedMode, { kind: 'attrOnly' | 'simple1' | 'bucket' }>,
-  start: number,
-  end: number,
-  firstOnly: boolean,
-): Element[] | Element | null {
-  const { arm, bucket } = mode
-  const lo = start === 0 ? 0 : lowerBound(bucket, start)
-  const hi =
-    end === exec.snap.nodes.length ? bucket.length : lowerBound(bucket, end)
-  if (lo >= hi) {
-    return firstOnly ? null : []
-  }
-  const results: Element[] | null = firstOnly ? null : []
-  let hit: Element | null
-  if (mode.kind === 'attrOnly' && bucket !== mode.attr.dense) {
-    hit = scanAttrPresence1(
-      exec,
-      arm.steps[0]!,
-      mode.attr.presence,
-      bucket,
-      lo,
-      hi,
-      firstOnly,
-      results,
-    )
-  } else if (mode.kind !== 'bucket') {
-    hit = scanSimple1(exec, arm.steps[0]!, bucket, lo, hi, firstOnly, results)
-  } else {
-    hit = scanBucketRange(exec, arm, bucket, lo, hi, firstOnly, results)
-  }
-  return firstOnly ? hit : results!
-}
-
-function runHasChildMode(
-  exec: SoaExecCtx,
-  arm: Arm<ResolvedStep>,
-  bucket: Int32Array | null,
-  start: number,
-  end: number,
-  firstOnly: boolean,
-): Element[] | Element | null {
-  const step = arm.steps[0]!
-  const childStep = step.hasChild?.[0]
-  if (childStep && step.hasChild!.length === 1) {
-    const childBucket = pickSmallestBucket(exec.engine, exec.snap, childStep)
-    if (childBucket && (!bucket || childBucket.length < bucket.length)) {
-      const lo = lowerBound(childBucket, start + 1)
-      const hi =
-        end === exec.snap.nodes.length
-          ? childBucket.length
-          : lowerBound(childBucket, end)
-      return scanHasChildBucket(
-        exec,
-        step,
-        childBucket,
-        start,
-        lo,
-        hi,
-        firstOnly,
-      )
-    }
-  }
-  if (!bucket) {
-    return scanDenseRange(exec, [arm], start, end, firstOnly)
-  }
-  return runBucketRangeMode(
-    exec,
-    { kind: 'bucket', arm, bucket },
-    start,
-    end,
-    firstOnly,
-  )
-}
-
-function runSoaMode(
-  exec: SoaExecCtx,
-  mode: PreparedMode,
-  start: number,
-  end: number,
-  capOne: boolean,
-  firstOnly: boolean,
-): Element[] | Element | null {
-  switch (mode.kind) {
-    case 'empty':
-      return firstOnly ? null : []
-    case 'exact':
-      return scanExactBucket(
-        exec.snap.nodes,
-        mode.bucket,
-        start,
-        end,
-        firstOnly,
-        capOne,
-      )
-    case 'hasChild':
-      return runHasChildMode(exec, mode.arm, mode.bucket, start, end, firstOnly)
-    case 'spanned':
-      return scanBySpans(
-        exec,
-        mode.arm,
-        mode.bucket,
-        mode.spans,
-        start,
-        end,
-        firstOnly,
-      )
-    case 'attrOnly':
-    case 'simple1':
-    case 'bucket':
-      return runBucketRangeMode(exec, mode, start, end, firstOnly)
-    case 'dense':
-      return scanDenseRange(exec, [mode.arm], start, end, firstOnly)
-    case 'multi': {
-      const merged = scanMultiArmBuckets(exec, mode.arms, start, end, firstOnly)
-      return merged !== undefined
-        ? merged
-        : scanDenseRange(exec, mode.arms, start, end, firstOnly)
-    }
-    default: {
-      const exhaustive: never = mode
-      return exhaustive
-    }
-  }
-}
-
-function cacheMatchedResult(
+/**
+ * Evaluates a selector directly against an ALREADY-VALIDATED `snap` (zero
+ * `MutationObserver.takeRecords()` calls). Used by `SelectorSet`, `batch()`,
+ * `count()`, `forEach()`, and `selectReadonly()`.
+ */
+export function scanSoaOnSnap(
   engine: EngineState,
   snap: SoaSnapshot,
-  prepared: PreparedSoa,
-  results: Element[],
-): void {
-  const len = results.length
-  const { mode } = prepared
-  const needDense =
-    mode.kind !== 'empty' &&
-    mode.kind !== 'exact' &&
-    mode.kind !== 'multi' &&
-    mode.arm.steps.length === 1
-  if (len === 0) {
-    prepared.matchedNodes = EMPTY_NODES
-    if (needDense) {
-      prepared.matchedDense = getEmptyDense()
-    }
-    return
-  }
-  const totalBytes = len * (needDense ? 12 : 8)
-  const maxBytes = Math.min(
-    engine.Config.CACHE_BYTES || MAX_MATCHED_DENSE_BYTES,
-    MAX_MATCHED_DENSE_BYTES,
-  )
-  if (totalBytes > maxBytes || snap.matchedDenseBytes + totalBytes > maxBytes) {
-    return
-  }
-  prepared.matchedNodes = results.slice()
-  if (needDense) {
-    const dense = new Int32Array(len)
-    for (let i = 0; i < len; i++) {
-      dense[i] = getNodeDense(snap, results[i]!)!
-    }
-    prepared.matchedDense = dense
-  }
-  snap.matchedDenseBytes += totalBytes
-}
-
-function scanDocSoa(
-  engine: EngineState,
-  snap: SoaSnapshot,
-  prepared: PreparedSoa,
+  sel: string,
+  ctx: EngineContext,
+  isDoc: boolean,
   firstOnly: boolean,
-): Element[] | Element | null {
-  const { mode, matchedNodes } = prepared
-  if (matchedNodes !== null) {
-    if (firstOnly) {
-      return matchedNodes.length > 0 ? matchedNodes[0]! : null
-    }
-    return copyNodes(matchedNodes)
+  readonlyView = false,
+): Element[] | Element | null | undefined {
+  if (!isSoaEnabled(engine) || (!isDoc && ctx.nodeType !== 1)) {
+    return undefined
   }
-  if (mode.kind === 'empty') {
-    if (!firstOnly) {
-      prepared.matchedNodes = EMPTY_NODES
-    }
-    return firstOnly ? null : []
+  const prepared = getPreparedForSnap(engine, snap, sel, isDoc, ctx)
+  if (!prepared) {
+    return undefined
   }
-  let out: Element[] | Element | null
-  if (mode.kind === 'exact') {
-    const capOne = mode.pureIdSingle && !engine.Config.IDS_DUPES
-    out = scanExactBucket(
-      snap.nodes,
-      mode.bucket,
-      0,
-      snap.nodes.length,
-      firstOnly,
-      capOne,
-    )
-  } else {
-    const end = snap.nodes.length
-    if (end === 0) {
-      return firstOnly ? null : []
-    }
-    const exec: SoaExecCtx = { engine, snap, formFlags: prepared.formFlags }
-    out = runSoaMode(exec, mode, 0, end, false, firstOnly)
-  }
-  if (!firstOnly) {
-    cacheMatchedResult(engine, snap, prepared, out as Element[])
-  }
-  return out
+  return isDoc
+    ? scanDocSoa(engine, snap, prepared, firstOnly, readonlyView)
+    : scanElemSoa(
+        engine,
+        snap,
+        prepared,
+        ctx as Element,
+        firstOnly,
+        runSoaMode,
+        readonlyView,
+      )
 }
 
 function scanSoa(
@@ -369,6 +226,7 @@ function scanSoa(
   sel: string,
   ctx: EngineContext,
   firstOnly: boolean,
+  readonlyView = false,
 ): Element[] | Element | null | undefined {
   const isDoc = ctx === engine.doc || ctx.nodeType === 9
   const snap = getReadySnap(engine, ctx, isDoc)
@@ -380,12 +238,20 @@ function scanSoa(
     return undefined
   }
   return isDoc
-    ? scanDocSoa(engine, snap, prepared, firstOnly)
-    : scanElemSoa(engine, snap, prepared, ctx as Element, firstOnly, runSoaMode)
+    ? scanDocSoa(engine, snap, prepared, firstOnly, readonlyView)
+    : scanElemSoa(
+        engine,
+        snap,
+        prepared,
+        ctx as Element,
+        firstOnly,
+        runSoaMode,
+        readonlyView,
+      )
 }
 
 function pickInlineNodes(
-  prepared: PreparedSoa | null,
+  prepared: PreparedSoa | null | undefined,
   doc: Document,
   ctx: EngineContext,
   isDoc: boolean,
@@ -396,41 +262,57 @@ function pickInlineNodes(
   if (isDoc) {
     return prepared.matchedNodes !== null ? prepared.matchedNodes : undefined
   }
-  return prepared.lastElemCtx === ctx && prepared.lastElemNodes !== null
-    ? prepared.lastElemNodes
-    : undefined
+  if (prepared.lastElemCtx === ctx && prepared.lastElemNodes !== null) {
+    return prepared.lastElemNodes
+  }
+  return undefined
 }
 
+function flushInlineCell(cell: SoaStateCell): SoaSnapshot | undefined {
+  if (cell.current.kind !== 'ready') {
+    return undefined
+  }
+  if (cell.frozenBatchDepth === 0) {
+    const records = cell.current.observer.takeRecords()
+    if (records.length > 0) {
+      applyMutations(cell, records)
+      if (cell.current.kind !== 'ready') {
+        return undefined
+      }
+    }
+  }
+  return cell.current.snapshot
+}
+
+/**
+ * Fast inline cache hit path: performs AT MOST ONE `observer.takeRecords()`
+ * (and ZERO inside `nw.batch()`), checks BOTH the 1-entry inline slot AND
+ * `resolvedPlans`/`elemPlans` directly so alternating warm selectors never
+ * trigger a second `takeRecords()`!
+ */
 function getInlineMatched(
   engine: EngineState,
   sel: string,
   ctx: EngineContext,
-): Element[] | undefined {
+): { nodes?: Element[]; snap?: SoaSnapshot; isDoc: boolean } {
   const isDoc = ctx === engine.doc
   const doc = isDoc ? ctx : ctx.nodeType === 1 ? ctx.ownerDocument : null
   if (doc === null || engine.soaLastDoc !== doc || !isSoaEnabled(engine)) {
-    return undefined
+    return { isDoc }
   }
   const cell = engine.soaLastState as SoaStateCell | undefined
-  if (cell === undefined || cell.current.kind !== 'ready') {
-    return undefined
+  const snap = cell ? flushInlineCell(cell) : undefined
+  if (snap === undefined) {
+    return { isDoc }
   }
-  const records = cell.current.observer.takeRecords()
-  if (records.length > 0) {
-    applyMutations(cell, records)
-    return undefined
+  if (snap.lastIdsDupes !== Boolean(engine.Config.IDS_DUPES)) {
+    syncIdsDupesMode(engine, snap)
+    return { snap, isDoc }
   }
-  const snap = cell.current.snapshot
-  const key = engine.Config.IDS_DUPES ? sel : (isDoc ? '\0' : '\x01') + sel
-  if (snap.lastPlanSel !== key) {
-    return undefined
-  }
-  return pickInlineNodes(
-    snap.lastPlanVal as PreparedSoa | null,
-    doc as Document,
-    ctx,
-    isDoc,
-  )
+  const useElemMap = !engine.Config.IDS_DUPES && !isDoc
+  const prepared = lookupCachedPlan(snap, sel, useElemMap)
+  const nodes = pickInlineNodes(prepared, doc as Document, ctx, isDoc)
+  return nodes !== undefined ? { nodes, snap, isDoc } : { snap, isDoc }
 }
 
 /**
@@ -441,11 +323,53 @@ export function selectSoa(
   selector: string,
   context: EngineContext,
 ): Element[] | undefined {
-  const matched = getInlineMatched(engine, selector, context)
-  if (matched !== undefined) {
-    return copyNodes(matched)
+  const hit = getInlineMatched(engine, selector, context)
+  if (hit.nodes !== undefined) {
+    return copyNodes(hit.nodes)
   }
-  return scanSoa(engine, selector, context, false) as Element[] | undefined
+  if (hit.snap !== undefined) {
+    return scanSoaOnSnap(
+      engine,
+      hit.snap,
+      selector,
+      context,
+      hit.isDoc,
+      false,
+      false,
+    ) as Element[] | undefined
+  }
+  return scanSoa(engine, selector, context, false, false) as
+    | Element[]
+    | undefined
+}
+
+/**
+ * Zero-copy readonly `select` query (returns the cached `readonly Element[]`
+ * without `Array.prototype.slice()` allocation when available).
+ */
+export function selectSoaReadonly(
+  engine: EngineState,
+  selector: string,
+  context: EngineContext,
+): readonly Element[] | undefined {
+  const hit = getInlineMatched(engine, selector, context)
+  if (hit.nodes !== undefined) {
+    return hit.nodes
+  }
+  if (hit.snap !== undefined) {
+    return scanSoaOnSnap(
+      engine,
+      hit.snap,
+      selector,
+      context,
+      hit.isDoc,
+      false,
+      true,
+    ) as readonly Element[] | undefined
+  }
+  return scanSoa(engine, selector, context, false, true) as
+    | readonly Element[]
+    | undefined
 }
 
 /**
@@ -456,9 +380,23 @@ export function firstSoa(
   selector: string,
   context: EngineContext,
 ): Element | null | undefined {
-  const matched = getInlineMatched(engine, selector, context)
-  if (matched !== undefined) {
-    return matched.length > 0 ? matched[0]! : null
+  const hit = getInlineMatched(engine, selector, context)
+  if (hit.nodes !== undefined) {
+    return hit.nodes.length > 0 ? hit.nodes[0]! : null
   }
-  return scanSoa(engine, selector, context, true) as Element | null | undefined
+  if (hit.snap !== undefined) {
+    return scanSoaOnSnap(
+      engine,
+      hit.snap,
+      selector,
+      context,
+      hit.isDoc,
+      true,
+      false,
+    ) as Element | null | undefined
+  }
+  return scanSoa(engine, selector, context, true, false) as
+    | Element
+    | null
+    | undefined
 }

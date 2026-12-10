@@ -181,7 +181,64 @@ function nextContentEditable(
   return parentCe
 }
 
-function buildFormFlags(engine: EngineState, snap: SoaSnapshot): Uint8Array {
+function populateContentEditableFlags(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  flags: Uint8Array,
+): void {
+  const { nodes, parentIdx, tagId, tagIds } = snap
+  const len = nodes.length
+  const tagKinds = buildTagKinds(tagIds)
+  const editable = new Uint8Array(len)
+  const readAttr =
+    engine.attrOf || ((e: Element, name: string) => e.getAttribute(name))
+
+  for (let d = 0; d < len; d++) {
+    const el = nodes[d]!
+    const parent = parentIdx[d]!
+    const isCe = nextContentEditable(
+      el,
+      parent >= 0 ? editable[parent]! : 0,
+      readAttr,
+    )
+    editable[d] = isCe
+    const tk = tagKinds[tagId[d]!]!
+    if (tk !== TK_INPUT && tk !== TK_TEXTAREA) {
+      flags[d] =
+        (flags[d]! & ~(FORM_READ_WRITE | FORM_READ_ONLY)) |
+        (isCe === 1 ? FORM_READ_WRITE : FORM_READ_ONLY)
+    }
+  }
+}
+
+function adjustLegendFieldsetCount(
+  nodes: Element[],
+  tagId: Int32Array,
+  tagKinds: Uint8Array,
+  seenLegend: Uint8Array,
+  tk: number,
+  parent: number,
+  fsCount: number,
+): number {
+  if (
+    tk !== TK_LEGEND ||
+    parent < 0 ||
+    tagKinds[tagId[parent]!] !== TK_FIELDSET ||
+    seenLegend[parent] !== 0
+  ) {
+    return fsCount
+  }
+  seenLegend[parent] = 1
+  return (nodes[parent] as EngineElement).disabled === true && fsCount > 0
+    ? fsCount - 1
+    : fsCount
+}
+
+function buildFormFlags(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  includeEditable: boolean,
+): Uint8Array {
   const { nodes, parentIdx, tagId, tagIds } = snap
   const len = nodes.length
   const tagKinds = buildTagKinds(tagIds)
@@ -189,7 +246,7 @@ function buildFormFlags(engine: EngineState, snap: SoaSnapshot): Uint8Array {
   const fsDisabledCount = new Uint16Array(len)
   const seenLegend = new Uint8Array(len)
   const optDisabled = new Uint8Array(len)
-  const editable = new Uint8Array(len)
+  const editable = includeEditable ? new Uint8Array(len) : null
   const readAttr =
     engine.attrOf || ((e: Element, name: string) => e.getAttribute(name))
   const hasAttr =
@@ -199,30 +256,30 @@ function buildFormFlags(engine: EngineState, snap: SoaSnapshot): Uint8Array {
     const el = nodes[d]!
     const parent = parentIdx[d]!
     const tk = tagKinds[tagId[d]!]!
-    let fsCount = parent >= 0 ? fsDisabledCount[parent]! : 0
-    if (
-      tk === TK_LEGEND &&
-      parent >= 0 &&
-      tagKinds[tagId[parent]!] === TK_FIELDSET &&
-      seenLegend[parent] === 0
-    ) {
-      seenLegend[parent] = 1
-      if ((nodes[parent] as EngineElement).disabled === true && fsCount > 0) {
-        fsCount--
-      }
-    }
+    const fsCount = adjustLegendFieldsetCount(
+      nodes,
+      tagId,
+      tagKinds,
+      seenLegend,
+      tk,
+      parent,
+      parent >= 0 ? fsDisabledCount[parent]! : 0,
+    )
     fsDisabledCount[d] =
       tk === TK_FIELDSET && (el as EngineElement).disabled === true
         ? fsCount + 1
         : fsCount
     const parentOptDis = parent >= 0 ? optDisabled[parent]! : 0
     optDisabled[d] = nextOptgroupDisabled(el, tk, parentOptDis)
-    const isCe = nextContentEditable(
-      el,
-      parent >= 0 ? editable[parent]! : 0,
-      readAttr,
-    )
-    editable[d] = isCe
+    let isCe = 0
+    if (editable !== null) {
+      isCe = nextContentEditable(
+        el,
+        parent >= 0 ? editable[parent]! : 0,
+        readAttr,
+      )
+      editable[d] = isCe
+    }
     flags[d] = computeNodeFlags(
       engine,
       el,
@@ -237,12 +294,15 @@ function buildFormFlags(engine: EngineState, snap: SoaSnapshot): Uint8Array {
 }
 
 /**
- * Lazily computes or returns the per-node form-state bit flags, or `null` when
- * `document.designMode === 'on'` requires fallback to compiled matching.
+ * Lazily computes or returns the per-node form-state bit flags, skipping
+ * `contenteditable` DOM scans unless `needsEditable` (`:read-write` /
+ * `:read-only`) is requested. Returns `null` when `document.designMode ===
+ * 'on'`.
  */
 export function getFormFlags(
   engine: EngineState,
   snap: SoaSnapshot,
+  needsEditable = true,
 ): Uint8Array | null {
   const doc = snap.nodes[0]?.ownerDocument
   if (doc && doc.designMode === 'on') {
@@ -250,8 +310,12 @@ export function getFormFlags(
   }
   let flags = snap.formFlags
   if (flags === null) {
-    flags = buildFormFlags(engine, snap)
+    flags = buildFormFlags(engine, snap, needsEditable)
     snap.formFlags = flags
+    snap.formEditableReady = needsEditable
+  } else if (needsEditable && !snap.formEditableReady) {
+    populateContentEditableFlags(engine, snap, flags)
+    snap.formEditableReady = true
   }
   return flags
 }

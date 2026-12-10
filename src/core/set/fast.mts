@@ -1,11 +1,15 @@
-import { ancestorBloomMayMatch } from '../cache/soa/bloom.mts'
+import {
+  ancestorBloomMayMatch,
+  ensureAncestorBlooms,
+} from '../cache/soa/bloom.mts'
 import {
   getClassBucket,
   getIdBucket,
   getTagBucket,
 } from '../cache/soa/buckets.mts'
 import type { SoaSnapshot } from '../cache/soa/snapshot.mts'
-import { selectSoa } from '../select/soa/select.mts'
+import { lowerBound } from '../select/soa/scan.mts'
+import { scanSoaOnSnap } from '../select/soa/select.mts'
 import type { EngineContext, EngineState } from '../state/types.mts'
 import type { CompiledRuleArm, CompiledRuleBuckets } from './compile.mts'
 
@@ -51,17 +55,16 @@ function prefilterRuleWithBloom(
       anyPossible = true
       continue
     }
-    if (bucket.length === 0) {
+    const bLen = bucket.length
+    if (bLen === 0) {
       pruned++
       continue
     }
     const checkBloom = arm.ancestorBloomLo !== 0 || arm.ancestorBloomHi !== 0
+    const lo = start === 0 ? 0 : lowerBound(bucket, start)
     let branchHasCandidate = false
-    for (let j = 0, bLen = bucket.length; j < bLen; j++) {
+    for (let j = lo; j < bLen; j++) {
       const d = bucket[j]!
-      if (d < start) {
-        continue
-      }
       if (d >= end) {
         break
       }
@@ -79,12 +82,11 @@ function prefilterRuleWithBloom(
         continue
       }
       branchHasCandidate = true
-      if (!checkBloom) {
-        break
-      }
+      break
     }
     if (branchHasCandidate) {
       anyPossible = true
+      break
     }
   }
   return { possible: anyPossible, pruned }
@@ -123,8 +125,9 @@ export function groupArmsByRule(
 }
 
 /**
- * Evaluates all rules in a `SelectorSet` against a SoA snapshot range,
- * skipping dead keys and ancestor-Bloom-pruned rules in O(1).
+ * Evaluates all rules in a `SelectorSet` against an already-validated SoA
+ * snapshot range, skipping dead keys and ancestor-Bloom-pruned rules in O(1)
+ * and calling `scanSoaOnSnap` directly (ZERO per-rule `takeRecords()` calls!).
  */
 export function evalSnapRulesFast(
   engine: EngineState,
@@ -134,8 +137,12 @@ export function evalSnapRulesFast(
   armsByRule: CompiledRuleArm[][],
   matches: Element[][],
 ): number {
+  if (buckets.deps.usesAncestorBloom) {
+    ensureAncestorBlooms(range.snap)
+  }
   let bloomPruned = 0
   const ruleCount = buckets.selectors.length
+  const isDoc = scope === engine.doc || scope.nodeType === 9
   for (let r = 0; r < ruleCount; r++) {
     const pre = prefilterRuleWithBloom(
       range.snap,
@@ -148,7 +155,15 @@ export function evalSnapRulesFast(
       continue
     }
     const sel = buckets.selectors[r]!
-    const soaOut = selectSoa(engine, sel, scope)
+    const soaOut = scanSoaOnSnap(
+      engine,
+      range.snap,
+      sel,
+      scope,
+      isDoc,
+      false,
+      false,
+    ) as Element[] | undefined
     matches[r] =
       soaOut !== undefined ? soaOut : Array.from(engine.select(sel, scope))
   }

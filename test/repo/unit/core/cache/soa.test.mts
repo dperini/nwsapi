@@ -172,9 +172,15 @@ test('lazy per-attribute index operators, empty-value edge cases, and invalidati
 
   const snap = getSoaSnapshot(engine, doc)!
   assert.ok(snap.attrIndex?.has('data-k'))
-  doc.getElementById('s1')!.setAttribute('data-k', 'alpha')
+  const s1El = doc.getElementById('s1')!
+  s1El.setAttribute('data-k', 'alpha')
   assert.equal(getSoaSnapshot(engine, doc), snap)
-  assert.equal(snap.attrIndex?.has('data-k'), false)
+  // In-place single-node AttrIndex patching keeps the index warm without rebuilding all N nodes.
+  assert.equal(snap.attrIndex?.has('data-k'), true)
+  assert.equal(
+    snap.attrIndex?.get('data-k')?.presence[getNodeDense(snap, s1El)!],
+    1,
+  )
   eqIds(engine, '[data-k="alpha"]', doc, ['i2', 's1'])
   nwIds(nw, '[data-k="alpha"]', doc, ['i2', 's1'])
 })

@@ -15,6 +15,7 @@ import type {
   DistillResult,
 } from '../src/core/inspect/distill.mts'
 import type { WebMcpToolDescriptor } from '../src/core/inspect/webmcp.mts'
+import type { BatchQuery } from '../src/core/select/batch.mts'
 export type NwsapiCollection = Element[] | NodeListOf<Element>
 export type NwsapiContext = Document | DocumentFragment | Element
 
@@ -142,6 +143,21 @@ export interface NwsapiEngine {
     options?: DistillOptions,
   ): DistillResult
   createWebMcpTools(context?: NwsapiContext | null): WebMcpToolDescriptor[]
+  batch<T>(fn: (q: BatchQuery) => T): T
+  batch<T>(
+    context: NwsapiContext | null | undefined,
+    fn: (q: BatchQuery) => T,
+  ): T
+  count(selector: string, context?: NwsapiContext | null): number
+  forEach(
+    selector: string,
+    callback: (element: Element, index: number) => void,
+    context?: NwsapiContext | null,
+  ): void
+  selectReadonly(
+    selector: string,
+    context?: NwsapiContext | null,
+  ): readonly Element[]
 }
 declare global {
   const NW: { Dom: NwsapiEngine }

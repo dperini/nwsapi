@@ -168,3 +168,165 @@ test('watch() emits added/removed diffs and skips unrelated attribute edits', t 
   handle.flush()
   assert.equal(events.length, 2)
 })
+
+test('batch(), count(), forEach(), selectReadonly() execute zero-copy and reflect post-batch edits', t => {
+  const { document, nw } = createFixture(
+    t,
+    `<!doctype html><main id="app">
+      <ul id="list">
+        <li id="a1" class="item a">1</li>
+        <li id="a2" class="item b">2</li>
+        <li id="a3" class="item b">3</li>
+      </ul>
+    </main>`,
+  )
+
+  assert.equal(nw.count('li.item', document), 3)
+  assert.equal(nw.count('li.b', document), 2)
+
+  const visited: string[] = []
+  nw.forEach(
+    'li.item',
+    (el, idx) => {
+      visited.push(`${idx}:${el.id}`)
+    },
+    document,
+  )
+  assert.deepEqual(visited, ['0:a1', '1:a2', '2:a3'])
+
+  const ro1 = nw.selectReadonly('li.b', document)
+  const ro2 = nw.selectReadonly('li.b', document)
+  assert.equal(ro1, ro2)
+  assert.deepEqual(
+    ro1.map(e => e.id),
+    ['a2', 'a3'],
+  )
+
+  const summary = nw.batch(document, q => {
+    const total = q.count('li.item')
+    const firstB = q.first('li.b')?.id
+    const sibs = q.select('li.a ~ li.b').map(e => e.id)
+    const ids: string[] = []
+    q.forEach('li.b', el => ids.push(el.id))
+    return { total, firstB, sibs, ids }
+  })
+  assert.deepEqual(summary, {
+    total: 3,
+    firstB: 'a2',
+    sibs: ['a2', 'a3'],
+    ids: ['a2', 'a3'],
+  })
+
+  // Post-batch mutation is immediately observed on the next query / batch
+  const li4 = document.createElement('li')
+  li4.id = 'a4'
+  li4.className = 'item b'
+  document.getElementById('list')!.appendChild(li4)
+  assert.equal(nw.count('li.b', document), 3)
+  assert.deepEqual(
+    nw.batch(q => q.select('li.a ~ li.b').map(e => e.id)),
+    ['a2', 'a3', 'a4'],
+  )
+})
+
+test('60-bit class bitmasks (>65 classes) and nested O(K) general-sibling (~) stay exact', t => {
+  const parts: string[] = []
+  for (let i = 0; i < 72; i++) {
+    const extra = i === 0 ? ' seed' : i % 2 === 0 ? ' target' : ''
+    parts.push(`<li id="n${i}" class="k${i}${extra}"><span>inner</span></li>`)
+  }
+  const { document, nw } = createFixture(
+    t,
+    `<!doctype html><ul id="wide">${parts.join('')}</ul>`,
+  )
+  // Warm snapshot
+  assert.equal(nw.count('li', document), 72)
+  assert.equal(nw.count('li', document), 72)
+
+  // Fast high-word class (bits 30..59) and overflow class (>=60)
+  assert.deepEqual(
+    Array.from(nw.select('.k45', document)).map(e => e.id),
+    ['n45'],
+  )
+  assert.deepEqual(
+    Array.from(nw.select('.k68', document)).map(e => e.id),
+    ['n68'],
+  )
+  const n0 = document.getElementById('n0')!
+  n0.classList.add('k45', 'k68')
+  assert.deepEqual(
+    Array.from(nw.select('.k45.k68', document)).map(e => e.id),
+    ['n0'],
+  )
+  n0.classList.remove('k68')
+  assert.equal(nw.count('.k45.k68', document), 0)
+
+  // General sibling ~ over 72 siblings
+  assert.equal(nw.count('li.seed ~ li.target', document), 35)
+})
+
+test('IDS_DUPES=false preserves getElementById semantics for rightmost #id while keeping ancestor #id on SoA', t => {
+  const { document, nw } = createFixture(
+    t,
+    `<!doctype html>
+      <section><div id="dup"><span class="card">1</span></div></section>
+      <main><div id="dup"><span class="card">2</span></div></main>`,
+  )
+  nw.configure({ IDS_DUPES: false })
+  // Warm SoA snapshot
+  assert.equal(nw.count('span', document), 2)
+  assert.equal(nw.count('span', document), 2)
+
+  // Rightmost #dup must only consider the first #dup (which is under section, not main)
+  assert.equal(nw.select('main #dup', document).length, 0)
+  assert.equal(nw.select('#dup, section', document).length, 2)
+  // Ancestor #dup chain matches descendants under any #dup
+  assert.equal(nw.select('#dup .card', document).length, 2)
+})
+
+test('watch() scoped to an element reacts to ancestor fieldset[disabled] mutations', t => {
+  const { document, nw } = createFixture(
+    t,
+    `<!doctype html><fieldset id="fs"><div id="scope"><input id="i1"></div></fieldset>`,
+  )
+  let fired = 0
+  const handle = nw.watch(
+    ':disabled',
+    () => {
+      fired++
+    },
+    document.getElementById('scope')!,
+  )
+  assert.equal(handle.matches().length, 0)
+  document.getElementById('fs')!.setAttribute('disabled', '')
+  handle.flush()
+  assert.equal(fired, 1)
+  assert.deepEqual(
+    handle.matches().map(e => e.id),
+    ['i1'],
+  )
+  handle.disconnect()
+})
+
+test('selectReadonly, count, and batch reflect dynamic pseudo-class and IDS_DUPES updates', t => {
+  const { document, nw } = createFixture(
+    t,
+    `<!doctype html><input id="cb" type="checkbox"><div id="dup">1</div><div id="dup">2</div>`,
+  )
+  const cb = document.getElementById('cb') as HTMLInputElement
+  assert.equal(nw.count('input:checked', document), 0)
+  assert.equal(nw.selectReadonly('input:checked', document).length, 0)
+  cb.checked = true
+  assert.equal(nw.count('input:checked', document), 1)
+  assert.equal(nw.selectReadonly('input:checked', document).length, 1)
+  assert.equal(
+    nw.batch(document, q => q.count('input:checked')),
+    1,
+  )
+
+  nw.configure({ IDS_DUPES: false })
+  assert.equal(nw.count('#dup', document), 1)
+  nw.configure({ IDS_DUPES: true })
+  assert.equal(nw.count('#dup', document), 2)
+  assert.equal(nw.selectReadonly('#dup', document).length, 2)
+})

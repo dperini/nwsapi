@@ -81,3 +81,51 @@ test('SelectorSet.matchElement and cascade() order rules by CSS4 specificity the
   assert.deepEqual(cascade[0]!.specificity, [0, 0, 0])
   assert.deepEqual(cascade[cascade.length - 1]!.specificity, [1, 0, 0])
 })
+
+test('SelectorSet granular invalidation skips unrelated attribute edits and updates on watched edits', t => {
+  const { document, nw } = createFixture(t)
+  const set = nw.compileSet([
+    '.card',
+    'button.btn.primary',
+    '[data-kind="hero"]',
+  ])
+  const first = set.matchAll(document)
+  assert.equal(first.matches[2]!.length, 1)
+
+  // Unrelated attribute mutation must not alter results
+  const cta = document.getElementById('cta')!
+  cta.setAttribute('data-bust', '1')
+  const second = set.matchAll(document)
+  assert.deepEqual(
+    second.matches.map(g => g.map(e => e.id)),
+    first.matches.map(g => g.map(e => e.id)),
+  )
+
+  // Watched attribute mutation immediately invalidates and reflects new match
+  document.getElementById('c2')!.setAttribute('data-kind', 'hero')
+  const third = set.matchAll(document)
+  assert.deepEqual(
+    third.matches[2]!.map(e => e.id),
+    ['c1', 'c2'],
+  )
+})
+
+test('SelectorSet reflects text-node :empty edits and live JS :checked property mutations', t => {
+  const { window } = new JSDOM(`<!doctype html>
+    <div id="empty-box"></div>
+    <input id="cb" type="checkbox">
+  `)
+  t.onTestFinished(() => window.close())
+  const doc = window.document
+  const nw = factory(window)
+
+  const emptySet = nw.compileSet(['div:empty'])
+  assert.equal(emptySet.matchAll(doc).matches[0]!.length, 1)
+  doc.getElementById('empty-box')!.textContent = 'now filled'
+  assert.equal(emptySet.matchAll(doc).matches[0]!.length, 0)
+
+  const checkedSet = nw.compileSet(['input:checked'])
+  assert.equal(checkedSet.matchAll(doc).matches[0]!.length, 0)
+  ;(doc.getElementById('cb') as HTMLInputElement).checked = true
+  assert.equal(checkedSet.matchAll(doc).matches[0]!.length, 1)
+})

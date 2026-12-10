@@ -1,27 +1,21 @@
-import {
-  getClassBucket,
-  getIdBucket,
-  getTagBucket,
-} from '../../cache/soa/snapshot.mts'
+import { matchesResolvedAttrPredicate } from '../../cache/soa/attr.mts'
+import { ancestorBloomMayMatch } from '../../cache/soa/bloom.mts'
 import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
-import {
-  getAttrExactBucket,
-  getAttrIndex,
-  matchesAttrPredicate,
-} from '../../cache/soa/attr.mts'
 import type { EngineState } from '../../state/types.mts'
 import type { Arm, PosSpec, ResolvedAttrPred, ResolvedStep } from './plan.mts'
+
+export {
+  isAttrOnlyStep,
+  isExactBucketStep,
+  isFastChainStep,
+  isSimpleStep,
+  pickSmallestBucket,
+} from './bucket.mts'
 
 export interface SoaExecCtx {
   engine: EngineState
   snap: SoaSnapshot
   formFlags: Uint8Array | null
-}
-
-let emptyBucket: Int32Array | null = null
-
-function getEmptyBucket(): Int32Array {
-  return emptyBucket || (emptyBucket = new Int32Array(0))
 }
 
 /**
@@ -65,7 +59,6 @@ function matchesExtraTables(
 }
 
 function matchesAttrPreds(
-  engine: EngineState,
   snap: SoaSnapshot,
   idx: number,
   preds: ResolvedAttrPred[],
@@ -73,7 +66,16 @@ function matchesAttrPreds(
   for (let i = 0, len = preds.length; i < len; i++) {
     const p = preds[i]!
     if (
-      !matchesAttrPredicate(engine, snap, idx, p.name, p.op, p.value, p.htmlCI)
+      !matchesResolvedAttrPredicate(
+        snap,
+        idx,
+        p.attrIdx,
+        p.valuesByDense,
+        p.op,
+        p.value,
+        p.valueLower,
+        p.htmlCI,
+      )
     ) {
       return false
     }
@@ -82,13 +84,11 @@ function matchesAttrPreds(
 }
 
 function matchesNegAttrs(
-  engine: EngineState,
-  snap: SoaSnapshot,
   idx: number,
-  names: string[],
+  idxs: ResolvedStep['negAttrIdxs'],
 ): boolean {
-  for (let i = 0, len = names.length; i < len; i++) {
-    if (getAttrIndex(engine, snap, names[i]!).presence[idx] !== 0) {
+  for (let i = 0, len = idxs!.length; i < len; i++) {
+    if (idxs![i]!.presence[idx] !== 0) {
       return false
     }
   }
@@ -113,6 +113,15 @@ function matchesFastFields(
   if (s.negMask !== 0 && (snap.classBits[idx]! & s.negMask) !== 0) {
     return false
   }
+  if (
+    s.posMaskHi !== 0 &&
+    (snap.classBitsHi[idx]! & s.posMaskHi) !== s.posMaskHi
+  ) {
+    return false
+  }
+  if (s.negMaskHi !== 0 && (snap.classBitsHi[idx]! & s.negMaskHi) !== 0) {
+    return false
+  }
   return s.formMask === 0 || (formFlags![idx]! & s.formMask) === s.formMask
 }
 
@@ -121,7 +130,7 @@ function matchesSlowFields(
   idx: number,
   s: ResolvedStep,
 ): boolean {
-  const { engine, snap } = ctx
+  const { snap } = ctx
   if (s.pos !== null && !matchesPos(snap, idx, s.pos)) {
     return false
   }
@@ -137,16 +146,10 @@ function matchesSlowFields(
   ) {
     return false
   }
-  if (
-    s.attrPreds !== null &&
-    !matchesAttrPreds(engine, snap, idx, s.attrPreds)
-  ) {
+  if (s.attrPreds !== null && !matchesAttrPreds(snap, idx, s.attrPreds)) {
     return false
   }
-  return (
-    s.negAttrNames === null ||
-    matchesNegAttrs(engine, snap, idx, s.negAttrNames)
-  )
+  return s.negAttrIdxs === null || matchesNegAttrs(idx, s.negAttrIdxs)
 }
 
 /**
@@ -224,7 +227,8 @@ function matchStep(
 }
 
 /**
- * Evaluates a full combinator arm against dense node `idx`.
+ * Evaluates a full combinator arm against dense node `idx`, pruning dead
+ * descendant chains in O(1) via `snap.ancestorBloomLo/Hi`.
  */
 export function matchesArm(
   ctx: SoaExecCtx,
@@ -236,181 +240,32 @@ export function matchesArm(
   if (!matchesStep(ctx, idx, steps[last]!)) {
     return false
   }
-  return last === 0 || matchStep(ctx, idx, steps, combs, last - 1)
-}
-
-function pickBetter(
-  best: Int32Array | null,
-  cand: Int32Array | undefined,
-): Int32Array | null {
-  return cand && (!best || cand.length < best.length) ? cand : best
-}
-
-function pickClassBuckets(
-  snap: SoaSnapshot,
-  step: ResolvedStep,
-  best: Int32Array | null,
-): Int32Array | null {
-  let mask = step.posMask
-  for (let bit = 0; mask !== 0; bit++, mask >>>= 1) {
-    if ((mask & 1) !== 0) {
-      best = pickBetter(best, getClassBucket(snap, bit))
-      if (best && best.length === 0) {
-        return best
-      }
-    }
+  if (last === 0) {
+    return true
   }
-  const extra = step.extraPosClasses
-  if (extra !== null) {
-    for (let i = 0, len = extra.length; i < len; i++) {
-      best = pickBetter(
-        best,
-        getClassBucket(snap, extra[i]!) || getEmptyBucket(),
-      )
-      if (best && best.length === 0) {
-        return best
-      }
-    }
-  }
-  return best
-}
-
-function pickAttrBuckets(
-  engine: EngineState,
-  snap: SoaSnapshot,
-  preds: ResolvedAttrPred[] | null,
-  best: Int32Array | null,
-): Int32Array | null {
-  if (preds === null) {
-    return best
-  }
-  for (let i = 0, len = preds.length; i < len; i++) {
-    const p = preds[i]!
-    const cand =
-      p.op === '=' && !p.htmlCI
-        ? getAttrExactBucket(engine, snap, p.name, p.value) || getEmptyBucket()
-        : getAttrIndex(engine, snap, p.name).dense
-    best = pickBetter(best, cand)
-    if (best && best.length === 0) {
-      return best
-    }
-  }
-  return best
-}
-
-/**
- * Picks the smallest candidate dense-index bucket for `step`, or `null`.
- */
-export function pickSmallestBucket(
-  engine: EngineState,
-  snap: SoaSnapshot,
-  step: ResolvedStep,
-): Int32Array | null {
-  let best =
-    step.idId > 0 ? getIdBucket(snap, step.idId) || getEmptyBucket() : null
-  if (best && best.length === 0) {
-    return best
-  }
-  if (step.tagId > 0) {
-    best = pickBetter(best, getTagBucket(snap, step.tagId) || getEmptyBucket())
-    if (best && best.length === 0) {
-      return best
-    }
-  }
-  best = pickClassBuckets(snap, step, best)
-  if (best && best.length === 0) {
-    return best
-  }
-  return pickAttrBuckets(engine, snap, step.attrPreds, best)
-}
-
-function countPositivePreds(s: ResolvedStep): number {
-  let count = (s.idId > 0 ? 1 : 0) + (s.tagId > 0 ? 1 : 0)
-  if (s.posMask !== 0) {
-    count += (s.posMask & (s.posMask - 1)) === 0 ? 1 : 2
-  }
-  if (s.extraPosClasses !== null) {
-    count += s.extraPosClasses.length
-  }
-  if (s.attrPreds !== null) {
-    count += s.attrPreds.length
-  }
-  return count
-}
-
-/**
- * Returns `true` when `s`'s chosen bucket already equals its exact matches.
- */
-export function isExactBucketStep(s: ResolvedStep): boolean {
+  const bLo = arm.ancestorBloomLo ?? 0
+  const bHi = arm.ancestorBloomHi ?? 0
   if (
-    s.negMask !== 0 ||
-    s.extraNegTables !== null ||
-    s.pos !== null ||
-    s.negAttrNames !== null ||
-    s.hasChild !== null ||
-    s.formMask !== 0
+    (bLo !== 0 || bHi !== 0) &&
+    ctx.snap.ancestorBloomReady &&
+    !ancestorBloomMayMatch(
+      ctx.snap.ancestorBloomLo,
+      ctx.snap.ancestorBloomHi,
+      idx,
+      bLo,
+      bHi,
+    )
   ) {
     return false
   }
-  if (countPositivePreds(s) !== 1) {
-    return false
-  }
-  if (s.attrPreds !== null) {
-    const p = s.attrPreds[0]!
-    return p.op === '' || (p.op === '=' && !p.htmlCI)
-  }
-  return true
-}
-
-/**
- * Returns `true` when `s` only uses `tagId`, `posMask`, `negMask`, and
- * `formMask`.
- */
-export function isSimpleStep(s: ResolvedStep): boolean {
-  return (
-    s.idId === 0 &&
-    s.extraPosTables === null &&
-    s.extraNegTables === null &&
-    s.attrPreds === null &&
-    s.negAttrNames === null &&
-    s.hasChild === null &&
-    s.pos === null
-  )
-}
-
-/**
- * Returns `true` when `s` is eligible for non-recursive fast-chain scanning.
- */
-export function isFastChainStep(s: ResolvedStep): boolean {
-  return (
-    s.idId === 0 &&
-    s.attrPreds === null &&
-    s.negAttrNames === null &&
-    s.hasChild === null &&
-    s.extraNegTables === null &&
-    (s.extraPosTables === null || s.extraPosTables.length <= 1)
-  )
-}
-
-/**
- * Returns `true` when `s` is simple aside from a single existence attribute
- * predicate.
- */
-export function isAttrOnlyStep(s: ResolvedStep): boolean {
-  return (
-    s.idId === 0 &&
-    s.extraPosTables === null &&
-    s.extraNegTables === null &&
-    s.negAttrNames === null &&
-    s.hasChild === null &&
-    s.pos === null &&
-    s.attrPreds !== null &&
-    s.attrPreds.length === 1 &&
-    s.attrPreds[0]!.op === ''
-  )
+  return matchStep(ctx, idx, steps, combs, last - 1)
 }
 
 function sortNumericAsc(arr: number[]): void {
+  if (arr.length > 32) {
+    arr.sort((a, b) => a - b)
+    return
+  }
   for (let i = 1, len = arr.length; i < len; i++) {
     const v = arr[i]!
     let j = i - 1

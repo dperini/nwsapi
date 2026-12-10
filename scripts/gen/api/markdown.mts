@@ -112,8 +112,17 @@ export function renderApiMarkdown(
   const methodGroups = [
     [
       'Query elements',
-      ['closest', 'first', 'match', 'select'],
-      'Select descendants, test a match, or find the nearest matching ancestor.',
+      [
+        'closest',
+        'first',
+        'match',
+        'select',
+        'selectReadonly',
+        'count',
+        'forEach',
+        'batch',
+      ],
+      'Select descendants, test a match, count or iterate zero-copy, run frozen read batches, or find the nearest matching ancestor.',
     ],
     [
       'Look up elements',

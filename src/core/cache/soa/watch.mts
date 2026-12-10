@@ -21,10 +21,12 @@ export interface WatchDeps {
   ids: Set<string>
   attrs: Set<string>
   usesStructure: boolean
+  usesSibling: boolean
   usesFormOrState: boolean
 }
 
 const STRUCTURE_CHAR_RE = /[ >+~*]/
+const SIBLING_CHAR_RE = /[+~]/
 const TOKEN_RE =
   /([#.]?)([A-Za-z_-][\w-]*)|\[\s*([A-Za-z_:-][\w:-]*)|:([A-Za-z-]+)/g
 
@@ -38,6 +40,7 @@ export function extractWatchDeps(selector: string): WatchDeps {
   const ids = new Set<string>()
   const attrs = new Set<string>()
   let usesStructure = STRUCTURE_CHAR_RE.test(selector)
+  const usesSibling = SIBLING_CHAR_RE.test(selector)
   let usesFormOrState = false
 
   TOKEN_RE.lastIndex = 0
@@ -71,7 +74,15 @@ export function extractWatchDeps(selector: string): WatchDeps {
       }
     }
   }
-  return { tags, classes, ids, attrs, usesStructure, usesFormOrState }
+  return {
+    tags,
+    classes,
+    ids,
+    attrs,
+    usesStructure,
+    usesSibling,
+    usesFormOrState,
+  }
 }
 
 const FORM_STATE_ATTRS = new Set([
@@ -85,9 +96,32 @@ const FORM_STATE_ATTRS = new Set([
   'type',
   'value',
   'contenteditable',
+  'lang',
+  'dir',
 ])
 
-function recordAffectsWatcher(rec: MutationRecord, deps: WatchDeps): boolean {
+function isTargetOutOfScope(
+  target: Node,
+  deps: WatchDeps,
+  scope: EngineContext,
+): boolean {
+  if (scope.nodeType !== 1 || target === scope || deps.usesSibling) {
+    return false
+  }
+  return (
+    !scope.contains(target) &&
+    !((deps.usesStructure || deps.usesFormOrState) && target.contains(scope))
+  )
+}
+
+function recordAffectsWatcher(
+  rec: MutationRecord,
+  deps: WatchDeps,
+  scope: EngineContext,
+): boolean {
+  if (isTargetOutOfScope(rec.target, deps, scope)) {
+    return false
+  }
   if (rec.type === 'childList') {
     return true
   }
@@ -105,13 +139,10 @@ function recordAffectsWatcher(rec: MutationRecord, deps: WatchDeps): boolean {
   if (lower === 'id') {
     return deps.ids.size > 0 || deps.attrs.has('id')
   }
-  if (deps.attrs.has(lower)) {
-    return true
-  }
-  if (deps.usesFormOrState && FORM_STATE_ATTRS.has(lower)) {
-    return true
-  }
-  return false
+  return (
+    deps.attrs.has(lower) ||
+    (deps.usesFormOrState && FORM_STATE_ATTRS.has(lower))
+  )
 }
 
 function diffElements(
@@ -173,7 +204,7 @@ export function watchSelector(
     if (records !== null) {
       let relevant = false
       for (let i = 0, len = records.length; i < len; i++) {
-        if (recordAffectsWatcher(records[i]!, deps)) {
+        if (recordAffectsWatcher(records[i]!, deps, scope)) {
           relevant = true
           break
         }
