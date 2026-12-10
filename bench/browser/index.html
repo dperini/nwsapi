@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NWSAPI v3 — Selector X-Ray &amp; Speed Arena</title>
+<link rel="stylesheet" media="screen" href="./styles.css">
+<script type="module" src="/vendor/mitata.mjs"></script>
+<script type="module" src="./runner.mjs"></script>
+</head>
+<body>
+<header class="topbar">
+	<div class="brand">
+		<h1 class="title">NWSAPI v3 <span class="badge">X-Ray &amp; Arena</span></h1>
+		<p class="subtitle">Live browser race vs native <code>querySelectorAll</code>, SQL-style <code>explain()</code> pruning funnel, fuzzy repair, and single-pass <code>SelectorSet</code>.</p>
+	</div>
+	<nav class="tabs" role="tablist" aria-label="Arena views">
+		<button type="button" class="tab active" role="tab" aria-selected="true" data-tab="xray" id="tab-xray">Selector X-Ray</button>
+		<button type="button" class="tab" role="tab" aria-selected="false" data-tab="arena" id="tab-arena">Speed Arena</button>
+		<button type="button" class="tab" role="tab" aria-selected="false" data-tab="set" id="tab-set">SelectorSet Batch</button>
+	</nav>
+</header>
+
+<main id="main">
+	<!-- PANEL 1: SELECTOR X-RAY -->
+	<section id="panel-xray" class="panel active" role="tabpanel" aria-labelledby="tab-xray">
+		<div class="card">
+			<div class="row-controls">
+				<label class="field grow">
+					<span class="field-label">CSS4 Selector to Inspect</span>
+					<input id="xray-selector" type="text" value="div.example > p:not(.note)" placeholder="e.g. main > section.cards article:has(> button.primary)" autocomplete="off" spellcheck="false">
+				</label>
+				<button id="xray-run" type="button" class="btn primary">Inspect &amp; Race</button>
+				<button id="xray-distill" type="button" class="btn">Distill DOM</button>
+			</div>
+			<details class="custom-html-box">
+				<summary>Use custom HTML snippet (optional — defaults to W3C Selectors fixture)</summary>
+				<textarea id="xray-html" rows="6" placeholder="Paste custom HTML here to inspect &amp; race against it, or leave empty for the W3C Selectors fixture..."></textarea>
+			</details>
+		</div>
+
+		<div id="xray-summary" class="metrics-grid" aria-live="polite">
+			<div class="metric"><span class="metric-label">Strategy</span><strong id="m-strategy">—</strong></div>
+			<div class="metric"><span class="metric-label">Specificity</span><strong id="m-spec">—</strong></div>
+			<div class="metric"><span class="metric-label">Matches</span><strong id="m-matches">—</strong></div>
+			<div class="metric"><span class="metric-label">NWSAPI vs Native QSA</span><strong id="m-speedup">—</strong></div>
+		</div>
+
+		<div class="two-col">
+			<div class="card">
+				<h2>Candidate Pruning Funnel</h2>
+				<div id="xray-funnel" class="funnel"></div>
+				<div id="xray-diagnostics" class="diagnostics"></div>
+				<div id="xray-repairs" class="repairs"></div>
+			</div>
+			<div class="card">
+				<h2>Matched Elements <span class="hint-inline">(click any row to synthesize <code>minimalSelector()</code>)</span></h2>
+				<div id="xray-minimal-output" class="minimal-box" hidden></div>
+				<ul id="xray-elements" class="element-list"></ul>
+			</div>
+		</div>
+	</section>
+
+	<!-- PANEL 2: SPEED ARENA -->
+	<section id="panel-arena" class="panel" role="tabpanel" aria-labelledby="tab-arena" hidden>
+		<div class="card">
+			<div class="row-controls">
+				<label class="field grow">
+					<span class="field-label">Preset Selector Group</span>
+					<select id="presets" name="presets"><option hidden disabled selected>Choose a preset selector group</option></select>
+				</label>
+				<button id="start" type="button" class="btn primary">Start Race</button>
+				<button id="stop" type="button" class="btn">Stop</button>
+			</div>
+			<div id="message" class="status-line" role="status" aria-live="polite">Select a preset group and press Start Race.</div>
+		</div>
+
+		<div class="card table-wrap">
+			<table>
+				<thead id="perf-head"></thead>
+				<tbody id="perf-body"></tbody>
+			</table>
+		</div>
+
+		<div class="legend">
+			<span class="pill green">Faster</span>
+			<span class="pill red">Slower</span>
+			<span class="pill yellow">Mismatch</span>
+			<span class="pill black">Exception</span>
+		</div>
+	</section>
+
+	<!-- PANEL 3: SELECTOR SET BATCH -->
+	<section id="panel-set" class="panel" role="tabpanel" aria-labelledby="tab-set" hidden>
+		<div class="card">
+			<label class="field">
+				<span class="field-label">Stylesheet Selectors (one per line)</span>
+				<textarea id="set-selectors" rows="8" spellcheck="false"></textarea>
+			</label>
+			<div class="row-controls">
+				<button id="set-run" type="button" class="btn primary">Race Single-Pass SelectorSet vs N&times; QSA</button>
+				<span id="set-status" class="status-line" role="status" aria-live="polite"></span>
+			</div>
+		</div>
+		<div id="set-results" class="metrics-grid">
+			<div class="metric"><span class="metric-label">SelectorSet (1 pass)</span><strong id="set-nwsapi">—</strong></div>
+			<div class="metric"><span class="metric-label">Native QSA (N calls)</span><strong id="set-qsa">—</strong></div>
+			<div class="metric"><span class="metric-label">Speedup</span><strong id="set-speedup">—</strong></div>
+			<div class="metric"><span class="metric-label">Bloom Pruned</span><strong id="set-bloom">—</strong></div>
+		</div>
+	</section>
+</main>
+<script type="module" src="./engines/nwsapi-wasm.mjs"></script>
+</body>
+</html>

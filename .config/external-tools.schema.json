@@ -1,0 +1,1081 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["tools"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "tools": {
+      "type": "object",
+      "required": [
+        "node",
+        "npm",
+        "pnpm",
+        "nub",
+        "mise",
+        "sfw",
+        "uv",
+        "zizmor",
+        "actionlint",
+        "cdxgen",
+        "opengrep",
+        "trivy",
+        "trufflehog",
+        "mold",
+        "tak",
+        "mbx",
+        "blaze",
+        "agentshield",
+        "skill-scanner",
+        "skillspector",
+        "fframes",
+        "pytorch"
+      ],
+      "properties": {
+        "node": {
+          "type": "object",
+          "required": ["origin", "version"],
+          "properties": {
+            "origin": { "type": "string", "const": "nub" },
+            "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" }
+          },
+          "additionalProperties": false
+        },
+        "npm": {
+          "type": "object",
+          "required": [
+            "asset",
+            "binary",
+            "integrity",
+            "origin",
+            "repository",
+            "version"
+          ],
+          "properties": {
+            "asset": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+            },
+            "binary": {
+              "type": "string",
+              "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9_./-]+$"
+            },
+            "integrity": {
+              "type": "string",
+              "pattern": "^sha(?:256|512)-[A-Za-z0-9+/]+={0,2}$"
+            },
+            "format": {
+              "anyOf": [
+                { "type": "string", "const": "archive" },
+                { "type": "string", "const": "binary" }
+              ]
+            },
+            "origin": { "type": "string", "const": "npm" },
+            "repository": { "type": "string", "const": "npm:npm" },
+            "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" }
+          },
+          "additionalProperties": false
+        },
+        "pnpm": {
+          "type": "object",
+          "required": ["origin", "repository", "version", "platforms"],
+          "properties": {
+            "origin": { "type": "string", "const": "gh-asset" },
+            "repository": {
+              "type": "string",
+              "pattern": "^github:[\\w-]+/[\\w.-]+$"
+            },
+            "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+            "tag": { "type": "string", "pattern": "^[\\w.-]+$" },
+            "platforms": {
+              "type": "object",
+              "properties": {},
+              "minProperties": 1,
+              "propertyNames": {
+                "enum": [
+                  "darwin-arm64",
+                  "darwin-x64",
+                  "linux-arm64",
+                  "linux-x64",
+                  "linux-arm64-musl",
+                  "linux-x64-musl",
+                  "win32-arm64",
+                  "win32-x64"
+                ]
+              },
+              "additionalProperties": {
+                "type": "object",
+                "required": ["asset", "binary", "integrity"],
+                "properties": {
+                  "asset": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+                  },
+                  "binary": {
+                    "type": "string",
+                    "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9_./-]+$"
+                  },
+                  "integrity": {
+                    "type": "string",
+                    "pattern": "^sha(?:256|512)-[A-Za-z0-9+/]+={0,2}$"
+                  },
+                  "format": {
+                    "anyOf": [
+                      { "type": "string", "const": "archive" },
+                      { "type": "string", "const": "binary" }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "nub": {
+          "type": "object",
+          "required": ["origin", "repository", "version", "platforms"],
+          "properties": {
+            "origin": { "type": "string", "const": "gh-asset" },
+            "repository": {
+              "type": "string",
+              "pattern": "^github:[\\w-]+/[\\w.-]+$"
+            },
+            "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+            "tag": { "type": "string", "pattern": "^[\\w.-]+$" },
+            "platforms": {
+              "type": "object",
+              "properties": {},
+              "minProperties": 1,
+              "propertyNames": {
+                "enum": [
+                  "darwin-arm64",
+                  "darwin-x64",
+                  "linux-arm64",
+                  "linux-x64",
+                  "linux-arm64-musl",
+                  "linux-x64-musl",
+                  "win32-arm64",
+                  "win32-x64"
+                ]
+              },
+              "additionalProperties": {
+                "type": "object",
+                "required": ["asset", "binary", "integrity"],
+                "properties": {
+                  "asset": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+                  },
+                  "binary": {
+                    "type": "string",
+                    "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9_./-]+$"
+                  },
+                  "integrity": {
+                    "type": "string",
+                    "pattern": "^sha(?:256|512)-[A-Za-z0-9+/]+={0,2}$"
+                  },
+                  "format": {
+                    "anyOf": [
+                      { "type": "string", "const": "archive" },
+                      { "type": "string", "const": "binary" }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "mise": {
+          "type": "object",
+          "required": ["origin", "repository", "version", "platforms"],
+          "properties": {
+            "origin": { "type": "string", "const": "gh-asset" },
+            "repository": {
+              "type": "string",
+              "pattern": "^github:[\\w-]+/[\\w.-]+$"
+            },
+            "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+            "tag": { "type": "string", "pattern": "^[\\w.-]+$" },
+            "platforms": {
+              "type": "object",
+              "properties": {},
+              "minProperties": 1,
+              "propertyNames": {
+                "enum": [
+                  "darwin-arm64",
+                  "darwin-x64",
+                  "linux-arm64",
+                  "linux-x64",
+                  "linux-arm64-musl",
+                  "linux-x64-musl",
+                  "win32-arm64",
+                  "win32-x64"
+                ]
+              },
+              "additionalProperties": {
+                "type": "object",
+                "required": ["asset", "binary", "integrity"],
+                "properties": {
+                  "asset": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+                  },
+                  "binary": {
+                    "type": "string",
+                    "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9_./-]+$"
+                  },
+                  "integrity": {
+                    "type": "string",
+                    "pattern": "^sha(?:256|512)-[A-Za-z0-9+/]+={0,2}$"
+                  },
+                  "format": {
+                    "anyOf": [
+                      { "type": "string", "const": "archive" },
+                      { "type": "string", "const": "binary" }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "sfw": {
+          "type": "object",
+          "required": ["origin", "repository", "version", "platforms"],
+          "properties": {
+            "origin": { "type": "string", "const": "gh-asset" },
+            "repository": {
+              "type": "string",
+              "pattern": "^github:[\\w-]+/[\\w.-]+$"
+            },
+            "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+            "tag": { "type": "string", "pattern": "^[\\w.-]+$" },
+            "platforms": {
+              "type": "object",
+              "properties": {},
+              "minProperties": 1,
+              "propertyNames": {
+                "enum": [
+                  "darwin-arm64",
+                  "darwin-x64",
+                  "linux-arm64",
+                  "linux-x64",
+                  "linux-arm64-musl",
+                  "linux-x64-musl",
+                  "win32-arm64",
+                  "win32-x64"
+                ]
+              },
+              "additionalProperties": {
+                "type": "object",
+                "required": ["asset", "binary", "integrity"],
+                "properties": {
+                  "asset": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+                  },
+                  "binary": {
+                    "type": "string",
+                    "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9_./-]+$"
+                  },
+                  "integrity": {
+                    "type": "string",
+                    "pattern": "^sha(?:256|512)-[A-Za-z0-9+/]+={0,2}$"
+                  },
+                  "format": {
+                    "anyOf": [
+                      { "type": "string", "const": "archive" },
+                      { "type": "string", "const": "binary" }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "uv": {
+          "type": "object",
+          "required": ["origin", "repository", "version", "platforms"],
+          "properties": {
+            "origin": { "type": "string", "const": "gh-asset" },
+            "repository": {
+              "type": "string",
+              "pattern": "^github:[\\w-]+/[\\w.-]+$"
+            },
+            "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+            "tag": { "type": "string", "pattern": "^[\\w.-]+$" },
+            "platforms": {
+              "type": "object",
+              "properties": {},
+              "minProperties": 1,
+              "propertyNames": {
+                "enum": [
+                  "darwin-arm64",
+                  "darwin-x64",
+                  "linux-arm64",
+                  "linux-x64",
+                  "linux-arm64-musl",
+                  "linux-x64-musl",
+                  "win32-arm64",
+                  "win32-x64"
+                ]
+              },
+              "additionalProperties": {
+                "type": "object",
+                "required": ["asset", "binary", "integrity"],
+                "properties": {
+                  "asset": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+                  },
+                  "binary": {
+                    "type": "string",
+                    "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9_./-]+$"
+                  },
+                  "integrity": {
+                    "type": "string",
+                    "pattern": "^sha(?:256|512)-[A-Za-z0-9+/]+={0,2}$"
+                  },
+                  "format": {
+                    "anyOf": [
+                      { "type": "string", "const": "archive" },
+                      { "type": "string", "const": "binary" }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "zizmor": {
+          "type": "object",
+          "required": ["origin", "repository", "version", "platforms"],
+          "properties": {
+            "origin": { "type": "string", "const": "gh-asset" },
+            "repository": {
+              "type": "string",
+              "pattern": "^github:[\\w-]+/[\\w.-]+$"
+            },
+            "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+            "tag": { "type": "string", "pattern": "^[\\w.-]+$" },
+            "platforms": {
+              "type": "object",
+              "properties": {},
+              "minProperties": 1,
+              "propertyNames": {
+                "enum": [
+                  "darwin-arm64",
+                  "darwin-x64",
+                  "linux-arm64",
+                  "linux-x64",
+                  "linux-arm64-musl",
+                  "linux-x64-musl",
+                  "win32-arm64",
+                  "win32-x64"
+                ]
+              },
+              "additionalProperties": {
+                "type": "object",
+                "required": ["asset", "binary", "integrity"],
+                "properties": {
+                  "asset": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+                  },
+                  "binary": {
+                    "type": "string",
+                    "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9_./-]+$"
+                  },
+                  "integrity": {
+                    "type": "string",
+                    "pattern": "^sha(?:256|512)-[A-Za-z0-9+/]+={0,2}$"
+                  },
+                  "format": {
+                    "anyOf": [
+                      { "type": "string", "const": "archive" },
+                      { "type": "string", "const": "binary" }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "actionlint": {
+          "type": "object",
+          "required": ["origin", "repository", "version", "platforms"],
+          "properties": {
+            "origin": { "type": "string", "const": "gh-asset" },
+            "repository": {
+              "type": "string",
+              "pattern": "^github:[\\w-]+/[\\w.-]+$"
+            },
+            "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+            "tag": { "type": "string", "pattern": "^[\\w.-]+$" },
+            "platforms": {
+              "type": "object",
+              "properties": {},
+              "minProperties": 1,
+              "propertyNames": {
+                "enum": [
+                  "darwin-arm64",
+                  "darwin-x64",
+                  "linux-arm64",
+                  "linux-x64",
+                  "linux-arm64-musl",
+                  "linux-x64-musl",
+                  "win32-arm64",
+                  "win32-x64"
+                ]
+              },
+              "additionalProperties": {
+                "type": "object",
+                "required": ["asset", "binary", "integrity"],
+                "properties": {
+                  "asset": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+                  },
+                  "binary": {
+                    "type": "string",
+                    "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9_./-]+$"
+                  },
+                  "integrity": {
+                    "type": "string",
+                    "pattern": "^sha(?:256|512)-[A-Za-z0-9+/]+={0,2}$"
+                  },
+                  "format": {
+                    "anyOf": [
+                      { "type": "string", "const": "archive" },
+                      { "type": "string", "const": "binary" }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "cdxgen": {
+          "type": "object",
+          "required": ["origin", "repository", "version", "platforms"],
+          "properties": {
+            "origin": { "type": "string", "const": "gh-asset" },
+            "repository": {
+              "type": "string",
+              "pattern": "^github:[\\w-]+/[\\w.-]+$"
+            },
+            "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+            "tag": { "type": "string", "pattern": "^[\\w.-]+$" },
+            "platforms": {
+              "type": "object",
+              "properties": {},
+              "minProperties": 1,
+              "propertyNames": {
+                "enum": [
+                  "darwin-arm64",
+                  "darwin-x64",
+                  "linux-arm64",
+                  "linux-x64",
+                  "linux-arm64-musl",
+                  "linux-x64-musl",
+                  "win32-arm64",
+                  "win32-x64"
+                ]
+              },
+              "additionalProperties": {
+                "type": "object",
+                "required": ["asset", "binary", "integrity"],
+                "properties": {
+                  "asset": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+                  },
+                  "binary": {
+                    "type": "string",
+                    "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9_./-]+$"
+                  },
+                  "integrity": {
+                    "type": "string",
+                    "pattern": "^sha(?:256|512)-[A-Za-z0-9+/]+={0,2}$"
+                  },
+                  "format": {
+                    "anyOf": [
+                      { "type": "string", "const": "archive" },
+                      { "type": "string", "const": "binary" }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "opengrep": {
+          "type": "object",
+          "required": ["origin", "repository", "version", "platforms"],
+          "properties": {
+            "origin": { "type": "string", "const": "gh-asset" },
+            "repository": {
+              "type": "string",
+              "pattern": "^github:[\\w-]+/[\\w.-]+$"
+            },
+            "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+            "tag": { "type": "string", "pattern": "^[\\w.-]+$" },
+            "platforms": {
+              "type": "object",
+              "properties": {},
+              "minProperties": 1,
+              "propertyNames": {
+                "enum": [
+                  "darwin-arm64",
+                  "darwin-x64",
+                  "linux-arm64",
+                  "linux-x64",
+                  "linux-arm64-musl",
+                  "linux-x64-musl",
+                  "win32-arm64",
+                  "win32-x64"
+                ]
+              },
+              "additionalProperties": {
+                "type": "object",
+                "required": ["asset", "binary", "integrity"],
+                "properties": {
+                  "asset": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+                  },
+                  "binary": {
+                    "type": "string",
+                    "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9_./-]+$"
+                  },
+                  "integrity": {
+                    "type": "string",
+                    "pattern": "^sha(?:256|512)-[A-Za-z0-9+/]+={0,2}$"
+                  },
+                  "format": {
+                    "anyOf": [
+                      { "type": "string", "const": "archive" },
+                      { "type": "string", "const": "binary" }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "trivy": {
+          "type": "object",
+          "required": ["origin", "repository", "version", "platforms"],
+          "properties": {
+            "origin": { "type": "string", "const": "gh-asset" },
+            "repository": {
+              "type": "string",
+              "pattern": "^github:[\\w-]+/[\\w.-]+$"
+            },
+            "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+            "tag": { "type": "string", "pattern": "^[\\w.-]+$" },
+            "platforms": {
+              "type": "object",
+              "properties": {},
+              "minProperties": 1,
+              "propertyNames": {
+                "enum": [
+                  "darwin-arm64",
+                  "darwin-x64",
+                  "linux-arm64",
+                  "linux-x64",
+                  "linux-arm64-musl",
+                  "linux-x64-musl",
+                  "win32-arm64",
+                  "win32-x64"
+                ]
+              },
+              "additionalProperties": {
+                "type": "object",
+                "required": ["asset", "binary", "integrity"],
+                "properties": {
+                  "asset": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+                  },
+                  "binary": {
+                    "type": "string",
+                    "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9_./-]+$"
+                  },
+                  "integrity": {
+                    "type": "string",
+                    "pattern": "^sha(?:256|512)-[A-Za-z0-9+/]+={0,2}$"
+                  },
+                  "format": {
+                    "anyOf": [
+                      { "type": "string", "const": "archive" },
+                      { "type": "string", "const": "binary" }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "trufflehog": {
+          "type": "object",
+          "required": ["origin", "repository", "version", "platforms"],
+          "properties": {
+            "origin": { "type": "string", "const": "gh-asset" },
+            "repository": {
+              "type": "string",
+              "pattern": "^github:[\\w-]+/[\\w.-]+$"
+            },
+            "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+            "tag": { "type": "string", "pattern": "^[\\w.-]+$" },
+            "platforms": {
+              "type": "object",
+              "properties": {},
+              "minProperties": 1,
+              "propertyNames": {
+                "enum": [
+                  "darwin-arm64",
+                  "darwin-x64",
+                  "linux-arm64",
+                  "linux-x64",
+                  "linux-arm64-musl",
+                  "linux-x64-musl",
+                  "win32-arm64",
+                  "win32-x64"
+                ]
+              },
+              "additionalProperties": {
+                "type": "object",
+                "required": ["asset", "binary", "integrity"],
+                "properties": {
+                  "asset": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+                  },
+                  "binary": {
+                    "type": "string",
+                    "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9_./-]+$"
+                  },
+                  "integrity": {
+                    "type": "string",
+                    "pattern": "^sha(?:256|512)-[A-Za-z0-9+/]+={0,2}$"
+                  },
+                  "format": {
+                    "anyOf": [
+                      { "type": "string", "const": "archive" },
+                      { "type": "string", "const": "binary" }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "mold": {
+          "type": "object",
+          "required": ["origin", "repository", "version", "platforms"],
+          "properties": {
+            "origin": { "type": "string", "const": "gh-asset" },
+            "repository": {
+              "type": "string",
+              "pattern": "^github:[\\w-]+/[\\w.-]+$"
+            },
+            "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+            "tag": { "type": "string", "pattern": "^[\\w.-]+$" },
+            "platforms": {
+              "type": "object",
+              "properties": {},
+              "minProperties": 1,
+              "propertyNames": {
+                "enum": [
+                  "darwin-arm64",
+                  "darwin-x64",
+                  "linux-arm64",
+                  "linux-x64",
+                  "linux-arm64-musl",
+                  "linux-x64-musl",
+                  "win32-arm64",
+                  "win32-x64"
+                ]
+              },
+              "additionalProperties": {
+                "type": "object",
+                "required": ["asset", "binary", "integrity"],
+                "properties": {
+                  "asset": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+                  },
+                  "binary": {
+                    "type": "string",
+                    "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9_./-]+$"
+                  },
+                  "integrity": {
+                    "type": "string",
+                    "pattern": "^sha(?:256|512)-[A-Za-z0-9+/]+={0,2}$"
+                  },
+                  "format": {
+                    "anyOf": [
+                      { "type": "string", "const": "archive" },
+                      { "type": "string", "const": "binary" }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "tak": {
+          "type": "object",
+          "required": ["origin", "repository", "version", "platforms"],
+          "properties": {
+            "origin": { "type": "string", "const": "gh-asset" },
+            "repository": {
+              "type": "string",
+              "pattern": "^github:[\\w-]+/[\\w.-]+$"
+            },
+            "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+            "tag": { "type": "string", "pattern": "^[\\w.-]+$" },
+            "platforms": {
+              "type": "object",
+              "properties": {},
+              "minProperties": 1,
+              "propertyNames": {
+                "enum": [
+                  "darwin-arm64",
+                  "darwin-x64",
+                  "linux-arm64",
+                  "linux-x64",
+                  "linux-arm64-musl",
+                  "linux-x64-musl",
+                  "win32-arm64",
+                  "win32-x64"
+                ]
+              },
+              "additionalProperties": {
+                "type": "object",
+                "required": ["asset", "binary", "integrity"],
+                "properties": {
+                  "asset": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+                  },
+                  "binary": {
+                    "type": "string",
+                    "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9_./-]+$"
+                  },
+                  "integrity": {
+                    "type": "string",
+                    "pattern": "^sha(?:256|512)-[A-Za-z0-9+/]+={0,2}$"
+                  },
+                  "format": {
+                    "anyOf": [
+                      { "type": "string", "const": "archive" },
+                      { "type": "string", "const": "binary" }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "mbx": {
+          "type": "object",
+          "required": ["origin", "repository", "version", "platforms"],
+          "properties": {
+            "origin": { "type": "string", "const": "gh-asset" },
+            "repository": {
+              "type": "string",
+              "pattern": "^github:[\\w-]+/[\\w.-]+$"
+            },
+            "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+            "tag": { "type": "string", "pattern": "^[\\w.-]+$" },
+            "platforms": {
+              "type": "object",
+              "properties": {},
+              "minProperties": 1,
+              "propertyNames": {
+                "enum": [
+                  "darwin-arm64",
+                  "darwin-x64",
+                  "linux-arm64",
+                  "linux-x64",
+                  "linux-arm64-musl",
+                  "linux-x64-musl",
+                  "win32-arm64",
+                  "win32-x64"
+                ]
+              },
+              "additionalProperties": {
+                "type": "object",
+                "required": ["asset", "binary", "integrity"],
+                "properties": {
+                  "asset": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+                  },
+                  "binary": {
+                    "type": "string",
+                    "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9_./-]+$"
+                  },
+                  "integrity": {
+                    "type": "string",
+                    "pattern": "^sha(?:256|512)-[A-Za-z0-9+/]+={0,2}$"
+                  },
+                  "format": {
+                    "anyOf": [
+                      { "type": "string", "const": "archive" },
+                      { "type": "string", "const": "binary" }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "blaze": {
+          "type": "object",
+          "required": ["origin", "repository", "version", "platforms"],
+          "properties": {
+            "origin": { "type": "string", "const": "gh-asset" },
+            "repository": {
+              "type": "string",
+              "pattern": "^github:[\\w-]+/[\\w.-]+$"
+            },
+            "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+            "tag": { "type": "string", "pattern": "^[\\w.-]+$" },
+            "platforms": {
+              "type": "object",
+              "properties": {},
+              "minProperties": 1,
+              "propertyNames": {
+                "enum": [
+                  "darwin-arm64",
+                  "darwin-x64",
+                  "linux-arm64",
+                  "linux-x64",
+                  "linux-arm64-musl",
+                  "linux-x64-musl",
+                  "win32-arm64",
+                  "win32-x64"
+                ]
+              },
+              "additionalProperties": {
+                "type": "object",
+                "required": ["asset", "binary", "integrity"],
+                "properties": {
+                  "asset": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+                  },
+                  "binary": {
+                    "type": "string",
+                    "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9_./-]+$"
+                  },
+                  "integrity": {
+                    "type": "string",
+                    "pattern": "^sha(?:256|512)-[A-Za-z0-9+/]+={0,2}$"
+                  },
+                  "format": {
+                    "anyOf": [
+                      { "type": "string", "const": "archive" },
+                      { "type": "string", "const": "binary" }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "agentshield": {
+          "type": "object",
+          "required": ["origin", "package", "version", "integrity", "binary"],
+          "properties": {
+            "origin": { "type": "string", "const": "catalog" },
+            "package": { "type": "string", "const": "ecc-agentshield" },
+            "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+            "integrity": {
+              "type": "string",
+              "pattern": "^sha(?:256|512)-[A-Za-z0-9+/]+={0,2}$"
+            },
+            "binary": { "type": "string", "const": "agentshield" }
+          },
+          "additionalProperties": false
+        },
+        "skill-scanner": {
+          "type": "object",
+          "required": ["origin", "package", "version", "platforms"],
+          "properties": {
+            "origin": { "type": "string", "const": "python" },
+            "package": { "type": "string", "const": "cisco-ai-skill-scanner" },
+            "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+            "platforms": {
+              "type": "object",
+              "properties": {},
+              "minProperties": 1,
+              "propertyNames": {
+                "enum": [
+                  "darwin-arm64",
+                  "darwin-x64",
+                  "linux-arm64",
+                  "linux-x64",
+                  "linux-arm64-musl",
+                  "linux-x64-musl",
+                  "win32-arm64",
+                  "win32-x64"
+                ]
+              },
+              "additionalProperties": {
+                "type": "object",
+                "required": ["asset", "integrity"],
+                "properties": {
+                  "asset": {
+                    "type": "string",
+                    "pattern": "^https://files\\.pythonhosted\\.org/packages/[A-Za-z0-9_./-]+\\.whl$"
+                  },
+                  "integrity": {
+                    "type": "string",
+                    "pattern": "^sha(?:256|512)-[A-Za-z0-9+/]+={0,2}$"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "skillspector": {
+          "type": "object",
+          "required": ["origin", "repository", "version", "project"],
+          "properties": {
+            "origin": { "type": "string", "const": "git" },
+            "repository": {
+              "type": "string",
+              "const": "github:NVIDIA/skillspector"
+            },
+            "version": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+            "project": {
+              "type": "string",
+              "const": ".config/security/skillspector"
+            }
+          },
+          "additionalProperties": false
+        },
+        "fframes": {
+          "type": "object",
+          "required": ["origin", "package", "version", "integrity", "project"],
+          "properties": {
+            "origin": { "type": "string", "const": "cargo-project" },
+            "package": { "type": "string", "const": "fframes" },
+            "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+            "integrity": {
+              "type": "string",
+              "pattern": "^sha(?:256|512)-[A-Za-z0-9+/]+={0,2}$"
+            },
+            "project": { "type": "string", "const": ".config/perf-video" }
+          },
+          "additionalProperties": false
+        },
+        "pytorch": {
+          "type": "object",
+          "required": ["origin", "package", "version", "python", "project"],
+          "properties": {
+            "origin": { "type": "string", "const": "python-project" },
+            "package": { "type": "string", "const": "torch" },
+            "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+            "python": { "type": "string", "const": "3.12" },
+            "project": { "type": "string", "const": ".config/model-training" }
+          },
+          "additionalProperties": false
+        },
+        "jouet": {
+          "type": "object",
+          "required": ["origin", "repository", "version", "platforms"],
+          "properties": {
+            "origin": { "type": "string", "const": "gh-asset" },
+            "repository": {
+              "type": "string",
+              "pattern": "^github:[\\w-]+/[\\w.-]+$"
+            },
+            "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+            "tag": { "type": "string", "pattern": "^[\\w.-]+$" },
+            "platforms": {
+              "type": "object",
+              "properties": {},
+              "minProperties": 1,
+              "propertyNames": {
+                "enum": [
+                  "darwin-arm64",
+                  "darwin-x64",
+                  "linux-arm64",
+                  "linux-x64",
+                  "linux-arm64-musl",
+                  "linux-x64-musl",
+                  "win32-arm64",
+                  "win32-x64"
+                ]
+              },
+              "additionalProperties": {
+                "type": "object",
+                "required": ["asset", "binary", "integrity"],
+                "properties": {
+                  "asset": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+                  },
+                  "binary": {
+                    "type": "string",
+                    "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9_./-]+$"
+                  },
+                  "integrity": {
+                    "type": "string",
+                    "pattern": "^sha(?:256|512)-[A-Za-z0-9+/]+={0,2}$"
+                  },
+                  "format": {
+                    "anyOf": [
+                      { "type": "string", "const": "archive" },
+                      { "type": "string", "const": "binary" }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "title": "Verified contributor and security tools"
+}
