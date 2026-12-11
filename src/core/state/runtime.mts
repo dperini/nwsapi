@@ -122,6 +122,13 @@ export interface RuntimeState {
   collectionStates: WeakMap<object, CollectionSnapshotState> | null | undefined
   soaLastDoc: Document | null | undefined
   soaLastState: unknown
+  soaFastVer: number
+  soaFastSel1: string | null
+  soaFastCtx1: EngineContext | null
+  soaFastNodes1: Element[] | null
+  soaFastSel2: string | null
+  soaFastCtx2: EngineContext | null
+  soaFastNodes2: Element[] | null
   collectionSnapshot: (
     nodes: ArrayLike<Element>,
     context: EngineContext,

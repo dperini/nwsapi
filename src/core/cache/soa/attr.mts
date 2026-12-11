@@ -106,9 +106,15 @@ function patchExactBitsets(
     }
   }
   if (newVal !== null) {
+    const words = bitsetWordCount(capacity)
     let newBits = byExactBits.get(newVal)
     if (newBits === undefined) {
-      newBits = new Uint32Array(bitsetWordCount(capacity))
+      newBits = new Uint32Array(words)
+      byExactBits.set(newVal, newBits)
+    } else if (newBits.length < words) {
+      const grown = new Uint32Array(words)
+      grown.set(newBits, 0)
+      newBits = grown
       byExactBits.set(newVal, newBits)
     }
     setBitsetBit(newBits, d, true)
@@ -145,7 +151,7 @@ export function patchAttrIndexEntry(
   }
 
   if (idx.valuesByDense === null) {
-    return true
+    return changed
   }
   const oldVal = idx.valuesByDense[d] ?? null
   if (oldVal !== newVal) {
@@ -178,7 +184,7 @@ export function getAttrIndex(
   const { nodes } = snap
   const len = nodes.length
   const denseArr: number[] = []
-  const presence = new Uint8Array(len)
+  const presence = new Uint8Array(Math.max(len, snap.capacity))
   const hasAttrOf = engine.hasAttrOf
   for (let d = 0; d < len; d++) {
     const el = nodes[d]!

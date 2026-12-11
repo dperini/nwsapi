@@ -352,5 +352,10 @@ export interface PublicState {
       selector: string,
       context?: EngineContext | null,
     ) => readonly Element[]
+    selectInto: (
+      selector: string,
+      out: Element[],
+      context?: EngineContext | null,
+    ) => Element[]
   }
 }

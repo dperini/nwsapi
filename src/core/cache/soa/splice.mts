@@ -28,12 +28,15 @@ import {
   shiftSpliceNew,
 } from './shift.mts'
 import {
+  patchMidBucketsInsert,
+  patchMidBucketsRemove,
   patchTailBucketsInsert,
   patchTailBucketsRemove,
 } from './tail-buckets.mts'
 import type { SoaSnapshot } from './types.mts'
 
 export const MAX_INCREMENTAL_RATIO = 0.25
+const MAX_MID_BUCKET_PATCH = 32
 
 function unlinkSiblingPointers(
   snap: SoaSnapshot,
@@ -97,7 +100,11 @@ function compactMidRemove(
   if (adjParent >= 0) {
     updateParentChildrenMeta(snap, adjParent)
   }
-  invalidateDerivedCaches(snap, true)
+  if (removed <= MAX_MID_BUCKET_PATCH) {
+    patchMidBucketsRemove(snap, d, end, oldLen)
+  } else {
+    invalidateDerivedCaches(snap, true)
+  }
 }
 
 /**
@@ -315,12 +322,34 @@ function spliceInsertSingleLeaf(
   if (!isTail) {
     shiftOverflowNodes(snap, insertPos, 1, -1, -1)
     mergeOverflowInserts(snap, classState.overflowLists)
-    invalidateDerivedCaches(snap, true)
+    patchMidBucketsInsert(snap, insertPos, 1, oldLen)
   } else {
     mergeOverflowInserts(snap, classState.overflowLists)
     patchTailBucketsInsert(snap, insertPos, 1)
   }
   return 1
+}
+
+function finalizeSubtreeBuckets(
+  snap: SoaSnapshot,
+  insertPos: number,
+  k: number,
+  oldLen: number,
+  isTail: boolean,
+  overflowLists: Map<number, number[]> | null,
+): void {
+  if (isTail) {
+    mergeOverflowInserts(snap, overflowLists)
+    patchTailBucketsInsert(snap, insertPos, k)
+    return
+  }
+  shiftOverflowNodes(snap, insertPos, k, -1, -1)
+  mergeOverflowInserts(snap, overflowLists)
+  if (k <= MAX_MID_BUCKET_PATCH) {
+    patchMidBucketsInsert(snap, insertPos, k, oldLen)
+  } else {
+    invalidateDerivedCaches(snap, true)
+  }
 }
 
 /**
@@ -402,14 +431,7 @@ export function spliceInsertElement(
     !isTail && parentIdx >= insertPos ? parentIdx + k : parentIdx
   linkInsertedNode(snap, adjParent, adjPrev, adjNext, insertPos)
 
-  if (!isTail) {
-    shiftOverflowNodes(snap, insertPos, k, -1, -1)
-    mergeOverflowInserts(snap, sub.overflowLists)
-    invalidateDerivedCaches(snap, true)
-  } else {
-    mergeOverflowInserts(snap, sub.overflowLists)
-    patchTailBucketsInsert(snap, insertPos, k)
-  }
+  finalizeSubtreeBuckets(snap, insertPos, k, oldLen, isTail, sub.overflowLists)
   return k
 }
 

@@ -14,6 +14,7 @@ import {
   LANDMARK_TAGS,
   readBoundedText,
   readElementLabel,
+  readElementLabelFromSnap,
 } from './text.mts'
 import { minimalSelectorOnSnap } from './minimal.mts'
 
@@ -131,6 +132,14 @@ interface SnapAttrPres {
   role: Uint8Array
   tab: Uint8Array
   ce: Uint8Array
+  disabled: Uint8Array
+  ariaDisabled: Uint8Array
+  href: Uint8Array
+  type: Uint8Array
+  ariaLabel: Uint8Array
+  placeholder: Uint8Array
+  title: Uint8Array
+  alt: Uint8Array
   checkHidden: boolean
 }
 
@@ -144,6 +153,14 @@ function loadSnapAttrPres(
   const roleIdx: AttrIndex = getAttrIndex(engine, snap, 'role')
   const tabIdx: AttrIndex = getAttrIndex(engine, snap, 'tabindex')
   const ceIdx: AttrIndex = getAttrIndex(engine, snap, 'contenteditable')
+  const disabledIdx: AttrIndex = getAttrIndex(engine, snap, 'disabled')
+  const ariaDisabledIdx: AttrIndex = getAttrIndex(engine, snap, 'aria-disabled')
+  const hrefIdx: AttrIndex = getAttrIndex(engine, snap, 'href')
+  const typeIdx: AttrIndex = getAttrIndex(engine, snap, 'type')
+  const ariaLabelIdx: AttrIndex = getAttrIndex(engine, snap, 'aria-label')
+  const placeholderIdx: AttrIndex = getAttrIndex(engine, snap, 'placeholder')
+  const titleIdx: AttrIndex = getAttrIndex(engine, snap, 'title')
+  const altIdx: AttrIndex = getAttrIndex(engine, snap, 'alt')
   return {
     hidden: hiddenIdx.presence,
     ariaHidden: ariaHiddenIdx.presence,
@@ -151,6 +168,14 @@ function loadSnapAttrPres(
     role: roleIdx.presence,
     tab: tabIdx.presence,
     ce: ceIdx.presence,
+    disabled: disabledIdx.presence,
+    ariaDisabled: ariaDisabledIdx.presence,
+    href: hrefIdx.presence,
+    type: typeIdx.presence,
+    ariaLabel: ariaLabelIdx.presence,
+    placeholder: placeholderIdx.presence,
+    title: titleIdx.presence,
+    alt: altIdx.presence,
     checkHidden:
       hiddenIdx.dense.length > 0 ||
       ariaHiddenIdx.dense.length > 0 ||
@@ -215,11 +240,12 @@ function distillCandidateFromSnap(
   interactiveOnly: boolean,
   maxTextLength: number,
   pres: SnapAttrPres,
+  tagNames: string[],
 ): DistilledElement | null {
   const roleAttr = pres.role[i] === 1 ? el.getAttribute('role') : null
   const role = roleAttr ? asciiLower(roleAttr) : null
-  const href = kind === 2 ? el.getAttribute('href') : null
-  const type = kind === 3 ? el.getAttribute('type') : null
+  const href = pres.href[i] === 1 ? el.getAttribute('href') : null
+  const type = pres.type[i] === 1 ? el.getAttribute('type') : null
   const interactive = checkInteractiveFlag(el, kind, role, i, pres, href, type)
   if (
     (interactiveOnly && !interactive) ||
@@ -237,17 +263,26 @@ function distillCandidateFromSnap(
       scopeEnd,
       i,
       true,
+      tagNames,
     ),
     tag,
     role,
-    label: readElementLabel(el),
+    label: readElementLabelFromSnap(
+      el,
+      i,
+      pres.ariaLabel,
+      pres.placeholder,
+      pres.title,
+      pres.alt,
+    ),
     text: readBoundedText(el, maxTextLength),
     interactive,
     disabled:
-      el.hasAttribute('disabled') ||
-      el.getAttribute('aria-disabled') === 'true',
-    href: kind === 2 ? href : el.getAttribute('href'),
-    type: kind === 3 ? type : el.getAttribute('type'),
+      pres.disabled[i] === 1 ||
+      (pres.ariaDisabled[i] === 1 &&
+        el.getAttribute('aria-disabled') === 'true'),
+    href,
+    type,
   }
 }
 
@@ -309,6 +344,7 @@ function distillFromSnap(
       interactiveOnly,
       maxTextLength,
       pres,
+      tagNames,
     )
     if (item) {
       elements[count++] = item

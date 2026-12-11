@@ -6,6 +6,14 @@ import {
   isDomHooksActive,
 } from './dom-hooks.mts'
 import {
+  drainHookRing,
+  ensureObserverConnected,
+  OBSERVER_OPTS,
+  reconnectObserverAfterHookDisable,
+} from './hook-ring.mts'
+
+export { ensureObserverConnected }
+import {
   lastPatchClassDiffHi,
   lastPatchClassDiffLo,
   lastPatchClassOverflowChanged,
@@ -100,7 +108,7 @@ function createObserver(
       applyMutations(cell, records)
     }
   })
-  observer.observe(doc, { childList: true, subtree: true, attributes: true })
+  observer.observe(doc, OBSERVER_OPTS)
   return observer
 }
 
@@ -264,12 +272,42 @@ export function syncSoaCell(
       cell.domHooksActive = isDomHooksActive(doc)
     }
     if (cell.domHooksActive) {
+      const hasWatchers = Boolean(cell.watchers && cell.watchers.length > 0)
+      if (!hasWatchers) {
+        if (cell.observerConnected) {
+          const pending = cell.current.observer.takeRecords()
+          if (pending.length > 0) {
+            applyMutations(cell, pending)
+          }
+          cell.current.observer.disconnect()
+          cell.observerConnected = false
+          cell.lastHookVersion = getDomHookVersion()
+          return
+        }
+        const ver = getDomHookVersion()
+        if (cell.lastHookVersion === ver) {
+          return
+        }
+        const prev = cell.lastHookVersion
+        cell.lastHookVersion = ver
+        drainHookRing(doc, cell, prev, ver)
+        return
+      }
+      if (!cell.observerConnected) {
+        ensureObserverConnected(doc, cell)
+      }
       const ver = getDomHookVersion()
       if (cell.lastHookVersion === ver) {
         return
       }
       cell.lastHookVersion = ver
+    } else if (!cell.observerConnected) {
+      reconnectObserverAfterHookDisable(doc, cell)
+      return
     }
+  } else if (!cell.observerConnected) {
+    reconnectObserverAfterHookDisable(doc, cell)
+    return
   }
   const records = cell.current.observer.takeRecords()
   if (records.length > 0) {
@@ -322,6 +360,7 @@ export function ensureSoaCell(
       lastHookVersion: getDomHookVersion(),
       domHooksEpoch: 0,
       domHooksActive: false,
+      observerConnected: true,
     }
     created.onExternalFlush = records => {
       applyMutations(created, records)
@@ -406,6 +445,13 @@ export function resetSoaState(engine: EngineState, doc: Document): void {
   }
   engine.soaLastDoc = null
   engine.soaLastState = undefined
+  engine.soaFastVer = -1
+  engine.soaFastSel1 = null
+  engine.soaFastCtx1 = null
+  engine.soaFastNodes1 = null
+  engine.soaFastSel2 = null
+  engine.soaFastCtx2 = null
+  engine.soaFastNodes2 = null
 }
 
 /**

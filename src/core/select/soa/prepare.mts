@@ -21,6 +21,7 @@ import {
 import { getEligiblePlan, resolveActiveArms } from './plan.mts'
 import type { Arm, ParsedStep, ResolvedStep, SoaPlan } from './plan.mts'
 import type { PreparedMode, PreparedSoa } from './select.mts'
+import { buildExactMode, computeCombScope } from './delta.mts'
 
 const ANCESTOR_SPAN_LIMIT = 128
 
@@ -191,11 +192,11 @@ function findBestAncestorSpans(
 function stripSatisfiedExactAttr(
   arm: Arm<ResolvedStep>,
   bucket: Int32Array,
-): void {
+): boolean {
   const lastStep = arm.steps[arm.steps.length - 1]!
   const preds = lastStep.attrPreds
   if (!preds || preds.length === 0) {
-    return
+    return false
   }
   for (let i = 0, len = preds.length; i < len; i++) {
     const p = preds[i]!
@@ -207,10 +208,11 @@ function stripSatisfiedExactAttr(
         } else {
           lastStep.attrPreds = preds.filter((_, idx) => idx !== i)
         }
-        return
+        return true
       }
     }
   }
+  return false
 }
 
 function pushClassBitsets(
@@ -325,6 +327,9 @@ function ensureArmBloom(snap: SoaSnapshot, arm: Arm<ResolvedStep>): void {
   }
 }
 
+let lastModeStrippedExact = false
+let lastModePrunedArm = false
+
 function finalizeBucketMode(
   engine: EngineState,
   snap: SoaSnapshot,
@@ -333,7 +338,7 @@ function finalizeBucketMode(
   bucket: Int32Array,
   single: boolean,
 ): PreparedMode {
-  stripSatisfiedExactAttr(arm, bucket)
+  lastModeStrippedExact = stripSatisfiedExactAttr(arm, bucket)
   const spans = findBestAncestorSpans(engine, snap, arm, bucket)
   ensureArmBloom(snap, arm)
   if (spans !== null) {
@@ -375,7 +380,7 @@ function buildSingleArmMode(
     return { kind: 'dense', arm }
   }
   if (single && isExactBucketStep(lastStep)) {
-    return { kind: 'exact', bucket, pureIdSingle: lastStep.idId > 0 }
+    return buildExactMode(lastStep, bucket)
   }
   if (single && bucket.length >= 64) {
     const bitsetMode = tryBuildBitsetMode(engine, snap, lastStep)
@@ -395,6 +400,7 @@ function buildMultiArmMode(
   for (let i = 0, len = arms.length; i < len; i++) {
     const a = arms[i]!
     if (a.steps.length > 1 && hasEmptyNonRightmostStep(engine, snap, a)) {
+      lastModePrunedArm = true
       continue
     }
     liveArms[liveArms.length] = a
@@ -434,12 +440,18 @@ export function buildPreparedSoa(
   }
   const deps = computePlanDeps(plan, snap)
   const arms = resolveActiveArms(engine, plan, snap)
+  lastModeStrippedExact = false
+  lastModePrunedArm = arms.length < plan.arms.length
   const mode: PreparedMode =
     arms.length === 0
       ? { kind: 'empty' }
       : arms.length === 1
         ? buildSingleArmMode(engine, snap, arms[0]!)
         : buildMultiArmMode(engine, snap, arms)
+  const combScope = computeCombScope(
+    mode,
+    lastModeStrippedExact || lastModePrunedArm,
+  )
   return {
     mode,
     formFlags,
@@ -460,5 +472,8 @@ export function buildPreparedSoa(
     depId: deps.depId,
     depForm: deps.depForm,
     depAttrs: deps.depAttrs,
+    combScope,
+    dirtyLo: 0,
+    dirtyHi: 0,
   }
 }

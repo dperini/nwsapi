@@ -39,6 +39,7 @@ import {
   countQuery,
   forEachQuery,
   runBatchQuery,
+  selectIntoQuery,
   selectReadonlyQuery,
 } from '../select/batch.mts'
 import type { BatchQuery } from '../select/batch.mts'
@@ -74,7 +75,12 @@ export function initializeApi(engine: EngineState) {
   engine.firstMatch = firstMatch.bind(null, engine) as EngineState['firstMatch']
   engine.firstRoots = null
   engine.firstClass = firstClass.bind(null, engine) as EngineState['firstClass']
-  engine.first = first.bind(null, engine) as EngineState['first']
+  engine.first = function (selectors, context, callback) {
+    if (selectors === undefined && arguments.length === 0) {
+      engine.emit(engine.qsNotArgs, TypeError)
+    }
+    return first(engine, selectors, context, callback)
+  } as EngineState['first']
   engine.firstCompiled = firstCompiled.bind(
     null,
     engine,
@@ -111,7 +117,12 @@ export function initializeApi(engine: EngineState) {
   ) as EngineState['parseSiblingChain']
   engine.descentDeclined = engine.createCache()
   engine.siblingDeclined = engine.createCache()
-  engine.select = select.bind(null, engine) as EngineState['select']
+  engine.select = function (selectors, context, callback) {
+    if (selectors === undefined && arguments.length === 0) {
+      engine.emit(engine.qsNotArgs, TypeError)
+    }
+    return select(engine, selectors, context, callback)
+  } as EngineState['select']
   engine.optimize = optimize.bind(null, engine) as EngineState['optimize']
   engine.collect = collect.bind(null, engine) as EngineState['collect']
   engine.hoverWanted = false
@@ -436,6 +447,14 @@ export function initializeApi(engine: EngineState) {
       context?: EngineContext | null,
     ) {
       return selectReadonlyQuery(engine, selector, context)
+    },
+
+    selectInto: function (
+      selector: string,
+      out: Element[],
+      context?: EngineContext | null,
+    ) {
+      return selectIntoQuery(engine, selector, out, context)
     },
   }
 }

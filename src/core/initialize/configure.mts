@@ -26,6 +26,13 @@ export function configure(
     const changed = applyOption(engine, key, option[key])
     clear = clear || changed
   }
+  engine.soaFastVer = -1
+  engine.soaFastSel1 = null
+  engine.soaFastCtx1 = null
+  engine.soaFastNodes1 = null
+  engine.soaFastSel2 = null
+  engine.soaFastCtx2 = null
+  engine.soaFastNodes2 = null
   // clear lambda cache
   if (clear) {
     engine.childPlans.clear()

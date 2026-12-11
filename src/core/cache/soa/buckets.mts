@@ -422,26 +422,27 @@ export function flushSiblings(
 }
 
 /**
- * Recomputes `prevSiblingIdx`, `childIndex`, and `childCount` for `parentIdx`.
+ * Recomputes `prevSiblingIdx`, `childIndex`, and `childCount` for `parentIdx`
+ * in two zero-allocation linked-list passes.
  */
 export function updateParentChildrenMeta(
   snap: SoaSnapshot,
   parentIdx: number,
 ): void {
-  const children: number[] = []
+  const { prevSiblingIdx, nextSiblingIdx, childIndex, childCount } = snap
   let child = snap.firstChildIdx[parentIdx]!
   let prev = -1
+  let count = 0
   while (child >= 0) {
-    snap.prevSiblingIdx[child] = prev
-    children[children.length] = child
+    prevSiblingIdx[child] = prev
+    childIndex[child] = ++count
     prev = child
-    child = snap.nextSiblingIdx[child]!
+    child = nextSiblingIdx[child]!
   }
-  const count = children.length
-  for (let i = 0; i < count; i++) {
-    const idx = children[i]!
-    snap.childIndex[idx] = i + 1
-    snap.childCount[idx] = count
+  child = snap.firstChildIdx[parentIdx]!
+  while (child >= 0) {
+    childCount[child] = count
+    child = nextSiblingIdx[child]!
   }
 }
 

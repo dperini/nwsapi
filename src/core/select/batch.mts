@@ -16,6 +16,11 @@ export interface BatchQuery {
     selector: string,
     context?: EngineContext | null,
   ) => readonly Element[]
+  selectInto: (
+    selector: string,
+    out: Element[],
+    context?: EngineContext | null,
+  ) => Element[]
   first: (selector: string, context?: EngineContext | null) => Element | null
   count: (selector: string, context?: EngineContext | null) => number
   forEach: (
@@ -50,6 +55,33 @@ export function selectReadonlyQuery(
   }
   const res = engine.select(selector, scope)
   return Array.isArray(res) ? res : Array.from(res)
+}
+
+export function copyIntoBuffer(
+  src: readonly Element[],
+  out: Element[],
+): Element[] {
+  const len = src.length
+  for (let i = 0; i < len; i++) {
+    out[i] = src[i]!
+  }
+  if (out.length !== len) {
+    out.length = len
+  }
+  return out
+}
+
+/**
+ * Populates a caller-owned `out` array with matching elements in document
+ * order without allocating a new result array, returning `out`.
+ */
+export function selectIntoQuery(
+  engine: EngineState,
+  selector: string,
+  out: Element[],
+  context?: EngineContext | null,
+): Element[] {
+  return copyIntoBuffer(selectReadonlyQuery(engine, selector, context), out)
 }
 
 /**
@@ -156,14 +188,7 @@ function createBatchQuery(
       return hitList1
     }
     if (hitSel2 === selector && hitScope2 === scope && hitList2 !== null) {
-      const list = hitList2
-      hitSel2 = hitSel1
-      hitScope2 = hitScope1
-      hitList2 = hitList1
-      hitSel1 = selector
-      hitScope1 = scope
-      hitList1 = list
-      return list
+      return hitList2
     }
     if (resolveScopeFlags(scope)) {
       const hit = scanSoaOnSnap(
@@ -190,6 +215,13 @@ function createBatchQuery(
       return len === 0 ? [] : len === 1 ? [list[0]!] : list.slice()
     },
     selectReadonly: runReadonly,
+    selectInto(
+      selector: string,
+      out: Element[],
+      context?: EngineContext | null,
+    ): Element[] {
+      return copyIntoBuffer(runReadonly(selector, context), out)
+    },
     first(selector: string, context?: EngineContext | null): Element | null {
       const scope = context || defaultScope
       if (hitSel1 === selector && hitScope1 === scope && hitList1 !== null) {

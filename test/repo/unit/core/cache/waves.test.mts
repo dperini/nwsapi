@@ -228,3 +228,198 @@ test('Waves 4-6 regressions: empty id attr eviction, watch reorder/escaped class
   assert.equal(nw.select('#wrap span', doc).length, 0)
   nw.configure({ DOM_HOOKS: false })
 })
+
+test('Waves 7-8: mid-tree attrIndex preservation, subtree delta-patching, selectInto, and presence-guarded distill', () => {
+  const dom = new JSDOM(makeHtml(80))
+  const doc = dom.window.document
+  const nw = factory(dom.window)
+  const grid = doc.getElementById('grid')!
+
+  // Warm SoA snapshot (> 32 nodes -> delta-patching enabled)
+  assert.equal(nw.select('article.card', doc).length, 80)
+  assert.equal(nw.select('article.card', doc).length, 80)
+
+  // Warm cached plans for 1-step exact, bitset, exact-attr, presence-attr, descendant, multi-arm
+  const roFeatBefore = nw.selectReadonly('.featured', doc)
+  assert.equal(roFeatBefore.length, 27)
+  assert.equal(nw.select('article.card.featured', doc).length, 27)
+  assert.equal(nw.select('[data-status]', doc).length, 80)
+  assert.equal(nw.select('[data-status="open"]', doc).length, 40)
+  assert.equal(nw.select('article.featured button.btn-primary', doc).length, 27)
+  assert.equal(nw.select('article.featured, footer span', doc).length, 28)
+
+  // Subtree-range delta-patching on class toggle: selectReadonly reference stays immutable
+  const a1 = doc.getElementById('a1')!
+  a1.classList.add('featured')
+  const roFeatAfter = nw.selectReadonly('.featured', doc)
+  assert.equal(roFeatBefore.length, 27)
+  assert.equal(roFeatAfter.length, 28)
+  assert.notEqual(roFeatBefore, roFeatAfter)
+  assert.equal(nw.select('article.card.featured', doc).length, 28)
+  assert.equal(nw.select('article.featured button.btn-primary', doc).length, 28)
+  assert.equal(nw.select('article.featured, footer span', doc).length, 29)
+  a1.classList.remove('featured')
+  assert.equal(nw.select('.featured', doc).length, 27)
+  assert.equal(nw.select('article.featured button.btn-primary', doc).length, 27)
+
+  // Presence-only [data-status] stays valid when existing attribute value changes
+  a1.setAttribute('data-status', 'open')
+  assert.equal(nw.count('[data-status]', doc), 80)
+  assert.equal(nw.count('[data-status="open"]', doc), 41)
+  a1.removeAttribute('data-status')
+  assert.equal(nw.count('[data-status]', doc), 79)
+  assert.equal(nw.count('[data-status="open"]', doc), 40)
+  a1.setAttribute('data-status', 'closed')
+  assert.equal(nw.count('[data-status]', doc), 80)
+  assert.equal(nw.count('[data-status="open"]', doc), 40)
+
+  // Mid-tree + tail splice preservation of attrIndex & splice-log cancellation (20 cycles)
+  for (let i = 0; i < 20; i++) {
+    const mid = doc.createElement('article')
+    mid.id = `w7-mid-${i}`
+    mid.className = 'card featured'
+    mid.setAttribute('data-status', 'open')
+    grid.insertBefore(mid, doc.getElementById('a10')!)
+    assert.equal(nw.count('[data-status="open"]', doc), 41)
+    assert.equal(nw.count('article.featured', doc), 28)
+    mid.remove()
+    assert.equal(nw.count('[data-status="open"]', doc), 40)
+    assert.equal(nw.count('article.featured', doc), 27)
+  }
+
+  // selectInto() reuses caller buffer on both Dom and BatchQuery
+  const buf: Element[] = []
+  const ret1 = nw.selectInto('article.featured', buf, doc)
+  assert.equal(ret1, buf)
+  assert.equal(buf.length, 27)
+  assert.equal(buf[0]!.id, 'a0')
+  const ret2 = nw.selectInto('#a5', buf, doc)
+  assert.equal(ret2, buf)
+  assert.equal(buf.length, 1)
+  assert.equal(buf[0]!.id, 'a5')
+  nw.selectInto('.does-not-exist', buf, doc)
+  assert.equal(buf.length, 0)
+  nw.batch(doc, q => {
+    const ret3 = q.selectInto(
+      'button.btn-primary',
+      buf,
+      doc.getElementById('a0')!,
+    )
+    assert.equal(ret3, buf)
+    assert.equal(buf.length, 1)
+    assert.equal(buf[0]!.id, 'b0')
+  })
+
+  // distill() text run-slicing + truncation + presence-guarded attributes
+  const b0 = doc.getElementById('b0')!
+  b0.textContent = '   Alpha   \n\t  Beta   Gamma   Delta   '
+  b0.setAttribute('aria-label', 'Primary Action')
+  b0.setAttribute('disabled', '')
+  const dRes = nw.distill(doc, {
+    interactiveOnly: true,
+    maxElements: 5,
+    maxTextLength: 14,
+  })
+  assert.equal(dRes.elements[0]!.label, 'Primary Action')
+  assert.equal(dRes.elements[0]!.disabled, true)
+  assert.equal(dRes.elements[0]!.text, 'Alpha Beta Ga…')
+})
+
+test('Wave 9: MO-free DOM_HOOKS ring buffer, cached classList fallback, moves, detached nodes, overflow, and watch reconnect', () => {
+  const dom = new JSDOM(makeHtml(60))
+  const doc = dom.window.document
+  const nw = factory(dom.window)
+  const grid = doc.getElementById('grid')!
+  const a0 = doc.getElementById('a0')!
+  const a1 = doc.getElementById('a1')!
+
+  // Capture a classList reference BEFORE enabling DOM_HOOKS to test fallback soundness
+  const preCachedList = a0.classList
+
+  nw.configure({ DOM_HOOKS: true })
+  // Warm snapshot + 2-slot fast hook cache
+  assert.equal(nw.count('article.featured', doc), 20)
+  assert.equal(nw.count('article.featured', doc), 20)
+  assert.equal(nw.select('article.featured', doc).length, 20)
+  assert.equal(nw.select('[data-status="open"]', doc).length, 30)
+  // Alternating 2-selector hits
+  assert.equal(nw.count('article.featured', doc), 20)
+  assert.equal(nw.count('[data-status="open"]', doc), 30)
+
+  // Specialized classList.toggle/add/remove/replace + setAttribute/removeAttribute/toggleAttribute
+  a1.classList.toggle('featured')
+  assert.equal(nw.count('article.featured', doc), 21)
+  a1.classList.toggle('featured', false)
+  assert.equal(nw.count('article.featured', doc), 20)
+  a1.classList.add('featured')
+  assert.equal(nw.count('article.featured', doc), 21)
+  a1.classList.replace('featured', 'other')
+  assert.equal(nw.count('article.featured', doc), 20)
+
+  // Pre-cached classList still updates accurately via rebuild barrier
+  preCachedList.remove('featured')
+  assert.equal(nw.count('article.featured', doc), 19)
+  preCachedList.add('featured')
+  assert.equal(nw.count('article.featured', doc), 20)
+
+  // toggleAttribute (1-arg and 2-arg) + setAttribute + removeAttribute
+  a1.toggleAttribute('data-flag')
+  assert.equal(nw.count('[data-flag]', doc), 1)
+  a1.toggleAttribute('data-flag', false)
+  assert.equal(nw.count('[data-flag]', doc), 0)
+  a1.setAttribute('data-status', 'open')
+  assert.equal(nw.count('[data-status="open"]', doc), 31)
+  a1.removeAttribute('data-status')
+  assert.equal(nw.count('[data-status="open"]', doc), 30)
+  a1.setAttribute('data-status', 'closed')
+
+  // Detached element mutations must NOT corrupt live queries
+  const detached = doc.createElement('article')
+  detached.className = 'card featured'
+  detached.setAttribute('data-status', 'open')
+  detached.innerHTML = '<span>detached</span>'
+  assert.equal(nw.count('article.featured', doc), 20)
+  assert.equal(nw.count('[data-status="open"]', doc), 30)
+
+  // Appending detached, moving within same parent, and removing
+  grid.appendChild(detached)
+  assert.equal(nw.count('article.featured', doc), 21)
+  assert.equal(nw.count('[data-status="open"]', doc), 31)
+  // Reorder existing node to front of same parent
+  grid.insertBefore(detached, a0)
+  assert.equal(nw.first('article.featured', doc), detached)
+  detached.remove()
+  assert.equal(nw.count('article.featured', doc), 20)
+  assert.equal(nw.first('article.featured', doc), a0)
+
+  // Ring buffer overflow (> 256 mutations before query) must still converge accurately
+  for (let i = 0; i < 270; i++) {
+    a1.setAttribute('data-seq', String(i))
+  }
+  assert.equal(nw.select('[data-seq="269"]', doc).length, 1)
+  assert.equal(nw.select('[data-seq="0"]', doc).length, 0)
+
+  // Attaching watch() while DOM_HOOKS is active reconnects MutationObserver cleanly
+  const watchedCounts: number[] = []
+  const handle = nw.watch(
+    'article.featured',
+    change => {
+      watchedCounts.push(change.matches.length)
+    },
+    doc,
+  )
+  a1.classList.add('featured')
+  handle.flush()
+  assert.deepEqual(watchedCounts, [21])
+  a1.classList.remove('featured')
+  handle.flush()
+  assert.deepEqual(watchedCounts, [21, 20])
+  handle.disconnect()
+
+  // Turning DOM_HOOKS off reconnects MO cleanly and reflects subsequent mutations
+  nw.configure({ DOM_HOOKS: false })
+  a1.classList.add('featured')
+  assert.equal(nw.count('article.featured', doc), 21)
+  a1.classList.remove('featured')
+  assert.equal(nw.count('article.featured', doc), 20)
+})

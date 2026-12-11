@@ -11,6 +11,8 @@ export const descriptions: Record<string, string> = {
     'Returns matching descendants. Results are arrays by default. `NODE_LIST` can enable static NodeList results.',
   selectReadonly:
     'Returns a zero-copy readonly view of matching descendants without copying the cached array.',
+  selectInto:
+    'Writes matching descendants into a caller-supplied array without allocating a new result array.',
   count: 'Counts matching descendants without allocating a result array.',
   forEach:
     'Iterates matching descendants in document order without allocating a result array.',

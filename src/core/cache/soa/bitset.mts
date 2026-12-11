@@ -39,24 +39,6 @@ export function setBitsetBit(
 }
 
 /**
- * Builds a dense bitset of size `bitsetWordCount(capacity)` from a sorted
- * `Int32Array` posting list.
- */
-export function buildBitsetFromBucket(
-  bucket: Int32Array | undefined,
-  capacity: number,
-): Uint32Array {
-  const bits = new Uint32Array(bitsetWordCount(capacity))
-  if (bucket) {
-    for (let i = 0, len = bucket.length; i < len; i++) {
-      const d = bucket[i]!
-      bits[d >>> 5] = (bits[d >>> 5]! | (1 << (d & 31))) >>> 0
-    }
-  }
-  return bits
-}
-
-/**
  * Returns (lazily building) the dense bitset-of-32 for `tagId`.
  */
 export function getTagBitset(

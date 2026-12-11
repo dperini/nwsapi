@@ -55,20 +55,28 @@ function pushChildrenReversed(stack: Node[], node: Node): void {
   }
 }
 
+function isTextSpace(c: number): boolean {
+  return c === 32 || c === 9 || c === 10 || c === 12 || c === 13
+}
+
 function appendCollapsedText(
   state: { out: string; pendingSpace: boolean },
   raw: string,
   targetLen: number,
 ): void {
-  for (let i = 0, len = raw.length; i < len; i++) {
+  const len = raw.length
+  let i = 0
+  while (i < len) {
     if (state.out.length >= targetLen) {
       return
     }
-    const c = raw.charCodeAt(i)
-    if (c === 32 || c === 9 || c === 10 || c === 12 || c === 13) {
+    if (isTextSpace(raw.charCodeAt(i))) {
       if (state.out.length > 0) {
         state.pendingSpace = true
       }
+      do {
+        i++
+      } while (i < len && isTextSpace(raw.charCodeAt(i)))
       continue
     }
     if (state.pendingSpace) {
@@ -78,7 +86,14 @@ function appendCollapsedText(
         return
       }
     }
-    state.out += raw.charAt(i)
+    const runStart = i
+    const remaining = targetLen - state.out.length
+    const maxEnd = runStart + remaining < len ? runStart + remaining : len
+    i++
+    while (i < maxEnd && !isTextSpace(raw.charCodeAt(i))) {
+      i++
+    }
+    state.out += runStart === 0 && i === len ? raw : raw.slice(runStart, i)
   }
 }
 
@@ -112,6 +127,45 @@ export function readBoundedText(el: Element, maxLen: number): string {
 export function readElementLabel(el: Element): string | null {
   for (let i = 0, len = LABEL_ATTRS.length; i < len; i++) {
     const val = el.getAttribute(LABEL_ATTRS[i]!)
+    if (val) {
+      return val
+    }
+  }
+  return null
+}
+
+/**
+ * Presence-guarded label reader using cached SoA attribute presence arrays to
+ * avoid DOM `getAttribute` calls when no label attribute is present.
+ */
+export function readElementLabelFromSnap(
+  el: Element,
+  denseIdx: number,
+  ariaLabel: Uint8Array,
+  placeholder: Uint8Array,
+  title: Uint8Array,
+  alt: Uint8Array,
+): string | null {
+  if (ariaLabel[denseIdx] === 1) {
+    const val = el.getAttribute('aria-label')
+    if (val) {
+      return val
+    }
+  }
+  if (placeholder[denseIdx] === 1) {
+    const val = el.getAttribute('placeholder')
+    if (val) {
+      return val
+    }
+  }
+  if (title[denseIdx] === 1) {
+    const val = el.getAttribute('title')
+    if (val) {
+      return val
+    }
+  }
+  if (alt[denseIdx] === 1) {
+    const val = el.getAttribute('alt')
     if (val) {
       return val
     }

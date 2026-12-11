@@ -27,6 +27,7 @@ const methodNames = [
   'match',
   'select',
   'selectReadonly',
+  'selectInto',
   'count',
   'forEach',
   'batch',

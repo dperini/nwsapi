@@ -158,6 +158,11 @@ export interface NwsapiEngine {
     selector: string,
     context?: NwsapiContext | null,
   ): readonly Element[]
+  selectInto(
+    selector: string,
+    out: Element[],
+    context?: NwsapiContext | null,
+  ): Element[]
 }
 declare global {
   const NW: { Dom: NwsapiEngine }

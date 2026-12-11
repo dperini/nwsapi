@@ -12,6 +12,40 @@ interface EvictablePlan {
   depId?: boolean
   depForm?: boolean
   depAttrs?: string[] | null
+  combScope?: 0 | 1 | 2
+  dirtyLo?: number
+  dirtyHi?: number
+}
+
+const MAX_DELTA_RANGE = 64
+const MIN_DELTA_SNAP_NODES = 32
+
+function markPlanDirtyOrEvict(
+  snap: SoaSnapshot,
+  p: EvictablePlan,
+  mutatedDense: number,
+): boolean {
+  const scope = p.combScope
+  if (
+    snap.nodes.length < MIN_DELTA_SNAP_NODES ||
+    scope === undefined ||
+    scope === 2
+  ) {
+    return true
+  }
+  const lo = mutatedDense
+  const hi = scope === 0 ? mutatedDense + 1 : snap.subtreeEnd[mutatedDense]!
+  const prevLo = p.dirtyLo ?? 0
+  const prevHi = p.dirtyHi ?? 0
+  const nextLo = prevHi > prevLo && prevLo < lo ? prevLo : lo
+  const nextHi = prevHi > prevLo && prevHi > hi ? prevHi : hi
+  const span = nextHi - nextLo
+  if (span <= 0 || span > MAX_DELTA_RANGE || span > snap.nodes.length >>> 1) {
+    return true
+  }
+  p.dirtyLo = nextLo
+  p.dirtyHi = nextHi
+  return false
 }
 
 function planByteCost(plan: unknown): number {
@@ -65,6 +99,7 @@ function evictPlansByPredicate(
   plans: Map<string, unknown> | null,
   isElem: boolean,
   shouldEvict: (val: unknown, key: string) => boolean,
+  mutatedDense = -1,
 ): void {
   if (!plans || plans.size === 0) {
     return
@@ -72,6 +107,15 @@ function evictPlansByPredicate(
   let keysToDelete: string[] | null = null
   plans.forEach((val, key) => {
     if (shouldEvict(val, key)) {
+      if (
+        !isElem &&
+        mutatedDense >= 0 &&
+        val &&
+        typeof val === 'object' &&
+        !markPlanDirtyOrEvict(snap, val as EvictablePlan, mutatedDense)
+      ) {
+        return
+      }
       if (keysToDelete === null) {
         keysToDelete = [key]
       } else {
@@ -172,8 +216,9 @@ export function clearPlanCaches(snap: SoaSnapshot): void {
 }
 
 /**
- * Selectively evicts cached plans whose class dependency bitmasks intersect
- * `(diffLo, diffHi)` or overflow/new-class flags.
+ * Selectively evicts (or marks dirty for subtree delta-patching) cached plans
+ * whose class dependency bitmasks intersect `(diffLo, diffHi)` or
+ * overflow/new-class flags.
  */
 export function evictPlansForClassDiff(
   snap: SoaSnapshot,
@@ -181,24 +226,29 @@ export function evictPlansForClassDiff(
   diffHi: number,
   overflowChanged: boolean,
   newClassInterned: boolean,
+  mutatedDense = -1,
 ): void {
   const pred = (val: unknown): boolean =>
     planDependsOnClass(val, diffLo, diffHi, overflowChanged, newClassInterned)
-  evictPlansByPredicate(snap, snap.resolvedPlans, false, pred)
-  evictPlansByPredicate(snap, snap.elemPlans, true, pred)
+  const deltaDense = overflowChanged || newClassInterned ? -1 : mutatedDense
+  evictPlansByPredicate(snap, snap.resolvedPlans, false, pred, deltaDense)
+  evictPlansByPredicate(snap, snap.elemPlans, true, pred, -1)
 }
 
 /**
- * Selectively evicts cached `resolvedPlans`/`elemPlans` entries that depend on
- * `attrLower` (or form state when `affectsForm` is true).
+ * Selectively evicts (or marks dirty for subtree delta-patching) cached
+ * `resolvedPlans`/`elemPlans` entries that depend on `attrLower` (or form
+ * state when `affectsForm` is true).
  */
 export function selectivelyClearPlansForAttr(
   snap: SoaSnapshot,
   attrLower: string,
   affectsForm: boolean,
+  mutatedDense = -1,
 ): void {
   const pred = (val: unknown, key: string): boolean =>
     planDependsOnAttr(val, key, attrLower, affectsForm)
-  evictPlansByPredicate(snap, snap.resolvedPlans, false, pred)
-  evictPlansByPredicate(snap, snap.elemPlans, true, pred)
+  const deltaDense = affectsForm || attrLower === 'id' ? -1 : mutatedDense
+  evictPlansByPredicate(snap, snap.resolvedPlans, false, pred, deltaDense)
+  evictPlansByPredicate(snap, snap.elemPlans, true, pred, -1)
 }

@@ -216,10 +216,11 @@ export function patchClassWithOverflow(
       diffHi,
       overflowChanged,
       newClassInterned,
+      d,
     )
     recomputeSubtreeBlooms(snap, d)
   } else if (hasAttrClassPlan(snap)) {
-    evictPlansForClassDiff(snap, 0, 0, false, false)
+    evictPlansForClassDiff(snap, 0, 0, false, false, d)
   }
   snap.classGen++
   snap.generation++
@@ -290,10 +291,12 @@ export function patchAttr(
   }
   const affectsForm = FORM_ATTR_SET.has(lower)
   let changed = true
+  let mutatedDense = -1
   if (hasAttrIdx) {
     const d = getNodeDense(snap, el)
     if (d !== undefined) {
       changed = patchAttrIndexEntry(snap, lower, d, el)
+      mutatedDense = d
     } else {
       snap.attrIndex!.delete(lower)
     }
@@ -304,7 +307,7 @@ export function patchAttr(
       snap.formEditableReady = false
       clearPlanCaches(snap)
     } else {
-      selectivelyClearPlansForAttr(snap, lower, false)
+      selectivelyClearPlansForAttr(snap, lower, false, mutatedDense)
     }
   }
   snap.attrGens.set(lower, (snap.attrGens.get(lower) ?? 0) + 1)

@@ -1,7 +1,141 @@
+import {
+  patchAttrIndexMidSplice,
+  patchAttrIndexTailInsert,
+  patchAttrIndexTailRemove,
+} from './patch-attr.mts'
 import { bitsetWordCount, setBitsetBit } from './bitset.mts'
 import { MAX_CLASS_BITS, OVERFLOW_CLASS_FLAG } from './buckets.mts'
 import { clearPlanCaches } from './evict.mts'
 import type { SoaSnapshot } from './types.mts'
+
+function lowerBoundInt32(arr: Int32Array, target: number): number {
+  let lo = 0
+  let hi = arr.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (arr[mid]! < target) {
+      lo = mid + 1
+    } else {
+      hi = mid
+    }
+  }
+  return lo
+}
+
+function insertDenseSortedInBucket(
+  buckets: Array<Int32Array | undefined>,
+  id: number,
+  d: number,
+): void {
+  const existing = buckets[id]
+  if (existing === undefined) {
+    const backing = new Int32Array(8)
+    backing[0] = d
+    buckets[id] = backing.subarray(0, 1)
+    return
+  }
+  const len = existing.length
+  const pos = lowerBoundInt32(existing, d)
+  const totalSlots = existing.buffer.byteLength >>> 2
+  const offsetSlots = existing.byteOffset >>> 2
+  if (offsetSlots + len < totalSlots) {
+    const full = new Int32Array(existing.buffer, existing.byteOffset, len + 1)
+    if (pos < len) {
+      full.copyWithin(pos + 1, pos, len)
+    }
+    full[pos] = d
+    buckets[id] = full
+    return
+  }
+  const nextCap = Math.max(len + 8, len * 2)
+  const backing = new Int32Array(nextCap)
+  if (pos > 0) {
+    backing.set(existing.subarray(0, pos), 0)
+  }
+  backing[pos] = d
+  if (pos < len) {
+    backing.set(existing.subarray(pos), pos + 1)
+  }
+  buckets[id] = backing.subarray(0, len + 1)
+}
+
+function shiftBucketsMidInsert(
+  buckets: Array<Int32Array | undefined> | null,
+  insertPos: number,
+  k: number,
+): void {
+  if (buckets === null) {
+    return
+  }
+  for (let id = 0, len = buckets.length; id < len; id++) {
+    const b = buckets[id]
+    if (b === undefined || b.length === 0) {
+      continue
+    }
+    const lo = lowerBoundInt32(b, insertPos)
+    for (let i = lo, bLen = b.length; i < bLen; i++) {
+      b[i] = b[i]! + k
+    }
+  }
+}
+
+function shiftBucketsMidRemove(
+  buckets: Array<Int32Array | undefined> | null,
+  remStart: number,
+  remEnd: number,
+): void {
+  if (buckets === null) {
+    return
+  }
+  const removed = remEnd - remStart
+  for (let id = 0, len = buckets.length; id < len; id++) {
+    const b = buckets[id]
+    if (b === undefined || b.length === 0) {
+      continue
+    }
+    const lo = lowerBoundInt32(b, remStart)
+    const bLen = b.length
+    if (lo >= bLen) {
+      continue
+    }
+    let write = lo
+    for (let i = lo; i < bLen; i++) {
+      const v = b[i]!
+      if (v >= remEnd) {
+        b[write++] = v - removed
+      }
+    }
+    if (write !== bLen) {
+      buckets[id] = b.subarray(0, write)
+    }
+  }
+}
+
+function patchClassBitsMidInsert(
+  snap: SoaSnapshot,
+  d: number,
+  bitsLo: number,
+  bitsHi: number,
+): void {
+  let lo = bitsLo
+  while (lo !== 0) {
+    const lsb = lo & -lo
+    const bit = 31 - Math.clz32(lsb)
+    if (snap.classBuckets[bit] !== undefined) {
+      insertDenseSortedInBucket(snap.classBuckets, bit, d)
+    }
+    lo ^= lsb
+  }
+  let hi = bitsHi & ~OVERFLOW_CLASS_FLAG
+  while (hi !== 0) {
+    const lsb = hi & -hi
+    const bit = MAX_CLASS_BITS + (31 - Math.clz32(lsb))
+    if (snap.classBuckets[bit] !== undefined) {
+      insertDenseSortedInBucket(snap.classBuckets, bit, d)
+    }
+    hi ^= lsb
+  }
+}
 
 function appendDenseToBucket(
   buckets: Array<Int32Array | undefined>,
@@ -174,7 +308,7 @@ export function patchTailBucketsInsert(
     patchClassBitsTailInsert(snap, d, classBits[d]!, classBitsHi[d]!)
   }
   snap.overflowMembership = null
-  snap.attrIndex = null
+  patchAttrIndexTailInsert(snap, startIdx, k)
   snap.formFlags = null
   snap.formEditableReady = false
   clearPlanCaches(snap)
@@ -221,7 +355,70 @@ export function patchTailBucketsRemove(
     )
   }
   snap.overflowMembership = null
-  snap.attrIndex = null
+  patchAttrIndexTailRemove(snap, removeStart, removeEnd)
+  snap.formFlags = null
+  snap.formEditableReady = false
+  clearPlanCaches(snap)
+}
+
+/**
+ * Incrementally shifts & updates materialized posting-list buckets and
+ * `attrIndex` in place for a small mid-tree insert of `[insertPos, insertPos +
+ * k)`.
+ */
+export function patchMidBucketsInsert(
+  snap: SoaSnapshot,
+  insertPos: number,
+  k: number,
+  oldLen: number,
+): void {
+  const { tagBuckets, idBuckets, classBuckets, tagId, idId } = snap
+  const { classBits, classBitsHi } = snap
+  shiftBucketsMidInsert(tagBuckets, insertPos, k)
+  shiftBucketsMidInsert(idBuckets, insertPos, k)
+  shiftBucketsMidInsert(classBuckets, insertPos, k)
+  const end = insertPos + k
+  for (let d = insertPos; d < end; d++) {
+    const tid = tagId[d]!
+    if (tagBuckets !== null && tid > 0) {
+      insertDenseSortedInBucket(tagBuckets, tid, d)
+    }
+    const iid = idId[d]!
+    if (idBuckets !== null && iid > 0) {
+      insertDenseSortedInBucket(idBuckets, iid, d)
+    }
+    patchClassBitsMidInsert(snap, d, classBits[d]!, classBitsHi[d]!)
+  }
+  snap.tagBitsets = null
+  for (let i = 0, len = snap.classBitsets.length; i < len; i++) {
+    snap.classBitsets[i] = undefined
+  }
+  snap.overflowMembership = null
+  patchAttrIndexMidSplice(snap, insertPos, k, oldLen)
+  snap.formFlags = null
+  snap.formEditableReady = false
+  clearPlanCaches(snap)
+}
+
+/**
+ * Incrementally shifts & filters materialized posting-list buckets and
+ * `attrIndex` in place for a small mid-tree remove of `[remStart, remEnd)`.
+ */
+export function patchMidBucketsRemove(
+  snap: SoaSnapshot,
+  remStart: number,
+  remEnd: number,
+  oldLen: number,
+): void {
+  shiftBucketsMidRemove(snap.tagBuckets, remStart, remEnd)
+  shiftBucketsMidRemove(snap.idBuckets, remStart, remEnd)
+  shiftBucketsMidRemove(snap.classBuckets, remStart, remEnd)
+  snap.tagBitsets = null
+  for (let i = 0, len = snap.classBitsets.length; i < len; i++) {
+    snap.classBitsets[i] = undefined
+  }
+  snap.overflowMembership = null
+  patchAttrIndexMidSplice(snap, remStart, remStart - remEnd, oldLen)
   snap.formFlags = null
   snap.formEditableReady = false
   clearPlanCaches(snap)

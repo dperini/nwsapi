@@ -118,6 +118,29 @@ export function recordMidSplice(
     return
   }
   const count = snap._spliceCount
+  if (count > 0) {
+    const lastIdx = count - 1
+    const lastPos = snap._splicePos[lastIdx]!
+    const lastDelta = snap._spliceDelta[lastIdx]!
+    // Cancel opposing (+k, -k) or (-k, +k) splices at the same dense position
+    // so repeated mid-tree insert/remove cycles never overflow the splice log
+    // or trigger full WeakMap rebuilds.
+    if (lastPos === pos && lastDelta === -delta) {
+      snap._spliceCount = lastIdx
+      if (lastIdx === 0 && snap._spliceNew !== null) {
+        const nodeMap = snap.nodeToDense
+        snap._spliceNew.forEach((idx, el) => {
+          nodeMap.set(el, idx)
+        })
+        snap._spliceNew = null
+      }
+      return
+    }
+    if (lastPos === pos && lastDelta > 0 && delta > 0) {
+      snap._spliceDelta[lastIdx] = lastDelta + delta
+      return
+    }
+  }
   if (count >= MAX_SPLICE_LOG) {
     snap.nodeToDense = null
     snap._spliceCount = 0
@@ -133,14 +156,14 @@ export function registerInsertedNodes(
   snap: SoaSnapshot,
   insertPos: number,
   k: number,
-  isTail: boolean,
+  _isTail: boolean,
 ): void {
   const nodeMap = snap.nodeToDense
   if (nodeMap === null) {
     return
   }
   const { nodes } = snap
-  if (isTail && snap._spliceCount === 0) {
+  if (snap._spliceCount === 0) {
     for (let j = 0; j < k; j++) {
       nodeMap.set(nodes[insertPos + j]!, insertPos + j)
     }

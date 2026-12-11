@@ -2,6 +2,7 @@ import type { EngineContext, EngineState } from '../../state/types.mts'
 import { MAX_CLASS_BITS, MAX_CLASS_BITS_TOTAL } from './buckets.mts'
 import {
   asciiLower,
+  ensureObserverConnected,
   ensureSoaCell,
   getNodeDense,
   getOrBuildSoaSnapshot,
@@ -383,16 +384,10 @@ export function watchSelector(
     getOrBuildSoaSnapshot(engine, doc)
   }
   const cell = ensureSoaCell(engine, doc)
-  if (cell) {
-    const stale = cell.current.observer.takeRecords()
-    if (stale.length > 0) {
-      cell.onExternalFlush?.(stale)
-    }
-  }
-  let current = Array.from(engine.select(selector, scope))
+  let current: Element[] = []
   let evaluations = 1
   let skipped = 0
-  let active = true
+  let active = false
   const maskRef: { current: WatchClassMask | null } = { current: null }
 
   const evaluate = (
@@ -446,7 +441,16 @@ export function watchSelector(
     } else {
       cell.watchers[cell.watchers.length] = entry
     }
+    if (doc) {
+      ensureObserverConnected(doc, cell)
+    }
+    const stale = cell.current.observer.takeRecords()
+    if (stale.length > 0) {
+      cell.onExternalFlush?.(stale)
+    }
   }
+  current = Array.from(engine.select(selector, scope))
+  active = true
 
   return {
     disconnect() {

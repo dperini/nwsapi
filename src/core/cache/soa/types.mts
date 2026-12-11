@@ -110,6 +110,7 @@ export interface SoaStateCell {
   lastHookVersion: number
   domHooksEpoch: number
   domHooksActive: boolean
+  observerConnected: boolean
   watchers?: SoaWatcherEntry[]
   onExternalFlush?: (records: MutationRecord[]) => void
 }
