@@ -1,9 +1,18 @@
+import {
+  compactEulerToDense,
+  lowerBoundByEnterKey,
+} from '../../cache/soa/euler/euler.mts'
 import { getNodeDense } from '../../cache/soa/snapshot.mts'
 import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
 import type { EngineState } from '../../state/types.mts'
 import { countModeFast } from './exec.mts'
 import type { SoaExecCtx } from './match.mts'
-import { scanExactBucket } from './scan.mts'
+import {
+  scanAttrPresence1,
+  scanBucketRange,
+  scanExactBucket,
+  scanSimple1,
+} from './scan.mts'
 import type { PreparedMode, PreparedSoa } from './select.mts'
 
 const EMPTY_NODES: Element[] = []
@@ -75,6 +84,7 @@ function ensureMatchedDense(
     mode.kind === 'empty' ||
     mode.kind === 'exact' ||
     mode.kind === 'bitset' ||
+    mode.kind === 'bitsetUnion' ||
     mode.kind === 'multi' ||
     mode.arm.steps.length !== 1
   ) {
@@ -186,6 +196,22 @@ export function countElemSoaFast(
     prepared.lastElemNodes = cachedByRoot
     return cachedByRoot.length
   }
+  if (!snap.isDenseOrdered) {
+    if (snap.firstChildIdx[rootDense]! < 0) {
+      return 0
+    }
+    if (prepared.mode.kind === 'empty') {
+      return 0
+    }
+    if (prepared.mode.kind === 'exact') {
+      const ek = snap.enterKey!
+      const b = prepared.mode.bucket
+      const lo = lowerBoundByEnterKey(b, ek, ek[rootDense]!, true)
+      const hi = lowerBoundByEnterKey(b, ek, snap.exitKey![rootDense]!, false)
+      return hi - lo
+    }
+    return -1
+  }
   const start = rootDense + 1
   const end = snap.subtreeEnd[rootDense]!
   if (start >= end) {
@@ -218,6 +244,165 @@ function lookupFastElemHit(
     return readCachedElem(prepared.lastElemNodes, false, readonlyView)
   }
   return undefined
+}
+
+function materializeEulerSlice(
+  nodes: Element[],
+  bucket: Int32Array,
+  ek: Float64Array,
+  rootEnter: number,
+  rootExit: number,
+  firstOnly: boolean,
+): Element[] | Element | null {
+  const lo = lowerBoundByEnterKey(bucket, ek, rootEnter, true)
+  const hi = lowerBoundByEnterKey(bucket, ek, rootExit, false)
+  const len = hi - lo
+  if (firstOnly) {
+    return len > 0 ? nodes[bucket[lo]!]! : null
+  }
+  if (len === 0) {
+    return []
+  }
+  // oxlint-disable-next-line unicorn/no-new-array -- pre-sized dense result array
+  const out = new Array<Element>(len)
+  for (let i = 0; i < len; i++) {
+    out[i] = nodes[bucket[lo + i]!]!
+  }
+  return out
+}
+
+function scanEulerBucketMode(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  prepared: PreparedSoa,
+  mode: Extract<PreparedMode, { kind: 'attrOnly' | 'simple1' | 'bucket' }>,
+  rootEnter: number,
+  rootExit: number,
+  firstOnly: boolean,
+): Element[] | Element | null {
+  const ek = snap.enterKey!
+  const { arm, bucket } = mode
+  const lo = lowerBoundByEnterKey(bucket, ek, rootEnter, true)
+  const hi = lowerBoundByEnterKey(bucket, ek, rootExit, false)
+  if (lo >= hi) {
+    return firstOnly ? null : []
+  }
+  const exec: SoaExecCtx = { engine, snap, formFlags: prepared.formFlags }
+  const results: Element[] | null = firstOnly ? null : []
+  const hit =
+    mode.kind === 'attrOnly' && bucket !== mode.attr.dense
+      ? scanAttrPresence1(
+          exec,
+          arm.steps[0]!,
+          mode.attr.presence,
+          bucket,
+          lo,
+          hi,
+          firstOnly,
+          results,
+        )
+      : mode.kind !== 'bucket'
+        ? scanSimple1(exec, arm.steps[0]!, bucket, lo, hi, firstOnly, results)
+        : scanBucketRange(exec, arm, bucket, lo, hi, firstOnly, results)
+  return firstOnly ? hit : results!
+}
+
+function computeElemEulerResult(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  prepared: PreparedSoa,
+  rootDense: number,
+  firstOnly: boolean,
+): Element[] | Element | null | undefined {
+  const ek = snap.enterKey!
+  const rootEnter = ek[rootDense]!
+  const rootExit = snap.exitKey![rootDense]!
+  const { mode } = prepared
+  if (mode.kind === 'exact') {
+    return materializeEulerSlice(
+      snap.nodes,
+      mode.bucket,
+      ek,
+      rootEnter,
+      rootExit,
+      firstOnly,
+    )
+  }
+  const matchedDense = ensureMatchedDense(engine, snap, prepared)
+  if (matchedDense !== null) {
+    return materializeEulerSlice(
+      snap.nodes,
+      matchedDense,
+      ek,
+      rootEnter,
+      rootExit,
+      firstOnly,
+    )
+  }
+  if (
+    mode.kind === 'attrOnly' ||
+    mode.kind === 'simple1' ||
+    mode.kind === 'bucket'
+  ) {
+    return scanEulerBucketMode(
+      engine,
+      snap,
+      prepared,
+      mode,
+      rootEnter,
+      rootExit,
+      firstOnly,
+    )
+  }
+  return undefined
+}
+
+function evalElemUncached(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  prepared: PreparedSoa,
+  rootDense: number,
+  firstOnly: boolean,
+  runMode: (
+    exec: SoaExecCtx,
+    mode: PreparedMode,
+    start: number,
+    end: number,
+    fullDoc: boolean,
+    firstOnly: boolean,
+  ) => Element[] | Element | null,
+): Element[] | Element | null | undefined {
+  if (!snap.isDenseOrdered) {
+    if (snap.firstChildIdx[rootDense]! < 0 || prepared.mode.kind === 'empty') {
+      return firstOnly ? null : []
+    }
+    const eulerOut = computeElemEulerResult(
+      engine,
+      snap,
+      prepared,
+      rootDense,
+      firstOnly,
+    )
+    if (eulerOut !== undefined) {
+      return eulerOut
+    }
+    compactEulerToDense(snap)
+    return undefined
+  }
+  const start = rootDense + 1
+  const end = snap.subtreeEnd[rootDense]!
+  if (start >= end || prepared.mode.kind === 'empty') {
+    return firstOnly ? null : []
+  }
+  return computeElemResult(
+    engine,
+    snap,
+    prepared,
+    start,
+    end,
+    firstOnly,
+    runMode,
+  )
 }
 
 /**
@@ -262,22 +447,17 @@ export function scanElemSoa(
     prepared.lastElemNodes = cachedByRoot
     return readCachedElem(cachedByRoot, firstOnly, readonlyView)
   }
-  const start = rootDense + 1
-  const end = snap.subtreeEnd[rootDense]!
-  const out =
-    start >= end || prepared.mode.kind === 'empty'
-      ? firstOnly
-        ? null
-        : []
-      : computeElemResult(
-          engine,
-          snap,
-          prepared,
-          start,
-          end,
-          firstOnly,
-          runMode,
-        )
+  const out = evalElemUncached(
+    engine,
+    snap,
+    prepared,
+    rootDense,
+    firstOnly,
+    runMode,
+  )
+  if (out === undefined) {
+    return undefined
+  }
   if (firstOnly) {
     cacheElemFirstResult(snap, prepared, ctx, rootDense, out as Element | null)
     return out

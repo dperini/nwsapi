@@ -27,6 +27,7 @@ export function configure(
     clear = clear || changed
   }
   engine.soaFastVer = -1
+  engine.configGen++
   engine.soaFastSel1 = null
   engine.soaFastCtx1 = null
   engine.soaFastNodes1 = null

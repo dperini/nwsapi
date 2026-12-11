@@ -7,42 +7,10 @@ import {
   matchSimpleStep,
   scanMixedChain,
 } from './mixed-chain.mts'
-import type { Arm, ResolvedStep } from './plan.mts'
+import type { Arm, ResolvedStep } from './plan/plan.mts'
+import { scan2GeneralSibling, scanMultiGeneralSibling } from './sib-chain.mts'
 
-interface SiblingMemoStack {
-  parent: number[]
-  end: number[]
-  prevD: number[]
-  matched: number[]
-}
-
-function popClosedParents(stack: SiblingMemoStack, d: number): void {
-  while (stack.end.length > 0 && d >= stack.end[stack.end.length - 1]!) {
-    stack.parent.pop()
-    stack.end.pop()
-    stack.prevD.pop()
-    stack.matched.pop()
-  }
-}
-
-function updateSiblingMemo(
-  stack: SiblingMemoStack,
-  par: number,
-  d: number,
-  found: number,
-  subtreeEnd: Int32Array,
-): void {
-  const top = stack.parent.length - 1
-  if (top >= 0 && stack.parent[top] === par) {
-    stack.prevD[top] = d
-    stack.matched[top] = found
-  } else if (par >= 0) {
-    stack.parent[stack.parent.length] = par
-    stack.end[stack.end.length] = subtreeEnd[par]!
-    stack.prevD[stack.prevD.length] = d
-    stack.matched[stack.matched.length] = found
-  }
-}
+export { scan2GeneralSibling }
 
 /**
  * Scans `bucket[lo..hi)` for a 2-step direct (`>` or `+`) simple selector.
@@ -79,90 +47,24 @@ export function scanSimple2Direct(
   return null
 }
 
-/**
- * O(K) general-sibling (`~`) scanner for 2-step `s0 ~ s1`: maintains a stack
- * of active ancestor parents (`parentIdx`) so each sibling is visited at most
- * ONCE across the entire document even on wide 10,000-child lists.
- */
-export function scan2GeneralSibling(
-  ctx: SoaExecCtx,
+function hasSimpleAncestor(
+  par: number,
   s0: ResolvedStep,
-  s1: ResolvedStep,
-  chainMode: boolean,
-  bucket: Int32Array,
-  lo: number,
-  hi: number,
-  firstOnly: boolean,
-  results: Element[] | null,
-): Element | null {
-  const { snap, formFlags } = ctx
-  const {
-    nodes,
-    tagId,
-    classBits,
-    classBitsHi,
-    parentIdx,
-    prevSiblingIdx,
-    subtreeEnd,
-  } = snap
-  const stack: SiblingMemoStack = {
-    parent: [],
-    end: [],
-    prevD: [],
-    matched: [],
-  }
-
-  for (let i = lo; i < hi; i++) {
-    const d = bucket[i]!
-    const ok1 = chainMode
-      ? matchChainStep(d, tagId, classBits, classBitsHi, formFlags, snap, s1)
-      : matchSimpleStep(d, tagId, classBits, classBitsHi, formFlags, s1)
-    if (!ok1) {
-      continue
-    }
-    const par = parentIdx[d]!
-    popClosedParents(stack, d)
-    const top = stack.parent.length - 1
-    let stopBefore = -1
-    if (top >= 0 && stack.parent[top] === par) {
-      if (stack.matched[top] === 1) {
-        if (firstOnly) {
-          return nodes[d]!
-        }
-        results![results!.length] = nodes[d]!
-        stack.prevD[top] = d
-        continue
-      }
-      stopBefore = stack.prevD[top]!
-    }
-    let found = 0
-    for (
-      let p = prevSiblingIdx[d]!;
-      p >= 0 && p >= stopBefore;
-      p = prevSiblingIdx[p]!
-    ) {
-      const ok0 = chainMode
-        ? matchChainStep(p, tagId, classBits, classBitsHi, formFlags, snap, s0)
-        : matchSimpleStep(p, tagId, classBits, classBitsHi, formFlags, s0)
-      if (ok0) {
-        found = 1
-        break
-      }
-    }
-    updateSiblingMemo(stack, par, d, found, subtreeEnd)
-    if (found === 1) {
-      if (firstOnly) {
-        return nodes[d]!
-      }
-      results![results!.length] = nodes[d]!
+  snap: SoaSnapshot,
+  formFlags: Uint8Array | null,
+): boolean {
+  const { tagId, classBits, classBitsHi, parentIdx } = snap
+  for (let p = par; p >= 0; p = parentIdx[p]!) {
+    if (matchSimpleStep(p, tagId, classBits, classBitsHi, formFlags, s0)) {
+      return true
     }
   }
-  return null
+  return false
 }
 
 /**
  * Scans `bucket[lo..hi)` for a 2-step descendant (` `) or general-sibling (`~`)
- * simple selector.
+ * simple selector with shared-parent memoization across consecutive siblings.
  */
 export function scanSimple2Chain(
   ctx: SoaExecCtx,
@@ -201,25 +103,32 @@ export function scanSimple2Chain(
   const checkBloom = snap.ancestorBloomReady && (bLo !== 0 || bHi !== 0)
   const s0 = arm.steps[0]!
   const s1 = arm.steps[1]!
+  let lastPar = -2
+  let lastParOk = false
   for (let i = lo; i < hi; i++) {
     const d = bucket[i]!
     if (!matchSimpleStep(d, tagId, classBits, classBitsHi, formFlags, s1)) {
       continue
     }
-    if (
-      checkBloom &&
-      !ancestorBloomMayMatch(ancestorBloomLo, ancestorBloomHi, d, bLo, bHi)
-    ) {
-      continue
+    const par = parentIdx[d]!
+    if (par !== lastPar) {
+      lastPar = par
+      lastParOk =
+        (!checkBloom ||
+          ancestorBloomMayMatch(
+            ancestorBloomLo,
+            ancestorBloomHi,
+            d,
+            bLo,
+            bHi,
+          )) &&
+        hasSimpleAncestor(par, s0, snap, formFlags)
     }
-    for (let p = parentIdx[d]!; p >= 0; p = parentIdx[p]!) {
-      if (matchSimpleStep(p, tagId, classBits, classBitsHi, formFlags, s0)) {
-        if (firstOnly) {
-          return nodes[d]!
-        }
-        results![results!.length] = nodes[d]!
-        break
+    if (lastParOk) {
+      if (firstOnly) {
+        return nodes[d]!
       }
+      results![results!.length] = nodes[d]!
     }
   }
   return null
@@ -357,6 +266,7 @@ function scanDescendantChain(
     tagId,
     classBits,
     classBitsHi,
+    parentIdx,
     ancestorBloomLo,
     ancestorBloomHi,
   } = snap
@@ -364,6 +274,8 @@ function scanDescendantChain(
   const bHi = arm.ancestorBloomHi ?? 0
   const checkBloom = snap.ancestorBloomReady && (bLo !== 0 || bHi !== 0)
   const sLast = steps[steps.length - 1]!
+  let lastPar = -2
+  let lastParOk = false
   for (let i = lo; i < hi; i++) {
     const d = bucket[i]!
     if (
@@ -371,13 +283,21 @@ function scanDescendantChain(
     ) {
       continue
     }
-    if (
-      checkBloom &&
-      !ancestorBloomMayMatch(ancestorBloomLo, ancestorBloomHi, d, bLo, bHi)
-    ) {
-      continue
+    const par = parentIdx[d]!
+    if (par !== lastPar) {
+      lastPar = par
+      lastParOk =
+        (!checkBloom ||
+          ancestorBloomMayMatch(
+            ancestorBloomLo,
+            ancestorBloomHi,
+            d,
+            bLo,
+            bHi,
+          )) &&
+        matchDescendantAncestors(d, steps, snap, formFlags)
     }
-    if (matchDescendantAncestors(d, steps, snap, formFlags)) {
+    if (lastParOk) {
       if (firstOnly) {
         return nodes[d]!
       }
@@ -387,21 +307,26 @@ function scanDescendantChain(
   return null
 }
 
-function fastChainKind(steps: ResolvedStep[], combs: number[]): -1 | 0 | 1 | 2 {
-  const len = steps.length
-  if (len < 2 || len > 4) {
-    return -1
-  }
-  for (let i = 0; i < len; i++) {
+function allStepsFastChain(steps: ResolvedStep[]): boolean {
+  for (let i = 0, len = steps.length; i < len; i++) {
     if (!isFastChainStep(steps[i]!)) {
-      return -1
+      return false
     }
   }
-  if (len === 2 && combs[0] === 3) {
-    return 0
+  return true
+}
+
+function fastChainKind(
+  steps: ResolvedStep[],
+  combs: number[],
+): -1 | 0 | 1 | 2 | 3 {
+  const len = steps.length
+  if (len < 2 || !allStepsFastChain(steps)) {
+    return -1
   }
   let allDirect = true
   let allDesc = true
+  let allGenSib = true
   let hasGenSib = false
   for (let i = 0, cLen = combs.length; i < cLen; i++) {
     const c = combs[i]!
@@ -411,17 +336,24 @@ function fastChainKind(steps: ResolvedStep[], combs: number[]): -1 | 0 | 1 | 2 {
     if (c !== 0) {
       allDesc = false
     }
-    if (c === 3) {
+    if (c !== 3) {
+      allGenSib = false
+    } else {
       hasGenSib = true
     }
   }
-  return allDirect ? 1 : allDesc ? 0 : hasGenSib ? -1 : 2
+  if (allGenSib) {
+    return len === 2 ? 0 : 3
+  }
+  if (len > 4 || hasGenSib) {
+    return -1
+  }
+  return allDirect ? 1 : allDesc ? 0 : 2
 }
 
 /**
  * Dispatches fast-chain multi-step combinator scans (`>`/`+`, ` `, mixed
- * ` `/`>`/`+`, or 2-step `~`), caching `arm.chainKind` so repeated span scans
- * skip classification. Returns `undefined` when full `matchesArm` is required.
+ * ` `/`>`/`+`, or any-length `~`), caching `arm.chainKind`.
  */
 export function scanFastChain(
   ctx: SoaExecCtx,
@@ -436,6 +368,17 @@ export function scanFastChain(
   if (kind === undefined) {
     kind = fastChainKind(arm.steps, arm.combs)
     arm.chainKind = kind
+  }
+  if (kind === 3) {
+    return scanMultiGeneralSibling(
+      ctx,
+      arm.steps,
+      bucket,
+      lo,
+      hi,
+      firstOnly,
+      results,
+    )
   }
   if (kind === 1) {
     return scanDirectChain(ctx, arm, bucket, lo, hi, firstOnly, results)

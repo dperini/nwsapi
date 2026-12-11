@@ -1,6 +1,8 @@
+import { getDomHookVersion } from '../cache/soa/hook-ring.mts'
 import { getOrBuildSoaSnapshot } from '../cache/soa/snapshot.mts'
 import type { SoaSnapshot, SoaStateCell } from '../cache/soa/snapshot.mts'
 import type { EngineContext, EngineState } from '../state/types.mts'
+import { copyNodes } from './soa/exec.mts'
 import {
   countSoa,
   countSoaOnSnap,
@@ -117,169 +119,245 @@ export function forEachQuery(
   }
 }
 
-function createBatchQuery(
-  engine: EngineState,
-  defaultScope: EngineContext,
-  doc: Document | null,
-  snap: SoaSnapshot | undefined,
-): BatchQuery {
-  const soaOk = snap !== undefined && isSoaEnabled(engine)
-  const defaultIsDoc = defaultScope === doc || defaultScope.nodeType === 9
-  if (soaOk) {
-    syncIdsDupesMode(engine, snap!)
+class PooledBatchQuery implements BatchQuery {
+  private _engine!: EngineState
+  private _defaultScope!: EngineContext
+  private _doc: Document | null = null
+  private _snap: SoaSnapshot | undefined = undefined
+  private _soaOk = false
+  private _defaultIsDoc = false
+  private _lastScope!: EngineContext
+  private _lastScopeIsDoc = false
+  private _lastScopeSameDoc = false
+  private _hitSel1: string | null = null
+  private _hitScope1: EngineContext | null = null
+  private _hitList1: readonly Element[] | null = null
+  private _hitSel2: string | null = null
+  private _hitScope2: EngineContext | null = null
+  private _hitList2: readonly Element[] | null = null
+  private _countSel1: string | null = null
+  private _countScope1: EngineContext | null = null
+  private _countVal1 = -1
+
+  init(
+    engine: EngineState,
+    defaultScope: EngineContext,
+    doc: Document | null,
+    snap: SoaSnapshot | undefined,
+  ): this {
+    this._engine = engine
+    this._defaultScope = defaultScope
+    this._doc = doc
+    this._snap = snap
+    const soaOk = snap !== undefined && isSoaEnabled(engine)
+    const defaultIsDoc = defaultScope === doc || defaultScope.nodeType === 9
+    if (soaOk) {
+      syncIdsDupesMode(engine, snap!)
+    }
+    this._soaOk = soaOk
+    this._defaultIsDoc = defaultIsDoc
+    this._lastScope = defaultScope
+    this._lastScopeIsDoc = defaultIsDoc
+    this._lastScopeSameDoc = soaOk
+    this._hitSel1 = null
+    this._hitScope1 = null
+    this._hitList1 = null
+    this._hitSel2 = null
+    this._hitScope2 = null
+    this._hitList2 = null
+    this._countSel1 = null
+    this._countScope1 = null
+    this._countVal1 = -1
+    return this
   }
 
-  let lastScope: EngineContext = defaultScope
-  let lastScopeIsDoc = defaultIsDoc
-  let lastScopeSameDoc = soaOk
+  release(): void {
+    this._doc = null
+    this._snap = undefined
+    this._hitScope1 = null
+    this._hitList1 = null
+    this._hitScope2 = null
+    this._hitList2 = null
+    this._countScope1 = null
+  }
 
-  let hitSel1: string | null = null
-  let hitScope1: EngineContext | null = null
-  let hitList1: readonly Element[] | null = null
-  let hitSel2: string | null = null
-  let hitScope2: EngineContext | null = null
-  let hitList2: readonly Element[] | null = null
-
-  let countSel1: string | null = null
-  let countScope1: EngineContext | null = null
-  let countVal1 = -1
-
-  const resolveScopeFlags = (scope: EngineContext): boolean => {
-    if (scope === defaultScope) {
-      lastScope = scope
-      lastScopeIsDoc = defaultIsDoc
-      lastScopeSameDoc = soaOk
-      return soaOk
+  private _resolveScope(scope: EngineContext): boolean {
+    if (scope === this._defaultScope) {
+      this._lastScope = scope
+      this._lastScopeIsDoc = this._defaultIsDoc
+      this._lastScopeSameDoc = this._soaOk
+      return this._soaOk
     }
-    if (scope === lastScope) {
-      return lastScopeSameDoc
+    if (scope === this._lastScope) {
+      return this._lastScopeSameDoc
     }
-    lastScope = scope
-    if (!soaOk) {
-      lastScopeIsDoc = false
-      lastScopeSameDoc = false
+    this._lastScope = scope
+    if (!this._soaOk) {
+      this._lastScopeIsDoc = false
+      this._lastScopeSameDoc = false
       return false
     }
-    const isDoc = scope === doc || scope.nodeType === 9
-    lastScopeIsDoc = isDoc
-    lastScopeSameDoc = isDoc ? scope === doc : scope.ownerDocument === doc
-    return lastScopeSameDoc
+    const isDoc = scope === this._doc || scope.nodeType === 9
+    this._lastScopeIsDoc = isDoc
+    this._lastScopeSameDoc = isDoc
+      ? scope === this._doc
+      : scope.ownerDocument === this._doc
+    return this._lastScopeSameDoc
   }
 
-  const recordListHit = (
+  private _recordListHit(
     selector: string,
     scope: EngineContext,
     list: readonly Element[],
-  ): void => {
-    hitSel2 = hitSel1
-    hitScope2 = hitScope1
-    hitList2 = hitList1
-    hitSel1 = selector
-    hitScope1 = scope
-    hitList1 = list
+  ): void {
+    this._hitSel2 = this._hitSel1
+    this._hitScope2 = this._hitScope1
+    this._hitList2 = this._hitList1
+    this._hitSel1 = selector
+    this._hitScope1 = scope
+    this._hitList1 = list
   }
 
-  const runReadonly = (
+  selectReadonly = (
     selector: string,
     context?: EngineContext | null,
   ): readonly Element[] => {
-    const scope = context || defaultScope
-    if (hitSel1 === selector && hitScope1 === scope && hitList1 !== null) {
-      return hitList1
+    const scope = context || this._defaultScope
+    if (
+      this._hitSel1 === selector &&
+      this._hitScope1 === scope &&
+      this._hitList1 !== null
+    ) {
+      return this._hitList1
     }
-    if (hitSel2 === selector && hitScope2 === scope && hitList2 !== null) {
-      return hitList2
+    if (
+      this._hitSel2 === selector &&
+      this._hitScope2 === scope &&
+      this._hitList2 !== null
+    ) {
+      return this._hitList2
     }
-    if (resolveScopeFlags(scope)) {
+    if (this._resolveScope(scope)) {
       const hit = scanSoaOnSnap(
-        engine,
-        snap!,
+        this._engine,
+        this._snap!,
         selector,
         scope,
-        lastScopeIsDoc,
+        this._lastScopeIsDoc,
         false,
         true,
       ) as readonly Element[] | undefined
       if (hit !== undefined) {
-        recordListHit(selector, scope, hit)
+        this._recordListHit(selector, scope, hit)
         return hit
       }
     }
-    return selectReadonlyQuery(engine, selector, scope)
+    return selectReadonlyQuery(this._engine, selector, scope)
   }
 
-  return {
-    select(selector: string, context?: EngineContext | null): Element[] {
-      const list = runReadonly(selector, context)
-      const len = list.length
-      return len === 0 ? [] : len === 1 ? [list[0]!] : list.slice()
-    },
-    selectReadonly: runReadonly,
-    selectInto(
-      selector: string,
-      out: Element[],
-      context?: EngineContext | null,
-    ): Element[] {
-      return copyIntoBuffer(runReadonly(selector, context), out)
-    },
-    first(selector: string, context?: EngineContext | null): Element | null {
-      const scope = context || defaultScope
-      if (hitSel1 === selector && hitScope1 === scope && hitList1 !== null) {
-        return hitList1.length > 0 ? hitList1[0]! : null
+  select = (selector: string, context?: EngineContext | null): Element[] => {
+    return copyNodes(this.selectReadonly(selector, context))
+  }
+
+  selectInto = (
+    selector: string,
+    out: Element[],
+    context?: EngineContext | null,
+  ): Element[] => {
+    return copyIntoBuffer(this.selectReadonly(selector, context), out)
+  }
+
+  first = (
+    selector: string,
+    context?: EngineContext | null,
+  ): Element | null => {
+    const scope = context || this._defaultScope
+    if (
+      this._hitSel1 === selector &&
+      this._hitScope1 === scope &&
+      this._hitList1 !== null
+    ) {
+      return this._hitList1.length > 0 ? this._hitList1[0]! : null
+    }
+    if (
+      this._hitSel2 === selector &&
+      this._hitScope2 === scope &&
+      this._hitList2 !== null
+    ) {
+      return this._hitList2.length > 0 ? this._hitList2[0]! : null
+    }
+    if (this._resolveScope(scope)) {
+      const hit = scanSoaOnSnap(
+        this._engine,
+        this._snap!,
+        selector,
+        scope,
+        this._lastScopeIsDoc,
+        true,
+        false,
+      ) as Element | null | undefined
+      if (hit !== undefined) {
+        return hit
       }
-      if (hitSel2 === selector && hitScope2 === scope && hitList2 !== null) {
-        return hitList2.length > 0 ? hitList2[0]! : null
+    }
+    return this._engine.first(selector, scope)
+  }
+
+  count = (selector: string, context?: EngineContext | null): number => {
+    const scope = context || this._defaultScope
+    if (
+      this._countSel1 === selector &&
+      this._countScope1 === scope &&
+      this._countVal1 >= 0
+    ) {
+      return this._countVal1
+    }
+    if (
+      this._hitSel1 === selector &&
+      this._hitScope1 === scope &&
+      this._hitList1 !== null
+    ) {
+      return this._hitList1.length
+    }
+    if (
+      this._hitSel2 === selector &&
+      this._hitScope2 === scope &&
+      this._hitList2 !== null
+    ) {
+      return this._hitList2.length
+    }
+    if (this._resolveScope(scope)) {
+      const c = countSoaOnSnap(
+        this._engine,
+        this._snap!,
+        selector,
+        scope,
+        this._lastScopeIsDoc,
+      )
+      if (c !== undefined) {
+        this._countSel1 = selector
+        this._countScope1 = scope
+        this._countVal1 = c
+        return c
       }
-      if (resolveScopeFlags(scope)) {
-        const hit = scanSoaOnSnap(
-          engine,
-          snap!,
-          selector,
-          scope,
-          lastScopeIsDoc,
-          true,
-          false,
-        ) as Element | null | undefined
-        if (hit !== undefined) {
-          return hit
-        }
-      }
-      return engine.first(selector, scope)
-    },
-    count(selector: string, context?: EngineContext | null): number {
-      const scope = context || defaultScope
-      if (countSel1 === selector && countScope1 === scope && countVal1 >= 0) {
-        return countVal1
-      }
-      if (hitSel1 === selector && hitScope1 === scope && hitList1 !== null) {
-        return hitList1.length
-      }
-      if (hitSel2 === selector && hitScope2 === scope && hitList2 !== null) {
-        return hitList2.length
-      }
-      if (resolveScopeFlags(scope)) {
-        const c = countSoaOnSnap(engine, snap!, selector, scope, lastScopeIsDoc)
-        if (c !== undefined) {
-          countSel1 = selector
-          countScope1 = scope
-          countVal1 = c
-          return c
-        }
-      }
-      return selectReadonlyQuery(engine, selector, scope).length
-    },
-    forEach(
-      selector: string,
-      callback: (element: Element, index: number) => void,
-      context?: EngineContext | null,
-    ): void {
-      const list = runReadonly(selector, context)
-      for (let i = 0, len = list.length; i < len; i++) {
-        callback(list[i]!, i)
-      }
-    },
+    }
+    return selectReadonlyQuery(this._engine, selector, scope).length
+  }
+
+  forEach = (
+    selector: string,
+    callback: (element: Element, index: number) => void,
+    context?: EngineContext | null,
+  ): void => {
+    const list = this.selectReadonly(selector, context)
+    for (let i = 0, len = list.length; i < len; i++) {
+      callback(list[i]!, i)
+    }
   }
 }
+
+let pooledBatch: PooledBatchQuery | null = null
+let pooledBatchInUse = false
 
 /**
  * Runs a read-only batch transaction against a frozen `SoaSnapshot`, calling
@@ -306,11 +384,40 @@ export function runBatchQuery<T>(
   if (cell) {
     cell.frozenBatchDepth++
   }
+  const usePooled = !pooledBatchInUse
+  const q = usePooled
+    ? pooledBatch || (pooledBatch = new PooledBatchQuery())
+    : new PooledBatchQuery()
+  if (usePooled) {
+    pooledBatchInUse = true
+  }
+  q.init(engine, scope, doc, snap)
   try {
-    return fn(createBatchQuery(engine, scope, doc, snap))
+    return fn(q)
   } finally {
+    q.release()
+    if (usePooled) {
+      pooledBatchInUse = false
+    }
     if (cell) {
       cell.frozenBatchDepth--
     }
   }
+}
+
+export function fastHookHitNodes(
+  engine: EngineState,
+  selector: string | undefined,
+  scope: EngineContext,
+): Element[] | null {
+  if (engine.soaFastVer !== getDomHookVersion()) {
+    return null
+  }
+  if (engine.soaFastSel1 === selector && engine.soaFastCtx1 === scope) {
+    return engine.soaFastNodes1
+  }
+  if (engine.soaFastSel2 === selector && engine.soaFastCtx2 === scope) {
+    return engine.soaFastNodes2
+  }
+  return null
 }

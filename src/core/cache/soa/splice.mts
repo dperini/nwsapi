@@ -12,24 +12,28 @@ import {
   mergeOverflowInserts,
   readClassString,
   shiftOverflowNodes,
-  updateParentChildrenMeta,
+  updateParentChildrenOnInsert,
+  updateParentChildrenOnRemove,
 } from './buckets.mts'
 import type { ClassInternState } from './buckets.mts'
 import { collectSubtreeElements, ensureSnapCapacity } from './collect.mts'
 import type { SubtreeCollectResult } from './collect.mts'
+import {
+  eulerInsertLeaf,
+  eulerInsertSubtree,
+  eulerRemoveSubtree,
+} from './euler/ops.mts'
 import { getNodeDense, lowerNodeName } from './snapshot.mts'
 import {
   copySubtreeCols,
   copyWithinAll,
   recordMidSplice,
-  refreshViews,
   registerInsertedNodes,
   shiftAllPointerCols,
   shiftSpliceNew,
 } from './shift.mts'
 import {
   patchMidBucketsInsert,
-  patchMidBucketsRemove,
   patchTailBucketsInsert,
   patchTailBucketsRemove,
 } from './tail-buckets.mts'
@@ -62,10 +66,11 @@ function shrinkTailRemove(
   newLen: number,
   removed: number,
   parent: number,
+  nextSib: number,
 ): void {
   patchTailBucketsRemove(snap, d, end)
   snap.nodes.length = d
-  refreshViews(snap, newLen)
+  snap.liveCount = newLen
   let anc = parent
   while (anc >= 0) {
     if (snap.subtreeEnd[anc] === oldLen) {
@@ -75,76 +80,55 @@ function shrinkTailRemove(
   }
   shiftOverflowNodes(snap, end, -removed, d, end)
   if (parent >= 0) {
-    updateParentChildrenMeta(snap, parent)
-  }
-}
-
-function compactMidRemove(
-  snap: SoaSnapshot,
-  d: number,
-  end: number,
-  oldLen: number,
-  newLen: number,
-  removed: number,
-  parent: number,
-): void {
-  snap.nodes.splice(d, removed)
-  copyWithinAll(snap, d, end, oldLen)
-  refreshViews(snap, newLen)
-  const delta = -removed
-  shiftSpliceNew(snap, end, delta)
-  recordMidSplice(snap, d, delta)
-  shiftAllPointerCols(snap, end, delta, -1, -1)
-  shiftOverflowNodes(snap, end, delta, d, end)
-  const adjParent = parent >= end ? parent + delta : parent
-  if (adjParent >= 0) {
-    updateParentChildrenMeta(snap, adjParent)
-  }
-  if (removed <= MAX_MID_BUCKET_PATCH) {
-    patchMidBucketsRemove(snap, d, end, oldLen)
-  } else {
-    invalidateDerivedCaches(snap, true)
+    updateParentChildrenOnRemove(snap, parent, nextSib)
   }
 }
 
 /**
- * Removes the dense subtree rooted at `d` from `snap` in place using the
- * geometric backing buffers (zero TypedArray allocations and O(depth + k) tail
- * fast path preserving posting-list buckets when `end === snap.nodes.length`).
+ * Removes the subtree rooted at `d` from `snap`, returning removed node count
+ * (or `-1` if `maxRemove` / ratio budget is exceeded). Uses O(k) tail fast path
+ * when `end === nodes.length` and O(k) Stable-Slot Euler mode for mid-tree
+ * removes (ZERO memmoves, ZERO pointer shifts, ZERO bucket-wide scans).
  */
-export function spliceRemoveNode(snap: SoaSnapshot, d: number): boolean {
+export function spliceRemoveNode(
+  snap: SoaSnapshot,
+  d: number,
+  maxRemove = Number.MAX_SAFE_INTEGER,
+): number {
+  const maxAllowed = Math.min(
+    maxRemove,
+    Math.max(1, Math.floor(snap.liveCount * MAX_INCREMENTAL_RATIO)),
+  )
+  if (!snap.isDenseOrdered) {
+    return eulerRemoveSubtree(snap, d, maxAllowed)
+  }
   const oldLen = snap.nodes.length
   if (d <= 0 || d >= oldLen) {
-    return false
+    return -1
   }
   const end = snap.subtreeEnd[d]!
   const removed = end - d
-  if (removed <= 0 || removed > oldLen * MAX_INCREMENTAL_RATIO) {
-    return false
-  }
-  const newLen = oldLen - removed
-  const parent = snap.parentIdx[d]!
-  unlinkSiblingPointers(
-    snap,
-    parent,
-    snap.prevSiblingIdx[d]!,
-    snap.nextSiblingIdx[d]!,
-  )
-  const nodeMap = snap.nodeToDense
-  const added = snap._spliceNew
-  if (nodeMap !== null) {
-    for (let i = d; i < end; i++) {
-      const el = snap.nodes[i]!
-      nodeMap.delete(el)
-      added?.delete(el)
-    }
+  if (removed <= 0 || removed > maxAllowed) {
+    return -1
   }
   if (end === oldLen) {
-    shrinkTailRemove(snap, d, end, oldLen, newLen, removed, parent)
-    return true
+    const newLen = oldLen - removed
+    const parent = snap.parentIdx[d]!
+    const nextSib = snap.nextSiblingIdx[d]!
+    unlinkSiblingPointers(snap, parent, snap.prevSiblingIdx[d]!, nextSib)
+    const nodeMap = snap.nodeToDense
+    const added = snap._spliceNew
+    if (nodeMap !== null) {
+      for (let i = d; i < end; i++) {
+        const el = snap.nodes[i]!
+        nodeMap.delete(el)
+        added?.delete(el)
+      }
+    }
+    shrinkTailRemove(snap, d, end, oldLen, newLen, removed, parent, nextSib)
+    return removed
   }
-  compactMidRemove(snap, d, end, oldLen, newLen, removed, parent)
-  return true
+  return eulerRemoveSubtree(snap, d, maxAllowed)
 }
 
 function findSiblingDense(
@@ -183,10 +167,17 @@ function applyInsertedArrays(
     snap.nodes.splice(insertPos, 0, ...sub.nodes)
     copyWithinAll(snap, subEnd, insertPos, oldLen)
   }
+  snap.liveCount = newLen
   copySubtreeCols(snap, insertPos, sub, k)
-  refreshViews(snap, newLen)
   if (!isTail) {
-    shiftAllPointerCols(snap, insertPos, k, insertPos, subEnd)
+    shiftAllPointerCols(
+      snap,
+      insertPos,
+      k,
+      insertPos,
+      subEnd,
+      sub.parentArr[0]!,
+    )
     shiftSpliceNew(snap, insertPos, k)
     recordMidSplice(snap, insertPos, k)
   }
@@ -243,7 +234,7 @@ function linkInsertedNode(
   if (adjNext >= 0) {
     snap.prevSiblingIdx[adjNext] = insertPos
   }
-  updateParentChildrenMeta(snap, adjParent)
+  updateParentChildrenOnInsert(snap, adjParent, insertPos, adjPrev, adjNext)
 }
 
 function spliceInsertSingleLeaf(
@@ -271,7 +262,10 @@ function spliceInsertSingleLeaf(
     snap.nodes.splice(insertPos, 0, el)
     copyWithinAll(snap, insertPos + 1, insertPos, oldLen)
   }
+  snap.liveCount = newLen
 
+  const prevTagSize = snap.tagIds.size
+  const prevClassSize = snap.classIds.size
   const tag = lowerNodeName(el.nodeName)
   const rawId = typeof el.id === 'string' ? el.id : el.getAttribute('id') || ''
   const rawClass = readClassString(el)
@@ -294,8 +288,10 @@ function spliceInsertSingleLeaf(
     insertPos,
   )
   snap._classBitsHi[insertPos] = lastInternClassHi
+  const newTagInterned = snap.tagIds.size !== prevTagSize
+  const newClassInterned = snap.classIds.size !== prevClassSize
   snap._childIndex[insertPos] = 1
-  snap._childCount[insertPos] = 1
+  snap._childCount[insertPos] = 0
   if (snap.ancestorBloomReady) {
     computeSelfBloomFromParts(tag, rawId, rawClass)
     snap._selfBloomLo[insertPos] = bloomTmpLo
@@ -303,10 +299,9 @@ function spliceInsertSingleLeaf(
     snap._bloomLo[insertPos] = pBloomLo
     snap._bloomHi[insertPos] = pBloomHi
   }
-  refreshViews(snap, newLen)
 
   if (!isTail) {
-    shiftAllPointerCols(snap, insertPos, 1, insertPos, insertPos + 1)
+    shiftAllPointerCols(snap, insertPos, 1, insertPos, insertPos + 1, parentIdx)
     shiftSpliceNew(snap, insertPos, 1)
     recordMidSplice(snap, insertPos, 1)
   }
@@ -325,7 +320,7 @@ function spliceInsertSingleLeaf(
     patchMidBucketsInsert(snap, insertPos, 1, oldLen)
   } else {
     mergeOverflowInserts(snap, classState.overflowLists)
-    patchTailBucketsInsert(snap, insertPos, 1)
+    patchTailBucketsInsert(snap, insertPos, 1, newTagInterned, newClassInterned)
   }
   return 1
 }
@@ -337,10 +332,12 @@ function finalizeSubtreeBuckets(
   oldLen: number,
   isTail: boolean,
   overflowLists: Map<number, number[]> | null,
+  newTagInterned: boolean,
+  newClassInterned: boolean,
 ): void {
   if (isTail) {
     mergeOverflowInserts(snap, overflowLists)
-    patchTailBucketsInsert(snap, insertPos, k)
+    patchTailBucketsInsert(snap, insertPos, k, newTagInterned, newClassInterned)
     return
   }
   shiftOverflowNodes(snap, insertPos, k, -1, -1)
@@ -350,6 +347,53 @@ function finalizeSubtreeBuckets(
   } else {
     invalidateDerivedCaches(snap, true)
   }
+}
+
+function insertViaEuler(
+  snap: SoaSnapshot,
+  parentIdx: number,
+  el: Element,
+  prevSib: number,
+  nextSib: number,
+  pBloomLo: number,
+  pBloomHi: number,
+  budget: number,
+): number {
+  const parentEl = snap.nodes[parentIdx]!
+  const res = !el.firstElementChild
+    ? eulerInsertLeaf(snap, parentIdx, el, prevSib, nextSib, pBloomLo, pBloomHi)
+    : eulerInsertSubtree(
+        snap,
+        parentIdx,
+        el,
+        prevSib,
+        nextSib,
+        pBloomLo,
+        pBloomHi,
+        budget,
+      )
+  if (res === -2) {
+    const nextParent = getNodeDense(snap, parentEl)
+    return nextParent !== undefined
+      ? spliceInsertElement(snap, nextParent, el, budget)
+      : -1
+  }
+  return res
+}
+
+function computeDenseInsertPos(
+  snap: SoaSnapshot,
+  parentIdx: number,
+  prevSib: number,
+  nextSib: number,
+): number {
+  if (!snap.isDenseOrdered) {
+    return -1
+  }
+  if (prevSib >= 0) {
+    return snap.subtreeEnd[prevSib]!
+  }
+  return nextSib >= 0 ? nextSib : snap.subtreeEnd[parentIdx]!
 }
 
 /**
@@ -370,22 +414,25 @@ export function spliceInsertElement(
   }
   const prevSib = findSiblingDense(snap, el, true)
   const nextSib = findSiblingDense(snap, el, false)
-  const insertPos =
-    prevSib >= 0
-      ? snap.subtreeEnd[prevSib]!
-      : nextSib >= 0
-        ? nextSib
-        : snap.subtreeEnd[parentIdx]!
-
-  let pBloomLo = 0
-  let pBloomHi = 0
-  if (snap.ancestorBloomReady) {
-    pBloomLo =
-      (snap.ancestorBloomLo[parentIdx]! | snap._selfBloomLo[parentIdx]!) >>> 0
-    pBloomHi =
-      (snap.ancestorBloomHi[parentIdx]! | snap._selfBloomHi[parentIdx]!) >>> 0
+  const pBloomLo = snap.ancestorBloomReady
+    ? (snap.ancestorBloomLo[parentIdx]! | snap._selfBloomLo[parentIdx]!) >>> 0
+    : 0
+  const pBloomHi = snap.ancestorBloomReady
+    ? (snap.ancestorBloomHi[parentIdx]! | snap._selfBloomHi[parentIdx]!) >>> 0
+    : 0
+  const insertPos = computeDenseInsertPos(snap, parentIdx, prevSib, nextSib)
+  if (insertPos !== snap.nodes.length) {
+    return insertViaEuler(
+      snap,
+      parentIdx,
+      el,
+      prevSib,
+      nextSib,
+      pBloomLo,
+      pBloomHi,
+      budget,
+    )
   }
-
   if (!el.firstElementChild) {
     return spliceInsertSingleLeaf(
       snap,
@@ -398,7 +445,8 @@ export function spliceInsertElement(
       pBloomHi,
     )
   }
-
+  const prevTagSize = snap.tagIds.size
+  const prevClassSize = snap.classIds.size
   const sub = collectSubtreeElements(
     el,
     parentIdx,
@@ -413,25 +461,21 @@ export function spliceInsertElement(
   }
   const oldLen = snap.nodes.length
   const k = sub.nodes.length
-  const isTail = insertPos === oldLen
-  const adjPrev = prevSib >= insertPos ? prevSib + k : prevSib
-  const adjNext = nextSib >= insertPos ? nextSib + k : nextSib
-
-  sub.prevSibArr[0] = adjPrev
-  sub.nextSibArr[0] = adjNext
-  applyInsertedArrays(snap, insertPos, sub, isTail)
-
-  if (isTail) {
-    extendTailAncestorSubtreeEnds(snap, parentIdx, oldLen + k)
-  } else if (prevSib >= 0) {
-    fixPrevSiblingSubtreeEnds(snap, prevSib, insertPos, insertPos + k)
-  }
-
-  const adjParent =
-    !isTail && parentIdx >= insertPos ? parentIdx + k : parentIdx
-  linkInsertedNode(snap, adjParent, adjPrev, adjNext, insertPos)
-
-  finalizeSubtreeBuckets(snap, insertPos, k, oldLen, isTail, sub.overflowLists)
+  sub.prevSibArr[0] = prevSib
+  sub.nextSibArr[0] = nextSib
+  applyInsertedArrays(snap, insertPos, sub, true)
+  extendTailAncestorSubtreeEnds(snap, parentIdx, oldLen + k)
+  linkInsertedNode(snap, parentIdx, prevSib, nextSib, insertPos)
+  finalizeSubtreeBuckets(
+    snap,
+    insertPos,
+    k,
+    oldLen,
+    true,
+    sub.overflowLists,
+    snap.tagIds.size !== prevTagSize,
+    snap.classIds.size !== prevClassSize,
+  )
   return k
 }
 

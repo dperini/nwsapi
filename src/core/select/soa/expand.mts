@@ -1,3 +1,10 @@
+import {
+  bloomTmpHi,
+  bloomTmpLo,
+  computeBloomBits,
+} from '../../cache/soa/bloom.mts'
+import type { ParsedStep } from './plan/plan.mts'
+
 const RE_TRIM = /^[\t\n\f\r ]+|[\t\n\f\r ]+$/g
 const RE_OUTER_LOGICAL = /^:(?:is|where|matches)\(/i
 const RE_LOGICAL_Y = /:(?:is|where|matches)\(/iy
@@ -273,4 +280,35 @@ export function expandSelectorArms(
     }
   }
   return expanded
+}
+
+export function computeArmAncestorBloom(
+  steps: ParsedStep[],
+  combs: number[],
+): [number, number] {
+  let lo = 0
+  let hi = 0
+  for (let i = combs.length - 1; i >= 0; i--) {
+    const c = combs[i]!
+    if (c !== 0 && c !== 1) {
+      continue
+    }
+    const st = steps[i]!
+    if (st.tag !== null) {
+      computeBloomBits(116, st.tag)
+      lo = (lo | bloomTmpLo) >>> 0
+      hi = (hi | bloomTmpHi) >>> 0
+    }
+    if (st.id !== null) {
+      computeBloomBits(105, st.id)
+      lo = (lo | bloomTmpLo) >>> 0
+      hi = (hi | bloomTmpHi) >>> 0
+    }
+    for (let j = 0, cLen = st.posClasses.length; j < cLen; j++) {
+      computeBloomBits(99, st.posClasses[j]!)
+      lo = (lo | bloomTmpLo) >>> 0
+      hi = (hi | bloomTmpHi) >>> 0
+    }
+  }
+  return [lo, hi]
 }

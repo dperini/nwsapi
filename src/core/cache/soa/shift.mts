@@ -52,6 +52,7 @@ export function shiftAllPointerCols(
   delta: number,
   skipStart: number,
   skipEnd: number,
+  spineStart = -1,
 ): void {
   const {
     parentIdx,
@@ -60,7 +61,7 @@ export function shiftAllPointerCols(
     nextSiblingIdx,
     subtreeEnd,
   } = snap
-  const len = parentIdx.length
+  const len = snap.nodes.length
   const shiftRange = (from: number, to: number): void => {
     for (let i = from; i < to; i++) {
       let v = parentIdx[i]!
@@ -84,6 +85,25 @@ export function shiftAllPointerCols(
         subtreeEnd[i] = v + delta
       }
     }
+  }
+  if (spineStart >= 0) {
+    // Only ancestors on the spine (< threshold) can hold pointers >= threshold.
+    let anc = spineStart
+    while (anc >= 0) {
+      if (firstChildIdx[anc]! >= threshold) {
+        firstChildIdx[anc] = firstChildIdx[anc]! + delta
+      }
+      if (nextSiblingIdx[anc]! >= threshold) {
+        nextSiblingIdx[anc] = nextSiblingIdx[anc]! + delta
+      }
+      if (subtreeEnd[anc]! >= threshold) {
+        subtreeEnd[anc] = subtreeEnd[anc]! + delta
+      }
+      anc = parentIdx[anc]!
+    }
+    const suffixStart = skipEnd > skipStart ? skipEnd : threshold
+    shiftRange(suffixStart, len)
+    return
   }
   if (skipStart >= 0 && skipEnd > skipStart) {
     shiftRange(0, skipStart)

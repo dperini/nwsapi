@@ -8,7 +8,11 @@ import {
   MAX_CLASS_BITS_TOTAL,
   OVERFLOW_CLASS_FLAG,
 } from '../cache/soa/buckets.mts'
+import { getFormFlags } from '../cache/soa/form.mts'
 import type { SoaSnapshot } from '../cache/soa/snapshot.mts'
+import { matchesArm } from '../select/soa/match.mts'
+import { getEligiblePlan, resolveActiveArms } from '../select/soa/plan/plan.mts'
+import type { Arm, ResolvedStep } from '../select/soa/plan/plan.mts'
 import type { EngineState } from '../state/types.mts'
 import type {
   CompiledRuleArm,
@@ -81,6 +85,8 @@ export interface ResolvedSimpleArm {
   wantClassMask: number
   wantClassMaskHi: number
   wantOverflowIds: number[] | null
+  soaArm: Arm<ResolvedStep> | null
+  soaFormFlags: Uint8Array | null
 }
 
 export interface ResolvedSnapBuckets {
@@ -103,6 +109,8 @@ function makeImpossibleArm(arm: CompiledRuleArm): ResolvedSimpleArm {
     wantClassMask: 0,
     wantClassMaskHi: 0,
     wantOverflowIds: null,
+    soaArm: null,
+    soaFormFlags: null,
   }
 }
 
@@ -119,21 +127,56 @@ function resolveSimpleId(simpleIds: string[], snap: SoaSnapshot): number | -1 {
   return snap.idIds.get(firstId) ?? -1
 }
 
+function resolveNonSimpleArm(
+  engine: EngineState,
+  arm: CompiledRuleArm,
+  snap: SoaSnapshot,
+): ResolvedSimpleArm {
+  const plan = getEligiblePlan(engine, arm.branch, engine.doc, true)
+  if (plan && plan.arms.length === 1) {
+    const formFlags = plan.usesForm
+      ? getFormFlags(engine, snap, plan.usesEditable)
+      : null
+    if (!plan.usesForm || formFlags) {
+      const active = resolveActiveArms(engine, plan, snap)
+      if (active.length === 0) {
+        return makeImpossibleArm(arm)
+      }
+      return {
+        arm,
+        simple: false,
+        impossible: false,
+        wantTagId: 0,
+        wantIdId: 0,
+        wantClassMask: 0,
+        wantClassMaskHi: 0,
+        wantOverflowIds: null,
+        soaArm: active[0]!,
+        soaFormFlags: formFlags ?? null,
+      }
+    }
+  }
+  return {
+    arm,
+    simple: false,
+    impossible: false,
+    wantTagId: 0,
+    wantIdId: 0,
+    wantClassMask: 0,
+    wantClassMaskHi: 0,
+    wantOverflowIds: null,
+    soaArm: null,
+    soaFormFlags: null,
+  }
+}
+
 function resolveArmForSnap(
+  engine: EngineState,
   arm: CompiledRuleArm,
   snap: SoaSnapshot,
 ): ResolvedSimpleArm {
   if (!arm.isSimpleCompound) {
-    return {
-      arm,
-      simple: false,
-      impossible: false,
-      wantTagId: 0,
-      wantIdId: 0,
-      wantClassMask: 0,
-      wantClassMaskHi: 0,
-      wantOverflowIds: null,
-    }
+    return resolveNonSimpleArm(engine, arm, snap)
   }
   let wantTagId = 0
   if (arm.simpleTag !== null) {
@@ -175,16 +218,19 @@ function resolveArmForSnap(
     wantClassMask,
     wantClassMaskHi,
     wantOverflowIds,
+    soaArm: null,
+    soaFormFlags: null,
   }
 }
 
 function resolveArmList(
+  engine: EngineState,
   arms: CompiledRuleArm[],
   snap: SoaSnapshot,
 ): ResolvedSimpleArm[] {
   const resolved: ResolvedSimpleArm[] = []
   for (let i = 0, len = arms.length; i < len; i++) {
-    const r = resolveArmForSnap(arms[i]!, snap)
+    const r = resolveArmForSnap(engine, arms[i]!, snap)
     if (!r.impossible) {
       resolved[resolved.length] = r
     }
@@ -197,6 +243,7 @@ function resolveArmList(
  * class bitmasks for zero-DOM-read dispatch in `matchElement()` / `cascade()`.
  */
 export function buildResolvedSnapBuckets(
+  engine: EngineState,
   buckets: CompiledRuleBuckets,
   snap: SoaSnapshot,
 ): ResolvedSnapBuckets {
@@ -210,7 +257,7 @@ export function buildResolvedSnapBuckets(
     if (idInt === undefined) {
       return
     }
-    const resolved = resolveArmList(arms, snap)
+    const resolved = resolveArmList(engine, arms, snap)
     if (resolved.length > 0) {
       byIdInt.set(idInt, resolved)
     }
@@ -222,7 +269,7 @@ export function buildResolvedSnapBuckets(
     if (tid === undefined) {
       return
     }
-    const resolved = resolveArmList(arms, snap)
+    const resolved = resolveArmList(engine, arms, snap)
     if (resolved.length > 0) {
       byTagInt[tid] = resolved
     }
@@ -242,7 +289,7 @@ export function buildResolvedSnapBuckets(
     if (cid === undefined) {
       return
     }
-    const resolved = resolveArmList(arms, snap)
+    const resolved = resolveArmList(engine, arms, snap)
     if (resolved.length === 0) {
       return
     }
@@ -260,7 +307,7 @@ export function buildResolvedSnapBuckets(
     }
   })
 
-  const universal = resolveArmList(buckets.universal, snap)
+  const universal = resolveArmList(engine, buckets.universal, snap)
 
   return {
     byIdInt,
@@ -397,6 +444,14 @@ export function evalResolvedArm(
     )
   ) {
     return -1
+  }
+  if (
+    r.soaArm !== null &&
+    (r.soaFormFlags === null || engine.doc.designMode !== 'on')
+  ) {
+    return matchesArm({ engine, snap, formFlags: r.soaFormFlags }, d, r.soaArm)
+      ? 1
+      : 0
   }
   return engine.matchPublic(arm.branch, snap.nodes[d]!) ? 1 : 0
 }

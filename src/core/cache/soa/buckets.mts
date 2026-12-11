@@ -1,4 +1,9 @@
-import { clearPlanCaches } from './evict.mts'
+import {
+  buildBucketsFromOrder,
+  buildClassBucketForOrder,
+} from './bucket-ops.mts'
+import { collectLivePreorder } from './euler/euler.mts'
+import { clearPlanCaches } from './evict/evict.mts'
 import type { SoaSnapshot } from './snapshot.mts'
 
 export const MAX_CLASS_BITS = 30
@@ -153,9 +158,9 @@ export function computeAncestorSpans(
 function buildBucketsFromDense(
   values: Int32Array,
   maxId: number,
+  len: number,
 ): Array<Int32Array | undefined> {
   const counts = new Int32Array(maxId + 1)
-  const len = values.length
   for (let i = 0; i < len; i++) {
     const id = values[i]!
     if (id > 0) {
@@ -194,10 +199,38 @@ export function getTagBucket(
   }
   let buckets = snap.tagBuckets
   if (buckets === null) {
-    buckets = buildBucketsFromDense(snap.tagId, snap.tagIds.size)
+    buckets = snap.isDenseOrdered
+      ? buildBucketsFromDense(snap.tagId, snap.tagIds.size, snap.nodes.length)
+      : buildBucketsFromOrder(
+          snap.tagId,
+          snap.tagIds.size,
+          collectLivePreorder(snap, 0, false),
+        )
     snap.tagBuckets = buckets
   }
   return buckets[tagId]
+}
+
+function buildClassBucketDense(
+  col: Int32Array,
+  mask: number,
+  len: number,
+): Int32Array {
+  let count = 0
+  for (let i = 0; i < len; i++) {
+    if ((col[i]! & mask) !== 0) {
+      count++
+    }
+  }
+  const bucket = new Int32Array(count)
+  if (count > 0) {
+    for (let i = 0, pos = 0; i < len; i++) {
+      if ((col[i]! & mask) !== 0) {
+        bucket[pos++] = i
+      }
+    }
+  }
+  return bucket
 }
 
 /**
@@ -220,21 +253,9 @@ export function getClassBucket(
   const isHi = classId >= MAX_CLASS_BITS
   const mask = 1 << (isHi ? classId - MAX_CLASS_BITS : classId)
   const col = isHi ? snap.classBitsHi : snap.classBits
-  const len = col.length
-  let count = 0
-  for (let i = 0; i < len; i++) {
-    if ((col[i]! & mask) !== 0) {
-      count++
-    }
-  }
-  const bucket = new Int32Array(count)
-  if (count > 0) {
-    for (let i = 0, pos = 0; i < len; i++) {
-      if ((col[i]! & mask) !== 0) {
-        bucket[pos++] = i
-      }
-    }
-  }
+  const bucket = snap.isDenseOrdered
+    ? buildClassBucketDense(col, mask, snap.nodes.length)
+    : buildClassBucketForOrder(snap, col, mask)
   snap.classBuckets[classId] = bucket
   return bucket
 }
@@ -321,7 +342,11 @@ export function shiftOverflowNodes(
 function mergeSingleOverflowBucket(
   existing: Int32Array,
   added: number[],
+  enterKey: Float64Array | null,
 ): Int32Array {
+  if (enterKey !== null && added.length > 1) {
+    added.sort((x, y) => enterKey[x]! - enterKey[y]!)
+  }
   const merged = new Int32Array(existing.length + added.length)
   let a = 0
   let b = 0
@@ -331,15 +356,15 @@ function mergeSingleOverflowBucket(
   while (a < aLen && b < bLen) {
     const av = existing[a]!
     const bv = added[b]!
-    if (av < bv) {
+    if (av === bv) {
       merged[out++] = av
       a++
-    } else if (bv < av) {
-      merged[out++] = bv
       b++
-    } else {
+    } else if (enterKey !== null ? enterKey[av]! < enterKey[bv]! : av < bv) {
       merged[out++] = av
       a++
+    } else {
+      merged[out++] = bv
       b++
     }
   }
@@ -368,13 +393,17 @@ export function mergeOverflowInserts(
     overflow = new snap.MapCtor<number, Int32Array>()
     snap.overflowClassNodes = overflow
   }
+  const enterKey = snap.enterKey
   overflowLists.forEach((added, id) => {
     const existing = overflow!.get(id)
     if (!existing || existing.length === 0) {
+      if (enterKey !== null && added.length > 1) {
+        added.sort((x, y) => enterKey[x]! - enterKey[y]!)
+      }
       overflow!.set(id, new Int32Array(added))
       return
     }
-    overflow!.set(id, mergeSingleOverflowBucket(existing, added))
+    overflow!.set(id, mergeSingleOverflowBucket(existing, added, enterKey))
   })
   snap.overflowMembership = null
 }
@@ -405,46 +434,10 @@ export function invalidateDerivedCaches(
   clearPlanCaches(snap)
 }
 
-/**
- * Flushes sibling child counts at `depth` during depth-first traversal.
- */
-export function flushSiblings(
-  sibsAtDepth: number[][],
-  depth: number,
-  childCntArr: number[],
-): void {
-  const sibs = sibsAtDepth[depth]!
-  const count = sibs.length
-  for (let i = 0; i < count; i++) {
-    childCntArr[sibs[i]!] = count
-  }
-  sibs.length = 0
-}
-
-/**
- * Recomputes `prevSiblingIdx`, `childIndex`, and `childCount` for `parentIdx`
- * in two zero-allocation linked-list passes.
- */
-export function updateParentChildrenMeta(
-  snap: SoaSnapshot,
-  parentIdx: number,
-): void {
-  const { prevSiblingIdx, nextSiblingIdx, childIndex, childCount } = snap
-  let child = snap.firstChildIdx[parentIdx]!
-  let prev = -1
-  let count = 0
-  while (child >= 0) {
-    prevSiblingIdx[child] = prev
-    childIndex[child] = ++count
-    prev = child
-    child = nextSiblingIdx[child]!
-  }
-  child = snap.firstChildIdx[parentIdx]!
-  while (child >= 0) {
-    childCount[child] = count
-    child = nextSiblingIdx[child]!
-  }
-}
+export {
+  updateParentChildrenOnInsert,
+  updateParentChildrenOnRemove,
+} from './bucket-ops.mts'
 
 /**
  * Resolves overflow class IDs into pre-resolved membership tables. Returns
@@ -483,7 +476,13 @@ export function getIdBucket(
   }
   let buckets = snap.idBuckets
   if (buckets === null) {
-    buckets = buildBucketsFromDense(snap.idId, snap.idIds.size)
+    buckets = snap.isDenseOrdered
+      ? buildBucketsFromDense(snap.idId, snap.idIds.size, snap.nodes.length)
+      : buildBucketsFromOrder(
+          snap.idId,
+          snap.idIds.size,
+          collectLivePreorder(snap, 0, false),
+        )
     snap.idBuckets = buckets
   }
   return buckets[idId]

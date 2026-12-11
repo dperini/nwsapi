@@ -1,6 +1,7 @@
+import { collectLivePreorder } from '../../cache/soa/euler/euler.mts'
 import { isSimpleStep, matchesArm } from './match.mts'
 import type { SoaExecCtx } from './match.mts'
-import type { Arm, ResolvedStep } from './plan.mts'
+import type { Arm, ResolvedStep } from './plan/plan.mts'
 import { scanFastChain, scanSimple2Chain, scanSimple2Direct } from './chain.mts'
 
 /**
@@ -255,9 +256,26 @@ export function scanDenseRange(
   end: number,
   firstOnly: boolean,
 ): Element[] | Element | null {
-  const { nodes } = ctx.snap
+  const { snap } = ctx
+  const { nodes } = snap
   const armCount = arms.length
   const results: Element[] | null = firstOnly ? null : []
+  if (!snap.isDenseOrdered) {
+    const order = collectLivePreorder(snap, 0, false)
+    for (let k = 0, oLen = order.length; k < oLen; k++) {
+      const i = order[k]!
+      for (let a = 0; a < armCount; a++) {
+        if (matchesArm(ctx, i, arms[a]!)) {
+          if (firstOnly) {
+            return nodes[i]!
+          }
+          results![results!.length] = nodes[i]!
+          break
+        }
+      }
+    }
+    return firstOnly ? null : results!
+  }
   for (let i = start; i < end; i++) {
     for (let a = 0; a < armCount; a++) {
       if (matchesArm(ctx, i, arms[a]!)) {

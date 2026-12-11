@@ -83,6 +83,25 @@ export interface SoaSnapshot {
   idGen: number
   attrGens: Map<string, number>
   incrementalPatches: number
+  /**
+   * Stable-Slot + Float64 Euler-tour state (`isDenseOrdered === true` until
+   * the first mid-tree splice; 0 ns overhead while dense).
+   */
+  isDenseOrdered: boolean
+  liveCount: number
+  slotAlive: Uint8Array | null
+  enterKey: Float64Array | null
+  exitKey: Float64Array | null
+  freeSlots: number[]
+  outOfOrderSlots: number[]
+  hasOutOfOrder: boolean
+  _tagNames: string[] | null
+  _tagNamesLen: number
+  _classNames: string[] | null
+  _classNamesLen: number
+  _idNames: string[] | null
+  _idNamesLen: number
+  _distillCache: unknown
 }
 
 export interface SoaMutationSummary {

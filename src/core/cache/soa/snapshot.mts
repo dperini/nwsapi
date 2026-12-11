@@ -117,21 +117,27 @@ function createObserver(
  * `snap.nodeToDense` and replaying the O(1) splice-offset log when mid-tree
  * splices occurred.
  */
+function buildNodeToDenseMap(snap: SoaSnapshot): WeakMap<Element, number> {
+  const map = new snap.WeakMapCtor<Element, number>()
+  const { nodes, slotAlive } = snap
+  for (let d = 0, len = nodes.length; d < len; d++) {
+    if (slotAlive === null || slotAlive[d] === 1) {
+      map.set(nodes[d]!, d)
+    }
+  }
+  snap.nodeToDense = map
+  snap._spliceCount = 0
+  snap._spliceNew = null
+  return map
+}
+
 export function getNodeDense(
   snap: SoaSnapshot,
   el: Element,
 ): number | undefined {
   let map = snap.nodeToDense
   if (map === null) {
-    map = new snap.WeakMapCtor<Element, number>()
-    const { nodes } = snap
-    for (let d = 0, len = nodes.length; d < len; d++) {
-      map.set(nodes[d]!, d)
-    }
-    snap.nodeToDense = map
-    snap._spliceCount = 0
-    snap._spliceNew = null
-    return map.get(el)
+    return buildNodeToDenseMap(snap).get(el)
   }
   const sCount = snap._spliceCount
   if (sCount === 0) {

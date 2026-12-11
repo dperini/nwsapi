@@ -12,9 +12,10 @@ import type {
   ParsedAttrPred,
   ParsedStep,
   ResolvedAttrPred,
+  ResolvedHasRel,
   ResolvedStep,
   SoaPlan,
-} from './plan.mts'
+} from './plan/plan.mts'
 
 function resolveClasses(
   classes: string[],
@@ -109,15 +110,24 @@ function resolveStep(
     return null
   }
   const extraNegTables = resolveOverflowTables(snap, neg.extra, false) ?? null
-  let hasChild: ResolvedStep[] | null = null
+  let hasChild: ResolvedHasRel[] | null = null
   if (s.hasChild !== null) {
     hasChild = []
     for (let i = 0, len = s.hasChild.length; i < len; i++) {
-      const childResolved = resolveStep(engine, s.hasChild[i]!, snap)
-      if (!childResolved) {
-        return null
+      const rel = s.hasChild[i]!
+      const relSteps: ResolvedStep[] = []
+      for (let j = 0, sLen = rel.steps.length; j < sLen; j++) {
+        const rStep = resolveStep(engine, rel.steps[j]!, snap)
+        if (!rStep) {
+          return null
+        }
+        relSteps[j] = rStep
       }
-      hasChild[i] = childResolved
+      hasChild[i] = {
+        leadComb: rel.leadComb,
+        steps: relSteps,
+        combs: rel.combs,
+      }
     }
   }
   return {

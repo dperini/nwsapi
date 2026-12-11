@@ -1,4 +1,4 @@
-import { patchAttrIndexEntry } from './attr.mts'
+import { patchAttrIndexEntry, patchSortedInt32InPlace } from './attr.mts'
 import { setBitsetBit } from './bitset.mts'
 import {
   internClassTokens,
@@ -10,11 +10,12 @@ import {
   readClassString,
 } from './buckets.mts'
 import type { ClassInternState } from './buckets.mts'
+import { patchBucketByEnterKey } from './euler/euler.mts'
 import {
   clearPlanCaches,
   evictPlansForClassDiff,
   selectivelyClearPlansForAttr,
-} from './evict.mts'
+} from './evict/evict.mts'
 import { asciiLower, getNodeDense } from './snapshot.mts'
 import type { SoaSnapshot } from './snapshot.mts'
 import {
@@ -39,74 +40,36 @@ export let lastPatchClassDiffLo = 0
 export let lastPatchClassDiffHi = 0
 export let lastPatchClassOverflowChanged = false
 
-function patchSortedBucket(
-  bucket: Int32Array,
-  d: number,
-  add: boolean,
-): Int32Array {
-  let lo = 0
-  let hi = bucket.length
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1
-    if (bucket[mid]! < d) {
-      lo = mid + 1
-    } else {
-      hi = mid
-    }
-  }
-  const present = lo < bucket.length && bucket[lo] === d
-  if (add) {
-    if (present) {
-      return bucket
-    }
-    const next = new Int32Array(bucket.length + 1)
-    if (lo > 0) {
-      next.set(bucket.subarray(0, lo), 0)
-    }
-    next[lo] = d
-    if (lo < bucket.length) {
-      next.set(bucket.subarray(lo), lo + 1)
-    }
-    return next
-  }
-  if (!present) {
-    return bucket
-  }
-  const next = new Int32Array(bucket.length - 1)
-  if (lo > 0) {
-    next.set(bucket.subarray(0, lo), 0)
-  }
-  if (lo + 1 < bucket.length) {
-    next.set(bucket.subarray(lo + 1), lo)
-  }
-  return next
+export function resetLastPatchClassDiff(): void {
+  lastPatchClassDiffLo = 0
+  lastPatchClassDiffHi = 0
+  lastPatchClassOverflowChanged = false
+}
+
+export function setLastPatchClassDiff(
+  lo: number,
+  hi: number,
+  overflow: boolean,
+): void {
+  lastPatchClassDiffLo = lo
+  lastPatchClassDiffHi = hi
+  lastPatchClassOverflowChanged = overflow
 }
 
 function removeOverflowNodeAt(
+  snap: SoaSnapshot,
   overflow: Map<number, Int32Array>,
   id: number,
   bucket: Int32Array,
   d: number,
 ): boolean {
-  let lo = 0
-  let hi = bucket.length
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1
-    if (bucket[mid]! < d) {
-      lo = mid + 1
-    } else {
-      hi = mid
-    }
-  }
-  if (lo >= bucket.length || bucket[lo] !== d) {
+  const prevLen = bucket.length
+  const next =
+    snap.enterKey !== null
+      ? patchBucketByEnterKey(bucket, snap.enterKey, d, false)
+      : patchSortedInt32InPlace(bucket, d, false)
+  if (next.length === prevLen) {
     return false
-  }
-  const next = new Int32Array(bucket.length - 1)
-  if (lo > 0) {
-    next.set(bucket.subarray(0, lo), 0)
-  }
-  if (lo + 1 < bucket.length) {
-    next.set(bucket.subarray(lo + 1), lo)
   }
   if (next.length === 0) {
     overflow.delete(id)
@@ -123,6 +86,7 @@ function patchClassWordBuckets(
   newWord: number,
   baseCid: number,
 ): void {
+  const enterKey = snap.enterKey
   let diff = diffWord
   while (diff !== 0) {
     const lsb = diff & -diff
@@ -131,7 +95,10 @@ function patchClassWordBuckets(
     const present = (newWord & lsb) !== 0
     const existing = snap.classBuckets[cid]
     if (existing !== undefined) {
-      snap.classBuckets[cid] = patchSortedBucket(existing, d, present)
+      snap.classBuckets[cid] =
+        enterKey !== null
+          ? patchBucketByEnterKey(existing, enterKey, d, present)
+          : patchSortedInt32InPlace(existing, d, present)
     }
     const bs = snap.classBitsets[cid]
     if (bs !== undefined) {
@@ -154,6 +121,7 @@ export function patchClassWithOverflow(
   snap: SoaSnapshot,
   el: Element,
   d: number,
+  preReadClass?: string,
 ): boolean {
   const prevClassSize = snap.classIds.size
   const state: ClassInternState = {
@@ -165,7 +133,11 @@ export function patchClassWithOverflow(
   const oldLo = snap.classBits[d]!
   const oldHi = snap.classBitsHi[d]!
   const hadOverflow = (oldHi & OVERFLOW_CLASS_FLAG) !== 0
-  const newLo = internClassTokens(state, readClassString(el), d)
+  const newLo = internClassTokens(
+    state,
+    preReadClass !== undefined ? preReadClass : readClassString(el),
+    d,
+  )
   const newHi = lastInternClassHi
   const diffLo = oldLo ^ newLo
   const diffHi = (oldHi ^ newHi) & ~OVERFLOW_CLASS_FLAG
@@ -191,7 +163,7 @@ export function patchClassWithOverflow(
     if (hadOverflow) {
       overflow.forEach((bucket, id) => {
         if (!overflowLists || !overflowLists.has(id)) {
-          if (removeOverflowNodeAt(overflow, id, bucket, d)) {
+          if (removeOverflowNodeAt(snap, overflow, id, bucket, d)) {
             overflowChanged = true
           }
         }
@@ -341,10 +313,11 @@ function applyRemovedNodes(
     if (d === undefined) {
       continue
     }
-    count += snap.subtreeEnd[d]! - d
-    if (count > maxBatch || !spliceRemoveNode(snap, d)) {
+    const removed = spliceRemoveNode(snap, d, maxBatch - count)
+    if (removed < 0) {
       return -1
     }
+    count += removed
   }
   return count
 }

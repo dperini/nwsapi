@@ -4,6 +4,7 @@ import {
   OVERFLOW_CLASS_FLAG,
   readClassString,
 } from './buckets.mts'
+import { collectLivePreorder, lowerBoundByEnterKey } from './euler/euler.mts'
 import { asciiLower } from './snapshot.mts'
 import type { SoaSnapshot } from './snapshot.mts'
 
@@ -200,10 +201,7 @@ export function syncTokenBloomTables(snap: SoaSnapshot): void {
   }
 }
 
-function computeSingleNodeSelfBloom(
-  snap: SoaSnapshot,
-  d: number,
-): [number, number] {
+function computeSingleNodeSelfBloom(snap: SoaSnapshot, d: number): void {
   const tid = snap.tagId[d]!
   const iid = snap.idId[d]!
   const cLoTbl = snap._classBloomLo
@@ -228,16 +226,23 @@ function computeSingleNodeSelfBloom(
     bitsHi ^= lsb
   }
   if ((rawHi & OVERFLOW_CLASS_FLAG) !== 0 && snap.overflowClassNodes !== null) {
+    const enterKey = snap.enterKey
+    const dKey = enterKey !== null ? enterKey[d]! : 0
     snap.overflowClassNodes.forEach((bucket, cid) => {
       if (cid >= MAX_CLASS_BITS_TOTAL && cid < cLoTbl.length) {
-        let loI = 0
-        let hiI = bucket.length
-        while (loI < hiI) {
-          const mid = (loI + hiI) >>> 1
-          if (bucket[mid]! < d) {
-            loI = mid + 1
-          } else {
-            hiI = mid
+        let loI: number
+        if (enterKey !== null) {
+          loI = lowerBoundByEnterKey(bucket, enterKey, dKey, false)
+        } else {
+          loI = 0
+          let hiI = bucket.length
+          while (loI < hiI) {
+            const mid = (loI + hiI) >>> 1
+            if (bucket[mid]! < d) {
+              loI = mid + 1
+            } else {
+              hiI = mid
+            }
           }
         }
         if (loI < bucket.length && bucket[loI] === d) {
@@ -247,7 +252,8 @@ function computeSingleNodeSelfBloom(
       }
     })
   }
-  return [lo, hi]
+  bloomTmpLo = lo
+  bloomTmpHi = hi
 }
 
 /**
@@ -268,17 +274,29 @@ export function recomputeSubtreeBlooms(
   const selfHi = snap._selfBloomHi
   const oldLo = selfLo[rootIdx]!
   const oldHi = selfHi[rootIdx]!
-  const [newLo, newHi] = computeSingleNodeSelfBloom(snap, rootIdx)
+  computeSingleNodeSelfBloom(snap, rootIdx)
+  const newLo = bloomTmpLo
+  const newHi = bloomTmpHi
   if (newLo === oldLo && newHi === oldHi) {
     return
   }
   selfLo[rootIdx] = newLo
   selfHi[rootIdx] = newHi
+  const { parentIdx, ancestorBloomLo, ancestorBloomHi } = snap
+  if (!snap.isDenseOrdered) {
+    const desc = collectLivePreorder(snap, rootIdx, true)
+    for (let i = 0, len = desc.length; i < len; i++) {
+      const d = desc[i]!
+      const p = parentIdx[d]!
+      ancestorBloomLo[d] = (ancestorBloomLo[p]! | selfLo[p]!) >>> 0
+      ancestorBloomHi[d] = (ancestorBloomHi[p]! | selfHi[p]!) >>> 0
+    }
+    return
+  }
   const end = snap.subtreeEnd[rootIdx]!
   if (rootIdx + 1 >= end) {
     return
   }
-  const { parentIdx, ancestorBloomLo, ancestorBloomHi } = snap
   for (let d = rootIdx + 1; d < end; d++) {
     const p = parentIdx[d]!
     ancestorBloomLo[d] = (ancestorBloomLo[p]! | selfLo[p]!) >>> 0
@@ -292,7 +310,7 @@ export function recomputeSubtreeBlooms(
  */
 export function ensureAncestorBlooms(snap: SoaSnapshot): void {
   const len = snap.nodes.length
-  if (snap.ancestorBloomReady && snap.ancestorBloomLo.length === len) {
+  if (snap.ancestorBloomReady && snap.ancestorBloomLo.length >= len) {
     return
   }
   syncTokenBloomTables(snap)
@@ -355,19 +373,31 @@ export function ensureAncestorBlooms(snap: SoaSnapshot): void {
 
   const backingLo = new Uint32Array(cap)
   const backingHi = new Uint32Array(cap)
-  for (let d = 0; d < len; d++) {
-    const p = parentIdx[d]!
-    if (p >= 0) {
-      backingLo[d] = (backingLo[p]! | selfLo[p]!) >>> 0
-      backingHi[d] = (backingHi[p]! | selfHi[p]!) >>> 0
+  if (snap.isDenseOrdered) {
+    for (let d = 0; d < len; d++) {
+      const p = parentIdx[d]!
+      if (p >= 0) {
+        backingLo[d] = (backingLo[p]! | selfLo[p]!) >>> 0
+        backingHi[d] = (backingHi[p]! | selfHi[p]!) >>> 0
+      }
+    }
+  } else {
+    const order = collectLivePreorder(snap, 0, false)
+    for (let i = 0, oLen = order.length; i < oLen; i++) {
+      const d = order[i]!
+      const p = parentIdx[d]!
+      if (p >= 0) {
+        backingLo[d] = (backingLo[p]! | selfLo[p]!) >>> 0
+        backingHi[d] = (backingHi[p]! | selfHi[p]!) >>> 0
+      }
     }
   }
   snap._selfBloomLo = selfLo
   snap._selfBloomHi = selfHi
   snap._bloomLo = backingLo
   snap._bloomHi = backingHi
-  snap.ancestorBloomLo = backingLo.subarray(0, len)
-  snap.ancestorBloomHi = backingHi.subarray(0, len)
+  snap.ancestorBloomLo = backingLo
+  snap.ancestorBloomHi = backingHi
   snap.ancestorBloomReady = true
 }
 

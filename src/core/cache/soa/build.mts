@@ -1,5 +1,4 @@
 import {
-  flushSiblings,
   internClassTokens,
   internId,
   internName,
@@ -60,9 +59,14 @@ export function buildSoaSnapshot(
   while (cur) {
     const d = nodes.length
     nodes[d] = cur
-    parentArr[d] = openStack.length > 0 ? openStack[openStack.length - 1]! : -1
+    const p = openStack.length > 0 ? openStack[openStack.length - 1]! : -1
+    parentArr[d] = p
     firstChildArr[d] = -1
     nextSibArr[d] = -1
+    childCntArr[d] = 0
+    if (p >= 0) {
+      childCntArr[p] = childCntArr[p]! + 1
+    }
     tagArr[d] = internName(tagIds, asciiLower(cur.localName))
     idArr[d] = internId(idIds, cur)
     classArr[d] = internClassTokens(classState, readClassString(cur), d)
@@ -72,8 +76,8 @@ export function buildSoaSnapshot(
     prevSibArr[d] = prev
     if (prev >= 0) {
       nextSibArr[prev] = d
-    } else if (parentArr[d]! >= 0) {
-      firstChildArr[parentArr[d]!] = d
+    } else if (p >= 0) {
+      firstChildArr[p] = d
     }
     sibs[sibs.length] = d
     childIdxArr[d] = sibs.length
@@ -94,14 +98,14 @@ export function buildSoaSnapshot(
         next = sibling
         break
       }
-      flushSiblings(sibsAtDepth, depth, childCntArr)
+      sibsAtDepth[depth]!.length = 0
       const finished = openStack.pop()!
       depth--
       subtreeArr[finished] = nodes.length
       cur = nodes[finished]!
     }
     if (openStack.length === 0 && !next) {
-      flushSiblings(sibsAtDepth, 0, childCntArr)
+      sibsAtDepth[0]!.length = 0
     }
     cur = next
   }
@@ -158,17 +162,17 @@ export function buildSoaSnapshot(
     _classBloomLo: EMPTY_U32,
     _classBloomHi: EMPTY_U32,
     _classBloomLen: 0,
-    parentIdx: _parentIdx.subarray(0, len),
-    prevSiblingIdx: _prevSiblingIdx.subarray(0, len),
-    firstChildIdx: _firstChildIdx.subarray(0, len),
-    nextSiblingIdx: _nextSiblingIdx.subarray(0, len),
-    subtreeEnd: _subtreeEnd.subarray(0, len),
-    tagId: _tagId.subarray(0, len),
+    parentIdx: _parentIdx,
+    prevSiblingIdx: _prevSiblingIdx,
+    firstChildIdx: _firstChildIdx,
+    nextSiblingIdx: _nextSiblingIdx,
+    subtreeEnd: _subtreeEnd,
+    tagId: _tagId,
     tagIds,
-    idId: _idId.subarray(0, len),
+    idId: _idId,
     idIds,
-    classBits: _classBits.subarray(0, len),
-    classBitsHi: _classBitsHi.subarray(0, len),
+    classBits: _classBits,
+    classBitsHi: _classBitsHi,
     classIds: classState.classIds,
     classExact: true,
     overflowClassNodes,
@@ -176,8 +180,8 @@ export function buildSoaSnapshot(
     attrIndex: null,
     formFlags: null,
     formEditableReady: false,
-    childIndex: _childIndex.subarray(0, len),
-    childCount: _childCount.subarray(0, len),
+    childIndex: _childIndex,
+    childCount: _childCount,
     nodeToDense: null,
     _spliceCount: 0,
     _splicePos: new Int32Array(8),
@@ -211,5 +215,20 @@ export function buildSoaSnapshot(
     idGen: 0,
     attrGens: new MapCtor<string, number>(),
     incrementalPatches: 0,
+    isDenseOrdered: true,
+    liveCount: len,
+    slotAlive: null,
+    enterKey: null,
+    exitKey: null,
+    freeSlots: [],
+    outOfOrderSlots: [],
+    hasOutOfOrder: false,
+    _tagNames: null,
+    _tagNamesLen: 0,
+    _classNames: null,
+    _classNamesLen: 0,
+    _idNames: null,
+    _idNamesLen: 0,
+    _distillCache: null,
   }
 }

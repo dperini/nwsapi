@@ -122,6 +122,7 @@ export function renderApiMarkdown(
         'count',
         'forEach',
         'batch',
+        'prepare',
       ],
       'Select descendants, test a match, count or iterate zero-copy, run frozen read batches, or find the nearest matching ancestor.',
     ],

@@ -1,15 +1,10 @@
-import type { AttrIndex, AttrOp } from '../../cache/soa/attr.mts'
-import {
-  bloomTmpHi,
-  bloomTmpLo,
-  computeBloomBits,
-} from '../../cache/soa/bloom.mts'
-import * as formFlags from '../../cache/soa/form.mts'
-import { asciiLower } from '../../cache/soa/snapshot.mts'
-import type { EngineContext, EngineState } from '../../state/types.mts'
-import { expandSelectorArms } from './expand.mts'
+import type { AttrIndex, AttrOp } from '../../../cache/soa/attr.mts'
+import * as formFlags from '../../../cache/soa/form.mts'
+import { asciiLower } from '../../../cache/soa/snapshot.mts'
+import type { EngineContext, EngineState } from '../../../state/types.mts'
+import { computeArmAncestorBloom, expandSelectorArms } from '../expand.mts'
 
-export { resolveActiveArms } from './resolve.mts'
+export { resolveActiveArms } from '../resolve.mts'
 
 export type PosSpec = readonly [mode: 0 | 1 | 2, a: number, b: number]
 
@@ -29,6 +24,18 @@ export interface ResolvedAttrPred {
   valuesByDense: Array<string | null> | null
 }
 
+export interface ParsedHasRel {
+  leadComb: 0 | 1 | 2 | 3
+  steps: ParsedStep[]
+  combs: number[]
+}
+
+export interface ResolvedHasRel {
+  leadComb: 0 | 1 | 2 | 3
+  steps: ResolvedStep[]
+  combs: number[]
+}
+
 export interface ParsedStep {
   tag: string | null
   id: string | null
@@ -37,7 +44,7 @@ export interface ParsedStep {
   pos: PosSpec | null
   attrPreds: ParsedAttrPred[] | null
   negAttrNames: string[] | null
-  hasChild: ParsedStep[] | null
+  hasChild: ParsedHasRel[] | null
   formMask: number
   impossible: boolean
 }
@@ -54,9 +61,10 @@ export interface ResolvedStep {
   extraNegTables: Uint8Array[] | null
   pos: PosSpec | null
   attrPreds: ResolvedAttrPred[] | null
+  strippedAttrPred?: ResolvedAttrPred | undefined
   negAttrNames: string[] | null
   negAttrIdxs: AttrIndex[] | null
-  hasChild: ResolvedStep[] | null
+  hasChild: ResolvedHasRel[] | null
   formMask: number
 }
 
@@ -74,6 +82,7 @@ export interface SoaPlan {
   usesForm: boolean
   usesEditable: boolean
   hasId: boolean
+  usesHas: boolean
 }
 
 const PLAN_CACHE_LIMIT = 256
@@ -97,7 +106,7 @@ const RE_NTH =
   /^(?:(even|odd)|([+-]?\d+)|([+-]?\d*)n(?:[\t\n\f\r ]*([+-])[\t\n\f\r ]*(\d+))?)$/i
 const RE_TAG_Y = /(\*)|([a-zA-Z][a-zA-Z0-9-]*)/y
 const RE_PRED_Y =
-  /#((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)|\.((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)|:not\([\t\n\f\r ]*\.((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)[\t\n\f\r ]*\)|:not\([\t\n\f\r ]*\[[\t\n\f\r ]*((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)[\t\n\f\r ]*\][\t\n\f\r ]*\)|:(first-child|last-child|only-child)(?![a-zA-Z0-9_-]|\()|:(nth-child|nth-last-child)\(([^)]*)\)|:(enabled|disabled|optional|required|read-write|read-only)(?![a-zA-Z0-9_-]|\()|\[[\t\n\f\r ]*((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)(?:[\t\n\f\r ]*([~|^$*]?=)[\t\n\f\r ]*(?:"([^"\\]*)"|'([^'\\]*)'|((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)))?[\t\n\f\r ]*\]|:has\([\t\n\f\r ]*>[\t\n\f\r ]*([^)]*)\)/iy
+  /#((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)|\.((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)|:not\([\t\n\f\r ]*\.((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)[\t\n\f\r ]*\)|:not\([\t\n\f\r ]*\[[\t\n\f\r ]*((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)[\t\n\f\r ]*\][\t\n\f\r ]*\)|:(first-child|last-child|only-child)(?![a-zA-Z0-9_-]|\()|:(nth-child|nth-last-child)\(([^)]*)\)|:(enabled|disabled|optional|required|read-write|read-only)(?![a-zA-Z0-9_-]|\()|\[[\t\n\f\r ]*((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)(?:[\t\n\f\r ]*([~|^$*]?=)[\t\n\f\r ]*(?:"([^"\\]*)"|'([^'\\]*)'|((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)))?[\t\n\f\r ]*\]|:has\(([^()]*)\)/iy
 const RE_COMB_Y =
   /[\t\n\f\r ]*([>+~])[\t\n\f\r ]*|[\t\n\f\r ]+(?=[^\t\n\f\r >+~])/y
 
@@ -168,13 +177,63 @@ function applyAttrPred(m: RegExpExecArray, s: ParsedStep): boolean {
   return true
 }
 
+function parseHasLeadComb(inner: string): {
+  leadComb: 0 | 1 | 2 | 3
+  idx: number
+} {
+  const firstCh = inner.charCodeAt(0)
+  if (firstCh !== 62 && firstCh !== 43 && firstCh !== 126) {
+    return { leadComb: 0, idx: 0 }
+  }
+  const leadComb: 1 | 2 | 3 = firstCh === 62 ? 1 : firstCh === 43 ? 2 : 3
+  let idx = 1
+  const len = inner.length
+  while (idx < len && RE_CSS_SPACE.test(inner[idx]!)) {
+    idx++
+  }
+  return { leadComb, idx }
+}
+
 function applyHasChild(rawInner: string, s: ParsedStep): boolean {
   const inner = rawInner.replace(RE_TRIM, '')
-  const parsed = inner ? parseStep(inner, 0, false) : null
-  if (!parsed || parsed.nextIdx !== inner.length) {
+  if (!inner || inner.indexOf(',') >= 0) {
     return false
   }
-  ;(s.hasChild || (s.hasChild = [])).push(parsed.step)
+  const lead = parseHasLeadComb(inner)
+  let idx = lead.idx
+  const len = inner.length
+  if (idx >= len) {
+    return false
+  }
+  const steps: ParsedStep[] = []
+  const combs: number[] = []
+  while (idx < len) {
+    const parsed = parseStep(inner, idx, false)
+    if (!parsed) {
+      return false
+    }
+    steps[steps.length] = parsed.step
+    idx = parsed.nextIdx
+    if (idx >= len) {
+      break
+    }
+    RE_COMB_Y.lastIndex = idx
+    const cm = RE_COMB_Y.exec(inner)
+    idx = RE_COMB_Y.lastIndex
+    if (!cm || idx >= len) {
+      return false
+    }
+    const c = cm[1]
+    combs[combs.length] = c === '>' ? 1 : c === '+' ? 2 : c === '~' ? 3 : 0
+  }
+  if (steps.length === 0 || steps.length > 8) {
+    return false
+  }
+  ;(s.hasChild || (s.hasChild = [])).push({
+    leadComb: lead.leadComb,
+    steps,
+    combs,
+  })
   return true
 }
 
@@ -260,44 +319,13 @@ function markPlanFlags(plan: SoaPlan, step: ParsedStep): void {
   plan.usesForm ||= step.formMask !== 0
   plan.usesEditable ||= (step.formMask & EDITABLE_MASK) !== 0
   plan.hasId ||= step.id !== null
+  plan.usesHas ||= step.hasChild !== null
   for (let i = 0, len = step.hasChild?.length ?? 0; i < len; i++) {
-    markPlanFlags(plan, step.hasChild![i]!)
-  }
-}
-
-function computeArmAncestorBloom(
-  steps: ParsedStep[],
-  combs: number[],
-): [number, number] {
-  let lo = 0
-  let hi = 0
-  for (let i = combs.length - 1; i >= 0; i--) {
-    const c = combs[i]!
-    // `steps[i]` is guaranteed to be a strict ancestor of the subject iff its
-    // outgoing combinator is descendant (' ' = 0) or child ('>' = 1). Sibling
-    // combinators ('+' = 2, '~' = 3) step sideways to an uncle/sibling, never
-    // to an ancestor of the subject.
-    if (c !== 0 && c !== 1) {
-      continue
-    }
-    const st = steps[i]!
-    if (st.tag !== null) {
-      computeBloomBits(116, st.tag)
-      lo = (lo | bloomTmpLo) >>> 0
-      hi = (hi | bloomTmpHi) >>> 0
-    }
-    if (st.id !== null) {
-      computeBloomBits(105, st.id)
-      lo = (lo | bloomTmpLo) >>> 0
-      hi = (hi | bloomTmpHi) >>> 0
-    }
-    for (let j = 0, cLen = st.posClasses.length; j < cLen; j++) {
-      computeBloomBits(99, st.posClasses[j]!)
-      lo = (lo | bloomTmpLo) >>> 0
-      hi = (hi | bloomTmpHi) >>> 0
+    const relSteps = step.hasChild![i]!.steps
+    for (let j = 0, sLen = relSteps.length; j < sLen; j++) {
+      markPlanFlags(plan, relSteps[j]!)
     }
   }
-  return [lo, hi]
 }
 
 function parseArm(armText: string, plan: SoaPlan): Arm<ParsedStep> | null {
@@ -341,6 +369,7 @@ function parseSoaPlan(selector: string): SoaPlan | null {
     usesForm: false,
     usesEditable: false,
     hasId: false,
+    usesHas: false,
   }
   for (let i = 0, total = 0, len = rawArms.length; i < len; i++) {
     const arm = parseArm(rawArms[i]!, plan)
@@ -440,5 +469,12 @@ export function getEligiblePlan(
     return undefined
   }
   const plan = getCachedPlan(MapCtor, sel)
-  return !plan || isRejectedIdPlan(engine, docRooted, plan) ? undefined : plan
+  if (
+    !plan ||
+    isRejectedIdPlan(engine, docRooted, plan) ||
+    (plan.usesHas && engine.Config.ROUTE_PLANNER && engine.customBulkHasPlanner)
+  ) {
+    return undefined
+  }
+  return plan
 }

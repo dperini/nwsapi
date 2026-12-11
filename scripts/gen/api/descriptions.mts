@@ -18,6 +18,8 @@ export const descriptions: Record<string, string> = {
     'Iterates matching descendants in document order without allocating a result array.',
   batch:
     'Runs a read-only batch transaction against a frozen SoA snapshot with a single mutation check at entry.',
+  prepare:
+    'Prepares a reusable query handle bound to a selector and optional context for single-compare cached reads.',
   compile:
     'Compiles a selector into a resolver function. This is an advanced API.',
   configure:

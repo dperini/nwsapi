@@ -1,10 +1,13 @@
 import {
   HOOK_OP_ATTR,
+  HOOK_OP_ATTR_VAL,
   HOOK_OP_CHILD_ADD,
   HOOK_OP_CHILD_REMOVE,
+  HOOK_OP_CLASS_TOKEN,
   HOOK_OP_REBUILD,
   HOOK_OP_TEXT,
   pushHookRecord,
+  pushHookRecordPayload,
 } from './hook-ring.mts'
 
 export interface HookPatchEntry {
@@ -30,18 +33,43 @@ export function clearTokenListCache(): void {
 }
 
 function registerTokenListOwner(list: object, owner: Element): void {
+  if (list === lastTokenList && owner === lastTokenOwner) {
+    return
+  }
   lastTokenList = list
   lastTokenOwner = owner
   getTokenListOwners()?.set(list, owner)
 }
 
+function recordTokenListOwner(list: object): Element | null {
+  return list === lastTokenList
+    ? lastTokenOwner
+    : (tokenListOwners?.get(list) ?? null)
+}
+
 function recordTokenListMutation(list: object): void {
-  const owner =
-    list === lastTokenList
-      ? lastTokenOwner
-      : (tokenListOwners?.get(list) ?? null)
+  const owner = recordTokenListOwner(list)
+  pushHookRecord(
+    owner !== null ? HOOK_OP_ATTR : HOOK_OP_REBUILD,
+    owner,
+    owner !== null ? 'class' : null,
+  )
+}
+
+function recordTokenListSingle(
+  list: object,
+  token: string,
+  present: boolean,
+): void {
+  const owner = recordTokenListOwner(list)
   if (owner !== null) {
-    pushHookRecord(HOOK_OP_ATTR, owner, 'class')
+    pushHookRecordPayload(
+      HOOK_OP_CLASS_TOKEN,
+      owner,
+      token,
+      null,
+      present ? 1 : 0,
+    )
   } else {
     pushHookRecord(HOOK_OP_REBUILD, null, null)
   }
@@ -117,6 +145,26 @@ export function patchAttrSetter(
   }
   Object.defineProperty(proto, prop, nextDesc)
   patches[patches.length] = { target: proto, prop, descriptor: desc }
+}
+
+export function patchTextMethod(
+  patches: HookPatchEntry[],
+  proto: object | undefined,
+  prop: string,
+): void {
+  installMethodHook(
+    patches,
+    proto,
+    prop,
+    orig =>
+      function (this: Node) {
+        const res = orig.apply(this, arguments as unknown as unknown[])
+        if (this.isConnected !== false) {
+          pushHookRecord(HOOK_OP_TEXT, null, null)
+        }
+        return res
+      },
+  )
 }
 
 export function patchTextSetter(
@@ -264,7 +312,7 @@ export function patchTokenListProto(
           arguments.length > 1
             ? orig.call(this, token, force)
             : orig.call(this, token)
-        recordTokenListMutation(this)
+        recordTokenListSingle(this, String(token), Boolean(res))
         return res
       },
   )
@@ -274,10 +322,12 @@ export function patchTokenListProto(
     'add',
     orig =>
       function (this: object, token: unknown) {
-        const res =
-          arguments.length === 1
-            ? orig.call(this, token)
-            : orig.apply(this, arguments as unknown as unknown[])
+        if (arguments.length === 1) {
+          const res = orig.call(this, token)
+          recordTokenListSingle(this, String(token), true)
+          return res
+        }
+        const res = orig.apply(this, arguments as unknown as unknown[])
         recordTokenListMutation(this)
         return res
       },
@@ -288,10 +338,12 @@ export function patchTokenListProto(
     'remove',
     orig =>
       function (this: object, token: unknown) {
-        const res =
-          arguments.length === 1
-            ? orig.call(this, token)
-            : orig.apply(this, arguments as unknown as unknown[])
+        if (arguments.length === 1) {
+          const res = orig.call(this, token)
+          recordTokenListSingle(this, String(token), false)
+          return res
+        }
+        const res = orig.apply(this, arguments as unknown as unknown[])
         recordTokenListMutation(this)
         return res
       },
@@ -344,7 +396,13 @@ export function patchElementSpecializedMethods(
     orig =>
       function (this: Element, name: unknown, val: unknown) {
         const res = orig.call(this, name, val)
-        pushHookRecord(HOOK_OP_ATTR, this, String(name))
+        pushHookRecordPayload(
+          HOOK_OP_ATTR_VAL,
+          this,
+          String(name),
+          String(val),
+          1,
+        )
         return res
       },
   )
@@ -355,7 +413,7 @@ export function patchElementSpecializedMethods(
     orig =>
       function (this: Element, name: unknown) {
         const res = orig.call(this, name)
-        pushHookRecord(HOOK_OP_ATTR, this, String(name))
+        pushHookRecordPayload(HOOK_OP_ATTR_VAL, this, String(name), null, 0)
         return res
       },
   )
@@ -369,7 +427,11 @@ export function patchElementSpecializedMethods(
           arguments.length > 1
             ? orig.call(this, name, force)
             : orig.call(this, name)
-        pushHookRecord(HOOK_OP_ATTR, this, String(name))
+        if (!res) {
+          pushHookRecordPayload(HOOK_OP_ATTR_VAL, this, String(name), null, 0)
+        } else {
+          pushHookRecord(HOOK_OP_ATTR, this, String(name))
+        }
         return res
       },
   )
@@ -408,79 +470,4 @@ export function patchElementSpecializedMethods(
         return res
       },
   )
-}
-
-export function patchNodeSpecializedMethods(
-  patches: HookPatchEntry[],
-  proto: object | undefined,
-): void {
-  if (!proto) {
-    return
-  }
-  installMethodHook(
-    patches,
-    proto,
-    'appendChild',
-    orig =>
-      function (this: Node, child: unknown) {
-        const c = child as Node | null
-        const isElem = Boolean(c && c.nodeType === 1)
-        const isFrag = !isElem && Boolean(c && c.nodeType === 11)
-        const prevParent = isElem ? c!.parentNode : null
-        const res = orig.call(this, child)
-        if (isElem) {
-          if (prevParent !== null) {
-            pushHookRecord(HOOK_OP_CHILD_REMOVE, prevParent, c!)
-          }
-          pushHookRecord(HOOK_OP_CHILD_ADD, this, c!)
-        } else if (isFrag) {
-          pushHookRecord(HOOK_OP_REBUILD, null, null)
-        } else {
-          pushHookRecord(HOOK_OP_TEXT, null, null)
-        }
-        return res
-      },
-  )
-  installMethodHook(
-    patches,
-    proto,
-    'removeChild',
-    orig =>
-      function (this: Node, child: unknown) {
-        const c = child as Node | null
-        const isElem = Boolean(c && c.nodeType === 1)
-        const res = orig.call(this, child)
-        if (isElem) {
-          pushHookRecord(HOOK_OP_CHILD_REMOVE, this, c!)
-        } else {
-          pushHookRecord(HOOK_OP_TEXT, null, null)
-        }
-        return res
-      },
-  )
-  installMethodHook(
-    patches,
-    proto,
-    'insertBefore',
-    orig =>
-      function (this: Node, child: unknown, ref: unknown) {
-        const c = child as Node | null
-        const isElem = Boolean(c && c.nodeType === 1)
-        const isFrag = !isElem && Boolean(c && c.nodeType === 11)
-        const prevParent = isElem ? c!.parentNode : null
-        const res = orig.call(this, child, ref)
-        if (isElem) {
-          if (prevParent !== null) {
-            pushHookRecord(HOOK_OP_CHILD_REMOVE, prevParent, c!)
-          }
-          pushHookRecord(HOOK_OP_CHILD_ADD, this, c!)
-        } else if (isFrag) {
-          pushHookRecord(HOOK_OP_REBUILD, null, null)
-        } else {
-          pushHookRecord(HOOK_OP_TEXT, null, null)
-        }
-        return res
-      },
-  )
-  patchRebuildMethod(patches, proto, 'replaceChild')
 }

@@ -1,140 +1,31 @@
 import {
   getClassBucket,
+  getTagBucket,
   hasOverflowClass,
   MAX_CLASS_BITS,
   MAX_CLASS_BITS_TOTAL,
-} from '../../cache/soa/buckets.mts'
-import { getNodeDense } from '../../cache/soa/snapshot.mts'
-import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
-import type { EngineState } from '../../state/types.mts'
-import type { PreparedMode, PreparedSoa } from './cache.mts'
-import { matchesArm, pickSmallestBucket } from './match.mts'
-import type { SoaExecCtx } from './match.mts'
-import type { Arm, ResolvedStep } from './plan.mts'
+} from '../../../cache/soa/buckets.mts'
+import { lowerBoundByEnterKey } from '../../../cache/soa/euler/euler.mts'
+import { getNodeDense } from '../../../cache/soa/snapshot.mts'
+import type { SoaSnapshot } from '../../../cache/soa/snapshot.mts'
+import type { EngineState } from '../../../state/types.mts'
+import type { PreparedMode, PreparedSoa } from '../cache.mts'
+import {
+  ensureDeltaMatchedDense,
+  lowerBoundInt32From,
+  spliceDenseRange,
+  spliceDenseSingle,
+} from './dense.mts'
+export { buildExactMode, computeCombScope } from './dense.mts'
+import { matchesArm, pickSmallestBucket } from '../match.mts'
+import type { SoaExecCtx } from '../match.mts'
+import type { Arm, ResolvedStep } from '../plan/plan.mts'
 
 const EMPTY_NODES: Element[] = []
 const EMPTY_INT32 = new Int32Array(0)
 
-function armCombScope(arm: Arm<ResolvedStep>): 0 | 1 | 2 {
-  const { steps, combs } = arm
-  for (let i = 0, len = steps.length; i < len; i++) {
-    if (steps[i]!.hasChild !== null) {
-      return 2
-    }
-  }
-  if (steps.length === 1) {
-    return 0
-  }
-  for (let i = 0, len = combs.length; i < len; i++) {
-    if (combs[i]! > 1) {
-      return 2
-    }
-  }
-  return 1
-}
-
-function multiArmCombScope(arms: Array<Arm<ResolvedStep>>): 0 | 1 | 2 {
-  let scope: 0 | 1 | 2 = 0
-  for (let i = 0, len = arms.length; i < len; i++) {
-    const s = armCombScope(arms[i]!)
-    if (s > scope) {
-      scope = s
-      if (scope === 2) {
-        return 2
-      }
-    }
-  }
-  return scope
-}
-
-export function buildExactMode(
-  lastStep: ResolvedStep,
-  bucket: Int32Array,
-): Extract<PreparedMode, { kind: 'exact' }> {
-  if (lastStep.idId > 0) {
-    return { kind: 'exact', bucket, pureIdSingle: true }
-  }
-  if (lastStep.posMask !== 0) {
-    return {
-      kind: 'exact',
-      bucket,
-      pureIdSingle: false,
-      srcClassId: 31 - Math.clz32(lastStep.posMask),
-    }
-  }
-  if (lastStep.posMaskHi !== 0) {
-    return {
-      kind: 'exact',
-      bucket,
-      pureIdSingle: false,
-      srcClassId: MAX_CLASS_BITS + (31 - Math.clz32(lastStep.posMaskHi)),
-    }
-  }
-  if (
-    lastStep.extraPosClasses !== null &&
-    lastStep.extraPosClasses.length > 0
-  ) {
-    return {
-      kind: 'exact',
-      bucket,
-      pureIdSingle: false,
-      srcClassId: lastStep.extraPosClasses[0]!,
-    }
-  }
-  if (lastStep.attrPreds !== null && lastStep.attrPreds.length > 0) {
-    const p = lastStep.attrPreds[0]!
-    return {
-      kind: 'exact',
-      bucket,
-      pureIdSingle: false,
-      srcAttrIdx: p.attrIdx,
-      srcAttrExact: p.op === '=' ? p.value : undefined,
-    }
-  }
-  return { kind: 'exact', bucket, pureIdSingle: false }
-}
-
-/**
- * Classifies how far a single-node class/attribute mutation can propagate for
- * `mode`: `0` = self `[d, d+1)`, `1` = subtree `[d, subtreeEnd[d])`, `2` =
- * evict.
- */
-export function computeCombScope(
-  mode: PreparedMode,
-  strippedExact: boolean,
-): 0 | 1 | 2 {
-  if (strippedExact) {
-    return 2
-  }
-  if (
-    mode.kind === 'empty' ||
-    mode.kind === 'hasChild' ||
-    mode.kind === 'spanned'
-  ) {
-    return 2
-  }
-  if (mode.kind === 'exact') {
-    return mode.pureIdSingle ? 2 : 0
-  }
-  if (
-    mode.kind === 'bitset' ||
-    mode.kind === 'simple1' ||
-    mode.kind === 'attrOnly'
-  ) {
-    return 0
-  }
-  if (mode.kind === 'multi') {
-    return multiArmCombScope(mode.arms)
-  }
-  return armCombScope(mode.arm)
-}
-
 function clearSubCaches(snap: SoaSnapshot, prepared: PreparedSoa): void {
   let freed = 0
-  if (prepared.matchedDense !== null) {
-    freed += prepared.matchedDense.byteLength
-    prepared.matchedDense = null
-  }
   if (prepared.elemCache !== null) {
     prepared.elemCache.forEach(list => {
       freed += list.length * 8
@@ -151,38 +42,67 @@ function clearSubCaches(snap: SoaSnapshot, prepared: PreparedSoa): void {
   prepared.lastElemFirstNode = undefined
 }
 
+function refreshExactModeBucket(
+  snap: SoaSnapshot,
+  mode: Extract<PreparedMode, { kind: 'exact' }>,
+): boolean {
+  if (mode.srcTagId !== undefined) {
+    mode.bucket = getTagBucket(snap, mode.srcTagId) ?? EMPTY_INT32
+    return true
+  }
+  if (mode.srcClassId !== undefined) {
+    mode.bucket = getClassBucket(snap, mode.srcClassId) ?? EMPTY_INT32
+    return true
+  }
+  if (mode.srcAttrIdx !== undefined) {
+    mode.bucket =
+      mode.srcAttrExact !== undefined
+        ? (mode.srcAttrIdx.byExact?.get(mode.srcAttrExact) ?? EMPTY_INT32)
+        : mode.srcAttrIdx.dense
+  }
+  return true
+}
+
+function refreshArmBucket(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  mode: Extract<
+    PreparedMode,
+    { kind: 'simple1' | 'attrOnly' | 'bucket' | 'spanned' }
+  >,
+): boolean {
+  const lastStep = mode.arm.steps[mode.arm.steps.length - 1]!
+  const stripped = lastStep.strippedAttrPred
+  if (stripped !== undefined) {
+    mode.bucket = stripped.attrIdx.byExact?.get(stripped.value) ?? EMPTY_INT32
+  } else {
+    const next = pickSmallestBucket(engine, snap, lastStep)
+    if (next === null) {
+      return false
+    }
+    mode.bucket = next
+  }
+  if (mode.kind === 'spanned') {
+    mode.spansDirty = true
+  }
+  return true
+}
+
 function refreshModeBucket(
   engine: EngineState,
   snap: SoaSnapshot,
   mode: PreparedMode,
 ): boolean {
   switch (mode.kind) {
-    case 'exact': {
-      if (mode.srcClassId !== undefined) {
-        mode.bucket = getClassBucket(snap, mode.srcClassId) ?? EMPTY_INT32
-        return true
-      }
-      if (mode.srcAttrIdx !== undefined) {
-        mode.bucket =
-          mode.srcAttrExact !== undefined
-            ? (mode.srcAttrIdx.byExact?.get(mode.srcAttrExact) ?? EMPTY_INT32)
-            : mode.srcAttrIdx.dense
-        return true
-      }
-      return true
-    }
+    case 'exact':
+      return refreshExactModeBucket(snap, mode)
     case 'simple1':
     case 'attrOnly':
-    case 'bucket': {
-      const lastStep = mode.arm.steps[mode.arm.steps.length - 1]!
-      const next = pickSmallestBucket(engine, snap, lastStep)
-      if (next === null) {
-        return false
-      }
-      mode.bucket = next
-      return true
-    }
+    case 'bucket':
+    case 'spanned':
+      return refreshArmBucket(engine, snap, mode)
     case 'bitset':
+    case 'bitsetUnion':
     case 'dense':
     case 'multi':
       return true
@@ -196,6 +116,9 @@ function matchesExactAt(
   mode: Extract<PreparedMode, { kind: 'exact' }>,
   d: number,
 ): boolean {
+  if (mode.srcTagId !== undefined) {
+    return snap.tagId[d] === mode.srcTagId
+  }
   const cid = mode.srcClassId
   if (cid !== undefined) {
     if (cid < MAX_CLASS_BITS) {
@@ -214,6 +137,11 @@ function matchesExactAt(
     return attrIdx.presence[d] === 1
   }
   const b = mode.bucket
+  const enterKey = snap.enterKey
+  if (enterKey !== null) {
+    const lo = lowerBoundByEnterKey(b, enterKey, enterKey[d]!, false)
+    return lo < b.length && b[lo] === d
+  }
   let lo = 0
   let hi = b.length
   while (lo < hi) {
@@ -250,6 +178,29 @@ function matchesBitsetAt(
   return true
 }
 
+function matchesBitsetUnionAt(bitsets: Uint32Array[], d: number): boolean {
+  const w = d >>> 5
+  const mask = (1 << (d & 31)) >>> 0
+  for (let i = 0, len = bitsets.length; i < len; i++) {
+    if ((bitsets[i]![w]! & mask) !== 0) {
+      return true
+    }
+  }
+  return false
+}
+
+function matchesArmWithStripped(
+  exec: SoaExecCtx,
+  arm: Arm<ResolvedStep>,
+  d: number,
+): boolean {
+  const sp = arm.steps[arm.steps.length - 1]!.strippedAttrPred
+  if (sp !== undefined && sp.attrIdx.valuesByDense?.[d] !== sp.value) {
+    return false
+  }
+  return matchesArm(exec, d, arm)
+}
+
 function matchesPreparedAt(
   exec: SoaExecCtx,
   mode: PreparedMode,
@@ -260,11 +211,14 @@ function matchesPreparedAt(
       return matchesExactAt(exec.snap, mode, d)
     case 'bitset':
       return matchesBitsetAt(mode, d)
+    case 'bitsetUnion':
+      return matchesBitsetUnionAt(mode.bitsets, d)
     case 'simple1':
     case 'attrOnly':
     case 'bucket':
+    case 'spanned':
     case 'dense':
-      return matchesArm(exec, d, mode.arm)
+      return matchesArmWithStripped(exec, mode.arm, d)
     case 'multi': {
       const { arms } = mode
       for (let i = 0, len = arms.length; i < len; i++) {
@@ -285,8 +239,22 @@ function lowerBoundNodesFrom(
   targetDense: number,
   startLo: number,
 ): number {
+  const enterKey = snap.enterKey
   let lo = startLo
   let hi = nodes.length
+  if (enterKey !== null) {
+    const targetKey = enterKey[targetDense]!
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1
+      const d = getNodeDense(snap, nodes[mid]!)!
+      if (enterKey[d]! < targetKey) {
+        lo = mid + 1
+      } else {
+        hi = mid
+      }
+    }
+    return lo
+  }
   while (lo < hi) {
     const mid = (lo + hi) >>> 1
     const d = getNodeDense(snap, nodes[mid]!)!
@@ -300,6 +268,7 @@ function lowerBoundNodesFrom(
 }
 
 function patchSingleMatchedNode(
+  engine: EngineState,
   snap: SoaSnapshot,
   prepared: PreparedSoa,
   matchedNodes: Element[],
@@ -307,9 +276,19 @@ function patchSingleMatchedNode(
   nowMatches: boolean,
 ): void {
   const oldLen = matchedNodes.length
-  const pos = lowerBoundNodesFrom(snap, matchedNodes, d, 0)
+  const dense = ensureDeltaMatchedDense(engine, snap, prepared, matchedNodes)
+  const enterKey = snap.enterKey
+  const pos =
+    dense !== null
+      ? enterKey !== null
+        ? lowerBoundByEnterKey(dense, enterKey, enterKey[d]!, false)
+        : lowerBoundInt32From(dense, d, 0)
+      : lowerBoundNodesFrom(snap, matchedNodes, d, 0)
   const wasPresent =
-    pos < oldLen && getNodeDense(snap, matchedNodes[pos]!) === d
+    pos < oldLen &&
+    (dense !== null
+      ? dense[pos] === d
+      : getNodeDense(snap, matchedNodes[pos]!) === d)
   if (nowMatches === wasPresent) {
     return
   }
@@ -327,12 +306,18 @@ function patchSingleMatchedNode(
     prepared.matchedNodes = next
     prepared.firstNode = next[0]!
     snap.matchedDenseBytes += 8
+    if (dense !== null) {
+      spliceDenseSingle(snap, prepared, dense, pos, d, true)
+    }
     return
   }
   if (oldLen === 1) {
     prepared.matchedNodes = EMPTY_NODES
     prepared.firstNode = null
     snap.matchedDenseBytes = Math.max(0, snap.matchedDenseBytes - 8)
+    if (dense !== null) {
+      spliceDenseSingle(snap, prepared, dense, pos, d, false)
+    }
     return
   }
   // oxlint-disable-next-line unicorn/no-new-array -- pre-sized dense result array
@@ -346,6 +331,9 @@ function patchSingleMatchedNode(
   prepared.matchedNodes = next
   prepared.firstNode = next[0]!
   snap.matchedDenseBytes = Math.max(0, snap.matchedDenseBytes - 8)
+  if (dense !== null) {
+    spliceDenseSingle(snap, prepared, dense, pos, d, false)
+  }
 }
 
 function patchRangeMatchedNodes(
@@ -355,18 +343,27 @@ function patchRangeMatchedNodes(
   lo: number,
   hi: number,
 ): void {
-  const { snap } = exec
+  const { engine, snap } = exec
   const { mode } = prepared
   const { nodes } = snap
   const delta: Element[] = []
+  const deltaDense: number[] = []
   for (let d = lo; d < hi; d++) {
     if (matchesPreparedAt(exec, mode, d)) {
       delta[delta.length] = nodes[d]!
+      deltaDense[deltaDense.length] = d
     }
   }
   const oldLen = matchedNodes.length
-  const idxLo = lowerBoundNodesFrom(snap, matchedNodes, lo, 0)
-  const idxHi = lowerBoundNodesFrom(snap, matchedNodes, hi, idxLo)
+  const dense = ensureDeltaMatchedDense(engine, snap, prepared, matchedNodes)
+  const idxLo =
+    dense !== null
+      ? lowerBoundInt32From(dense, lo, 0)
+      : lowerBoundNodesFrom(snap, matchedNodes, lo, 0)
+  const idxHi =
+    dense !== null
+      ? lowerBoundInt32From(dense, hi, idxLo)
+      : lowerBoundNodesFrom(snap, matchedNodes, hi, idxLo)
   const removedCount = idxHi - idxLo
   const deltaLen = delta.length
   if (removedCount === deltaLen) {
@@ -384,6 +381,9 @@ function patchRangeMatchedNodes(
   const newLen = oldLen - removedCount + deltaLen
   const byteDelta = (newLen - oldLen) * 8
   snap.matchedDenseBytes = Math.max(0, snap.matchedDenseBytes + byteDelta)
+  if (dense !== null) {
+    spliceDenseRange(snap, prepared, dense, idxLo, idxHi, deltaDense)
+  }
   if (newLen === 0) {
     prepared.matchedNodes = EMPTY_NODES
     prepared.firstNode = null
@@ -436,7 +436,7 @@ export function flushPreparedDirty(
   const exec: SoaExecCtx = { engine, snap, formFlags: prepared.formFlags }
   if (hi === lo + 1) {
     const nowMatches = matchesPreparedAt(exec, prepared.mode, lo)
-    patchSingleMatchedNode(snap, prepared, matchedNodes, lo, nowMatches)
+    patchSingleMatchedNode(engine, snap, prepared, matchedNodes, lo, nowMatches)
   } else {
     patchRangeMatchedNodes(exec, prepared, matchedNodes, lo, hi)
   }

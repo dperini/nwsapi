@@ -2,10 +2,16 @@ import {
   patchAttrIndexMidSplice,
   patchAttrIndexTailInsert,
   patchAttrIndexTailRemove,
-} from './patch-attr.mts'
-import { bitsetWordCount, setBitsetBit } from './bitset.mts'
+} from './patch/attr.mts'
+import {
+  bitsetWordCount,
+  setBitsetBit,
+  shiftBitsetInsert,
+  shiftBitsetRemove,
+} from './bitset.mts'
 import { MAX_CLASS_BITS, OVERFLOW_CLASS_FLAG } from './buckets.mts'
-import { clearPlanCaches } from './evict.mts'
+import { clearPlanCaches } from './evict/evict.mts'
+import { evictBitsetPlans, evictPlansForTailSplice } from './evict/splice.mts'
 import type { SoaSnapshot } from './types.mts'
 
 function lowerBoundInt32(arr: Int32Array, target: number): number {
@@ -258,6 +264,7 @@ function patchClassBitsTailRemove(
  */
 export function ensureBitsetCapacity(snap: SoaSnapshot, needed: number): void {
   const words = bitsetWordCount(needed)
+  let grew = false
   const grow = (arr: Array<Uint32Array | undefined> | null): void => {
     if (!arr) {
       return
@@ -268,11 +275,15 @@ export function ensureBitsetCapacity(snap: SoaSnapshot, needed: number): void {
         const next = new Uint32Array(words)
         next.set(bs, 0)
         arr[i] = next
+        grew = true
       }
     }
   }
   grow(snap.tagBitsets)
   grow(snap.classBitsets)
+  if (grew) {
+    evictBitsetPlans(snap)
+  }
 }
 
 /**
@@ -284,6 +295,8 @@ export function patchTailBucketsInsert(
   snap: SoaSnapshot,
   startIdx: number,
   k: number,
+  newTagInterned = true,
+  newClassInterned = true,
 ): void {
   const { tagId, idId, classBits, classBitsHi } = snap
   const tagBuckets = snap.tagBuckets
@@ -311,7 +324,14 @@ export function patchTailBucketsInsert(
   patchAttrIndexTailInsert(snap, startIdx, k)
   snap.formFlags = null
   snap.formEditableReady = false
-  clearPlanCaches(snap)
+  evictPlansForTailSplice(
+    snap,
+    startIdx,
+    end,
+    true,
+    newTagInterned,
+    newClassInterned,
+  )
 }
 
 /**
@@ -358,7 +378,53 @@ export function patchTailBucketsRemove(
   patchAttrIndexTailRemove(snap, removeStart, removeEnd)
   snap.formFlags = null
   snap.formEditableReady = false
-  clearPlanCaches(snap)
+  evictPlansForTailSplice(snap, removeStart, removeEnd, false, false, false)
+}
+
+function shiftBitsetList(
+  arr: Array<Uint32Array | undefined> | null,
+  pos: number,
+  kOrEnd: number,
+  oldLen: number,
+  isInsert: boolean,
+): void {
+  if (arr === null) {
+    return
+  }
+  for (let i = 0, len = arr.length; i < len; i++) {
+    const bs = arr[i]
+    if (bs !== undefined) {
+      if (isInsert) {
+        shiftBitsetInsert(bs, pos, kOrEnd, oldLen)
+      } else {
+        shiftBitsetRemove(bs, pos, kOrEnd, oldLen)
+      }
+    }
+  }
+}
+
+function setClassBitsetsForNode(
+  snap: SoaSnapshot,
+  d: number,
+  bitsLo: number,
+  bitsHi: number,
+): void {
+  for (let lo = bitsLo; lo !== 0;) {
+    const lsb = lo & -lo
+    const bs = snap.classBitsets[31 - Math.clz32(lsb)]
+    if (bs !== undefined) {
+      setBitsetBit(bs, d, true)
+    }
+    lo ^= lsb
+  }
+  for (let hi = bitsHi & ~OVERFLOW_CLASS_FLAG; hi !== 0;) {
+    const lsb = hi & -hi
+    const bs = snap.classBitsets[MAX_CLASS_BITS + (31 - Math.clz32(lsb))]
+    if (bs !== undefined) {
+      setBitsetBit(bs, d, true)
+    }
+    hi ^= lsb
+  }
 }
 
 /**
@@ -372,26 +438,31 @@ export function patchMidBucketsInsert(
   k: number,
   oldLen: number,
 ): void {
-  const { tagBuckets, idBuckets, classBuckets, tagId, idId } = snap
+  const { tagBuckets, idBuckets, classBuckets, tagBitsets, tagId, idId } = snap
   const { classBits, classBitsHi } = snap
   shiftBucketsMidInsert(tagBuckets, insertPos, k)
   shiftBucketsMidInsert(idBuckets, insertPos, k)
   shiftBucketsMidInsert(classBuckets, insertPos, k)
+  shiftBitsetList(tagBitsets, insertPos, k, oldLen, true)
+  shiftBitsetList(snap.classBitsets, insertPos, k, oldLen, true)
   const end = insertPos + k
   for (let d = insertPos; d < end; d++) {
     const tid = tagId[d]!
     if (tagBuckets !== null && tid > 0) {
       insertDenseSortedInBucket(tagBuckets, tid, d)
     }
+    if (tagBitsets !== null && tid > 0) {
+      const bs = tagBitsets[tid]
+      if (bs !== undefined) {
+        setBitsetBit(bs, d, true)
+      }
+    }
     const iid = idId[d]!
     if (idBuckets !== null && iid > 0) {
       insertDenseSortedInBucket(idBuckets, iid, d)
     }
     patchClassBitsMidInsert(snap, d, classBits[d]!, classBitsHi[d]!)
-  }
-  snap.tagBitsets = null
-  for (let i = 0, len = snap.classBitsets.length; i < len; i++) {
-    snap.classBitsets[i] = undefined
+    setClassBitsetsForNode(snap, d, classBits[d]!, classBitsHi[d]!)
   }
   snap.overflowMembership = null
   patchAttrIndexMidSplice(snap, insertPos, k, oldLen)
@@ -413,10 +484,8 @@ export function patchMidBucketsRemove(
   shiftBucketsMidRemove(snap.tagBuckets, remStart, remEnd)
   shiftBucketsMidRemove(snap.idBuckets, remStart, remEnd)
   shiftBucketsMidRemove(snap.classBuckets, remStart, remEnd)
-  snap.tagBitsets = null
-  for (let i = 0, len = snap.classBitsets.length; i < len; i++) {
-    snap.classBitsets[i] = undefined
-  }
+  shiftBitsetList(snap.tagBitsets, remStart, remEnd, oldLen, false)
+  shiftBitsetList(snap.classBitsets, remStart, remEnd, oldLen, false)
   snap.overflowMembership = null
   patchAttrIndexMidSplice(snap, remStart, remStart - remEnd, oldLen)
   snap.formFlags = null

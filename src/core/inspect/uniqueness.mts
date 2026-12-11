@@ -22,25 +22,40 @@ export interface ScoredClass {
   count: number
 }
 
+function isIdentStart(c: number): boolean {
+  return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 45 || c === 95
+}
+
+function isIdentChar(c: number): boolean {
+  return isIdentStart(c) || (c >= 48 && c <= 57)
+}
+
+function isCleanIdent(ident: string): boolean {
+  if (!isIdentStart(ident.charCodeAt(0))) {
+    return false
+  }
+  for (let i = 1, len = ident.length; i < len; i++) {
+    if (!isIdentChar(ident.charCodeAt(i))) {
+      return false
+    }
+  }
+  return true
+}
+
 export function escapeIdent(ident: string): string {
+  const len = ident.length
+  if (len === 0) {
+    return ''
+  }
+  if (isCleanIdent(ident)) {
+    return ident
+  }
   let out = ''
-  for (let i = 0, len = ident.length; i < len; i++) {
+  for (let i = 0; i < len; i++) {
     const ch = ident.charAt(i)
     const c = ident.charCodeAt(i)
-    if (
-      (i === 0 && c >= 48 && c <= 57) ||
-      !(
-        (c >= 65 && c <= 90) ||
-        (c >= 97 && c <= 122) ||
-        (c >= 48 && c <= 57) ||
-        c === 45 ||
-        c === 95
-      )
-    ) {
-      out += '\\' + ch
-    } else {
-      out += ch
-    }
+    const needsEscape = i === 0 ? !isIdentStart(c) : !isIdentChar(c)
+    out += needsEscape ? '\\' + ch : ch
   }
   return out
 }
@@ -370,7 +385,9 @@ export function nthChildSegment(
   denseIdx: number,
 ): string {
   if (snap && denseIdx >= 0) {
-    return snap.childCount[denseIdx]! <= 1
+    const p = snap.parentIdx[denseIdx]!
+    const sibCount = p >= 0 ? snap.childCount[p]! : 1
+    return sibCount <= 1
       ? tag
       : `${tag}:nth-child(${snap.childIndex[denseIdx]!})`
   }
@@ -396,10 +413,13 @@ export function makeNthSegSpec(
   curDense: number,
   tagId: number,
 ): ChainSeg {
-  const childIdx =
-    snap && curDense >= 0 && snap.childCount[curDense]! > 1
-      ? snap.childIndex[curDense]!
-      : 0
+  let childIdx = 0
+  if (snap && curDense >= 0) {
+    const p = snap.parentIdx[curDense]!
+    if ((p >= 0 ? snap.childCount[p]! : 1) > 1) {
+      childIdx = snap.childIndex[curDense]!
+    }
+  }
   return { tagId, classId: -1, childIdx }
 }
 

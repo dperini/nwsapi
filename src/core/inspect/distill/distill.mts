@@ -1,0 +1,208 @@
+import { isDomHooksActive } from '../../cache/soa/dom-hooks.mts'
+import { compactEulerToDense } from '../../cache/soa/euler/euler.mts'
+import {
+  asciiLower,
+  getNodeDense,
+  getOrBuildSoaSnapshot,
+} from '../../cache/soa/snapshot.mts'
+import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
+import type { EngineContext, EngineState } from '../../state/types.mts'
+import { distillFromSnap, isHiddenElement } from './snap.mts'
+import { minimalSelectorOnSnap } from '../minimal.mts'
+import {
+  INTERACTIVE_ROLES,
+  INTERACTIVE_TAGS,
+  LANDMARK_TAGS,
+  readBoundedText,
+  readElementLabel,
+} from '../text.mts'
+
+export interface DistilledElement {
+  selector: string
+  tag: string
+  role: string | null
+  label: string | null
+  text: string
+  interactive: boolean
+  disabled: boolean
+  href: string | null
+  type: string | null
+}
+
+export interface DistillOptions {
+  /**
+   * Only include interactive controls (buttons, links, inputs, ARIA widgets).
+   */
+  interactiveOnly?: boolean
+  /**
+   * Maximum elements to return (default: 200).
+   */
+  maxElements?: number
+  /**
+   * Maximum characters of text snippet per element (default: 80).
+   */
+  maxTextLength?: number
+}
+
+export interface DistillResult {
+  totalElements: number
+  distilledCount: number
+  elements: DistilledElement[]
+}
+
+function isInteractiveElement(
+  el: Element,
+  tag: string,
+  role: string | null,
+): boolean {
+  if (INTERACTIVE_TAGS.has(tag)) {
+    if (tag === 'a') {
+      return el.hasAttribute('href')
+    }
+    return (
+      tag !== 'input' || asciiLower(el.getAttribute('type') || '') !== 'hidden'
+    )
+  }
+  if (role && INTERACTIVE_ROLES.has(role)) {
+    return true
+  }
+  const tabIndex = el.getAttribute('tabindex')
+  return (
+    (tabIndex !== null && tabIndex !== '-1') ||
+    el.getAttribute('contenteditable') === 'true'
+  )
+}
+
+function distillSingleElement(
+  engine: EngineState,
+  el: Element,
+  scope: EngineContext,
+  interactiveOnly: boolean,
+  maxTextLength: number,
+): DistilledElement | null {
+  const tag = asciiLower(el.localName)
+  const roleAttr = el.getAttribute('role')
+  const role = roleAttr ? asciiLower(roleAttr) : null
+  const interactive = isInteractiveElement(el, tag, role)
+  if (interactiveOnly && !interactive) {
+    return null
+  }
+  if (!interactive && !LANDMARK_TAGS.has(tag) && !role) {
+    return null
+  }
+  return {
+    selector: minimalSelectorOnSnap(
+      engine,
+      el,
+      scope,
+      undefined,
+      0,
+      0x7fffffff,
+      -1,
+      true,
+    ),
+    tag,
+    role,
+    label: readElementLabel(el),
+    text: readBoundedText(el, maxTextLength),
+    interactive,
+    disabled:
+      el.hasAttribute('disabled') ||
+      el.getAttribute('aria-disabled') === 'true',
+    href: el.getAttribute('href'),
+    type: el.getAttribute('type'),
+  }
+}
+
+function distillFromDom(
+  engine: EngineState,
+  scope: EngineContext,
+  interactiveOnly: boolean,
+  maxElements: number,
+  maxTextLength: number,
+): DistillResult {
+  const elements: DistilledElement[] = []
+  const nodes = Array.from(engine.byTag('*', scope))
+  let count = 0
+  for (let i = 0, len = nodes.length; i < len; i++) {
+    if (count >= maxElements) {
+      break
+    }
+    const el = nodes[i]!
+    if (isHiddenElement(el)) {
+      continue
+    }
+    const item = distillSingleElement(
+      engine,
+      el,
+      scope,
+      interactiveOnly,
+      maxTextLength,
+    )
+    if (item) {
+      elements[count++] = item
+    }
+  }
+  return {
+    totalElements: nodes.length,
+    distilledCount: elements.length,
+    elements,
+  }
+}
+
+function resolveDistillSnap(
+  engine: EngineState,
+  scope: EngineContext,
+): { snap: SoaSnapshot; scopeDense: number; domHooksActive: boolean } | null {
+  if (scope.nodeType !== 9 && scope.nodeType !== 1) {
+    return null
+  }
+  const doc =
+    scope.nodeType === 9
+      ? (scope as Document)
+      : scope.ownerDocument || engine.doc
+  const snap = doc ? getOrBuildSoaSnapshot(engine, doc) : undefined
+  if (!snap) {
+    return null
+  }
+  if (!snap.isDenseOrdered) {
+    compactEulerToDense(snap)
+  }
+  const domHooksActive = Boolean(
+    engine.Config['DOM_HOOKS'] && isDomHooksActive(doc),
+  )
+  if (scope.nodeType === 9) {
+    return { snap, scopeDense: -1, domHooksActive }
+  }
+  const sd = getNodeDense(snap, scope as Element)
+  return sd !== undefined ? { snap, scopeDense: sd, domHooksActive } : null
+}
+
+/**
+ * Distills a DOM subtree into a compact, token-efficient list of visible
+ * interactive and landmark elements with synthesized unique `minimalSelector()`
+ * handles for AI agents and WebMCP tools.
+ */
+export function distillDom(
+  engine: EngineState,
+  context?: EngineContext | null,
+  options?: DistillOptions,
+): DistillResult {
+  const scope: EngineContext = context || engine.doc
+  const interactiveOnly = options?.interactiveOnly ?? false
+  const maxElements = options?.maxElements ?? 200
+  const maxTextLength = options?.maxTextLength ?? 80
+  const resolved = resolveDistillSnap(engine, scope)
+  return resolved
+    ? distillFromSnap(
+        engine,
+        resolved.snap,
+        scope,
+        resolved.scopeDense,
+        interactiveOnly,
+        maxElements,
+        maxTextLength,
+        resolved.domHooksActive,
+      )
+    : distillFromDom(engine, scope, interactiveOnly, maxElements, maxTextLength)
+}

@@ -97,6 +97,42 @@ function appendCollapsedText(
   }
 }
 
+function collapseSingleText(raw: string, maxLen: number): string {
+  const len = raw.length
+  if (len === 0) {
+    return ''
+  }
+  // Fast scan: check if raw is already clean (no leading/trailing/repeated/non-space whitespace).
+  let i = 0
+  if (!isTextSpace(raw.charCodeAt(0))) {
+    let clean = true
+    let prevSpace = false
+    const limit = len <= maxLen ? len : maxLen + 1
+    for (i = 0; i < limit; i++) {
+      const c = raw.charCodeAt(i)
+      if (isTextSpace(c)) {
+        if (c !== 32 || prevSpace) {
+          clean = false
+          break
+        }
+        prevSpace = true
+      } else {
+        prevSpace = false
+      }
+    }
+    if (clean && !prevSpace) {
+      return len <= maxLen ? raw : raw.slice(0, Math.max(0, maxLen - 1)) + '…'
+    }
+  }
+  const targetLen = maxLen + 1
+  const state = { out: '', pendingSpace: false }
+  appendCollapsedText(state, raw, targetLen)
+  if (state.out.length <= maxLen) {
+    return state.out
+  }
+  return state.out.slice(0, Math.max(0, maxLen - 1)) + '…'
+}
+
 /**
  * Collects collapsed visible text up to `maxLen` characters via an early-abort
  * depth-first walk so large landmark containers never serialize megabytes.
@@ -104,6 +140,13 @@ function appendCollapsedText(
 export function readBoundedText(el: Element, maxLen: number): string {
   if (maxLen <= 0) {
     return ''
+  }
+  const first = el.firstChild
+  if (!first) {
+    return ''
+  }
+  if (first.nodeType === 3 && first.nextSibling === null) {
+    return collapseSingleText(first.nodeValue || '', maxLen)
   }
   const targetLen = maxLen + 1
   const state = { out: '', pendingSpace: false }
@@ -174,28 +217,93 @@ export function readElementLabelFromSnap(
 }
 
 /**
+ * Returns a cached reverse map `tagId -> tagName` on `snap` (O(1) when
+ * unchanged).
+ */
+export function getSnapTagNames(snap: SoaSnapshot): string[] {
+  const curSize = snap.tagIds.size
+  if (snap._tagNames !== null && snap._tagNamesLen === curSize) {
+    return snap._tagNames
+  }
+  const names = snap._tagNames ?? []
+  names.length = curSize + 1
+  const minId = snap._tagNamesLen + 1
+  snap.tagIds.forEach((id, name) => {
+    if (id >= minId) {
+      names[id] = name
+    }
+  })
+  snap._tagNames = names
+  snap._tagNamesLen = curSize
+  return names
+}
+
+/**
+ * Returns a cached reverse map `classId -> className` on `snap` (O(1) when
+ * unchanged).
+ */
+export function getSnapClassNames(snap: SoaSnapshot): string[] {
+  const curSize = snap.classIds.size
+  if (snap._classNames !== null && snap._classNamesLen === curSize) {
+    return snap._classNames
+  }
+  const names = snap._classNames ?? []
+  names.length = curSize
+  const minId = snap._classNamesLen
+  snap.classIds.forEach((id, name) => {
+    if (id >= minId) {
+      names[id] = name
+    }
+  })
+  snap._classNames = names
+  snap._classNamesLen = curSize
+  return names
+}
+
+/**
+ * Returns a cached reverse map `idId -> idName` on `snap` (O(1) when
+ * unchanged).
+ */
+export function getSnapIdNames(snap: SoaSnapshot): string[] {
+  const curSize = snap.idIds.size
+  if (snap._idNames !== null && snap._idNamesLen === curSize) {
+    return snap._idNames
+  }
+  const names = snap._idNames ?? []
+  names.length = curSize + 1
+  const minId = snap._idNamesLen + 1
+  snap.idIds.forEach((id, name) => {
+    if (id >= minId) {
+      names[id] = name
+    }
+  })
+  snap._idNames = names
+  snap._idNamesLen = curSize
+  return names
+}
+
+/**
  * Builds dense `tagKind` (`0=other`, `1=interactive`, `2=a`, `3=input`,
- * `4=landmark`) and `tagNames` arrays indexed by `snap.tagId`.
+ * `4=landmark`) and cached `tagNames` arrays indexed by `snap.tagId`.
  */
 export function buildTagKindTables(snap: SoaSnapshot): {
   tagKind: Uint8Array
   tagNames: string[]
 } {
-  const size = snap.tagIds.size + 1
+  const tagNames = getSnapTagNames(snap)
+  const size = tagNames.length
   const tagKind = new Uint8Array(size)
-  const tagNames: string[] = []
-  tagNames.length = size
-  snap.tagIds.forEach((id, name) => {
-    tagNames[id] = name
+  for (let id = 1; id < size; id++) {
+    const name = tagNames[id]
     if (name === 'a') {
       tagKind[id] = 2
     } else if (name === 'input') {
       tagKind[id] = 3
-    } else if (INTERACTIVE_TAGS.has(name)) {
+    } else if (name !== undefined && INTERACTIVE_TAGS.has(name)) {
       tagKind[id] = 1
-    } else if (LANDMARK_TAGS.has(name)) {
+    } else if (name !== undefined && LANDMARK_TAGS.has(name)) {
       tagKind[id] = 4
     }
-  })
+  }
   return { tagKind, tagNames }
 }

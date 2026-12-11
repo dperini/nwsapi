@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import vm from 'node:vm'
 import {
+  bypassSoaHas,
   functionSource,
   replaceFunction,
   routeBundle,
@@ -112,4 +113,34 @@ test('requires one routing call in the bulk selector', () => {
   expect(() => routeBundle(withoutRoute, 'baseline')).toThrow(
     'complete has routing condition',
   )
+})
+test('bypassSoaHas skips usesHas plans using the actual returned identifier and fails closed', () => {
+  expect(bypassSoaHas('function other(){return 1}')).toBe(
+    'function other(){return 1}',
+  )
+  const renamed = `
+function getEligiblePlan(sel) {
+  var result = sel === 'has' ? { usesHas: true } : { usesHas: false };
+  return result;
+}
+module.exports = { getEligiblePlan: getEligiblePlan };`
+  const patched = bypassSoaHas(renamed)
+  const mod = {
+    exports: {} as { getEligiblePlan: (sel: string) => unknown },
+  }
+  vm.runInNewContext(patched, { module: mod })
+  expect(mod.exports.getEligiblePlan('has')).toBeUndefined()
+  expect(mod.exports.getEligiblePlan('plain')).toEqual({ usesHas: false })
+
+  expect(() =>
+    bypassSoaHas(
+      'function getEligiblePlan(){return a} function getEligiblePlan(){return a}',
+    ),
+  ).toThrow('getEligiblePlan function')
+  expect(() =>
+    bypassSoaHas('function getEligiblePlan(x){return x; return x;}'),
+  ).toThrow('getEligiblePlan return')
+  expect(() =>
+    bypassSoaHas('function getEligiblePlan(){return getCached();}'),
+  ).toThrow('getEligiblePlan return identifier')
 })

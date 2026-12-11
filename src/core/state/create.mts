@@ -83,6 +83,7 @@ export const initializeState = function (
   this.soaLastDoc = undefined
   this.soaLastState = undefined
   this.soaFastVer = -1
+  this.configGen = 1
   this.soaFastSel1 = null
   this.soaFastCtx1 = null
   this.soaFastNodes1 = null

@@ -7,7 +7,7 @@ import {
 } from '../../cache/soa/snapshot.mts'
 import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
 import type { EngineState } from '../../state/types.mts'
-import type { ResolvedAttrPred, ResolvedStep } from './plan.mts'
+import type { ResolvedAttrPred, ResolvedStep } from './plan/plan.mts'
 
 let emptyBucket: Int32Array | null = null
 

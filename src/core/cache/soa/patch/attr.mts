@@ -1,43 +1,13 @@
-import type { AttrIndex } from './attr.mts'
-import { bitsetWordCount, setBitsetBit } from './bitset.mts'
-import type { SoaSnapshot } from './snapshot.mts'
-
-function ensureExactBitsetMapCap(
-  byExactBits: Map<string, Uint32Array> | null,
-  needed: number,
-): void {
-  if (byExactBits === null || byExactBits.size === 0) {
-    return
-  }
-  const words = bitsetWordCount(needed)
-  byExactBits.forEach((bits, key) => {
-    if (bits.length < words) {
-      const next = new Uint32Array(words)
-      next.set(bits, 0)
-      byExactBits.set(key, next)
-    }
-  })
-}
-
-function patchExactBitsets(
-  byExactBits: Map<string, Uint32Array>,
-  capacity: number,
-  d: number,
-  newVal: string,
-): void {
-  const words = bitsetWordCount(capacity)
-  let newBits = byExactBits.get(newVal)
-  if (newBits === undefined) {
-    newBits = new Uint32Array(words)
-    byExactBits.set(newVal, newBits)
-  } else if (newBits.length < words) {
-    const grown = new Uint32Array(words)
-    grown.set(newBits, 0)
-    newBits = grown
-    byExactBits.set(newVal, newBits)
-  }
-  setBitsetBit(newBits, d, true)
-}
+import type { AttrIndex } from '../attr.mts'
+import {
+  bitsetWordCount,
+  setBitsetBit,
+  shiftBitsetInsert,
+  shiftBitsetRemove,
+} from '../bitset.mts'
+import { evictBitsetPlans } from '../evict/splice.mts'
+import { ensureExactBitsetMapCap, patchExactBitsets } from './euler.mts'
+import type { SoaSnapshot } from '../snapshot.mts'
 
 function appendAttrDenseTail(idx: AttrIndex, d: number): void {
   const existing = idx.dense
@@ -120,6 +90,7 @@ function ensureAttrBitsetCap(
 }
 
 function patchTailInsertEntry(
+  snap: SoaSnapshot,
   nodes: Element[],
   idx: AttrIndex,
   name: string,
@@ -129,8 +100,12 @@ function patchTailInsertEntry(
   cap: number,
 ): void {
   const presence = growAttrPresence(idx, cap)
-  idx.presenceBitset = ensureAttrBitsetCap(idx.presenceBitset, cap)
-  ensureExactBitsetMapCap(idx.byExactBitset, cap)
+  const prevPresBits = idx.presenceBitset
+  idx.presenceBitset = ensureAttrBitsetCap(prevPresBits, cap)
+  const exactGrew = ensureExactBitsetMapCap(idx.byExactBitset, cap)
+  if (idx.presenceBitset !== prevPresBits || exactGrew) {
+    evictBitsetPlans(snap)
+  }
   const vals = idx.valuesByDense
   if (vals !== null && vals.length < newLen) {
     vals.length = newLen
@@ -186,7 +161,7 @@ export function patchAttrIndexTailInsert(
   const cap = Math.max(snap.capacity, newLen)
   const end = startIdx + k
   map.forEach((idx, name) => {
-    patchTailInsertEntry(nodes, idx, name, startIdx, end, newLen, cap)
+    patchTailInsertEntry(snap, nodes, idx, name, startIdx, end, newLen, cap)
   })
 }
 
@@ -250,6 +225,41 @@ export function patchAttrIndexTailRemove(
   })
 }
 
+function shiftBucketNoAddInPlace(
+  bucket: Int32Array,
+  pos: number,
+  delta: number,
+  remStart: number,
+  remEnd: number,
+): Int32Array {
+  const bLen = bucket.length
+  let lo = 0
+  let hi = bLen
+  const target = remStart >= 0 ? remStart : pos
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (bucket[mid]! < target) {
+      lo = mid + 1
+    } else {
+      hi = mid
+    }
+  }
+  if (remStart < 0) {
+    for (let i = lo; i < bLen; i++) {
+      bucket[i] = bucket[i]! + delta
+    }
+    return bucket
+  }
+  let write = lo
+  for (let i = lo; i < bLen; i++) {
+    const v = bucket[i]!
+    if (v >= remEnd) {
+      bucket[write++] = v + delta
+    }
+  }
+  return write === bLen ? bucket : bucket.subarray(0, write)
+}
+
 function shiftSortedInt32Splice(
   bucket: Int32Array,
   pos: number,
@@ -258,9 +268,15 @@ function shiftSortedInt32Splice(
   remEnd: number,
   addList: number[] | null,
 ): Int32Array {
-  const bLen = bucket.length
   const addLen = addList ? addList.length : 0
-  const out: number[] = []
+  if (addLen === 0) {
+    return shiftBucketNoAddInPlace(bucket, pos, delta, remStart, remEnd)
+  }
+  const bLen = bucket.length
+  const maxOut = bLen + addLen
+  const cap = maxOut + Math.max(8, maxOut >>> 2)
+  const out = new Int32Array(new ArrayBuffer(cap * 4), 0, maxOut)
+  let write = 0
   let ai = 0
   for (let i = 0; i < bLen; i++) {
     let v = bucket[i]!
@@ -271,14 +287,14 @@ function shiftSortedInt32Splice(
       v += delta
     }
     while (ai < addLen && addList![ai]! < v) {
-      out[out.length] = addList![ai++]!
+      out[write++] = addList![ai++]!
     }
-    out[out.length] = v
+    out[write++] = v
   }
   while (ai < addLen) {
-    out[out.length] = addList![ai++]!
+    out[write++] = addList![ai++]!
   }
-  return new Int32Array(out)
+  return write === maxOut ? out : out.subarray(0, write)
 }
 
 function recordAddedByVal(
@@ -410,7 +426,14 @@ export function patchAttrIndexMidSplice(
       presence.copyWithin(pos, remEnd, oldLen)
       presence.fill(0, newLen, oldLen)
     }
-    idx.presenceBitset = null
+    if (idx.presenceBitset !== null) {
+      idx.presenceBitset = ensureAttrBitsetCap(idx.presenceBitset, cap)
+      if (isInsert) {
+        shiftBitsetInsert(idx.presenceBitset!, pos, delta, oldLen)
+      } else {
+        shiftBitsetRemove(idx.presenceBitset!, remStart, remEnd, oldLen)
+      }
+    }
     idx.byExactBitset = null
     const vals = idx.valuesByDense
     if (vals !== null) {
@@ -423,6 +446,11 @@ export function patchAttrIndexMidSplice(
     const inserted = isInsert
       ? collectMidInsertedAttrs(snap, idx, name, presence, vals, pos, delta)
       : { addedDense: null, addedByVal: null }
+    if (isInsert && idx.presenceBitset !== null && inserted.addedDense) {
+      for (let i = 0, len = inserted.addedDense.length; i < len; i++) {
+        setBitsetBit(idx.presenceBitset, inserted.addedDense[i]!, true)
+      }
+    }
     idx.dense = shiftSortedInt32Splice(
       idx.dense,
       shiftFrom,

@@ -104,6 +104,48 @@ export function replaceFunction(
   ])
 }
 
+export function soaHasBypassEdits(ast: Ast, edits: Edit[]) {
+  const matches: Ast[] = []
+  nodes(ast, node => {
+    if (node.type !== 'FunctionDeclaration') {
+      return
+    }
+    const id = node['id'] as Ast
+    if (id?.['name'] === 'getEligiblePlan') {
+      matches.push(node)
+    }
+  })
+  if (matches.length === 0) {
+    return
+  }
+  const fn = unique(matches, 'getEligiblePlan function')
+  const body = (fn['body'] as Ast)['body'] as Ast[]
+  const ret = unique(
+    body.filter(node => node.type === 'ReturnStatement'),
+    'getEligiblePlan return',
+  )
+  const arg = ret['argument'] as Ast | null
+  if (arg?.type !== 'Identifier' || typeof arg['name'] !== 'string') {
+    throw new Error('Expected getEligiblePlan return identifier')
+  }
+  const name = arg['name']
+  edits.push({
+    start: ret.start,
+    end: ret.start,
+    text: `if (${name} && ${name}.usesHas) return;\n`,
+  })
+}
+
+export function bypassSoaHas(source: string) {
+  const ast = parse(source, {
+    ecmaVersion: 'latest',
+    sourceType: 'script',
+  }) as unknown as Ast
+  const edits: Edit[] = []
+  soaHasBypassEdits(ast, edits)
+  return edits.length ? applyEdits(source, edits) : source
+}
+
 export function routeBundle(
   source: string,
   choice: 'baseline' | 'forward' | 'inverse' = 'baseline',
@@ -146,6 +188,9 @@ export function routeBundle(
       end: routingCall.end,
       text: condition ?? String(choice === 'forward'),
     })
+  }
+  if (choice !== 'baseline' || instrument || condition !== undefined) {
+    soaHasBypassEdits(ast, edits)
   }
   if (instrument) {
     traceEdits(

@@ -1,13 +1,16 @@
 import {
   countIntersectedBitsets,
+  countUnionBitsets,
   scanIntersectedBitsets,
+  scanUnionBitsets,
 } from '../../cache/soa/bitset.mts'
 import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
 import type { EngineState } from '../../state/types.mts'
 import { pickSmallestBucket, scanHasChildBucket } from './match.mts'
 import type { SoaExecCtx } from './match.mts'
 import { scanMultiArmBuckets } from './multi.mts'
-import type { Arm, ResolvedStep } from './plan.mts'
+import type { Arm, ResolvedStep } from './plan/plan.mts'
+import { findBestAncestorSpans } from './prepare.mts'
 import {
   lowerBound,
   lowerBoundFrom,
@@ -23,9 +26,24 @@ import type { PreparedMode, PreparedSoa } from './select.mts'
 const MAX_MATCHED_DENSE_BYTES = 524288
 const EMPTY_NODES: Element[] = []
 
-export function copyNodes(nodes: Element[]): Element[] {
+export function copyNodes(nodes: readonly Element[]): Element[] {
   const len = nodes.length
-  return len === 0 ? [] : len === 1 ? [nodes[0]!] : nodes.slice()
+  if (len === 0) {
+    return []
+  }
+  if (len === 1) {
+    return [nodes[0]!]
+  }
+  if (len === 2) {
+    return [nodes[0]!, nodes[1]!]
+  }
+  if (len === 3) {
+    return [nodes[0]!, nodes[1]!, nodes[2]!]
+  }
+  if (len === 4) {
+    return [nodes[0]!, nodes[1]!, nodes[2]!, nodes[3]!]
+  }
+  return nodes.slice()
 }
 
 function runBucketRangeMode(
@@ -72,24 +90,36 @@ function runHasChildMode(
   firstOnly: boolean,
 ): Element[] | Element | null {
   const step = arm.steps[0]!
-  const childStep = step.hasChild?.[0]
-  if (childStep && step.hasChild!.length === 1) {
-    const childBucket = pickSmallestBucket(exec.engine, exec.snap, childStep)
-    if (childBucket && (!bucket || childBucket.length < bucket.length)) {
-      const lo = lowerBound(childBucket, start + 1)
+  const rel = step.hasChild?.[0]
+  if (rel && step.hasChild!.length === 1) {
+    const witnessStep = rel.steps[rel.steps.length - 1]!
+    const witnessBucket = pickSmallestBucket(
+      exec.engine,
+      exec.snap,
+      witnessStep,
+    )
+    if (
+      witnessBucket &&
+      (!bucket || witnessBucket.length <= bucket.length * 2)
+    ) {
+      const lo = start === 0 ? 0 : lowerBound(witnessBucket, start)
       const hi =
         end === exec.snap.nodes.length
-          ? childBucket.length
-          : lowerBound(childBucket, end)
-      return scanHasChildBucket(
+          ? witnessBucket.length
+          : lowerBound(witnessBucket, end)
+      const res = scanHasChildBucket(
         exec,
         step,
-        childBucket,
+        witnessBucket,
         start,
+        end,
         lo,
         hi,
         firstOnly,
       )
+      if (res !== undefined) {
+        return res
+      }
     }
   }
   if (!bucket) {
@@ -98,6 +128,34 @@ function runHasChildMode(
   return runBucketRangeMode(
     exec,
     { kind: 'bucket', arm, bucket },
+    start,
+    end,
+    firstOnly,
+  )
+}
+
+function runSpannedMode(
+  exec: SoaExecCtx,
+  mode: Extract<PreparedMode, { kind: 'spanned' }>,
+  start: number,
+  end: number,
+  firstOnly: boolean,
+): Element[] | Element | null {
+  if (mode.spansDirty) {
+    const nextSpans = findBestAncestorSpans(
+      exec.engine,
+      exec.snap,
+      mode.arm,
+      mode.bucket,
+    )
+    mode.spans = nextSpans ?? [0, exec.snap.nodes.length]
+    mode.spansDirty = false
+  }
+  return scanBySpans(
+    exec,
+    mode.arm,
+    mode.bucket,
+    mode.spans,
     start,
     end,
     firstOnly,
@@ -136,18 +194,18 @@ export function runSoaMode(
         end,
         firstOnly,
       )
-    case 'hasChild':
-      return runHasChildMode(exec, mode.arm, mode.bucket, start, end, firstOnly)
-    case 'spanned':
-      return scanBySpans(
-        exec,
-        mode.arm,
-        mode.bucket,
-        mode.spans,
+    case 'bitsetUnion':
+      return scanUnionBitsets(
+        exec.snap.nodes,
+        mode.bitsets,
         start,
         end,
         firstOnly,
       )
+    case 'hasChild':
+      return runHasChildMode(exec, mode.arm, mode.bucket, start, end, firstOnly)
+    case 'spanned':
+      return runSpannedMode(exec, mode, start, end, firstOnly)
     case 'attrOnly':
     case 'simple1':
     case 'bucket':
@@ -210,6 +268,9 @@ export function countModeFast(
   }
   if (mode.kind === 'bitset') {
     return countIntersectedBitsets(mode.posBitsets, mode.negBitsets, start, end)
+  }
+  if (mode.kind === 'bitsetUnion') {
+    return countUnionBitsets(mode.bitsets, start, end)
   }
   return -1
 }

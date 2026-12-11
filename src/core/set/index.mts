@@ -3,6 +3,7 @@ import {
   ensureAncestorBlooms,
 } from '../cache/soa/bloom.mts'
 import { readClassString } from '../cache/soa/buckets.mts'
+import { compactEulerToDense } from '../cache/soa/euler/euler.mts'
 import {
   asciiLower,
   getNodeDense,
@@ -17,7 +18,9 @@ import {
   countNonEmpty,
   emptyMatchGroups,
   evalSnapRulesFast,
+  forEachClassToken,
   groupArmsByRule,
+  insertSortedCascade,
 } from './fast.mts'
 import {
   buildResolvedSnapBuckets,
@@ -54,44 +57,43 @@ export interface SelectorSet {
   matchElement: (element: Element) => number[]
   cascade: (element: Element) => CascadeMatch[]
   matchAll: (context?: EngineContext | null) => SelectorSetResult
+  matchAllReadonly: (context?: EngineContext | null) => SelectorSetResult
 }
 
-function isSpace(c: number): boolean {
-  return c === 32 || c === 9 || c === 10 || c === 12 || c === 13
+function formatSetResult(
+  res: SelectorSetResult,
+  readonlyView: boolean,
+): SelectorSetResult {
+  if (readonlyView) {
+    return res
+  }
+  return {
+    matches: cloneMatchGroups(res.matches),
+    matchedRuleCount: res.matchedRuleCount,
+    elementsScanned: res.elementsScanned,
+    bloomPruned: res.bloomPruned,
+  }
 }
 
-function forEachClassToken(raw: string, cb: (tok: string) => void): void {
-  if (!raw) {
+function emptySetResult(): SelectorSetResult {
+  return {
+    matches: [],
+    matchedRuleCount: 0,
+    elementsScanned: 0,
+    bloomPruned: 0,
+  }
+}
+
+function appendRuleArms(
+  out: CompiledRuleArm[],
+  list: CompiledRuleArm[] | undefined,
+): void {
+  if (!list) {
     return
   }
-  for (let i = 0, len = raw.length; i < len;) {
-    while (i < len && isSpace(raw.charCodeAt(i))) {
-      i++
-    }
-    if (i >= len) {
-      break
-    }
-    let end = i + 1
-    while (end < len && !isSpace(raw.charCodeAt(end))) {
-      end++
-    }
-    cb(i === 0 && end === len ? raw : raw.slice(i, end))
-    i = end + 1
+  for (let i = 0, len = list.length; i < len; i++) {
+    out[out.length] = list[i]!
   }
-}
-
-function insertSortedCascade(list: CascadeMatch[], item: CascadeMatch): void {
-  let i = list.length
-  while (i > 0) {
-    const prev = list[i - 1]!
-    const cmp = compareSpecificity(prev.specificity, item.specificity)
-    if (cmp < 0 || (cmp === 0 && prev.index <= item.index)) {
-      break
-    }
-    list[i] = prev
-    i--
-  }
-  list[i] = item
 }
 
 function collectCandidateArmsDom(
@@ -103,39 +105,21 @@ function collectCandidateArmsDom(
   if (buckets.byId.size > 0) {
     const id = typeof el.id === 'string' ? el.id : el.getAttribute('id') || ''
     if (id) {
-      const list = buckets.byId.get(id)
-      if (list) {
-        for (let i = 0, len = list.length; i < len; i++) {
-          out[out.length] = list[i]!
-        }
-      }
+      appendRuleArms(out, buckets.byId.get(id))
     }
   }
   if (buckets.byClass.size > 0) {
     const rawClass = readClassString(el)
     if (rawClass) {
       forEachClassToken(rawClass, tok => {
-        const list = buckets.byClass.get(tok)
-        if (list) {
-          for (let i = 0, len = list.length; i < len; i++) {
-            out[out.length] = list[i]!
-          }
-        }
+        appendRuleArms(out, buckets.byClass.get(tok))
       })
     }
   }
   if (buckets.byTag.size > 0) {
-    const tag = asciiLower(el.localName)
-    const list = buckets.byTag.get(tag)
-    if (list) {
-      for (let i = 0, len = list.length; i < len; i++) {
-        out[out.length] = list[i]!
-      }
-    }
+    appendRuleArms(out, buckets.byTag.get(asciiLower(el.localName)))
   }
-  for (let i = 0, len = buckets.universal.length; i < len; i++) {
-    out[out.length] = buckets.universal[i]!
-  }
+  appendRuleArms(out, buckets.universal)
 }
 
 function evalArmDom(
@@ -177,6 +161,9 @@ function resolveSnapRange(
   const snap = doc ? getOrBuildSoaSnapshot(engine, doc) : undefined
   if (!snap) {
     return null
+  }
+  if (!snap.isDenseOrdered) {
+    compactEulerToDense(snap)
   }
   if (scope.nodeType === 9) {
     return { snap, start: 0, end: snap.nodes.length }
@@ -246,10 +233,22 @@ export function compileSelectorSet(
 
   // Cached resolved integer buckets for zero-DOM-read matchElement / cascade
   let resolvedSnap: SoaSnapshot | null = null
+  let resolvedNodesRef: Element[] | null = null
   let resolvedTagCount = -1
   let resolvedIdCount = -1
   let resolvedClassCount = -1
+  let resolvedFormFlags: Uint8Array | null = null
+  let resolvedAttrIndex: SoaSnapshot['attrIndex'] = null
+  let resolvedAttrSize = -1
+  let resolvedOverflowRef: SoaSnapshot['overflowMembership'] = null
   let resolvedBuckets: ResolvedSnapBuckets | null = null
+
+  // Reusable stamp-indexed scratch for zero-Map cascade()
+  const cascadeStamp = new Uint32Array(ruleCount)
+  const cascadeBestArm: Array<CompiledRuleArm | null> =
+    Array.from<CompiledRuleArm | null>({ length: ruleCount }).fill(null)
+  const cascadeHitIdxs: number[] = []
+  let cascadeStampCur = 0
 
   // Cached matchAll result with granular generation signature
   let cachedResSnap: SoaSnapshot | null = null
@@ -258,40 +257,48 @@ export function compileSelectorSet(
   let cachedRes: SelectorSetResult | null = null
 
   const getResolvedBuckets = (snap: SoaSnapshot): ResolvedSnapBuckets => {
+    const attrSize = snap.attrIndex ? snap.attrIndex.size : -1
     if (
       resolvedBuckets !== null &&
       resolvedSnap === snap &&
+      resolvedNodesRef === snap.nodes &&
       resolvedTagCount === snap.tagIds.size &&
       resolvedIdCount === snap.idIds.size &&
-      resolvedClassCount === snap.classIds.size
+      resolvedClassCount === snap.classIds.size &&
+      resolvedFormFlags === snap.formFlags &&
+      resolvedAttrIndex === snap.attrIndex &&
+      resolvedAttrSize === attrSize &&
+      resolvedOverflowRef === snap.overflowMembership
     ) {
       if (deps.usesAncestorBloom) {
         ensureAncestorBlooms(snap)
       }
       return resolvedBuckets
     }
-    resolvedBuckets = buildResolvedSnapBuckets(buckets, snap)
+    resolvedBuckets = buildResolvedSnapBuckets(engine, buckets, snap)
     resolvedSnap = snap
+    resolvedNodesRef = snap.nodes
     resolvedTagCount = snap.tagIds.size
     resolvedIdCount = snap.idIds.size
     resolvedClassCount = snap.classIds.size
+    resolvedFormFlags = snap.formFlags
+    resolvedAttrIndex = snap.attrIndex
+    resolvedAttrSize = snap.attrIndex ? snap.attrIndex.size : -1
+    resolvedOverflowRef = snap.overflowMembership
     return resolvedBuckets
   }
 
-  const recordCascade = (
-    bestByIndex: Map<number, CascadeMatch>,
-    arm: CompiledRuleArm,
-  ): void => {
-    const existing = bestByIndex.get(arm.index)
-    if (
-      !existing ||
-      compareSpecificity(arm.specificity, existing.specificity) > 0
-    ) {
-      bestByIndex.set(arm.index, {
-        index: arm.index,
-        selector: arm.selector,
-        specificity: arm.specificity,
-      })
+  const recordCascadeScratch = (stamp: number, arm: CompiledRuleArm): void => {
+    const idx = arm.index
+    if (cascadeStamp[idx] !== stamp) {
+      cascadeStamp[idx] = stamp
+      cascadeBestArm[idx] = arm
+      cascadeHitIdxs[cascadeHitIdxs.length] = idx
+      return
+    }
+    const existing = cascadeBestArm[idx]!
+    if (compareSpecificity(arm.specificity, existing.specificity) > 0) {
+      cascadeBestArm[idx] = arm
     }
   }
 
@@ -362,14 +369,16 @@ export function compileSelectorSet(
     const snap = doc ? getOrBuildSoaSnapshot(engine, doc) : undefined
     const denseIdx =
       snap !== undefined ? (getNodeDense(snap, element) ?? -1) : -1
-    const bestByIndex = new Map<number, CascadeMatch>()
+    cascadeStampCur = nextStamp(cascadeStamp, cascadeStampCur)
+    const stamp = cascadeStampCur
+    cascadeHitIdxs.length = 0
     if (snap !== undefined && denseIdx >= 0) {
       const resolved = getResolvedBuckets(snap)
       collectResolvedCandidateArms(resolved, snap, denseIdx, scratchResolved)
       for (let i = 0, len = scratchResolved.length; i < len; i++) {
         const r = scratchResolved[i]!
         if (evalResolvedArm(engine, r, snap, denseIdx) === 1) {
-          recordCascade(bestByIndex, r.arm)
+          recordCascadeScratch(stamp, r.arm)
         }
       }
     } else {
@@ -377,26 +386,29 @@ export function compileSelectorSet(
       for (let i = 0, len = scratchArms.length; i < len; i++) {
         const arm = scratchArms[i]!
         if (evalArmDom(engine, arm, element, snap, denseIdx) === 1) {
-          recordCascade(bestByIndex, arm)
+          recordCascadeScratch(stamp, arm)
         }
       }
     }
     const ordered: CascadeMatch[] = []
-    bestByIndex.forEach(item => {
-      insertSortedCascade(ordered, item)
-    })
+    for (let i = 0, len = cascadeHitIdxs.length; i < len; i++) {
+      const arm = cascadeBestArm[cascadeHitIdxs[i]!]!
+      insertSortedCascade(ordered, {
+        index: arm.index,
+        selector: arm.selector,
+        specificity: arm.specificity,
+      })
+    }
     return ordered
   }
 
-  const matchAll = (context?: EngineContext | null): SelectorSetResult => {
+  const evalMatchAllInternal = (
+    context: EngineContext | null | undefined,
+    readonlyView: boolean,
+  ): SelectorSetResult => {
     const scope: EngineContext = context || engine.doc
     if (ruleCount === 0) {
-      return {
-        matches: [],
-        matchedRuleCount: 0,
-        elementsScanned: 0,
-        bloomPruned: 0,
-      }
+      return emptySetResult()
     }
     const range = resolveSnapRange(engine, scope)
     if (
@@ -407,16 +419,19 @@ export function compileSelectorSet(
       cachedResSig !== null &&
       matchesGranularSig(range.snap, deps, cachedResSig)
     ) {
-      return {
-        matches: cloneMatchGroups(cachedRes.matches),
-        matchedRuleCount: cachedRes.matchedRuleCount,
-        elementsScanned: cachedRes.elementsScanned,
-        bloomPruned: cachedRes.bloomPruned,
-      }
+      return formatSetResult(cachedRes, readonlyView)
     }
     const matches = emptyMatchGroups(ruleCount)
     const bloomPruned = range
-      ? evalSnapRulesFast(engine, scope, range, buckets, armsByRule, matches)
+      ? evalSnapRulesFast(
+          engine,
+          scope,
+          range,
+          buckets,
+          armsByRule,
+          matches,
+          true,
+        )
       : 0
     const elementsScanned = range
       ? range.end - range.start
@@ -429,10 +444,9 @@ export function compileSelectorSet(
           stampRef,
           matches,
         )
-    const matchedRuleCount = countNonEmpty(matches)
-    const result: SelectorSetResult = {
+    const res: SelectorSetResult = {
       matches,
-      matchedRuleCount,
+      matchedRuleCount: countNonEmpty(matches),
       elementsScanned,
       bloomPruned,
     }
@@ -440,15 +454,17 @@ export function compileSelectorSet(
       cachedResSnap = range.snap
       cachedResScope = scope
       cachedResSig = captureGranularSig(range.snap, deps)
-      cachedRes = {
-        matches: cloneMatchGroups(matches),
-        matchedRuleCount,
-        elementsScanned,
-        bloomPruned,
-      }
+      cachedRes = res
     }
-    return result
+    return formatSetResult(res, readonlyView)
   }
+
+  const matchAll = (context?: EngineContext | null): SelectorSetResult =>
+    evalMatchAllInternal(context, false)
+
+  const matchAllReadonly = (
+    context?: EngineContext | null,
+  ): SelectorSetResult => evalMatchAllInternal(context, true)
 
   return {
     size: ruleCount,
@@ -456,5 +472,6 @@ export function compileSelectorSet(
     matchElement,
     cascade,
     matchAll,
+    matchAllReadonly,
   }
 }

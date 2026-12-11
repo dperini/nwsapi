@@ -1,6 +1,5 @@
 import { bloomTmpHi, bloomTmpLo, computeSelfBloomFromParts } from './bloom.mts'
 import {
-  flushSiblings,
   internClassTokens,
   internName,
   lastInternClassHi,
@@ -66,34 +65,45 @@ export function ensureSnapCapacity(snap: SoaSnapshot, needed: number): void {
   const nextCap = Math.max(needed, snap.capacity * 2, 64)
   const curLen = snap.nodes.length
   snap._parentIdx = growInt32(snap._parentIdx, curLen, nextCap)
-  snap.parentIdx = snap._parentIdx.subarray(0, curLen)
+  snap.parentIdx = snap._parentIdx
   snap._prevSiblingIdx = growInt32(snap._prevSiblingIdx, curLen, nextCap)
-  snap.prevSiblingIdx = snap._prevSiblingIdx.subarray(0, curLen)
+  snap.prevSiblingIdx = snap._prevSiblingIdx
   snap._firstChildIdx = growInt32(snap._firstChildIdx, curLen, nextCap)
-  snap.firstChildIdx = snap._firstChildIdx.subarray(0, curLen)
+  snap.firstChildIdx = snap._firstChildIdx
   snap._nextSiblingIdx = growInt32(snap._nextSiblingIdx, curLen, nextCap)
-  snap.nextSiblingIdx = snap._nextSiblingIdx.subarray(0, curLen)
+  snap.nextSiblingIdx = snap._nextSiblingIdx
   snap._subtreeEnd = growInt32(snap._subtreeEnd, curLen, nextCap)
-  snap.subtreeEnd = snap._subtreeEnd.subarray(0, curLen)
+  snap.subtreeEnd = snap._subtreeEnd
   snap._tagId = growInt32(snap._tagId, curLen, nextCap)
-  snap.tagId = snap._tagId.subarray(0, curLen)
+  snap.tagId = snap._tagId
   snap._idId = growInt32(snap._idId, curLen, nextCap)
-  snap.idId = snap._idId.subarray(0, curLen)
+  snap.idId = snap._idId
   snap._classBits = growInt32(snap._classBits, curLen, nextCap)
-  snap.classBits = snap._classBits.subarray(0, curLen)
+  snap.classBits = snap._classBits
   snap._classBitsHi = growInt32(snap._classBitsHi, curLen, nextCap)
-  snap.classBitsHi = snap._classBitsHi.subarray(0, curLen)
+  snap.classBitsHi = snap._classBitsHi
   snap._childIndex = growInt32(snap._childIndex, curLen, nextCap)
-  snap.childIndex = snap._childIndex.subarray(0, curLen)
+  snap.childIndex = snap._childIndex
   snap._childCount = growInt32(snap._childCount, curLen, nextCap)
-  snap.childCount = snap._childCount.subarray(0, curLen)
+  snap.childCount = snap._childCount
   if (snap.ancestorBloomReady) {
     snap._bloomLo = growUint32(snap._bloomLo, curLen, nextCap)
     snap._bloomHi = growUint32(snap._bloomHi, curLen, nextCap)
     snap._selfBloomLo = growUint32(snap._selfBloomLo, curLen, nextCap)
     snap._selfBloomHi = growUint32(snap._selfBloomHi, curLen, nextCap)
-    snap.ancestorBloomLo = snap._bloomLo.subarray(0, curLen)
-    snap.ancestorBloomHi = snap._bloomHi.subarray(0, curLen)
+    snap.ancestorBloomLo = snap._bloomLo
+    snap.ancestorBloomHi = snap._bloomHi
+  }
+  if (!snap.isDenseOrdered) {
+    const nextEnter = new Float64Array(nextCap)
+    nextEnter.set(snap.enterKey!.subarray(0, curLen), 0)
+    snap.enterKey = nextEnter
+    const nextExit = new Float64Array(nextCap)
+    nextExit.set(snap.exitKey!.subarray(0, curLen), 0)
+    snap.exitKey = nextExit
+    const nextAlive = new Uint8Array(nextCap)
+    nextAlive.set(snap.slotAlive!.subarray(0, curLen), 0)
+    snap.slotAlive = nextAlive
   }
   ensureBitsetCapacity(snap, nextCap)
   snap.capacity = nextCap
@@ -106,7 +116,6 @@ function advanceSubtreeWalk(
   depthRef: { depth: number },
   nodes: Element[],
   subtreeArr: number[],
-  childCntArr: number[],
   insertPos: number,
 ): Element | null {
   let node = cur
@@ -115,13 +124,12 @@ function advanceSubtreeWalk(
     if (sibling) {
       return sibling
     }
-    flushSiblings(sibsAtDepth, depthRef.depth, childCntArr)
+    sibsAtDepth[depthRef.depth]!.length = 0
     const finished = openStack.pop()!
     depthRef.depth--
     subtreeArr[finished] = insertPos + nodes.length
     node = nodes[finished]!
   }
-  childCntArr[0] = 1
   sibsAtDepth[0]!.length = 0
   return null
 }
@@ -228,6 +236,10 @@ export function collectSubtreeElements(
     parentArr[localIdx] = pLocal >= 0 ? insertPos + pLocal : parentIdx
     firstChildArr[localIdx] = -1
     nextSibArr[localIdx] = -1
+    childCntArr[localIdx] = 0
+    if (pLocal >= 0) {
+      childCntArr[pLocal] = childCntArr[pLocal]! + 1
+    }
     const tag = lowerNodeName(cur.nodeName)
     tagArr[localIdx] = internName(snap.tagIds, tag)
     const rawId =
@@ -278,7 +290,6 @@ export function collectSubtreeElements(
       depthRef,
       nodes,
       subtreeArr,
-      childCntArr,
       insertPos,
     )
   }

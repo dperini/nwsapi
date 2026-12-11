@@ -2,7 +2,13 @@ import { matchesResolvedAttrPredicate } from '../../cache/soa/attr.mts'
 import { ancestorBloomMayMatch } from '../../cache/soa/bloom.mts'
 import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
 import type { EngineState } from '../../state/types.mts'
-import type { Arm, PosSpec, ResolvedAttrPred, ResolvedStep } from './plan.mts'
+import { matchesHasChild, scanHasChildBucket } from './has-eval.mts'
+import type {
+  Arm,
+  PosSpec,
+  ResolvedAttrPred,
+  ResolvedStep,
+} from './plan/plan.mts'
 
 export {
   isAttrOnlyStep,
@@ -11,6 +17,7 @@ export {
   isSimpleStep,
   pickSmallestBucket,
 } from './bucket.mts'
+export { scanHasChildBucket }
 
 export interface SoaExecCtx {
   engine: EngineState
@@ -28,11 +35,17 @@ export function matchesPos(
 ): boolean {
   const [mode, a, b] = pos
   if (mode === 2) {
-    return snap.childCount[idx] === 1
+    const p = snap.parentIdx[idx]!
+    return (p >= 0 ? snap.childCount[p]! : 1) === 1
   }
-  const n = mode
-    ? snap.childCount[idx]! - snap.childIndex[idx]! + 1
-    : snap.childIndex[idx]!
+  let n: number
+  if (mode) {
+    const p = snap.parentIdx[idx]!
+    const sibCount = p >= 0 ? snap.childCount[p]! : 1
+    n = sibCount - snap.childIndex[idx]! + 1
+  } else {
+    n = snap.childIndex[idx]!
+  }
   if (a === 0) {
     return n === b
   }
@@ -163,32 +176,6 @@ export function matchesStepBase(
   return matchesFastFields(ctx, idx, s) && matchesSlowFields(ctx, idx, s)
 }
 
-function matchesHasChild(
-  ctx: SoaExecCtx,
-  idx: number,
-  hasChild: ResolvedStep[],
-): boolean {
-  const { firstChildIdx, nextSiblingIdx } = ctx.snap
-  const first = firstChildIdx[idx]!
-  if (first < 0) {
-    return false
-  }
-  for (let i = 0, len = hasChild.length; i < len; i++) {
-    const childStep = hasChild[i]!
-    let matched = false
-    for (let c = first; c >= 0; c = nextSiblingIdx[c]!) {
-      if (matchesStepBase(ctx, c, childStep)) {
-        matched = true
-        break
-      }
-    }
-    if (!matched) {
-      return false
-    }
-  }
-  return true
-}
-
 function matchesStep(ctx: SoaExecCtx, idx: number, s: ResolvedStep): boolean {
   return (
     matchesStepBase(ctx, idx, s) &&
@@ -259,94 +246,4 @@ export function matchesArm(
     return false
   }
   return matchStep(ctx, idx, steps, combs, last - 1)
-}
-
-function sortNumericAsc(arr: number[]): void {
-  if (arr.length > 32) {
-    arr.sort((a, b) => a - b)
-    return
-  }
-  for (let i = 1, len = arr.length; i < len; i++) {
-    const v = arr[i]!
-    let j = i - 1
-    while (j >= 0 && arr[j]! > v) {
-      arr[j + 1] = arr[j]!
-      j--
-    }
-    arr[j + 1] = v
-  }
-}
-
-function collectUniqueParentElements(
-  nodes: Element[],
-  matched: number[],
-  needsSort: boolean,
-  firstOnly: boolean,
-): Element[] | Element | null {
-  const len = matched.length
-  if (len === 0) {
-    return firstOnly ? null : []
-  }
-  if (firstOnly) {
-    let best = matched[0]!
-    for (let i = 1; needsSort && i < len; i++) {
-      if (matched[i]! < best) {
-        best = matched[i]!
-      }
-    }
-    return nodes[best]!
-  }
-  if (!needsSort) {
-    const out: Element[] = []
-    out.length = len
-    for (let i = 0; i < len; i++) {
-      out[i] = nodes[matched[i]!]!
-    }
-    return out
-  }
-  sortNumericAsc(matched)
-  const out: Element[] = []
-  for (let i = 0, prev = -1; i < len; i++) {
-    const p = matched[i]!
-    if (p !== prev) {
-      out[out.length] = nodes[p]!
-      prev = p
-    }
-  }
-  return out
-}
-
-/**
- * Evaluates a single `:has(> childStep)` step by scanning `childBucket[lo..hi)`
- * and deduplicating matching parent indices in document order.
- */
-export function scanHasChildBucket(
-  ctx: SoaExecCtx,
-  step: ResolvedStep,
-  childBucket: Int32Array,
-  start: number,
-  lo: number,
-  hi: number,
-  firstOnly: boolean,
-): Element[] | Element | null {
-  const childStep = step.hasChild![0]!
-  const { nodes, parentIdx } = ctx.snap
-  const matched: number[] = []
-  let lastP = -1
-  let needsSort = false
-  for (let i = lo; i < hi; i++) {
-    const c = childBucket[i]!
-    const p = parentIdx[c]!
-    if (p < start || p === lastP) {
-      continue
-    }
-    if (matchesStepBase(ctx, c, childStep) && matchesStepBase(ctx, p, step)) {
-      if (p < lastP) {
-        needsSort = true
-      }
-      matched[matched.length] = p
-      lastP = p
-    }
-  }
-  return collectUniqueParentElements(nodes, matched, needsSort, firstOnly)
 }

@@ -12,7 +12,7 @@ import {
   syncIdsDupesMode,
 } from './cache.mts'
 import type { PreparedMode, PreparedSoa } from './cache.mts'
-import { flushPreparedDirty } from './delta.mts'
+import { flushPreparedDirty } from './delta/delta.mts'
 import { buildPreparedSoa } from './prepare.mts'
 
 export { lookupCachedPlan, syncIdsDupesMode }

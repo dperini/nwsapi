@@ -1,12 +1,16 @@
 import { getAttrExactBucket, getAttrIndex } from '../cache/soa/attr.mts'
 import {
+  getClassBucket,
   getIdBucket,
   getTagBucket,
+  MAX_CLASS_BITS,
+  OVERFLOW_CLASS_FLAG,
   readClassString,
 } from '../cache/soa/buckets.mts'
 import { asciiLower } from '../cache/soa/snapshot.mts'
 import type { SoaSnapshot } from '../cache/soa/snapshot.mts'
 import type { EngineContext, EngineState } from '../state/types.mts'
+import { getSnapClassNames, getSnapIdNames } from './text.mts'
 import {
   escapeAttrValue,
   escapeIdent,
@@ -51,13 +55,52 @@ export function getElementScoredClasses(
   snap: SoaSnapshot | undefined,
   denseIdx: number,
 ): ScoredClass[] {
-  if (
-    snap &&
-    denseIdx >= 0 &&
-    snap.classBits[denseIdx] === 0 &&
-    snap.classBitsHi[denseIdx] === 0
-  ) {
-    return EMPTY_SCORED
+  if (snap && denseIdx >= 0) {
+    const bitsLo = snap.classBits[denseIdx]!
+    const bitsHi = snap.classBitsHi[denseIdx]!
+    if (bitsLo === 0 && bitsHi === 0) {
+      return EMPTY_SCORED
+    }
+    if ((bitsHi & OVERFLOW_CLASS_FLAG) === 0) {
+      const classNames = getSnapClassNames(snap)
+      const scored: ScoredClass[] = []
+      let lo = bitsLo
+      while (lo !== 0) {
+        const lsb = lo & -lo
+        const cid = 31 - Math.clz32(lsb)
+        const cls = classNames[cid]
+        if (cls !== undefined) {
+          const bucket = getClassBucket(snap, cid)
+          scored[scored.length] = {
+            cls,
+            cid,
+            bucket,
+            count: bucket ? bucket.length : 0x7fffffff,
+          }
+        }
+        lo ^= lsb
+      }
+      let hi = bitsHi
+      while (hi !== 0) {
+        const lsb = hi & -hi
+        const cid = MAX_CLASS_BITS + (31 - Math.clz32(lsb))
+        const cls = classNames[cid]
+        if (cls !== undefined) {
+          const bucket = getClassBucket(snap, cid)
+          scored[scored.length] = {
+            cls,
+            cid,
+            bucket,
+            count: bucket ? bucket.length : 0x7fffffff,
+          }
+        }
+        hi ^= lsb
+      }
+      if (scored.length > 1) {
+        scored.sort((a, b) => a.count - b.count)
+      }
+      return scored.length > 0 ? scored : EMPTY_SCORED
+    }
   }
   const raw = readClassString(el)
   return raw ? sortClassesByRarity(splitClasses(raw), snap) : EMPTY_SCORED
@@ -73,22 +116,78 @@ function tryUniqueIdSelector(
   denseIdx: number,
   stable: boolean,
 ): string | null {
-  if (snap && denseIdx >= 0 && snap.idId[denseIdx] === 0) {
-    return null
+  if (snap && denseIdx >= 0) {
+    const idInt = snap.idId[denseIdx]!
+    if (idInt === 0) {
+      return null
+    }
+    const id = getSnapIdNames(snap)[idInt]
+    if (!id || (stable && VOLATILE_ID_RE.test(id))) {
+      return null
+    }
+    const bucket = getIdBucket(snap, idInt)
+    return isBucketUniqueInRange(bucket, scopeStart, scopeEnd, denseIdx)
+      ? '#' + escapeIdent(id)
+      : null
   }
   const id = typeof el.id === 'string' ? el.id : el.getAttribute('id') || ''
   if (!id || (stable && VOLATILE_ID_RE.test(id))) {
     return null
   }
   const idSel = '#' + escapeIdent(id)
-  if (snap && denseIdx >= 0) {
-    const idInt = snap.idId[denseIdx]!
-    const bucket = idInt > 0 ? getIdBucket(snap, idInt) : undefined
-    return isBucketUniqueInRange(bucket, scopeStart, scopeEnd, denseIdx)
-      ? idSel
-      : null
-  }
   return isUniqueMatch(engine, idSel, el, scope) ? idSel : null
+}
+
+function readCandidateAttrVal(
+  engine: EngineState,
+  el: Element,
+  snap: SoaSnapshot | undefined,
+  denseIdx: number,
+  attr: string,
+): string | null {
+  if (snap !== undefined && denseIdx >= 0) {
+    const idx = getAttrIndex(engine, snap, attr)
+    if (idx.presence[denseIdx] !== 1) {
+      return null
+    }
+    return idx.valuesByDense !== null
+      ? (idx.valuesByDense[denseIdx] ?? null)
+      : el.getAttribute(attr)
+  }
+  return el.getAttribute(attr)
+}
+
+function tryUniqueAttrOnSnap(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  tag: string,
+  attr: string,
+  val: string,
+  escaped: string,
+  wantTagId: number,
+  scopeStart: number,
+  scopeEnd: number,
+  denseIdx: number,
+): string | null {
+  const bucket = getAttrExactBucket(engine, snap, attr, val)
+  if (!bucket) {
+    return null
+  }
+  if (
+    isBucketUniqueInRange(bucket, scopeStart, scopeEnd, denseIdx) ||
+    (wantTagId > 0 &&
+      isBucketAndTagUniqueInRange(
+        snap,
+        bucket,
+        wantTagId,
+        scopeStart,
+        scopeEnd,
+        denseIdx,
+      ))
+  ) {
+    return `${tag}[${attr}="${escaped}"]`
+  }
+  return null
 }
 
 function tryUniqueAttrSelector(
@@ -105,36 +204,26 @@ function tryUniqueAttrSelector(
   const wantTagId = hasSnapDense ? snap.tagId[denseIdx]! : 0
   for (let i = 0, len = STABLE_ATTRS.length; i < len; i++) {
     const attr = STABLE_ATTRS[i]!
-    if (
-      hasSnapDense &&
-      getAttrIndex(engine, snap, attr).presence[denseIdx] !== 1
-    ) {
-      continue
-    }
-    const val = el.getAttribute(attr)
+    const val = readCandidateAttrVal(engine, el, snap, denseIdx, attr)
     if (!val) {
       continue
     }
     const escaped = escapeAttrValue(val)
     if (hasSnapDense) {
-      const bucket = getAttrExactBucket(engine, snap, attr, val)
-      if (bucket) {
-        if (isBucketUniqueInRange(bucket, scopeStart, scopeEnd, denseIdx)) {
-          return `${tag}[${attr}="${escaped}"]`
-        }
-        if (
-          wantTagId > 0 &&
-          isBucketAndTagUniqueInRange(
-            snap,
-            bucket,
-            wantTagId,
-            scopeStart,
-            scopeEnd,
-            denseIdx,
-          )
-        ) {
-          return `${tag}[${attr}="${escaped}"]`
-        }
+      const hit = tryUniqueAttrOnSnap(
+        engine,
+        snap,
+        tag,
+        attr,
+        val,
+        escaped,
+        wantTagId,
+        scopeStart,
+        scopeEnd,
+        denseIdx,
+      )
+      if (hit !== null) {
+        return hit
       }
       continue
     }

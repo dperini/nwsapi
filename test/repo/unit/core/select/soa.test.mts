@@ -11,7 +11,7 @@ import {
   selectSoa,
   firstSoa,
 } from '../../../../../src/core/select/soa/select.mts'
-import { getEligiblePlan } from '../../../../../src/core/select/soa/plan.mts'
+import { getEligiblePlan } from '../../../../../src/core/select/soa/plan/plan.mts'
 import type { EngineState } from '../../../../../src/core/state/types.mts'
 import { registerLegacy } from '../../../common/legacy.mts'
 
@@ -173,7 +173,7 @@ test('35+ distinct classes stay in SoA and unsupported selector/context fallback
   for (const bad of [
     '[class~="c0" i]',
     '[class~="c0" s]',
-    'div:has(span)',
+    'div:has(span, p)',
     'div:nth-of-type(1)',
     'div\\:x',
     'svg|rect',
@@ -384,6 +384,11 @@ test('direct-child :has(> simpleStep) and nested parent deduplication', () => {
 
   for (const [sel, expected] of [
     ['div:has(> button)', ['outer', 'inner']],
+    ['div:has(button)', ['outer', 'inner']],
+    ['div:has(> button > span)', []],
+    ['main:has(> div > button.hot)', ['m']],
+    ['div:has(+ button)', ['inner']],
+    ['button:has(~ div)', ['ob1']],
     [':has(> button.hot)', ['outer', 'inner']],
     ['.card:has(> input) > button', ['cb1']],
     ['ul:has(> li.active)', ['u1']],
@@ -401,8 +406,6 @@ test('direct-child :has(> simpleStep) and nested parent deduplication', () => {
   eqIds(engine, ':has(> button)', outer, ['inner'])
 
   for (const bad of [
-    'div:has(button)',
-    'div:has(> button > span)',
     'div:has(> div:has(> button))',
     'div:has(> :is(button, input))',
     'div:has(> button, > input)',

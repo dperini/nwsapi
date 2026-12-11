@@ -123,6 +123,7 @@ export interface RuntimeState {
   soaLastDoc: Document | null | undefined
   soaLastState: unknown
   soaFastVer: number
+  configGen: number
   soaFastSel1: string | null
   soaFastCtx1: EngineContext | null
   soaFastNodes1: Element[] | null

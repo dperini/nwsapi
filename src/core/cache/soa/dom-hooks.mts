@@ -1,12 +1,13 @@
 import {
   clearTokenListCache,
+  installMethodHook,
   patchAttrSetter,
   patchClassListGetter,
   patchElementSpecializedMethods,
   patchGetterRebuild,
-  patchNodeSpecializedMethods,
   patchRebuildMethod,
   patchRebuildSetter,
+  patchTextMethod,
   patchTextSetter,
   patchTokenListProto,
 } from './proto-hooks.mts'
@@ -14,9 +15,81 @@ import type { HookPatchEntry } from './proto-hooks.mts'
 import {
   clearHookRingRefs,
   getDomHookVersion,
+  HOOK_OP_CHILD_ADD,
+  HOOK_OP_CHILD_REMOVE,
   HOOK_OP_REBUILD,
+  HOOK_OP_TEXT,
   pushHookRecord,
 } from './hook-ring.mts'
+
+function recordNodeInsert(
+  parent: Node,
+  c: Node | null,
+  prevParent: Node | null,
+): void {
+  if (c && c.nodeType === 1) {
+    if (prevParent !== null) {
+      pushHookRecord(HOOK_OP_CHILD_REMOVE, prevParent, c)
+    }
+    pushHookRecord(HOOK_OP_CHILD_ADD, parent, c)
+  } else if (c && c.nodeType === 11) {
+    pushHookRecord(HOOK_OP_REBUILD, null, null)
+  } else {
+    pushHookRecord(HOOK_OP_TEXT, null, null)
+  }
+}
+
+function patchNodeSpecializedMethods(
+  patches: HookPatchEntry[],
+  proto: object | undefined,
+): void {
+  if (!proto) {
+    return
+  }
+  installMethodHook(
+    patches,
+    proto,
+    'appendChild',
+    orig =>
+      function (this: Node, child: unknown) {
+        const c = child as Node | null
+        const prevParent = c && c.nodeType === 1 ? c.parentNode : null
+        const res = orig.call(this, child)
+        recordNodeInsert(this, c, prevParent)
+        return res
+      },
+  )
+  installMethodHook(
+    patches,
+    proto,
+    'removeChild',
+    orig =>
+      function (this: Node, child: unknown) {
+        const c = child as Node | null
+        const res = orig.call(this, child)
+        pushHookRecord(
+          c && c.nodeType === 1 ? HOOK_OP_CHILD_REMOVE : HOOK_OP_TEXT,
+          c && c.nodeType === 1 ? this : null,
+          c && c.nodeType === 1 ? c : null,
+        )
+        return res
+      },
+  )
+  installMethodHook(
+    patches,
+    proto,
+    'insertBefore',
+    orig =>
+      function (this: Node, child: unknown, ref: unknown) {
+        const c = child as Node | null
+        const prevParent = c && c.nodeType === 1 ? c.parentNode : null
+        const res = orig.call(this, child, ref)
+        recordNodeInsert(this, c, prevParent)
+        return res
+      },
+  )
+  patchRebuildMethod(patches, proto, 'replaceChild')
+}
 
 export { getDomHookVersion }
 
@@ -75,6 +148,7 @@ interface DomRealm {
   Element?: { prototype?: object }
   Node?: { prototype?: object }
   CharacterData?: { prototype?: object }
+  Text?: { prototype?: object }
   Document?: { prototype?: object }
   DocumentFragment?: { prototype?: object }
   DOMTokenList?: { prototype?: object }
@@ -207,6 +281,12 @@ function patchRealmMethods(patches: HookPatchEntry[], realm: DomRealm): void {
     'setProperty',
     'removeProperty',
   ])
+  const charDataProto = realm.CharacterData?.prototype
+  patchTextMethod(patches, charDataProto, 'appendData')
+  patchTextMethod(patches, charDataProto, 'deleteData')
+  patchTextMethod(patches, charDataProto, 'insertData')
+  patchTextMethod(patches, charDataProto, 'replaceData')
+  patchTextMethod(patches, realm.Text?.prototype, 'splitText')
 }
 
 function patchFormSetters(patches: HookPatchEntry[], realm: DomRealm): void {

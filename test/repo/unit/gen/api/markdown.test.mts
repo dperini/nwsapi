@@ -31,6 +31,7 @@ const methodNames = [
   'count',
   'forEach',
   'batch',
+  'prepare',
   'configure',
   'emit',
   'registerLegacyHooks',

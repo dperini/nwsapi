@@ -2,7 +2,7 @@ import { ancestorBloomMayMatch } from '../../cache/soa/bloom.mts'
 import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
 import { matchesPos } from './match.mts'
 import type { SoaExecCtx } from './match.mts'
-import type { Arm, ResolvedStep } from './plan.mts'
+import type { Arm, ResolvedStep } from './plan/plan.mts'
 
 export function matchSimpleStep(
   d: number,

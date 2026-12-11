@@ -1,9 +1,9 @@
 import type { AttrIndex } from '../../cache/soa/attr.mts'
 import { getDomHookVersion } from '../../cache/soa/dom-hooks.mts'
-import { clearPlanCaches } from '../../cache/soa/evict.mts'
+import { clearPlanCaches } from '../../cache/soa/evict/evict.mts'
 import type { SoaSnapshot, SoaStateCell } from '../../cache/soa/snapshot.mts'
 import type { EngineContext, EngineState } from '../../state/types.mts'
-import type { Arm, ResolvedStep } from './plan.mts'
+import type { Arm, ResolvedStep } from './plan/plan.mts'
 
 const RESOLVED_PLAN_LIMIT = 256
 
@@ -13,6 +13,7 @@ export type PreparedMode =
       kind: 'exact'
       bucket: Int32Array
       pureIdSingle: boolean
+      srcTagId?: number | undefined
       srcClassId?: number | undefined
       srcAttrIdx?: AttrIndex | undefined
       srcAttrExact?: string | undefined
@@ -22,12 +23,17 @@ export type PreparedMode =
       posBitsets: Uint32Array[]
       negBitsets: Uint32Array[] | null
     }
+  | {
+      kind: 'bitsetUnion'
+      bitsets: Uint32Array[]
+    }
   | { kind: 'hasChild'; arm: Arm<ResolvedStep>; bucket: Int32Array | null }
   | {
       kind: 'spanned'
       arm: Arm<ResolvedStep>
       bucket: Int32Array
       spans: number[]
+      spansDirty?: boolean | undefined
     }
   | {
       kind: 'attrOnly'
@@ -59,7 +65,17 @@ export interface PreparedSoa {
   depAllClasses: boolean
   depId: boolean
   depForm: boolean
+  depPos: boolean
+  depHasChild: boolean
+  depSibComb: boolean
   depAttrs: string[] | null
+  subjTagId: number
+  subjTagUnknown: boolean
+  subjClassLo: number
+  subjClassHi: number
+  subjClassUnknown: boolean
+  subjId: boolean
+  subjWildcard: boolean
   combScope: 0 | 1 | 2
   dirtyLo: number
   dirtyHi: number

@@ -1,4 +1,5 @@
 import { patchAttr } from './incremental.mts'
+import { patchAttrWithVal, patchSingleClassToken } from './patch/payload.mts'
 import { getNodeDense } from './snapshot.mts'
 import {
   MAX_INCREMENTAL_RATIO,
@@ -12,6 +13,8 @@ export const HOOK_OP_CHILD_ADD = 2
 export const HOOK_OP_CHILD_REMOVE = 3
 export const HOOK_OP_REBUILD = 4
 export const HOOK_OP_TEXT = 5
+export const HOOK_OP_ATTR_VAL = 6
+export const HOOK_OP_CLASS_TOKEN = 7
 
 export const OBSERVER_OPTS: MutationObserverInit = {
   childList: true,
@@ -61,6 +64,10 @@ const hookRingTarget: Array<Node | null> = Array.from<Node | null>({
 const hookRingArg: Array<Node | string | null> = Array.from<
   Node | string | null
 >({ length: HOOK_RING_SIZE }).fill(null)
+const hookRingVal: Array<string | null> = Array.from<string | null>({
+  length: HOOK_RING_SIZE,
+}).fill(null)
+const hookRingFlag = new Uint8Array(HOOK_RING_SIZE)
 
 let globalHookVersion = 1
 
@@ -88,12 +95,33 @@ export function pushHookRecord(
 }
 
 /**
+ * Appends a payload-carrying attribute/class-token record into the ring buffer
+ * so replay skips live DOM reads completely.
+ */
+export function pushHookRecordPayload(
+  op: number,
+  target: Node | null,
+  arg: string,
+  val: string | null,
+  flag: number,
+): void {
+  const seq = ++globalHookVersion
+  const slot = seq & HOOK_RING_MASK
+  hookRingOp[slot] = op
+  hookRingTarget[slot] = target
+  hookRingArg[slot] = arg
+  hookRingVal[slot] = val
+  hookRingFlag[slot] = flag
+}
+
+/**
  * Releases DOM node references stored in the ring buffer (called on hook
  * uninstall).
  */
 export function clearHookRingRefs(): void {
   hookRingTarget.fill(null)
   hookRingArg.fill(null)
+  hookRingVal.fill(null)
 }
 
 export function invalidateCellToWarming(cell: SoaStateCell): void {
@@ -140,14 +168,17 @@ function applyRingRemove(
   if (d === undefined) {
     return touched
   }
-  const nextTouched = touched + (snap.subtreeEnd[d]! - d)
-  if (nextTouched > maxBatch || !spliceRemoveNode(snap, d)) {
+  const removed = spliceRemoveNode(snap, d, maxBatch - touched)
+  if (removed < 0) {
     return -1
+  }
+  if (removed === 0) {
+    return touched
   }
   snap.structureGen++
   snap.generation++
   snap.incrementalPatches++
-  return nextTouched
+  return touched + removed
 }
 
 function applyRingAdd(
@@ -185,6 +216,46 @@ function applyRingAdd(
   return touched + added
 }
 
+function applyRingAttrOrClass(
+  snap: SoaSnapshot,
+  op: number,
+  target: Node,
+  slot: number,
+  touched: number,
+): number {
+  if (target.nodeType !== 1) {
+    return touched
+  }
+  const d = getNodeDense(snap, target as Element)
+  if (d === undefined) {
+    return touched
+  }
+  if (op === HOOK_OP_CLASS_TOKEN) {
+    return patchSingleClassToken(
+      snap,
+      target as Element,
+      d,
+      hookRingArg[slot] as string,
+      hookRingFlag[slot] === 1,
+    )
+      ? touched
+      : -1
+  }
+  if (op === HOOK_OP_ATTR_VAL) {
+    return patchAttrWithVal(
+      snap,
+      target,
+      hookRingArg[slot] as string,
+      hookRingVal[slot] ?? null,
+    )
+      ? touched
+      : -1
+  }
+  return patchAttr(snap, target, hookRingArg[slot] as string | null)
+    ? touched
+    : -1
+}
+
 function applyRingSlot(
   doc: Document,
   snap: SoaSnapshot,
@@ -205,16 +276,12 @@ function applyRingSlot(
   if (!target || (target !== doc && target.ownerDocument !== doc)) {
     return touched
   }
-  if (op === HOOK_OP_ATTR) {
-    if (
-      target.nodeType !== 1 ||
-      getNodeDense(snap, target as Element) === undefined
-    ) {
-      return touched
-    }
-    return patchAttr(snap, target, hookRingArg[slot] as string | null)
-      ? touched
-      : -1
+  if (
+    op === HOOK_OP_CLASS_TOKEN ||
+    op === HOOK_OP_ATTR_VAL ||
+    op === HOOK_OP_ATTR
+  ) {
+    return applyRingAttrOrClass(snap, op, target, slot, touched)
   }
   if (op === HOOK_OP_CHILD_REMOVE) {
     return applyRingRemove(

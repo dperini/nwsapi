@@ -12,6 +12,8 @@ import { lowerBound } from '../select/soa/scan.mts'
 import { scanSoaOnSnap } from '../select/soa/select.mts'
 import type { EngineContext, EngineState } from '../state/types.mts'
 import type { CompiledRuleArm, CompiledRuleBuckets } from './compile.mts'
+import type { CascadeMatch } from './index.mts'
+import { compareSpecificity } from './specificity.mts'
 
 const EMPTY_BUCKET = new Int32Array(0)
 
@@ -136,6 +138,7 @@ export function evalSnapRulesFast(
   buckets: CompiledRuleBuckets,
   armsByRule: CompiledRuleArm[][],
   matches: Element[][],
+  readonlyView = false,
 ): number {
   if (buckets.deps.usesAncestorBloom) {
     ensureAncestorBlooms(range.snap)
@@ -162,7 +165,7 @@ export function evalSnapRulesFast(
       scope,
       isDoc,
       false,
-      false,
+      readonlyView,
     ) as Element[] | undefined
     matches[r] =
       soaOut !== undefined ? soaOut : Array.from(engine.select(sel, scope))
@@ -192,4 +195,48 @@ export function emptyMatchGroups(ruleCount: number): Element[][] {
     matches[r] = []
   }
   return matches
+}
+
+function isSpace(c: number): boolean {
+  return c === 32 || c === 9 || c === 10 || c === 12 || c === 13
+}
+
+export function forEachClassToken(
+  raw: string,
+  cb: (tok: string) => void,
+): void {
+  if (!raw) {
+    return
+  }
+  for (let i = 0, len = raw.length; i < len;) {
+    while (i < len && isSpace(raw.charCodeAt(i))) {
+      i++
+    }
+    if (i >= len) {
+      break
+    }
+    let end = i + 1
+    while (end < len && !isSpace(raw.charCodeAt(end))) {
+      end++
+    }
+    cb(i === 0 && end === len ? raw : raw.slice(i, end))
+    i = end + 1
+  }
+}
+
+export function insertSortedCascade(
+  list: CascadeMatch[],
+  item: CascadeMatch,
+): void {
+  let i = list.length
+  while (i > 0) {
+    const prev = list[i - 1]!
+    const cmp = compareSpecificity(prev.specificity, item.specificity)
+    if (cmp < 0 || (cmp === 0 && prev.index <= item.index)) {
+      break
+    }
+    list[i] = prev
+    i--
+  }
+  list[i] = item
 }

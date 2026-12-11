@@ -1,3 +1,4 @@
+import { compactEulerToDense } from '../cache/soa/euler/euler.mts'
 import { getNodeDense, getOrBuildSoaSnapshot } from '../cache/soa/snapshot.mts'
 import type { SoaSnapshot } from '../cache/soa/snapshot.mts'
 import type { EngineContext, EngineState } from '../state/types.mts'
@@ -216,6 +217,9 @@ export function minimalSelector(
       ? (scope as Document)
       : scope.ownerDocument || engine.doc
   const snap = doc ? getOrBuildSoaSnapshot(engine, doc) : undefined
+  if (snap && !snap.isDenseOrdered) {
+    compactEulerToDense(snap)
+  }
   let scopeStart = 0
   let scopeEnd = snap ? snap.nodes.length : 0x7fffffff
   let elDense = -1

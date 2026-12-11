@@ -1,7 +1,11 @@
 import type { EngineState } from '../../state/types.mts'
 import { bitsetWordCount, setBitsetBit } from './bitset.mts'
+import { patchSortedInt32InPlace } from './bucket-ops.mts'
+import { collectLivePreorder, patchBucketByEnterKey } from './euler/euler.mts'
 import { asciiLower } from './snapshot.mts'
 import type { SoaSnapshot } from './snapshot.mts'
+
+export { patchSortedInt32InPlace }
 
 export type AttrOp = '' | '=' | '^=' | '$=' | '*=' | '~=' | '|='
 
@@ -20,59 +24,21 @@ function isCssSpace(c: number): boolean {
   return c === 32 || c === 9 || c === 10 || c === 12 || c === 13
 }
 
-function patchSortedInt32(
-  bucket: Int32Array,
-  d: number,
-  add: boolean,
-): Int32Array {
-  let lo = 0
-  let hi = bucket.length
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1
-    if (bucket[mid]! < d) {
-      lo = mid + 1
-    } else {
-      hi = mid
-    }
-  }
-  const present = lo < bucket.length && bucket[lo] === d
-  if (add) {
-    if (present) {
-      return bucket
-    }
-    const next = new Int32Array(bucket.length + 1)
-    if (lo > 0) {
-      next.set(bucket.subarray(0, lo), 0)
-    }
-    next[lo] = d
-    if (lo < bucket.length) {
-      next.set(bucket.subarray(lo), lo + 1)
-    }
-    return next
-  }
-  if (!present) {
-    return bucket
-  }
-  const next = new Int32Array(bucket.length - 1)
-  if (lo > 0) {
-    next.set(bucket.subarray(0, lo), 0)
-  }
-  if (lo + 1 < bucket.length) {
-    next.set(bucket.subarray(lo + 1), lo)
-  }
-  return next
-}
-
 function patchExactBuckets(
+  snap: SoaSnapshot,
   byExact: Map<string, Int32Array>,
   d: number,
   oldVal: string | null,
   newVal: string | null,
 ): void {
+  const enterKey = snap.enterKey
   if (oldVal !== null) {
     const oldBucket = byExact.get(oldVal)
     if (oldBucket !== undefined) {
-      const next = patchSortedInt32(oldBucket, d, false)
+      const next =
+        enterKey !== null
+          ? patchBucketByEnterKey(oldBucket, enterKey, d, false)
+          : patchSortedInt32InPlace(oldBucket, d, false)
       if (next.length === 0) {
         byExact.delete(oldVal)
       } else {
@@ -83,9 +49,14 @@ function patchExactBuckets(
   if (newVal !== null) {
     const newBucket = byExact.get(newVal)
     if (newBucket !== undefined) {
-      byExact.set(newVal, patchSortedInt32(newBucket, d, true))
+      byExact.set(
+        newVal,
+        enterKey !== null
+          ? patchBucketByEnterKey(newBucket, enterKey, d, true)
+          : patchSortedInt32InPlace(newBucket, d, true),
+      )
     } else {
-      const single = new Int32Array(1)
+      const single = new Int32Array(new ArrayBuffer(8 * 4), 0, 1)
       single[0] = d
       byExact.set(newVal, single)
     }
@@ -123,6 +94,52 @@ function patchExactBitsets(
 
 /**
  * Patches an already-built `AttrIndex` in place for a SINGLE mutated node `d`
+ * using a pre-captured `newVal` (ZERO DOM reads).
+ */
+export function patchAttrIndexEntryWithVal(
+  snap: SoaSnapshot,
+  lowerName: string,
+  d: number,
+  newVal: string | null,
+): boolean {
+  const idx = snap.attrIndex?.get(lowerName)
+  if (idx === undefined) {
+    return true
+  }
+  const hasNow = newVal !== null
+  const hadBefore = idx.presence[d] === 1
+  let changed = hasNow !== hadBefore
+
+  if (changed) {
+    idx.presence[d] = hasNow ? 1 : 0
+    idx.dense =
+      snap.enterKey !== null
+        ? patchBucketByEnterKey(idx.dense, snap.enterKey, d, hasNow)
+        : patchSortedInt32InPlace(idx.dense, d, hasNow)
+    if (idx.presenceBitset !== null) {
+      setBitsetBit(idx.presenceBitset, d, hasNow)
+    }
+  }
+
+  if (idx.valuesByDense === null) {
+    return changed
+  }
+  const oldVal = idx.valuesByDense[d] ?? null
+  if (oldVal !== newVal) {
+    changed = true
+    idx.valuesByDense[d] = newVal
+    if (idx.byExact !== null) {
+      patchExactBuckets(snap, idx.byExact, d, oldVal, newVal)
+    }
+    if (idx.byExactBitset !== null) {
+      patchExactBitsets(idx.byExactBitset, snap.capacity, d, oldVal, newVal)
+    }
+  }
+  return changed
+}
+
+/**
+ * Patches an already-built `AttrIndex` in place for a SINGLE mutated node `d`
  * (1 DOM read instead of rebuilding across all N elements). Returns `false`
  * when cached values prove nothing changed, allowing callers to skip plan
  * eviction.
@@ -137,34 +154,12 @@ export function patchAttrIndexEntry(
   if (idx === undefined) {
     return true
   }
-  const newVal = el.getAttribute(lowerName)
-  const hasNow = newVal !== null
-  const hadBefore = idx.presence[d] === 1
-  let changed = hasNow !== hadBefore
-
-  if (changed) {
-    idx.presence[d] = hasNow ? 1 : 0
-    idx.dense = patchSortedInt32(idx.dense, d, hasNow)
-    if (idx.presenceBitset !== null) {
-      setBitsetBit(idx.presenceBitset, d, hasNow)
-    }
-  }
-
-  if (idx.valuesByDense === null) {
-    return changed
-  }
-  const oldVal = idx.valuesByDense[d] ?? null
-  if (oldVal !== newVal) {
-    changed = true
-    idx.valuesByDense[d] = newVal
-    if (idx.byExact !== null) {
-      patchExactBuckets(idx.byExact, d, oldVal, newVal)
-    }
-    if (idx.byExactBitset !== null) {
-      patchExactBitsets(idx.byExactBitset, snap.capacity, d, oldVal, newVal)
-    }
-  }
-  return changed
+  return patchAttrIndexEntryWithVal(
+    snap,
+    lowerName,
+    d,
+    el.getAttribute(lowerName),
+  )
 }
 
 /**
@@ -186,11 +181,23 @@ export function getAttrIndex(
   const denseArr: number[] = []
   const presence = new Uint8Array(Math.max(len, snap.capacity))
   const hasAttrOf = engine.hasAttrOf
-  for (let d = 0; d < len; d++) {
-    const el = nodes[d]!
-    if (hasAttrOf ? hasAttrOf(el, name) : el.hasAttribute(name)) {
-      denseArr[denseArr.length] = d
-      presence[d] = 1
+  if (snap.isDenseOrdered) {
+    for (let d = 0; d < len; d++) {
+      const el = nodes[d]!
+      if (hasAttrOf ? hasAttrOf(el, name) : el.hasAttribute(name)) {
+        denseArr[denseArr.length] = d
+        presence[d] = 1
+      }
+    }
+  } else {
+    const order = collectLivePreorder(snap, 0, false)
+    for (let i = 0, oLen = order.length; i < oLen; i++) {
+      const d = order[i]!
+      const el = nodes[d]!
+      if (hasAttrOf ? hasAttrOf(el, name) : el.hasAttribute(name)) {
+        denseArr[denseArr.length] = d
+        presence[d] = 1
+      }
     }
   }
   const created: AttrIndex = {

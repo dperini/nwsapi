@@ -13,9 +13,10 @@ import type { MinimalSelectorOptions } from '../src/core/inspect/minimal.mts'
 import type {
   DistillOptions,
   DistillResult,
-} from '../src/core/inspect/distill.mts'
+} from '../src/core/inspect/distill/distill.mts'
 import type { WebMcpToolDescriptor } from '../src/core/inspect/webmcp.mts'
 import type { BatchQuery } from '../src/core/select/batch.mts'
+import type { PreparedQuery } from '../src/core/select/prepare-handle.mts'
 export type NwsapiCollection = Element[] | NodeListOf<Element>
 export type NwsapiContext = Document | DocumentFragment | Element
 
@@ -163,6 +164,7 @@ export interface NwsapiEngine {
     out: Element[],
     context?: NwsapiContext | null,
   ): Element[]
+  prepare(selector: string, context?: NwsapiContext | null): PreparedQuery
 }
 declare global {
   const NW: { Dom: NwsapiEngine }
