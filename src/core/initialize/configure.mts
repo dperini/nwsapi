@@ -34,6 +34,13 @@ export function configure(
   engine.soaFastSel2 = null
   engine.soaFastCtx2 = null
   engine.soaFastNodes2 = null
+  engine.soaFastCountVer = -1
+  engine.soaFastCountSel1 = null
+  engine.soaFastCountCtx1 = null
+  engine.soaFastCountVal1 = -1
+  engine.soaFastCountSel2 = null
+  engine.soaFastCountCtx2 = null
+  engine.soaFastCountVal2 = -1
   // clear lambda cache
   if (clear) {
     engine.childPlans.clear()

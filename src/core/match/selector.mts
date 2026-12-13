@@ -1,4 +1,5 @@
 import type { EngineState, CompiledResolver } from '../state/types.mts'
+import { matchSoa } from '../select/soa/single.mts'
 
 export function match_assert(
   _engine: EngineState,
@@ -45,12 +46,26 @@ export function match(
     engine.emit(engine.qsNotArgs, TypeError)
     return false
   }
-  var resolver,
-    cacheKey = !!callback + ':' + selectors
-
   if (element && element.ownerDocument !== engine.doc) {
     engine.switchContext(element)
   }
+
+  if (
+    !callback &&
+    element &&
+    element.nodeType === 1 &&
+    typeof selectors === 'string' &&
+    selectors &&
+    !engine.Config.LEGACY
+  ) {
+    const soaMatch = matchSoa(engine, selectors, element)
+    if (soaMatch !== undefined) {
+      return soaMatch
+    }
+  }
+
+  var resolver,
+    cacheKey = (callback ? 'true:' : 'false:') + selectors
 
   if (element && (resolver = engine.matchResolvers.get(cacheKey))) {
     return engine.match_assert(resolver, element, callback)

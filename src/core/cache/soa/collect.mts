@@ -1,8 +1,14 @@
-import { bloomTmpHi, bloomTmpLo, computeSelfBloomFromParts } from './bloom.mts'
+import {
+  bloomTmpHi,
+  bloomTmpLo,
+  computeSelfBloomFromParts,
+  writeSelfBloomFromTables,
+} from './bloom.mts'
 import {
   internClassTokens,
   internName,
   lastInternClassHi,
+  OVERFLOW_CLASS_FLAG,
   readClassString,
 } from './buckets.mts'
 import type { ClassInternState } from './buckets.mts'
@@ -105,212 +111,196 @@ export function ensureSnapCapacity(snap: SoaSnapshot, needed: number): void {
     nextAlive.set(snap.slotAlive!.subarray(0, curLen), 0)
     snap.slotAlive = nextAlive
   }
+  if (snap.formFlags !== null && snap.formFlags.length < nextCap) {
+    const nextForm = new Uint8Array(nextCap)
+    nextForm.set(
+      snap.formFlags.subarray(0, Math.min(curLen, snap.formFlags.length)),
+      0,
+    )
+    snap.formFlags = nextForm
+  }
   ensureBitsetCapacity(snap, nextCap)
   snap.capacity = nextCap
 }
 
-function advanceSubtreeWalk(
-  cur: Element,
-  openStack: number[],
-  sibsAtDepth: number[][],
-  depthRef: { depth: number },
-  nodes: Element[],
-  subtreeArr: number[],
-  insertPos: number,
-): Element | null {
-  let node = cur
-  while (openStack.length > 0) {
-    const sibling: Element | null = node.nextElementSibling
-    if (sibling) {
-      return sibling
-    }
-    sibsAtDepth[depthRef.depth]!.length = 0
-    const finished = openStack.pop()!
-    depthRef.depth--
-    subtreeArr[finished] = insertPos + nodes.length
-    node = nodes[finished]!
+let tailOpenStack = new Int32Array(64)
+let tailPrevSibStack = new Int32Array(64)
+let tailChildCntStack = new Int32Array(64)
+
+function ensureTailDepthStacks(depth: number): void {
+  if (depth < tailOpenStack.length) {
+    return
   }
-  sibsAtDepth[0]!.length = 0
-  return null
+  const nextLen = Math.max(depth + 16, tailOpenStack.length * 2)
+  const nextOpen = new Int32Array(nextLen)
+  nextOpen.set(tailOpenStack)
+  tailOpenStack = nextOpen
+  const nextPrev = new Int32Array(nextLen)
+  nextPrev.set(tailPrevSibStack)
+  tailPrevSibStack = nextPrev
+  const nextCnt = new Int32Array(nextLen)
+  nextCnt.set(tailChildCntStack)
+  tailChildCntStack = nextCnt
 }
 
-function recordNodeBloom(
-  tag: string,
+function internTagFast(ids: Map<string, number>, el: Element): number {
+  const tag = lowerNodeName(el.nodeName)
+  const hit = ids.get(tag)
+  return hit !== undefined ? hit : internName(ids, tag)
+}
+
+export let lastTailOverflowLists: Map<number, number[]> | null = null
+
+function writeTailNodeBloom(
+  snap: SoaSnapshot,
+  cur: Element,
+  d: number,
   rawId: string,
   rawClass: string,
-  localIdx: number,
-  pLocal: number,
+  openTop: number,
+  pAbs: number,
   parentBloomLo: number,
   parentBloomHi: number,
-  bloomLoArr: number[],
-  bloomHiArr: number[],
-  selfLoArr: number[],
-  selfHiArr: number[],
 ): void {
-  computeSelfBloomFromParts(tag, rawId, rawClass)
-  selfLoArr[localIdx] = bloomTmpLo
-  selfHiArr[localIdx] = bloomTmpHi
-  bloomLoArr[localIdx] =
-    pLocal >= 0
-      ? (bloomLoArr[pLocal]! | selfLoArr[pLocal]!) >>> 0
-      : parentBloomLo
-  bloomHiArr[localIdx] =
-    pLocal >= 0
-      ? (bloomHiArr[pLocal]! | selfHiArr[pLocal]!) >>> 0
-      : parentBloomHi
+  if ((lastInternClassHi & OVERFLOW_CLASS_FLAG) !== 0) {
+    computeSelfBloomFromParts(lowerNodeName(cur.nodeName), rawId, rawClass)
+    snap._selfBloomLo[d] = bloomTmpLo
+    snap._selfBloomHi[d] = bloomTmpHi
+  } else {
+    writeSelfBloomFromTables(snap, d)
+  }
+  if (openTop > 0) {
+    snap._bloomLo[d] = (snap._bloomLo[pAbs]! | snap._selfBloomLo[pAbs]!) >>> 0
+    snap._bloomHi[d] = (snap._bloomHi[pAbs]! | snap._selfBloomHi[pAbs]!) >>> 0
+  } else {
+    snap._bloomLo[d] = parentBloomLo
+    snap._bloomHi[d] = parentBloomHi
+  }
 }
 
-function linkCollectedSibling(
-  sibsAtDepth: number[][],
+function linkTailChildSibling(
+  snap: SoaSnapshot,
+  d: number,
   depth: number,
-  localIdx: number,
-  absIdx: number,
-  insertPos: number,
-  pLocal: number,
-  prevSibArr: number[],
-  nextSibArr: number[],
-  firstChildArr: number[],
-  childIdxArr: number[],
+  pAbs: number,
 ): void {
-  const sibs = sibsAtDepth[depth] || (sibsAtDepth[depth] = [])
-  const prevLocal = sibs.length > 0 ? sibs[sibs.length - 1]! : -1
-  prevSibArr[localIdx] = prevLocal >= 0 ? insertPos + prevLocal : -1
-  if (prevLocal >= 0) {
-    nextSibArr[prevLocal] = absIdx
-  } else if (pLocal >= 0) {
-    firstChildArr[pLocal] = absIdx
+  const prev = tailPrevSibStack[depth]!
+  snap._prevSiblingIdx[d] = prev
+  if (prev >= 0) {
+    snap._nextSiblingIdx[prev] = d
+  } else {
+    snap._firstChildIdx[pAbs] = d
   }
-  sibs[sibs.length] = localIdx
-  childIdxArr[localIdx] = sibs.length
+  tailPrevSibStack[depth] = d
+  const sibNum = tailChildCntStack[depth]! + 1
+  tailChildCntStack[depth] = sibNum
+  snap._childIndex[d] = sibNum
 }
 
 /**
- * Walks the inserted element subtree rooted at `root` in preorder, collecting
- * parallel column arrays for splicing into `snap`.
+ * Direct-write tail subtree collector: writes preorder columns straight into
+ * `snap`'s backing arrays using flat `Int32Array(64)` depth stacks and cached
+ * token Bloom tables (ZERO intermediate JS arrays, ZERO FNV re-hashing).
+ * Returns inserted node count `k`, or `-1` if `maxNodes` is exceeded.
  */
-export function collectSubtreeElements(
+export function collectTailSubtreeDirect(
+  snap: SoaSnapshot,
   root: Element,
   parentIdx: number,
-  insertPos: number,
+  prevSib: number,
+  nextSib: number,
   parentBloomLo: number,
   parentBloomHi: number,
-  snap: SoaSnapshot,
   maxNodes: number,
-): SubtreeCollectResult | null {
+): number {
+  const oldLen = snap.nodes.length
   const trackBloom = snap.ancestorBloomReady
-  const nodes: Element[] = []
-  const parentArr: number[] = []
-  const prevSibArr: number[] = []
-  const firstChildArr: number[] = []
-  const nextSibArr: number[] = []
-  const subtreeArr: number[] = []
-  const tagArr: number[] = []
-  const idArr: number[] = []
-  const classArr: number[] = []
-  const classHiArr: number[] = []
-  const childIdxArr: number[] = []
-  const childCntArr: number[] = []
-  const bloomLoArr: number[] | null = trackBloom ? [] : null
-  const bloomHiArr: number[] | null = trackBloom ? [] : null
-  const selfLoArr: number[] | null = trackBloom ? [] : null
-  const selfHiArr: number[] | null = trackBloom ? [] : null
   const classState: ClassInternState = {
     classIds: snap.classIds,
     overflowLists: null,
     MapCtor: snap.MapCtor,
     hasOverflow: false,
   }
-  const openStack: number[] = []
-  const sibsAtDepth: number[][] = [[]]
-  const depthRef = { depth: 0 }
+  tailPrevSibStack[0] = -1
+  tailChildCntStack[0] = 0
+  let openTop = 0
+  let depth = 0
+  let count = 0
   let cur: Element | null = root
 
   while (cur) {
-    if (nodes.length >= maxNodes) {
-      return null
+    if (count >= maxNodes) {
+      snap.nodes.length = oldLen
+      lastTailOverflowLists = null
+      return -1
     }
-    const localIdx = nodes.length
-    const absIdx = insertPos + localIdx
-    nodes[localIdx] = cur
-    const pLocal = openStack.length > 0 ? openStack[openStack.length - 1]! : -1
-    parentArr[localIdx] = pLocal >= 0 ? insertPos + pLocal : parentIdx
-    firstChildArr[localIdx] = -1
-    nextSibArr[localIdx] = -1
-    childCntArr[localIdx] = 0
-    if (pLocal >= 0) {
-      childCntArr[pLocal] = childCntArr[pLocal]! + 1
+    const d = oldLen + count
+    if (d >= snap.capacity) {
+      ensureSnapCapacity(snap, d + 1)
     }
-    const tag = lowerNodeName(cur.nodeName)
-    tagArr[localIdx] = internName(snap.tagIds, tag)
+    count++
+    snap.nodes[d] = cur
+    const pAbs = openTop > 0 ? tailOpenStack[openTop - 1]! : parentIdx
+    snap._parentIdx[d] = pAbs
+    snap._firstChildIdx[d] = -1
+    snap._nextSiblingIdx[d] = count === 1 ? nextSib : -1
+    snap._childCount[d] = 0
+    if (openTop > 0) {
+      snap._childCount[pAbs] = snap._childCount[pAbs]! + 1
+    }
+    snap._tagId[d] = internTagFast(snap.tagIds, cur)
     const rawId =
       typeof cur.id === 'string' ? cur.id : cur.getAttribute('id') || ''
-    idArr[localIdx] = rawId ? internName(snap.idIds, rawId) : 0
+    snap._idId[d] = rawId ? internName(snap.idIds, rawId) : 0
     const rawClass = readClassString(cur)
-    classArr[localIdx] = internClassTokens(classState, rawClass, absIdx)
-    classHiArr[localIdx] = lastInternClassHi
+    snap._classBits[d] = internClassTokens(classState, rawClass, d)
+    snap._classBitsHi[d] = lastInternClassHi
     if (trackBloom) {
-      recordNodeBloom(
-        tag,
+      writeTailNodeBloom(
+        snap,
+        cur,
+        d,
         rawId,
         rawClass,
-        localIdx,
-        pLocal,
+        openTop,
+        pAbs,
         parentBloomLo,
         parentBloomHi,
-        bloomLoArr!,
-        bloomHiArr!,
-        selfLoArr!,
-        selfHiArr!,
       )
     }
-    linkCollectedSibling(
-      sibsAtDepth,
-      depthRef.depth,
-      localIdx,
-      absIdx,
-      insertPos,
-      pLocal,
-      prevSibArr,
-      nextSibArr,
-      firstChildArr,
-      childIdxArr,
-    )
+    if (count === 1) {
+      snap._prevSiblingIdx[d] = prevSib
+      snap._childIndex[d] = 1
+    } else {
+      linkTailChildSibling(snap, d, depth, pAbs)
+    }
     const firstChild: Element | null = cur.firstElementChild
     if (firstChild) {
-      openStack[openStack.length] = localIdx
-      depthRef.depth++
+      depth++
+      ensureTailDepthStacks(depth)
+      tailOpenStack[openTop++] = d
+      tailPrevSibStack[depth] = -1
+      tailChildCntStack[depth] = 0
       cur = firstChild
       continue
     }
-    subtreeArr[localIdx] = insertPos + nodes.length
-    cur = advanceSubtreeWalk(
-      cur,
-      openStack,
-      sibsAtDepth,
-      depthRef,
-      nodes,
-      subtreeArr,
-      insertPos,
-    )
+    snap._subtreeEnd[d] = oldLen + count
+    let next: Element | null = null
+    while (openTop > 0) {
+      const sibling: Element | null = cur.nextElementSibling
+      if (sibling) {
+        next = sibling
+        break
+      }
+      const finished = tailOpenStack[--openTop]!
+      depth--
+      snap._subtreeEnd[finished] = oldLen + count
+      cur = snap.nodes[finished]!
+    }
+    cur = next
   }
 
-  return {
-    nodes,
-    parentArr,
-    prevSibArr,
-    firstChildArr,
-    nextSibArr,
-    subtreeArr,
-    tagArr,
-    idArr,
-    classArr,
-    classHiArr,
-    childIdxArr,
-    childCntArr,
-    bloomLoArr,
-    bloomHiArr,
-    selfLoArr,
-    selfHiArr,
-    overflowLists: classState.overflowLists,
-  }
+  snap.liveCount = oldLen + count
+  lastTailOverflowLists = classState.overflowLists
+  return count
 }

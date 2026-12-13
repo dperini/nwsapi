@@ -10,11 +10,20 @@ export interface PlanDeps {
   depClassHi: number
   depClassOverflow: boolean
   depUnknownClass: boolean
+  depUnknownTag: boolean
   depAllClasses: boolean
+  ancDepClassLo: number
+  ancDepClassHi: number
+  ancDepClassOverflow: boolean
+  ancDepUnknownClass: boolean
+  ancDepAllClasses: boolean
+  ancDepAttrs: string[] | null
   depId: boolean
   depForm: boolean
-  depPos: boolean
+  depPosStart: boolean
+  depPosEnd: boolean
   depHasChild: boolean
+  depHasSib: boolean
   depSibComb: boolean
   depAttrs: string[] | null
   subjTagId: number
@@ -26,40 +35,119 @@ export interface PlanDeps {
   subjWildcard: boolean
 }
 
-function addDepAttr(deps: PlanDeps, name: string): void {
-  if (name === 'class') {
-    deps.depAllClasses = true
-  } else if (name === 'id') {
-    deps.depId = true
-  }
-  const list = deps.depAttrs
+function addAttrName(list: string[] | null, name: string): string[] {
   if (list === null) {
-    deps.depAttrs = [name]
-    return
+    return [name]
   }
   for (let i = 0, len = list.length; i < len; i++) {
     if (list[i] === name) {
-      return
+      return list
     }
   }
   list[list.length] = name
+  return list
+}
+
+function addDepAttr(deps: PlanDeps, name: string, isAnc: boolean): void {
+  if (name === 'class') {
+    deps.depAllClasses = true
+    if (isAnc) {
+      deps.ancDepAllClasses = true
+    }
+  } else if (name === 'id') {
+    deps.depId = true
+  }
+  deps.depAttrs = addAttrName(deps.depAttrs, name)
+  if (isAnc) {
+    deps.ancDepAttrs = addAttrName(deps.ancDepAttrs, name)
+  }
 }
 
 function addDepClasses(
   deps: PlanDeps,
   classes: string[],
   classIds: Map<string, number>,
+  isAnc: boolean,
 ): void {
   for (let i = 0, len = classes.length; i < len; i++) {
     const id = classIds.get(classes[i]!)
     if (id === undefined) {
       deps.depUnknownClass = true
+      if (isAnc) {
+        deps.ancDepUnknownClass = true
+      }
     } else if (id < MAX_CLASS_BITS) {
-      deps.depClassLo |= 1 << id
+      const bit = 1 << id
+      deps.depClassLo |= bit
+      if (isAnc) {
+        deps.ancDepClassLo |= bit
+      }
     } else if (id < MAX_CLASS_BITS_TOTAL) {
-      deps.depClassHi |= 1 << (id - MAX_CLASS_BITS)
+      const bit = 1 << (id - MAX_CLASS_BITS)
+      deps.depClassHi |= bit
+      if (isAnc) {
+        deps.ancDepClassHi |= bit
+      }
     } else {
       deps.depClassOverflow = true
+      if (isAnc) {
+        deps.ancDepClassOverflow = true
+      }
+    }
+  }
+}
+
+function collectStepPosAndHasDeps(
+  deps: PlanDeps,
+  step: ParsedStep,
+  tagIds: Map<string, number>,
+  classIds: Map<string, number>,
+): void {
+  if (step.pos !== null) {
+    const mode = step.pos[0]
+    if (mode === 0 || mode === 3) {
+      deps.depPosStart = true
+    } else if (mode === 1 || mode === 4) {
+      deps.depPosEnd = true
+    } else {
+      deps.depPosStart = true
+      deps.depPosEnd = true
+    }
+  }
+  if (step.hasChild === null) {
+    return
+  }
+  deps.depHasChild = true
+  for (let i = 0, len = step.hasChild.length; i < len; i++) {
+    const branches = step.hasChild[i]!
+    for (let b = 0, bLen = branches.length; b < bLen; b++) {
+      const rel = branches[b]!
+      if (rel.leadComb >= 2) {
+        deps.depHasSib = true
+      }
+      const relSteps = rel.steps
+      for (let j = 0, sLen = relSteps.length; j < sLen; j++) {
+        collectStepDeps(deps, relSteps[j]!, tagIds, classIds, true)
+      }
+    }
+  }
+}
+
+function addDepTags(
+  deps: PlanDeps,
+  step: ParsedStep,
+  tagIds: Map<string, number>,
+): void {
+  if (step.tag !== null && !tagIds.has(step.tag)) {
+    deps.depUnknownTag = true
+  }
+  const negTags = step.negTags
+  if (negTags !== null) {
+    for (let i = 0, len = negTags.length; i < len; i++) {
+      if (!tagIds.has(negTags[i]!)) {
+        deps.depUnknownTag = true
+        break
+      }
     }
   }
 }
@@ -67,8 +155,11 @@ function addDepClasses(
 function collectStepDeps(
   deps: PlanDeps,
   step: ParsedStep,
+  tagIds: Map<string, number>,
   classIds: Map<string, number>,
+  isAnc: boolean,
 ): void {
+  addDepTags(deps, step, tagIds)
   if (step.id !== null) {
     deps.depId = true
   }
@@ -76,33 +167,27 @@ function collectStepDeps(
     deps.depForm = true
   }
   if (step.posClasses.length > 0) {
-    addDepClasses(deps, step.posClasses, classIds)
+    addDepClasses(deps, step.posClasses, classIds, isAnc)
   }
   if (step.negClasses.length > 0) {
-    addDepClasses(deps, step.negClasses, classIds)
+    addDepClasses(deps, step.negClasses, classIds, isAnc)
   }
   if (step.attrPreds !== null) {
     for (let i = 0, len = step.attrPreds.length; i < len; i++) {
-      addDepAttr(deps, step.attrPreds[i]!.name)
+      addDepAttr(deps, step.attrPreds[i]!.name, isAnc)
     }
   }
   if (step.negAttrNames !== null) {
     for (let i = 0, len = step.negAttrNames.length; i < len; i++) {
-      addDepAttr(deps, step.negAttrNames[i]!)
+      addDepAttr(deps, step.negAttrNames[i]!, isAnc)
     }
   }
-  if (step.pos !== null) {
-    deps.depPos = true
-  }
-  if (step.hasChild !== null) {
-    deps.depHasChild = true
-    for (let i = 0, len = step.hasChild.length; i < len; i++) {
-      const relSteps = step.hasChild[i]!.steps
-      for (let j = 0, sLen = relSteps.length; j < sLen; j++) {
-        collectStepDeps(deps, relSteps[j]!, classIds)
-      }
+  if (step.negAttrPreds !== null) {
+    for (let i = 0, len = step.negAttrPreds.length; i < len; i++) {
+      addDepAttr(deps, step.negAttrPreds[i]!.name, isAnc)
     }
   }
+  collectStepPosAndHasDeps(deps, step, tagIds, classIds)
 }
 
 function populateSubjectDeps(
@@ -138,11 +223,20 @@ export function computePlanDeps(plan: SoaPlan, snap: SoaSnapshot): PlanDeps {
     depClassHi: 0,
     depClassOverflow: false,
     depUnknownClass: false,
+    depUnknownTag: false,
     depAllClasses: false,
+    ancDepClassLo: 0,
+    ancDepClassHi: 0,
+    ancDepClassOverflow: false,
+    ancDepUnknownClass: false,
+    ancDepAllClasses: false,
+    ancDepAttrs: null,
     depId: plan.hasId,
     depForm: plan.usesForm,
-    depPos: false,
+    depPosStart: false,
+    depPosEnd: false,
     depHasChild: false,
+    depHasSib: false,
     depSibComb: false,
     depAttrs: null,
     subjTagId: 0,
@@ -154,12 +248,13 @@ export function computePlanDeps(plan: SoaPlan, snap: SoaSnapshot): PlanDeps {
     subjWildcard: plan.arms.length !== 1,
   }
   const { arms } = plan
-  const { classIds } = snap
+  const { tagIds, classIds } = snap
   for (let i = 0, aLen = arms.length; i < aLen; i++) {
     const arm = arms[i]!
     const steps = arm.steps
-    for (let j = 0, sLen = steps.length; j < sLen; j++) {
-      collectStepDeps(deps, steps[j]!, classIds)
+    const lastIdx = steps.length - 1
+    for (let j = 0; j <= lastIdx; j++) {
+      collectStepDeps(deps, steps[j]!, tagIds, classIds, j < lastIdx)
     }
     const combs = arm.combs
     for (let j = 0, cLen = combs.length; j < cLen; j++) {

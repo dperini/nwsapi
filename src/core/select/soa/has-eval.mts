@@ -83,7 +83,6 @@ function collectUniqueParentElements(
   }
   if (!needsSort) {
     const out: Element[] = []
-    out.length = len
     for (let i = 0; i < len; i++) {
       out[i] = nodes[matched[i]!]!
     }
@@ -187,11 +186,19 @@ function matchHasChainForward(
 export function matchesHasChild(
   ctx: SoaExecCtx,
   idx: number,
-  hasChild: ResolvedHasRel[],
+  hasChild: ResolvedHasRel[][],
 ): boolean {
   for (let i = 0, len = hasChild.length; i < len; i++) {
-    const rel = hasChild[i]!
-    if (!matchCombForward(ctx, idx, rel.leadComb, rel.steps, rel.combs, 0)) {
+    const branches = hasChild[i]!
+    let matchedClause = false
+    for (let b = 0, bLen = branches.length; b < bLen; b++) {
+      const rel = branches[b]!
+      if (matchCombForward(ctx, idx, rel.leadComb, rel.steps, rel.combs, 0)) {
+        matchedClause = true
+        break
+      }
+    }
+    if (!matchedClause) {
       return false
     }
   }
@@ -328,7 +335,11 @@ export function scanHasChildBucket(
   hi: number,
   firstOnly: boolean,
 ): Element[] | Element | null | undefined {
-  const rel = step.hasChild![0]!
+  const branches = step.hasChild![0]!
+  if (branches.length !== 1) {
+    return undefined
+  }
+  const rel = branches[0]!
   const { combs } = rel
   for (let j = 0, cLen = combs.length; j < cLen; j++) {
     const c = combs[j]!

@@ -11,70 +11,13 @@ import {
 import { getFormFlags } from '../cache/soa/form.mts'
 import type { SoaSnapshot } from '../cache/soa/snapshot.mts'
 import { matchesArm } from '../select/soa/match.mts'
+import type { SoaExecCtx } from '../select/soa/match.mts'
 import { getEligiblePlan, resolveActiveArms } from '../select/soa/plan/plan.mts'
 import type { Arm, ResolvedStep } from '../select/soa/plan/plan.mts'
 import type { EngineState } from '../state/types.mts'
-import type {
-  CompiledRuleArm,
-  CompiledRuleBuckets,
-  RuleSetDeps,
-} from './compile.mts'
-
-export interface GranularGenSig {
-  generation: number
-  structureGen: number
-  classGen: number
-  idGen: number
-  attrGens: number[]
-}
-
-export function captureGranularSig(
-  snap: SoaSnapshot,
-  deps: RuleSetDeps,
-): GranularGenSig {
-  const usedAttrs = deps.usedAttrs
-  const attrGens: number[] = []
-  for (let i = 0, len = usedAttrs.length; i < len; i++) {
-    attrGens[i] = snap.attrGens.get(usedAttrs[i]!) ?? 0
-  }
-  return {
-    generation: snap.generation,
-    structureGen: snap.structureGen,
-    classGen: snap.classGen,
-    idGen: snap.idGen,
-    attrGens,
-  }
-}
-
-export function matchesGranularSig(
-  snap: SoaSnapshot,
-  deps: RuleSetDeps,
-  sig: GranularGenSig,
-): boolean {
-  if (deps.usesDynamicPseudo) {
-    return false
-  }
-  if (deps.usesAllAttrs) {
-    return snap.generation === sig.generation
-  }
-  if (snap.structureGen !== sig.structureGen) {
-    return false
-  }
-  if (deps.usesClass && snap.classGen !== sig.classGen) {
-    return false
-  }
-  if (deps.usesId && snap.idGen !== sig.idGen) {
-    return false
-  }
-  const usedAttrs = deps.usedAttrs
-  const savedAttrs = sig.attrGens
-  for (let i = 0, len = usedAttrs.length; i < len; i++) {
-    if ((snap.attrGens.get(usedAttrs[i]!) ?? 0) !== savedAttrs[i]) {
-      return false
-    }
-  }
-  return true
-}
+import type { CompiledRuleArm, CompiledRuleBuckets } from './compile.mts'
+export { captureGranularSig, matchesGranularSig } from './sig.mts'
+export type { GranularGenSig } from './sig.mts'
 
 export interface ResolvedSimpleArm {
   arm: CompiledRuleArm
@@ -419,6 +362,12 @@ function matchesSimpleResolved(
   return true
 }
 
+const execScratch: SoaExecCtx = {
+  engine: null as unknown as EngineState,
+  snap: null as unknown as SoaSnapshot,
+  formFlags: null,
+}
+
 /**
  * Evaluates a resolved arm against dense node `d` in `snap`, returning `-1`
  * when pruned by the ancestor Bloom filter, `1` on match, or `0` on miss.
@@ -449,9 +398,14 @@ export function evalResolvedArm(
     r.soaArm !== null &&
     (r.soaFormFlags === null || engine.doc.designMode !== 'on')
   ) {
-    return matchesArm({ engine, snap, formFlags: r.soaFormFlags }, d, r.soaArm)
-      ? 1
-      : 0
+    execScratch.engine = engine
+    execScratch.snap = snap
+    execScratch.formFlags = r.soaFormFlags
+    const ok = matchesArm(execScratch, d, r.soaArm)
+    execScratch.engine = null as unknown as EngineState
+    execScratch.snap = null as unknown as SoaSnapshot
+    execScratch.formFlags = null
+    return ok ? 1 : 0
   }
   return engine.matchPublic(arm.branch, snap.nodes[d]!) ? 1 : 0
 }

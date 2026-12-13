@@ -7,13 +7,16 @@ import {
   cacheResolvedPlan,
   evictSinglePlan,
   lookupCachedPlan,
+  lookupFastHookCount,
   lookupFastHookNodes,
+  recordFastHookCount,
   recordFastHookHit,
   syncIdsDupesMode,
 } from './cache.mts'
 import type { PreparedMode, PreparedSoa } from './cache.mts'
 import { flushPreparedDirty } from './delta/delta.mts'
 import { buildPreparedSoa } from './prepare.mts'
+import { getEligiblePlan } from './plan/plan.mts'
 
 export { lookupCachedPlan, syncIdsDupesMode }
 export type { PreparedMode, PreparedSoa }
@@ -56,7 +59,12 @@ export function getPreparedForSnap(
   syncIdsDupesMode(engine, snap)
   const useElemMap = !engine.Config.IDS_DUPES && !docRooted
   let prepared = lookupCachedPlan(snap, sel, useElemMap)
-  if (prepared && prepared.dirtyHi > prepared.dirtyLo) {
+  if (
+    prepared &&
+    (prepared.dirtyTailCut >= 0 ||
+      prepared.dirtyHi > prepared.dirtyLo ||
+      prepared.bucketDirty)
+  ) {
     if (!flushPreparedDirty(engine, snap, prepared)) {
       evictSinglePlan(snap, sel, prepared, useElemMap)
       prepared = undefined
@@ -132,40 +140,55 @@ export function countSoaOnSnap(
     return undefined
   }
   if (isDoc) {
+    let out: number
     if (prepared.matchedNodes !== null) {
-      return prepared.matchedNodes.length
+      out = prepared.matchedNodes.length
+    } else {
+      const fast = countModeFast(
+        engine,
+        snap,
+        prepared.mode,
+        0,
+        snap.nodes.length,
+        true,
+      )
+      out =
+        fast >= 0
+          ? fast
+          : (scanDocSoa(engine, snap, prepared, false, true) as Element[])
+              .length
     }
-    const fast = countModeFast(
-      engine,
-      snap,
-      prepared.mode,
-      0,
-      snap.nodes.length,
-      true,
-    )
-    if (fast >= 0) {
-      return fast
+    if (prepared.formFlags === null) {
+      recordFastHookCount(engine, sel, ctx, out)
     }
-    const res = scanDocSoa(engine, snap, prepared, false, true) as Element[]
-    return res.length
+    return out
   }
   const fastElem = countElemSoaFast(engine, snap, prepared, ctx as Element)
   if (fastElem === undefined) {
     return undefined
   }
+  let out: number
   if (fastElem >= 0) {
-    return fastElem
+    out = fastElem
+  } else {
+    const res = scanElemSoa(
+      engine,
+      snap,
+      prepared,
+      ctx as Element,
+      false,
+      runSoaMode,
+      true,
+    ) as Element[] | undefined
+    if (res === undefined) {
+      return undefined
+    }
+    out = res.length
   }
-  const res = scanElemSoa(
-    engine,
-    snap,
-    prepared,
-    ctx as Element,
-    false,
-    runSoaMode,
-    true,
-  ) as Element[] | undefined
-  return res !== undefined ? res.length : undefined
+  if (prepared.formFlags === null) {
+    recordFastHookCount(engine, sel, ctx, out)
+  }
+  return out
 }
 
 function scanSoa(
@@ -176,6 +199,9 @@ function scanSoa(
   readonlyView = false,
 ): Element[] | Element | null | undefined {
   const isDoc = ctx === engine.doc || ctx.nodeType === 9
+  if (!getEligiblePlan(engine, sel, ctx, isDoc)) {
+    return undefined
+  }
   const snap = getReadySnap(engine, ctx, isDoc)
   if (!snap) {
     return undefined
@@ -202,6 +228,14 @@ let inlineSnap: SoaSnapshot | undefined
 let inlinePrepared: PreparedSoa | undefined
 let inlineIsDoc = false
 
+export function getInlineSnap(): SoaSnapshot | undefined {
+  return inlineSnap
+}
+
+export function getInlinePrepared(): PreparedSoa | undefined {
+  return inlinePrepared
+}
+
 function resolveInlinePrepared(
   engine: EngineState,
   snap: SoaSnapshot,
@@ -214,7 +248,9 @@ function resolveInlinePrepared(
     return undefined
   }
   if (
-    prepared.dirtyHi > prepared.dirtyLo &&
+    (prepared.dirtyTailCut >= 0 ||
+      prepared.dirtyHi > prepared.dirtyLo ||
+      prepared.bucketDirty) &&
     !flushPreparedDirty(engine, snap, prepared)
   ) {
     evictSinglePlan(snap, sel, prepared, useElemMap)
@@ -230,7 +266,7 @@ function resolveInlinePrepared(
  * `observer.takeRecords()` (ZERO inside `batch()` or with `DOM_HOOKS` when
  * clean) and ZERO wrapper object allocations.
  */
-function probeInlineCache(
+export function probeInlineCache(
   engine: EngineState,
   sel: string,
   ctx: EngineContext,
@@ -382,6 +418,10 @@ export function countSoa(
   selector: string,
   context: EngineContext,
 ): number | undefined {
+  const fastCount = lookupFastHookCount(engine, selector, context)
+  if (fastCount >= 0) {
+    return fastCount
+  }
   const fast = lookupFastHookNodes(engine, selector, context)
   if (fast !== null) {
     return fast.length

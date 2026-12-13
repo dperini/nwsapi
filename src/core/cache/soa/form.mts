@@ -1,4 +1,5 @@
 import type { EngineElement, EngineState } from '../../state/types.mts'
+import { lowerNodeName } from './snapshot.mts'
 import type { SoaSnapshot } from './snapshot.mts'
 
 export const FORM_DISABLED = 1
@@ -57,6 +58,104 @@ const NON_REQUIRED_INPUT_TYPES: Record<string, 1> = {
   submit: 1,
   reset: 1,
   image: 1,
+}
+
+export function isFormRelevantTagName(name: string): boolean {
+  return TAG_KIND_BY_NAME[name] !== undefined || name.indexOf('-') >= 0
+}
+
+export function clearFormFlagsIfLegendRemoved(
+  snap: SoaSnapshot,
+  start: number,
+  end: number,
+): void {
+  if (snap.formFlags === null) {
+    return
+  }
+  const legendId = snap.tagIds.get('legend')
+  if (legendId === undefined) {
+    return
+  }
+  const tagId = snap._tagId
+  for (let d = start; d < end; d++) {
+    if (tagId[d] === legendId) {
+      snap.formFlags = null
+      snap.formEditableReady = false
+      return
+    }
+  }
+}
+
+export function patchFormFlagsOnInsertRange(
+  snap: SoaSnapshot,
+  start: number,
+  end: number,
+): void {
+  const flags = snap.formFlags
+  if (flags === null) {
+    return
+  }
+  if (snap.formEditableReady || flags.length < end) {
+    snap.formFlags = null
+    snap.formEditableReady = false
+    return
+  }
+  const { nodes } = snap
+  for (let d = start; d < end; d++) {
+    const el = nodes[d]
+    if (!el || isFormRelevantTagName(lowerNodeName(el.nodeName))) {
+      snap.formFlags = null
+      snap.formEditableReady = false
+      return
+    }
+    flags[d] = FORM_READ_ONLY
+  }
+}
+
+export function patchFormFlagsOnEulerSlots(
+  snap: SoaSnapshot,
+  slots: number[],
+  isInsert: boolean,
+): void {
+  const flags = snap.formFlags
+  if (flags === null) {
+    return
+  }
+  if (isInsert) {
+    if (snap.formEditableReady) {
+      snap.formFlags = null
+      snap.formEditableReady = false
+      return
+    }
+    const { nodes } = snap
+    for (let i = 0, len = slots.length; i < len; i++) {
+      const s = slots[i]!
+      const el = nodes[s]
+      if (
+        s >= flags.length ||
+        !el ||
+        isFormRelevantTagName(lowerNodeName(el.nodeName))
+      ) {
+        snap.formFlags = null
+        snap.formEditableReady = false
+        return
+      }
+      flags[s] = FORM_READ_ONLY
+    }
+    return
+  }
+  const legendId = snap.tagIds.get('legend')
+  if (legendId === undefined) {
+    return
+  }
+  const tagId = snap._tagId
+  for (let i = 0, len = slots.length; i < len; i++) {
+    if (tagId[slots[i]!] === legendId) {
+      snap.formFlags = null
+      snap.formEditableReady = false
+      return
+    }
+  }
 }
 
 function buildTagKinds(tagIds: Map<string, number>): Uint8Array {
@@ -242,7 +341,7 @@ function buildFormFlags(
   const { nodes, parentIdx, tagId, tagIds } = snap
   const len = nodes.length
   const tagKinds = buildTagKinds(tagIds)
-  const flags = new Uint8Array(len)
+  const flags = new Uint8Array(Math.max(len, snap.capacity))
   const fsDisabledCount = new Uint16Array(len)
   const seenLegend = new Uint8Array(len)
   const optDisabled = new Uint8Array(len)

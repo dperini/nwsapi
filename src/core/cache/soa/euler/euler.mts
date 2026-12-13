@@ -263,8 +263,7 @@ export function compactEulerToDense(snap: SoaSnapshot): void {
     oldToNew[order[i]!] = i
   }
   const nextCap = Math.max(64, newLen + Math.max(32, newLen >> 2))
-  // oxlint-disable-next-line unicorn/no-new-array -- dense element array
-  const nextNodes = new Array<Element>(newLen)
+  const nextNodes: Element[] = []
   const nextParent = new Int32Array(nextCap)
   const nextPrev = new Int32Array(nextCap)
   const nextFirst = new Int32Array(nextCap)

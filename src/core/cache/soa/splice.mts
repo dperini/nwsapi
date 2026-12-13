@@ -3,6 +3,7 @@ import {
   bloomTmpLo,
   computeSelfBloomFromParts,
   recomputeSubtreeBlooms,
+  writeSelfBloomFromTables,
 } from './bloom.mts'
 import {
   internClassTokens,
@@ -10,14 +11,18 @@ import {
   invalidateDerivedCaches,
   lastInternClassHi,
   mergeOverflowInserts,
+  OVERFLOW_CLASS_FLAG,
   readClassString,
   shiftOverflowNodes,
   updateParentChildrenOnInsert,
   updateParentChildrenOnRemove,
 } from './buckets.mts'
 import type { ClassInternState } from './buckets.mts'
-import { collectSubtreeElements, ensureSnapCapacity } from './collect.mts'
-import type { SubtreeCollectResult } from './collect.mts'
+import {
+  collectTailSubtreeDirect,
+  ensureSnapCapacity,
+  lastTailOverflowLists,
+} from './collect.mts'
 import {
   eulerInsertLeaf,
   eulerInsertSubtree,
@@ -25,7 +30,6 @@ import {
 } from './euler/ops.mts'
 import { getNodeDense, lowerNodeName } from './snapshot.mts'
 import {
-  copySubtreeCols,
   copyWithinAll,
   recordMidSplice,
   registerInsertedNodes,
@@ -147,43 +151,6 @@ function findSiblingDense(
   return -1
 }
 
-function applyInsertedArrays(
-  snap: SoaSnapshot,
-  insertPos: number,
-  sub: SubtreeCollectResult,
-  isTail: boolean,
-): void {
-  const oldLen = snap.nodes.length
-  const k = sub.nodes.length
-  const newLen = oldLen + k
-  const subEnd = insertPos + k
-  ensureSnapCapacity(snap, newLen)
-  if (isTail) {
-    const { nodes } = snap
-    for (let i = 0; i < k; i++) {
-      nodes[oldLen + i] = sub.nodes[i]!
-    }
-  } else {
-    snap.nodes.splice(insertPos, 0, ...sub.nodes)
-    copyWithinAll(snap, subEnd, insertPos, oldLen)
-  }
-  snap.liveCount = newLen
-  copySubtreeCols(snap, insertPos, sub, k)
-  if (!isTail) {
-    shiftAllPointerCols(
-      snap,
-      insertPos,
-      k,
-      insertPos,
-      subEnd,
-      sub.parentArr[0]!,
-    )
-    shiftSpliceNew(snap, insertPos, k)
-    recordMidSplice(snap, insertPos, k)
-  }
-  registerInsertedNodes(snap, insertPos, k, isTail)
-}
-
 function fixPrevSiblingSubtreeEnds(
   snap: SoaSnapshot,
   prevSib: number,
@@ -237,6 +204,29 @@ function linkInsertedNode(
   updateParentChildrenOnInsert(snap, adjParent, insertPos, adjPrev, adjNext)
 }
 
+function writeLeafBloom(
+  snap: SoaSnapshot,
+  insertPos: number,
+  tag: string,
+  rawId: string,
+  rawClass: string,
+  pBloomLo: number,
+  pBloomHi: number,
+): void {
+  if (!snap.ancestorBloomReady) {
+    return
+  }
+  if ((lastInternClassHi & OVERFLOW_CLASS_FLAG) !== 0) {
+    computeSelfBloomFromParts(tag, rawId, rawClass)
+    snap._selfBloomLo[insertPos] = bloomTmpLo
+    snap._selfBloomHi[insertPos] = bloomTmpHi
+  } else {
+    writeSelfBloomFromTables(snap, insertPos)
+  }
+  snap._bloomLo[insertPos] = pBloomLo
+  snap._bloomHi[insertPos] = pBloomHi
+}
+
 function spliceInsertSingleLeaf(
   snap: SoaSnapshot,
   parentIdx: number,
@@ -267,6 +257,7 @@ function spliceInsertSingleLeaf(
   const prevTagSize = snap.tagIds.size
   const prevClassSize = snap.classIds.size
   const tag = lowerNodeName(el.nodeName)
+  const hitTag = snap.tagIds.get(tag)
   const rawId = typeof el.id === 'string' ? el.id : el.getAttribute('id') || ''
   const rawClass = readClassString(el)
   const classState: ClassInternState = {
@@ -280,7 +271,8 @@ function spliceInsertSingleLeaf(
   snap._firstChildIdx[insertPos] = -1
   snap._nextSiblingIdx[insertPos] = adjNext
   snap._subtreeEnd[insertPos] = insertPos + 1
-  snap._tagId[insertPos] = internName(snap.tagIds, tag)
+  snap._tagId[insertPos] =
+    hitTag !== undefined ? hitTag : internName(snap.tagIds, tag)
   snap._idId[insertPos] = rawId ? internName(snap.idIds, rawId) : 0
   snap._classBits[insertPos] = internClassTokens(
     classState,
@@ -292,13 +284,7 @@ function spliceInsertSingleLeaf(
   const newClassInterned = snap.classIds.size !== prevClassSize
   snap._childIndex[insertPos] = 1
   snap._childCount[insertPos] = 0
-  if (snap.ancestorBloomReady) {
-    computeSelfBloomFromParts(tag, rawId, rawClass)
-    snap._selfBloomLo[insertPos] = bloomTmpLo
-    snap._selfBloomHi[insertPos] = bloomTmpHi
-    snap._bloomLo[insertPos] = pBloomLo
-    snap._bloomHi[insertPos] = pBloomHi
-  }
+  writeLeafBloom(snap, insertPos, tag, rawId, rawClass, pBloomLo, pBloomHi)
 
   if (!isTail) {
     shiftAllPointerCols(snap, insertPos, 1, insertPos, insertPos + 1, parentIdx)
@@ -405,6 +391,7 @@ export function spliceInsertElement(
   parentIdx: number,
   el: Element,
   budget: number,
+  isAppend = false,
 ): number {
   if (getNodeDense(snap, el) !== undefined) {
     return 0
@@ -412,8 +399,12 @@ export function spliceInsertElement(
   if (budget <= 0) {
     return -1
   }
-  const prevSib = findSiblingDense(snap, el, true)
-  const nextSib = findSiblingDense(snap, el, false)
+  const hasChildren = snap.firstChildIdx[parentIdx]! >= 0
+  const nextSib =
+    isAppend && el.nextElementSibling === null
+      ? -1
+      : findSiblingDense(snap, el, false)
+  const prevSib = hasChildren ? findSiblingDense(snap, el, true) : -1
   const pBloomLo = snap.ancestorBloomReady
     ? (snap.ancestorBloomLo[parentIdx]! | snap._selfBloomLo[parentIdx]!) >>> 0
     : 0
@@ -447,23 +438,21 @@ export function spliceInsertElement(
   }
   const prevTagSize = snap.tagIds.size
   const prevClassSize = snap.classIds.size
-  const sub = collectSubtreeElements(
+  const oldLen = snap.nodes.length
+  const k = collectTailSubtreeDirect(
+    snap,
     el,
     parentIdx,
-    insertPos,
+    prevSib,
+    nextSib,
     pBloomLo,
     pBloomHi,
-    snap,
     budget,
   )
-  if (!sub) {
+  if (k < 0) {
     return -1
   }
-  const oldLen = snap.nodes.length
-  const k = sub.nodes.length
-  sub.prevSibArr[0] = prevSib
-  sub.nextSibArr[0] = nextSib
-  applyInsertedArrays(snap, insertPos, sub, true)
+  registerInsertedNodes(snap, insertPos, k, true)
   extendTailAncestorSubtreeEnds(snap, parentIdx, oldLen + k)
   linkInsertedNode(snap, parentIdx, prevSib, nextSib, insertPos)
   finalizeSubtreeBuckets(
@@ -472,7 +461,7 @@ export function spliceInsertElement(
     k,
     oldLen,
     true,
-    sub.overflowLists,
+    lastTailOverflowLists,
     snap.tagIds.size !== prevTagSize,
     snap.classIds.size !== prevClassSize,
   )

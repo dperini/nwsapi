@@ -16,6 +16,14 @@ import {
   spliceDenseRange,
   spliceDenseSingle,
 } from './dense.mts'
+import {
+  applyTailCut,
+  patchRangeExactNodes,
+  patchSingleExactNode,
+  spliceMatchedRange,
+  spliceMatchedSingle,
+  tryPureTailAppend,
+} from './exact.mts'
 export { buildExactMode, computeCombScope } from './dense.mts'
 import { matchesArm, pickSmallestBucket } from '../match.mts'
 import type { SoaExecCtx } from '../match.mts'
@@ -70,6 +78,7 @@ function refreshArmBucket(
     PreparedMode,
     { kind: 'simple1' | 'attrOnly' | 'bucket' | 'spanned' }
   >,
+  spansNeedRefresh: boolean,
 ): boolean {
   const lastStep = mode.arm.steps[mode.arm.steps.length - 1]!
   const stripped = lastStep.strippedAttrPred
@@ -82,7 +91,7 @@ function refreshArmBucket(
     }
     mode.bucket = next
   }
-  if (mode.kind === 'spanned') {
+  if (mode.kind === 'spanned' && spansNeedRefresh) {
     mode.spansDirty = true
   }
   return true
@@ -92,6 +101,7 @@ function refreshModeBucket(
   engine: EngineState,
   snap: SoaSnapshot,
   mode: PreparedMode,
+  spansNeedRefresh: boolean,
 ): boolean {
   switch (mode.kind) {
     case 'exact':
@@ -100,7 +110,11 @@ function refreshModeBucket(
     case 'attrOnly':
     case 'bucket':
     case 'spanned':
-      return refreshArmBucket(engine, snap, mode)
+      return refreshArmBucket(engine, snap, mode, spansNeedRefresh)
+    case 'hasChild': {
+      mode.bucket = pickSmallestBucket(engine, snap, mode.arm.steps[0]!)
+      return true
+    }
     case 'bitset':
     case 'bitsetUnion':
     case 'dense':
@@ -201,12 +215,14 @@ function matchesArmWithStripped(
   return matchesArm(exec, d, arm)
 }
 
-function matchesPreparedAt(
+export function matchesPreparedAt(
   exec: SoaExecCtx,
   mode: PreparedMode,
   d: number,
 ): boolean {
   switch (mode.kind) {
+    case 'empty':
+      return false
     case 'exact':
       return matchesExactAt(exec.snap, mode, d)
     case 'bitset':
@@ -218,6 +234,7 @@ function matchesPreparedAt(
     case 'bucket':
     case 'spanned':
     case 'dense':
+    case 'hasChild':
       return matchesArmWithStripped(exec, mode.arm, d)
     case 'multi': {
       const { arms } = mode
@@ -267,6 +284,21 @@ function lowerBoundNodesFrom(
   return lo
 }
 
+function findSingleInsertPos(
+  snap: SoaSnapshot,
+  matchedNodes: Element[],
+  dense: Int32Array | null,
+  d: number,
+): number {
+  if (dense === null) {
+    return lowerBoundNodesFrom(snap, matchedNodes, d, 0)
+  }
+  const enterKey = snap.enterKey
+  return enterKey !== null
+    ? lowerBoundByEnterKey(dense, enterKey, enterKey[d]!, false)
+    : lowerBoundInt32From(dense, d, 0)
+}
+
 function patchSingleMatchedNode(
   engine: EngineState,
   snap: SoaSnapshot,
@@ -275,15 +307,23 @@ function patchSingleMatchedNode(
   d: number,
   nowMatches: boolean,
 ): void {
+  if (
+    prepared.mode.kind === 'exact' &&
+    !prepared.mode.pureIdSingle &&
+    patchSingleExactNode(
+      snap,
+      prepared,
+      matchedNodes,
+      prepared.mode.bucket,
+      d,
+      nowMatches,
+    )
+  ) {
+    return
+  }
   const oldLen = matchedNodes.length
   const dense = ensureDeltaMatchedDense(engine, snap, prepared, matchedNodes)
-  const enterKey = snap.enterKey
-  const pos =
-    dense !== null
-      ? enterKey !== null
-        ? lowerBoundByEnterKey(dense, enterKey, enterKey[d]!, false)
-        : lowerBoundInt32From(dense, d, 0)
-      : lowerBoundNodesFrom(snap, matchedNodes, d, 0)
+  const pos = findSingleInsertPos(snap, matchedNodes, dense, d)
   const wasPresent =
     pos < oldLen &&
     (dense !== null
@@ -293,47 +333,36 @@ function patchSingleMatchedNode(
     return
   }
   if (nowMatches) {
-    const el = snap.nodes[d]!
-    // oxlint-disable-next-line unicorn/no-new-array -- pre-sized dense result array
-    const next = new Array<Element>(oldLen + 1)
-    for (let i = 0; i < pos; i++) {
-      next[i] = matchedNodes[i]!
-    }
-    next[pos] = el
-    for (let i = pos; i < oldLen; i++) {
-      next[i + 1] = matchedNodes[i]!
-    }
+    const next = spliceMatchedSingle(matchedNodes, pos, snap.nodes[d]!)
     prepared.matchedNodes = next
     prepared.firstNode = next[0]!
     snap.matchedDenseBytes += 8
-    if (dense !== null) {
-      spliceDenseSingle(snap, prepared, dense, pos, d, true)
-    }
-    return
-  }
-  if (oldLen === 1) {
+  } else if (oldLen === 1) {
     prepared.matchedNodes = EMPTY_NODES
     prepared.firstNode = null
     snap.matchedDenseBytes = Math.max(0, snap.matchedDenseBytes - 8)
-    if (dense !== null) {
-      spliceDenseSingle(snap, prepared, dense, pos, d, false)
-    }
-    return
+  } else {
+    const next = spliceMatchedSingle(matchedNodes, pos, null)
+    prepared.matchedNodes = next
+    prepared.firstNode = next[0]!
+    snap.matchedDenseBytes = Math.max(0, snap.matchedDenseBytes - 8)
   }
-  // oxlint-disable-next-line unicorn/no-new-array -- pre-sized dense result array
-  const next = new Array<Element>(oldLen - 1)
-  for (let i = 0; i < pos; i++) {
-    next[i] = matchedNodes[i]!
-  }
-  for (let i = pos + 1; i < oldLen; i++) {
-    next[i - 1] = matchedNodes[i]!
-  }
-  prepared.matchedNodes = next
-  prepared.firstNode = next[0]!
-  snap.matchedDenseBytes = Math.max(0, snap.matchedDenseBytes - 8)
   if (dense !== null) {
-    spliceDenseSingle(snap, prepared, dense, pos, d, false)
+    spliceDenseSingle(snap, prepared, dense, pos, d, nowMatches)
   }
+}
+
+function rangeMatchesIdentical(
+  matchedNodes: Element[],
+  idxLo: number,
+  delta: Element[],
+): boolean {
+  for (let i = 0, len = delta.length; i < len; i++) {
+    if (matchedNodes[idxLo + i] !== delta[i]) {
+      return false
+    }
+  }
+  return true
 }
 
 function patchRangeMatchedNodes(
@@ -345,6 +374,14 @@ function patchRangeMatchedNodes(
 ): void {
   const { engine, snap } = exec
   const { mode } = prepared
+  if (
+    mode.kind === 'exact' &&
+    !mode.pureIdSingle &&
+    snap.isDenseOrdered &&
+    patchRangeExactNodes(snap, prepared, matchedNodes, mode.bucket, lo, hi)
+  ) {
+    return
+  }
   const { nodes } = snap
   const delta: Element[] = []
   const deltaDense: number[] = []
@@ -354,7 +391,11 @@ function patchRangeMatchedNodes(
       deltaDense[deltaDense.length] = d
     }
   }
+  if (tryPureTailAppend(snap, prepared, matchedNodes, lo, delta, deltaDense)) {
+    return
+  }
   const oldLen = matchedNodes.length
+  const deltaLen = delta.length
   const dense = ensureDeltaMatchedDense(engine, snap, prepared, matchedNodes)
   const idxLo =
     dense !== null
@@ -365,22 +406,17 @@ function patchRangeMatchedNodes(
       ? lowerBoundInt32From(dense, hi, idxLo)
       : lowerBoundNodesFrom(snap, matchedNodes, hi, idxLo)
   const removedCount = idxHi - idxLo
-  const deltaLen = delta.length
-  if (removedCount === deltaLen) {
-    let same = true
-    for (let i = 0; i < deltaLen; i++) {
-      if (matchedNodes[idxLo + i] !== delta[i]) {
-        same = false
-        break
-      }
-    }
-    if (same) {
-      return
-    }
+  if (
+    removedCount === deltaLen &&
+    rangeMatchesIdentical(matchedNodes, idxLo, delta)
+  ) {
+    return
   }
   const newLen = oldLen - removedCount + deltaLen
-  const byteDelta = (newLen - oldLen) * 8
-  snap.matchedDenseBytes = Math.max(0, snap.matchedDenseBytes + byteDelta)
+  snap.matchedDenseBytes = Math.max(
+    0,
+    snap.matchedDenseBytes + (newLen - oldLen) * 8,
+  )
   if (dense !== null) {
     spliceDenseRange(snap, prepared, dense, idxLo, idxHi, deltaDense)
   }
@@ -389,45 +425,48 @@ function patchRangeMatchedNodes(
     prepared.firstNode = null
     return
   }
-  // oxlint-disable-next-line unicorn/no-new-array -- pre-sized dense result array
-  const next = new Array<Element>(newLen)
-  for (let i = 0; i < idxLo; i++) {
-    next[i] = matchedNodes[i]!
-  }
-  for (let i = 0; i < deltaLen; i++) {
-    next[idxLo + i] = delta[i]!
-  }
-  const tailOffset = idxLo + deltaLen
-  for (let i = idxHi; i < oldLen; i++) {
-    next[tailOffset + (i - idxHi)] = matchedNodes[i]!
-  }
+  const next = spliceMatchedRange(matchedNodes, idxLo, idxHi, delta)
   prepared.matchedNodes = next
   prepared.firstNode = next[0]!
 }
 
 /**
- * Lazily flushes a pending subtree-range mutation `[dirtyLo, dirtyHi)` on
- * `prepared` in O(subtree + log M) without evicting the plan or rescanning the
- * entire document. Returns `false` if the plan must be evicted and rebuilt.
+ * Lazily flushes pending tail cuts, bucket refreshes, and subtree-range
+ * mutations `[dirtyLo, dirtyHi)` on `prepared` in O(subtree + log M) without
+ * evicting the plan or rescanning the entire document. Returns `false` if the
+ * plan must be evicted and rebuilt.
  */
 export function flushPreparedDirty(
   engine: EngineState,
   snap: SoaSnapshot,
   prepared: PreparedSoa,
 ): boolean {
+  const tailCut = prepared.dirtyTailCut
   const lo = prepared.dirtyLo
   const hi = Math.min(prepared.dirtyHi, snap.nodes.length)
-  if (hi <= lo) {
+  const bucketDirty = prepared.bucketDirty
+  const spansNeedRefresh = prepared.spansNeedRefresh
+  if (tailCut < 0 && hi <= lo && !bucketDirty) {
     prepared.dirtyLo = 0
     prepared.dirtyHi = 0
+    prepared.spansNeedRefresh = false
     return true
   }
-  if (!refreshModeBucket(engine, snap, prepared.mode)) {
+  if (!refreshModeBucket(engine, snap, prepared.mode, spansNeedRefresh)) {
     return false
   }
   clearSubCaches(snap, prepared)
+  prepared.dirtyTailCut = -1
   prepared.dirtyLo = 0
   prepared.dirtyHi = 0
+  prepared.bucketDirty = false
+  prepared.spansNeedRefresh = false
+  if (tailCut >= 0) {
+    applyTailCut(snap, prepared, tailCut)
+  }
+  if (hi <= lo) {
+    return true
+  }
   const matchedNodes = prepared.matchedNodes
   if (matchedNodes === null) {
     prepared.firstNode = undefined

@@ -42,6 +42,11 @@ export interface DistillOptions {
    * Maximum characters of text snippet per element (default: 80).
    */
   maxTextLength?: number
+  /**
+   * When true, returns a cached readonly view without allocating fresh element
+   * descriptor objects when the DOM is unchanged under `DOM_HOOKS`.
+   */
+  readonly?: boolean
 }
 
 export interface DistillResult {
@@ -192,6 +197,7 @@ export function distillDom(
   const interactiveOnly = options?.interactiveOnly ?? false
   const maxElements = options?.maxElements ?? 200
   const maxTextLength = options?.maxTextLength ?? 80
+  const readonlyView = options?.readonly ?? false
   const resolved = resolveDistillSnap(engine, scope)
   return resolved
     ? distillFromSnap(
@@ -203,6 +209,7 @@ export function distillDom(
         maxElements,
         maxTextLength,
         resolved.domHooksActive,
+        readonlyView,
       )
     : distillFromDom(engine, scope, interactiveOnly, maxElements, maxTextLength)
 }

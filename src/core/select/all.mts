@@ -9,6 +9,7 @@ import { selectChainRoutes } from './chain/routes.mts'
 import { groupSelectors } from './group.mts'
 import { prepareBulkHas, selectBulkHas } from './has/match.mts'
 import { selectScopedTypeUnion, splitUnionTypes } from './scoped-union.mts'
+import { isKnownIneligiblePlan } from './soa/plan/plan.mts'
 import { selectSoa } from './soa/select.mts'
 
 export function select(
@@ -29,7 +30,8 @@ export function select(
     callback === undefined &&
     typeof selectors === 'string' &&
     selectors &&
-    !engine.Config.LEGACY
+    !engine.Config.LEGACY &&
+    !isKnownIneligiblePlan(selectors)
   ) {
     const soa = selectSoa(engine, selectors, context)
     if (soa) {

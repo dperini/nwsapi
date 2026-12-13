@@ -15,6 +15,7 @@ export const HOOK_OP_REBUILD = 4
 export const HOOK_OP_TEXT = 5
 export const HOOK_OP_ATTR_VAL = 6
 export const HOOK_OP_CLASS_TOKEN = 7
+export const HOOK_OP_CHILD_APPEND = 8
 
 export const OBSERVER_OPTS: MutationObserverInit = {
   childList: true,
@@ -70,6 +71,44 @@ const hookRingVal: Array<string | null> = Array.from<string | null>({
 const hookRingFlag = new Uint8Array(HOOK_RING_SIZE)
 
 let globalHookVersion = 1
+let activeHookWatchFlushers: Set<() => void> | null = null
+let hookWatchMicrotaskScheduled = false
+
+function runHookWatchFlushers(): void {
+  hookWatchMicrotaskScheduled = false
+  if (activeHookWatchFlushers === null || activeHookWatchFlushers.size === 0) {
+    return
+  }
+  activeHookWatchFlushers.forEach(fn => {
+    fn()
+  })
+}
+
+function scheduleHookWatchFlush(): void {
+  if (
+    activeHookWatchFlushers !== null &&
+    activeHookWatchFlushers.size > 0 &&
+    !hookWatchMicrotaskScheduled
+  ) {
+    hookWatchMicrotaskScheduled = true
+    if (typeof queueMicrotask === 'function') {
+      queueMicrotask(runHookWatchFlushers)
+    } else {
+      void Promise.resolve().then(runHookWatchFlushers)
+    }
+  }
+}
+
+export function registerHookWatchFlusher(flusher: () => void): void {
+  if (activeHookWatchFlushers === null) {
+    activeHookWatchFlushers = new Set()
+  }
+  activeHookWatchFlushers.add(flusher)
+}
+
+export function unregisterHookWatchFlusher(flusher: () => void): void {
+  activeHookWatchFlushers?.delete(flusher)
+}
 
 /**
  * Returns the monotonically increasing DOM hook version counter.
@@ -92,6 +131,7 @@ export function pushHookRecord(
   hookRingOp[slot] = op
   hookRingTarget[slot] = target
   hookRingArg[slot] = arg
+  scheduleHookWatchFlush()
 }
 
 /**
@@ -112,6 +152,7 @@ export function pushHookRecordPayload(
   hookRingArg[slot] = arg
   hookRingVal[slot] = val
   hookRingFlag[slot] = flag
+  scheduleHookWatchFlush()
 }
 
 /**
@@ -147,6 +188,7 @@ function drainWarmingRing(
     if (
       op === HOOK_OP_REBUILD ||
       op === HOOK_OP_CHILD_ADD ||
+      op === HOOK_OP_CHILD_APPEND ||
       op === HOOK_OP_CHILD_REMOVE
     ) {
       state.queries = 0
@@ -188,6 +230,7 @@ function applyRingAdd(
   child: Node | null,
   maxBatch: number,
   touched: number,
+  isAppend: boolean,
 ): number {
   if (!child || child.nodeType !== 1 || child.parentNode !== target) {
     return touched
@@ -204,6 +247,7 @@ function applyRingAdd(
     parentIdx,
     child as Element,
     maxBatch - touched,
+    isAppend,
   )
   if (added < 0) {
     return -1
@@ -244,7 +288,8 @@ function applyRingAttrOrClass(
   if (op === HOOK_OP_ATTR_VAL) {
     return patchAttrWithVal(
       snap,
-      target,
+      target as Element,
+      d,
       hookRingArg[slot] as string,
       hookRingVal[slot] ?? null,
     )
@@ -291,7 +336,7 @@ function applyRingSlot(
       touched,
     )
   }
-  if (op === HOOK_OP_CHILD_ADD) {
+  if (op === HOOK_OP_CHILD_ADD || op === HOOK_OP_CHILD_APPEND) {
     return applyRingAdd(
       doc,
       snap,
@@ -299,6 +344,7 @@ function applyRingSlot(
       hookRingArg[slot] as Node | null,
       maxBatch,
       touched,
+      op === HOOK_OP_CHILD_APPEND,
     )
   }
   return touched

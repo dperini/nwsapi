@@ -39,6 +39,7 @@ import { select } from '../select/all.mts'
 import {
   copyIntoBuffer,
   countQuery,
+  fastHookHitCount,
   fastHookHitNodes,
   forEachQuery,
   runBatchQuery,
@@ -450,6 +451,10 @@ export function initializeApi(engine: EngineState) {
 
     count: function (selector: string, context?: EngineContext | null) {
       const scope = context || engine.doc
+      const fastCount = fastHookHitCount(engine, selector, scope)
+      if (fastCount >= 0) {
+        return fastCount
+      }
       const hit = fastHookHitNodes(engine, selector, scope)
       return hit !== null ? hit.length : countQuery(engine, selector, scope)
     },

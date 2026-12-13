@@ -257,6 +257,23 @@ function computeSingleNodeSelfBloom(snap: SoaSnapshot, d: number): void {
 }
 
 /**
+ * Writes `_selfBloomLo[d]` / `_selfBloomHi[d]` from cached per-token Bloom
+ * tables (syncing only newly interned tokens, ZERO string FNV re-hashing).
+ */
+export function writeSelfBloomFromTables(snap: SoaSnapshot, d: number): void {
+  if (
+    snap.tagIds.size !== snap._tagBloomLen ||
+    snap.idIds.size !== snap._idBloomLen ||
+    snap.classIds.size !== snap._classBloomLen
+  ) {
+    syncTokenBloomTables(snap)
+  }
+  computeSingleNodeSelfBloom(snap, d)
+  snap._selfBloomLo[d] = bloomTmpLo
+  snap._selfBloomHi[d] = bloomTmpHi
+}
+
+/**
  * Recomputes `ancestorBloomLo`/`ancestorBloomHi` for the strict descendants of
  * dense node `rootIdx` (`[rootIdx + 1, subtreeEnd[rootIdx])`) using cached
  * per-token Bloom tables and per-node `_selfBloomLo/Hi` (ZERO allocations,

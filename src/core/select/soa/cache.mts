@@ -62,11 +62,20 @@ export interface PreparedSoa {
   depClassHi: number
   depClassOverflow: boolean
   depUnknownClass: boolean
+  depUnknownTag: boolean
   depAllClasses: boolean
+  ancDepClassLo: number
+  ancDepClassHi: number
+  ancDepClassOverflow: boolean
+  ancDepUnknownClass: boolean
+  ancDepAllClasses: boolean
+  ancDepAttrs: string[] | null
   depId: boolean
   depForm: boolean
-  depPos: boolean
+  depPosStart: boolean
+  depPosEnd: boolean
   depHasChild: boolean
+  depHasSib: boolean
   depSibComb: boolean
   depAttrs: string[] | null
   subjTagId: number
@@ -79,6 +88,14 @@ export interface PreparedSoa {
   combScope: 0 | 1 | 2
   dirtyLo: number
   dirtyHi: number
+  dirtyTailCut: number
+  bucketDirty: boolean
+  spansNeedRefresh: boolean
+}
+
+function isBitsetPlan(plan: PreparedSoa | null | undefined): boolean {
+  const kind = plan?.mode.kind
+  return kind === 'bitset' || kind === 'bitsetUnion'
 }
 
 function subtractPlanBytes(snap: SoaSnapshot, plan: PreparedSoa): void {
@@ -129,7 +146,9 @@ export function evictSinglePlan(
     string,
     PreparedSoa | null
   > | null
-  plans?.delete(sel)
+  if (plans?.delete(sel) && isBitsetPlan(plan) && snap.bitsetPlanCount > 0) {
+    snap.bitsetPlanCount--
+  }
   if (useElemMap) {
     if (snap.lastElemPlanSel === sel) {
       snap.lastElemPlanSel = null
@@ -173,8 +192,18 @@ export function cacheResolvedPlan(
     const oldest = plans.get(oldestKey)
     if (oldest) {
       subtractPlanBytes(snap, oldest)
+      if (isBitsetPlan(oldest) && snap.bitsetPlanCount > 0) {
+        snap.bitsetPlanCount--
+      }
     }
     plans.delete(oldestKey)
+  }
+  const existing = plans.get(sel)
+  if (isBitsetPlan(existing) && snap.bitsetPlanCount > 0) {
+    snap.bitsetPlanCount--
+  }
+  if (isBitsetPlan(prepared)) {
+    snap.bitsetPlanCount++
   }
   plans.set(sel, prepared)
   pushInlinePlan(snap, sel, prepared, useElemMap)
@@ -285,4 +314,80 @@ export function recordFastHookHit(
   engine.soaFastSel1 = selector
   engine.soaFastCtx1 = context
   engine.soaFastNodes1 = nodes
+}
+
+/**
+ * 2-slot `DOM_HOOKS` inline count lookup (avoids `probeInlineCache` when
+ * `globalHookVersion` is unchanged).
+ */
+export function lookupFastHookCount(
+  engine: EngineState,
+  selector: string,
+  context: EngineContext,
+): number {
+  if (engine.soaFastCountVer !== getDomHookVersion()) {
+    return -1
+  }
+  if (
+    engine.soaFastCountSel1 === selector &&
+    engine.soaFastCountCtx1 === context
+  ) {
+    return engine.soaFastCountVal1
+  }
+  if (
+    engine.soaFastCountSel2 === selector &&
+    engine.soaFastCountCtx2 === context
+  ) {
+    return engine.soaFastCountVal2
+  }
+  return -1
+}
+
+/**
+ * Populates the 2-slot `DOM_HOOKS` inline count cache on `engine`.
+ */
+export function recordFastHookCount(
+  engine: EngineState,
+  selector: string,
+  context: EngineContext,
+  count: number,
+): void {
+  const cell = engine.soaLastState as SoaStateCell | undefined
+  if (!engine.Config['DOM_HOOKS'] || !cell || !cell.domHooksActive) {
+    return
+  }
+  const ver = getDomHookVersion()
+  if (cell.lastHookVersion !== ver) {
+    return
+  }
+  if (engine.soaFastCountVer !== ver) {
+    engine.soaFastCountVer = ver
+    engine.soaFastCountSel1 = selector
+    engine.soaFastCountCtx1 = context
+    engine.soaFastCountVal1 = count
+    engine.soaFastCountSel2 = null
+    engine.soaFastCountCtx2 = null
+    engine.soaFastCountVal2 = -1
+    return
+  }
+  if (
+    engine.soaFastCountSel1 === selector &&
+    engine.soaFastCountCtx1 === context
+  ) {
+    engine.soaFastCountVal1 = count
+    return
+  }
+  if (
+    engine.soaFastCountSel2 === selector &&
+    engine.soaFastCountCtx2 === context
+  ) {
+    engine.soaFastCountVal2 = count
+    return
+  }
+  engine.soaFastCountSel2 = engine.soaFastCountSel1
+  engine.soaFastCountCtx2 = engine.soaFastCountCtx1
+  engine.soaFastCountVal2 = engine.soaFastCountVal1
+  engine.soaFastCountSel1 = selector
+  engine.soaFastCountCtx1 = context
+  engine.soaFastCountVal1 = count
 }

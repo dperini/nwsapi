@@ -21,7 +21,7 @@ import {
   resetLastPatchClassDiff,
   setLastPatchClassDiff,
 } from '../incremental.mts'
-import { asciiLower, getNodeDense } from '../snapshot.mts'
+import { asciiLower } from '../snapshot.mts'
 import type { SoaSnapshot } from '../snapshot.mts'
 import { recomputeSubtreeBlooms } from '../splice.mts'
 
@@ -110,6 +110,12 @@ export function patchSingleClassToken(
   setLastPatchClassDiff(diffLo, diffHi, false)
 
   if (mask !== 0) {
+    let cg = snap.classGens
+    if (cg === null) {
+      cg = new Uint32Array(MAX_CLASS_BITS_TOTAL)
+      snap.classGens = cg
+    }
+    cg[cid] = cg[cid]! + 1
     evictPlansForClassDiff(snap, diffLo, diffHi, false, newClassInterned, d)
     recomputeSubtreeBlooms(snap, d)
   } else if (attrChanged) {
@@ -158,22 +164,15 @@ function patchClassOrIdWithVal(
  */
 export function patchAttrWithVal(
   snap: SoaSnapshot,
-  target: Node,
+  el: Element,
+  d: number,
   attrName: string,
   newVal: string | null,
 ): boolean {
   resetLastPatchClassDiff()
-  if (target.nodeType !== 1) {
-    return true
-  }
-  const el = target as Element
   const lower = asciiLower(attrName)
   if (attrName !== lower && el.namespaceURI !== XHTML_NS) {
-    return patchAttr(snap, target, attrName)
-  }
-  const d = getNodeDense(snap, el)
-  if (d === undefined) {
-    return true
+    return patchAttr(snap, el, attrName)
   }
   const hasAttrIdx = snap.attrIndex !== null && snap.attrIndex.has(lower)
   if (lower === 'class' || lower === 'id') {

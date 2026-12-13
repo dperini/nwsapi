@@ -10,8 +10,11 @@ import {
   patchBucketByEnterKey,
 } from './euler.mts'
 import { evictPlansForEulerEdit } from '../evict/splice.mts'
+import { patchFormFlagsOnEulerSlots } from '../form.mts'
 import { patchAttrIndexEulerRemove } from '../patch/euler.mts'
 import type { SoaSnapshot } from '../types.mts'
+
+const SINGLE_REMOVE_BUF = [0]
 
 function patchBucketEntry(
   buckets: Array<Int32Array | undefined>,
@@ -158,6 +161,27 @@ function collectSubtreeSlots(
   return removed
 }
 
+function tombstoneRemovedSlots(snap: SoaSnapshot, removed: number[]): void {
+  const slotAlive = snap.slotAlive!
+  const nodeMap = snap.nodeToDense
+  for (let i = 0, len = removed.length; i < len; i++) {
+    const s = removed[i]!
+    const el = snap.nodes[s]
+    if (nodeMap !== null && el !== undefined) {
+      nodeMap.delete(el)
+    }
+    snap.nodes[s] = undefined as unknown as Element
+    slotAlive[s] = 0
+    snap.liveCount--
+    snap._parentIdx[s] = -1
+    snap._firstChildIdx[s] = -1
+    snap._nextSiblingIdx[s] = -1
+    snap._prevSiblingIdx[s] = -1
+    removeOutOfOrderSlot(snap, s)
+    snap.freeSlots[snap.freeSlots.length] = s
+  }
+}
+
 /**
  * O(k) mid-tree subtree remove in Stable-Slot Euler mode.
  */
@@ -173,9 +197,18 @@ export function eulerRemoveSubtree(
   if (d <= 0 || d >= snap.nodes.length || slotAlive[d] !== 1) {
     return 0
   }
-  const removed = collectSubtreeSlots(snap, d, maxRemoved)
-  if (removed === null) {
-    return -1
+  let removed: number[] | null
+  if (snap.firstChildIdx[d]! < 0) {
+    if (maxRemoved < 1) {
+      return -1
+    }
+    SINGLE_REMOVE_BUF[0] = d
+    removed = SINGLE_REMOVE_BUF
+  } else {
+    removed = collectSubtreeSlots(snap, d, maxRemoved)
+    if (removed === null) {
+      return -1
+    }
   }
   const parent = snap.parentIdx[d]!
   const prevSib = snap.prevSiblingIdx[d]!
@@ -195,27 +228,9 @@ export function eulerRemoveSubtree(
     patchBucketsForSlot(snap, removed[i]!, false)
   }
   patchAttrIndexEulerRemove(snap, removed)
+  patchFormFlagsOnEulerSlots(snap, removed, false)
   evictPlansForEulerEdit(snap, removed, false, false, false)
-
-  const nodeMap = snap.nodeToDense
-  for (let i = 0, len = removed.length; i < len; i++) {
-    const s = removed[i]!
-    const el = snap.nodes[s]
-    if (nodeMap !== null && el !== undefined) {
-      nodeMap.delete(el)
-    }
-    snap.nodes[s] = undefined as unknown as Element
-    slotAlive[s] = 0
-    snap.liveCount--
-    snap._parentIdx[s] = -1
-    snap._firstChildIdx[s] = -1
-    snap._nextSiblingIdx[s] = -1
-    snap._prevSiblingIdx[s] = -1
-    removeOutOfOrderSlot(snap, s)
-    snap.freeSlots[snap.freeSlots.length] = s
-  }
-  snap.formFlags = null
-  snap.formEditableReady = false
+  tombstoneRemovedSlots(snap, removed)
   if (snap.freeSlots.length > Math.max(64, snap.nodes.length >>> 2)) {
     compactEulerToDense(snap)
   }

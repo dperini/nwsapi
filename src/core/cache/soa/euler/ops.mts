@@ -1,9 +1,15 @@
-import { bloomTmpHi, bloomTmpLo, computeSelfBloomFromParts } from '../bloom.mts'
+import {
+  bloomTmpHi,
+  bloomTmpLo,
+  computeSelfBloomFromParts,
+  writeSelfBloomFromTables,
+} from '../bloom.mts'
 import {
   internClassTokens,
   internName,
   lastInternClassHi,
   mergeOverflowInserts,
+  OVERFLOW_CLASS_FLAG,
   readClassString,
   updateParentChildrenOnInsert,
 } from '../buckets.mts'
@@ -19,10 +25,13 @@ import {
   evictPlansForEulerEdit,
   evictUnsafeEulerModes,
 } from '../evict/splice.mts'
+import { patchFormFlagsOnEulerSlots } from '../form.mts'
 import { patchAttrIndexEulerInsert } from '../patch/euler.mts'
 import { lowerNodeName } from '../snapshot.mts'
 import type { SoaSnapshot } from '../types.mts'
 export { eulerRemoveSubtree } from './remove.mts'
+
+const SINGLE_SLOT_BUF = [0]
 
 function allocStableSlot(snap: SoaSnapshot): number {
   const free = snap.freeSlots
@@ -52,7 +61,9 @@ function recordOutOfOrderSlot(snap: SoaSnapshot, slot: number): void {
   list.splice(lo, 0, slot)
   if (!snap.hasOutOfOrder) {
     snap.hasOutOfOrder = true
-    evictUnsafeEulerModes(snap, true)
+    if (snap.bitsetPlanCount > 0) {
+      evictUnsafeEulerModes(snap, true)
+    }
   }
 }
 
@@ -108,6 +119,7 @@ export function eulerInsertLeaf(
   const prevTagSize = snap.tagIds.size
   const prevClassSize = snap.classIds.size
   const tag = lowerNodeName(el.nodeName)
+  const hitTag = snap.tagIds.get(tag)
   const rawId = typeof el.id === 'string' ? el.id : el.getAttribute('id') || ''
   const rawClass = readClassString(el)
   const classState: ClassInternState = {
@@ -127,7 +139,8 @@ export function eulerInsertLeaf(
   snap._firstChildIdx[slot] = -1
   snap._nextSiblingIdx[slot] = nextSib
   snap._subtreeEnd[slot] = slot + 1
-  snap._tagId[slot] = internName(snap.tagIds, tag)
+  snap._tagId[slot] =
+    hitTag !== undefined ? hitTag : internName(snap.tagIds, tag)
   snap._idId[slot] = rawId ? internName(snap.idIds, rawId) : 0
   snap._classBits[slot] = internClassTokens(classState, rawClass, slot)
   snap._classBitsHi[slot] = lastInternClassHi
@@ -135,9 +148,13 @@ export function eulerInsertLeaf(
   snap._childCount[slot] = 0
 
   if (snap.ancestorBloomReady) {
-    computeSelfBloomFromParts(tag, rawId, rawClass)
-    snap._selfBloomLo[slot] = bloomTmpLo
-    snap._selfBloomHi[slot] = bloomTmpHi
+    if ((lastInternClassHi & OVERFLOW_CLASS_FLAG) !== 0) {
+      computeSelfBloomFromParts(tag, rawId, rawClass)
+      snap._selfBloomLo[slot] = bloomTmpLo
+      snap._selfBloomHi[slot] = bloomTmpHi
+    } else {
+      writeSelfBloomFromTables(snap, slot)
+    }
     snap._bloomLo[slot] = pBloomLo
     snap._bloomHi[slot] = pBloomHi
   }
@@ -146,13 +163,13 @@ export function eulerInsertLeaf(
   snap.nodeToDense?.set(el, slot)
   mergeOverflowInserts(snap, classState.overflowLists)
   patchBucketsForSlot(snap, slot, true)
-  patchAttrIndexEulerInsert(snap, [slot])
-  snap.formFlags = null
-  snap.formEditableReady = false
+  SINGLE_SLOT_BUF[0] = slot
+  patchAttrIndexEulerInsert(snap, SINGLE_SLOT_BUF)
+  patchFormFlagsOnEulerSlots(snap, SINGLE_SLOT_BUF, true)
   recordOutOfOrderSlot(snap, slot)
   evictPlansForEulerEdit(
     snap,
-    [slot],
+    SINGLE_SLOT_BUF,
     true,
     snap.tagIds.size !== prevTagSize,
     snap.classIds.size !== prevClassSize,
@@ -423,8 +440,7 @@ export function eulerInsertSubtree(
     recordOutOfOrderSlot(snap, slots[i]!)
   }
   patchAttrIndexEulerInsert(snap, slots)
-  snap.formFlags = null
-  snap.formEditableReady = false
+  patchFormFlagsOnEulerSlots(snap, slots, true)
   evictPlansForEulerEdit(
     snap,
     slots,

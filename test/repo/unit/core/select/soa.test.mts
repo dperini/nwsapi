@@ -170,11 +170,14 @@ test('35+ distinct classes stay in SoA and unsupported selector/context fallback
   eqIds(engine, 'div.c30', doc, ['d1', 'd2'])
   eqIds(engine, 'div.c35', doc, ['d2'])
 
+  eqIds(engine, '[class~="c0" i]', doc, ['d1'])
+  eqIds(engine, '[class~="C0" i]', doc, ['d1'])
+  eqIds(engine, '[class~="c0" s]', doc, ['d1'])
+  assert.deepEqual(selectSoa(engine, '[class~="C0" s]', doc), [])
+  assert.deepEqual(selectSoa(engine, 'div:has(span, p)', doc), [])
+  eqIds(engine, 'div:nth-of-type(1)', doc, ['d1'])
+
   for (const bad of [
-    '[class~="c0" i]',
-    '[class~="c0" s]',
-    'div:has(span, p)',
-    'div:nth-of-type(1)',
     'div\\:x',
     'svg|rect',
     'div:unknown',
@@ -350,6 +353,7 @@ test('nested :is()/:where()/:matches() plan expansion and fallbacks', () => {
     ['button:is(.a, .b)', ['b1', 'b2']],
     ['.card:not(.missing) > :where(button, input)', ['b1', 'i1', 'b2']],
     [':is(div, section):is(.card, .example) > button', ['b1', 'b2']],
+    ['div > :is(.a, :not(.b))', ['b1', 'i1', 's1', 'pre1', 'code1']],
   ] as Array<[string, string[]]>) {
     eqIds(engine, sel, doc, expected)
     nwIds(nw, sel, doc, expected)
@@ -358,7 +362,6 @@ test('nested :is()/:where()/:matches() plan expansion and fallbacks', () => {
 
   for (const bad of [
     ':is(a, b, c):is(.d, .e, .f)',
-    'div > :is(.a, :not(.b))',
     'div:is(p:nth-child(2))',
     'div:is(button)',
     '.card > :is(.example pre)',
@@ -395,6 +398,7 @@ test('direct-child :has(> simpleStep) and nested parent deduplication', () => {
     ['div:has(> button):has(> div)', ['outer']],
     ['section:has(> input:enabled)', ['c1']],
     ['div:has(> .missing)', []],
+    ['div:has(> button, > input)', ['outer', 'inner']],
   ] as Array<[string, string[]]>) {
     eqIds(engine, sel, doc, expected)
     nwIds(nw, sel, doc, expected)
@@ -408,7 +412,6 @@ test('direct-child :has(> simpleStep) and nested parent deduplication', () => {
   for (const bad of [
     'div:has(> div:has(> button))',
     'div:has(> :is(button, input))',
-    'div:has(> button, > input)',
   ]) {
     assert.equal(selectSoa(engine, bad, doc), undefined, bad)
   }

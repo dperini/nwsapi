@@ -11,16 +11,94 @@ import { asciiLower } from './snapshot.mts'
 import type { SoaSnapshot } from './types.mts'
 
 const EMPTY_U32 = new Uint32Array(0)
+const COL_COUNT = 11
+const INITIAL_BUILD_CAP = 256
 
-function allocBackedInt32(src: number[], cap: number): Int32Array {
-  const backing = new Int32Array(cap)
-  backing.set(src, 0)
-  return backing
+let buildOpenStack = new Int32Array(64)
+let buildPrevSibStack = new Int32Array(64)
+let buildChildCntStack = new Int32Array(64)
+
+function ensureDepthStacks(depth: number): void {
+  if (depth < buildOpenStack.length) {
+    return
+  }
+  const nextLen = Math.max(depth + 16, buildOpenStack.length * 2)
+  const nextOpen = new Int32Array(nextLen)
+  nextOpen.set(buildOpenStack)
+  buildOpenStack = nextOpen
+  const nextPrev = new Int32Array(nextLen)
+  nextPrev.set(buildPrevSibStack)
+  buildPrevSibStack = nextPrev
+  const nextCnt = new Int32Array(nextLen)
+  nextCnt.set(buildChildCntStack)
+  buildChildCntStack = nextCnt
+}
+
+interface BuildCols {
+  cap: number
+  parent: Int32Array
+  prevSib: Int32Array
+  firstChild: Int32Array
+  nextSib: Int32Array
+  subtreeEnd: Int32Array
+  tagId: Int32Array
+  idId: Int32Array
+  classBits: Int32Array
+  classBitsHi: Int32Array
+  childIndex: Int32Array
+  childCount: Int32Array
+}
+
+function allocBuildCols(cap: number): BuildCols {
+  const stride = cap * 4
+  const buf = new ArrayBuffer(stride * COL_COUNT)
+  return {
+    cap,
+    parent: new Int32Array(buf, 0, cap),
+    prevSib: new Int32Array(buf, stride, cap),
+    firstChild: new Int32Array(buf, stride * 2, cap),
+    nextSib: new Int32Array(buf, stride * 3, cap),
+    subtreeEnd: new Int32Array(buf, stride * 4, cap),
+    tagId: new Int32Array(buf, stride * 5, cap),
+    idId: new Int32Array(buf, stride * 6, cap),
+    classBits: new Int32Array(buf, stride * 7, cap),
+    classBitsHi: new Int32Array(buf, stride * 8, cap),
+    childIndex: new Int32Array(buf, stride * 9, cap),
+    childCount: new Int32Array(buf, stride * 10, cap),
+  }
+}
+
+function growBuildCols(
+  cols: BuildCols,
+  len: number,
+  nextCap: number,
+): BuildCols {
+  const next = allocBuildCols(nextCap)
+  next.parent.set(cols.parent.subarray(0, len))
+  next.prevSib.set(cols.prevSib.subarray(0, len))
+  next.firstChild.set(cols.firstChild.subarray(0, len))
+  next.nextSib.set(cols.nextSib.subarray(0, len))
+  next.subtreeEnd.set(cols.subtreeEnd.subarray(0, len))
+  next.tagId.set(cols.tagId.subarray(0, len))
+  next.idId.set(cols.idId.subarray(0, len))
+  next.classBits.set(cols.classBits.subarray(0, len))
+  next.classBitsHi.set(cols.classBitsHi.subarray(0, len))
+  next.childIndex.set(cols.childIndex.subarray(0, len))
+  next.childCount.set(cols.childCount.subarray(0, len))
+  return next
+}
+
+function internTagMissOnly(ids: Map<string, number>, raw: string): number {
+  const hit = ids.get(raw)
+  if (hit !== undefined) {
+    return hit
+  }
+  return internName(ids, asciiLower(raw))
 }
 
 /**
  * Performs a single preorder traversal of `doc.documentElement` to build a
- * freshly interned, geometrically backed `SoaSnapshot`.
+ * freshly interned, single-`ArrayBuffer`-backed `SoaSnapshot`.
  */
 export function buildSoaSnapshot(
   doc: Document,
@@ -32,17 +110,7 @@ export function buildSoaSnapshot(
     return undefined
   }
   const nodes: Element[] = []
-  const parentArr: number[] = []
-  const prevSibArr: number[] = []
-  const firstChildArr: number[] = []
-  const nextSibArr: number[] = []
-  const subtreeArr: number[] = []
-  const tagArr: number[] = []
-  const idArr: number[] = []
-  const classArr: number[] = []
-  const classHiArr: number[] = []
-  const childIdxArr: number[] = []
-  const childCntArr: number[] = []
+  let cols = allocBuildCols(INITIAL_BUILD_CAP)
   const tagIds = new MapCtor<string, number>()
   const idIds = new MapCtor<string, number>()
   const classState: ClassInternState = {
@@ -51,67 +119,75 @@ export function buildSoaSnapshot(
     MapCtor,
     hasOverflow: false,
   }
-  const openStack: number[] = []
-  const sibsAtDepth: number[][] = [[]]
+  buildPrevSibStack[0] = -1
+  buildChildCntStack[0] = 0
+  let openTop = 0
   let depth = 0
   let cur: Element | null = root
 
   while (cur) {
     const d = nodes.length
+    if (d >= cols.cap) {
+      cols = growBuildCols(cols, d, cols.cap * 2)
+    }
     nodes[d] = cur
-    const p = openStack.length > 0 ? openStack[openStack.length - 1]! : -1
-    parentArr[d] = p
-    firstChildArr[d] = -1
-    nextSibArr[d] = -1
-    childCntArr[d] = 0
+    const p = openTop > 0 ? buildOpenStack[openTop - 1]! : -1
+    cols.parent[d] = p
+    cols.firstChild[d] = -1
+    cols.nextSib[d] = -1
+    cols.childCount[d] = 0
     if (p >= 0) {
-      childCntArr[p] = childCntArr[p]! + 1
+      cols.childCount[p] = cols.childCount[p]! + 1
     }
-    tagArr[d] = internName(tagIds, asciiLower(cur.localName))
-    idArr[d] = internId(idIds, cur)
-    classArr[d] = internClassTokens(classState, readClassString(cur), d)
-    classHiArr[d] = lastInternClassHi
-    const sibs = sibsAtDepth[depth] || (sibsAtDepth[depth] = [])
-    const prev = sibs.length > 0 ? sibs[sibs.length - 1]! : -1
-    prevSibArr[d] = prev
+    cols.tagId[d] = internTagMissOnly(tagIds, cur.localName)
+    cols.idId[d] = internId(idIds, cur)
+    cols.classBits[d] = internClassTokens(classState, readClassString(cur), d)
+    cols.classBitsHi[d] = lastInternClassHi
+    const prev = buildPrevSibStack[depth]!
+    cols.prevSib[d] = prev
     if (prev >= 0) {
-      nextSibArr[prev] = d
+      cols.nextSib[prev] = d
     } else if (p >= 0) {
-      firstChildArr[p] = d
+      cols.firstChild[p] = d
     }
-    sibs[sibs.length] = d
-    childIdxArr[d] = sibs.length
+    buildPrevSibStack[depth] = d
+    const sibNum = buildChildCntStack[depth]! + 1
+    buildChildCntStack[depth] = sibNum
+    cols.childIndex[d] = sibNum
 
     const firstChild: Element | null = cur.firstElementChild
     if (firstChild) {
-      openStack[openStack.length] = d
       depth++
+      ensureDepthStacks(depth)
+      buildOpenStack[openTop++] = d
+      buildPrevSibStack[depth] = -1
+      buildChildCntStack[depth] = 0
       cur = firstChild
       continue
     }
 
-    subtreeArr[d] = nodes.length
+    cols.subtreeEnd[d] = nodes.length
     let next: Element | null = null
-    while (openStack.length > 0) {
+    while (openTop > 0) {
       const sibling: Element | null = cur.nextElementSibling
       if (sibling) {
         next = sibling
         break
       }
-      sibsAtDepth[depth]!.length = 0
-      const finished = openStack.pop()!
+      const finished = buildOpenStack[--openTop]!
       depth--
-      subtreeArr[finished] = nodes.length
+      cols.subtreeEnd[finished] = nodes.length
       cur = nodes[finished]!
-    }
-    if (openStack.length === 0 && !next) {
-      sibsAtDepth[0]!.length = 0
     }
     cur = next
   }
 
   const len = nodes.length
-  const capacity = Math.max(64, len + Math.max(32, len >> 2))
+  const minCap = Math.max(64, len + Math.max(32, len >> 2))
+  if (cols.cap < minCap) {
+    cols = growBuildCols(cols, len, minCap)
+  }
+  const capacity = cols.cap
   const classBuckets: Array<Int32Array | undefined> = []
   classBuckets.length = MAX_CLASS_BITS_TOTAL
   const classBitsets: Array<Uint32Array | undefined> = []
@@ -123,17 +199,17 @@ export function buildSoaSnapshot(
       overflowClassNodes!.set(id, new Int32Array(arr))
     })
   }
-  const _parentIdx = allocBackedInt32(parentArr, capacity)
-  const _prevSiblingIdx = allocBackedInt32(prevSibArr, capacity)
-  const _firstChildIdx = allocBackedInt32(firstChildArr, capacity)
-  const _nextSiblingIdx = allocBackedInt32(nextSibArr, capacity)
-  const _subtreeEnd = allocBackedInt32(subtreeArr, capacity)
-  const _tagId = allocBackedInt32(tagArr, capacity)
-  const _idId = allocBackedInt32(idArr, capacity)
-  const _classBits = allocBackedInt32(classArr, capacity)
-  const _classBitsHi = allocBackedInt32(classHiArr, capacity)
-  const _childIndex = allocBackedInt32(childIdxArr, capacity)
-  const _childCount = allocBackedInt32(childCntArr, capacity)
+  const _parentIdx = cols.parent
+  const _prevSiblingIdx = cols.prevSib
+  const _firstChildIdx = cols.firstChild
+  const _nextSiblingIdx = cols.nextSib
+  const _subtreeEnd = cols.subtreeEnd
+  const _tagId = cols.tagId
+  const _idId = cols.idId
+  const _classBits = cols.classBits
+  const _classBitsHi = cols.classBitsHi
+  const _childIndex = cols.childIndex
+  const _childCount = cols.childCount
 
   return {
     nodes,
@@ -196,6 +272,7 @@ export function buildSoaSnapshot(
     WeakMapCtor,
     resolvedPlans: null,
     elemPlans: null,
+    bitsetPlanCount: 0,
     matchedDenseBytes: 0,
     lastPlanSel: null,
     lastPlanVal: null,
@@ -212,6 +289,8 @@ export function buildSoaSnapshot(
     generation: 0,
     structureGen: 0,
     classGen: 0,
+    classGens: null,
+    classOverflowGen: 0,
     idGen: 0,
     attrGens: new MapCtor<string, number>(),
     incrementalPatches: 0,

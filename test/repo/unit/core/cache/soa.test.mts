@@ -315,10 +315,14 @@ test('Pass C: PreparedSoa cache, overflow tables, attr existence, and 3/4-step f
     selectSoa(engine, 'div:has(span)', doc),
     Array.from(doc.querySelectorAll('div:has(span)')),
   )
-  assert.equal(selectSoa(engine, 'div:has(span, p)', doc), undefined)
-  assert.equal(snap.lastPlanSel, 'div:has(span, p)')
+  assert.deepEqual(
+    selectSoa(engine, 'div:has(span, p)', doc),
+    Array.from(doc.querySelectorAll('div:has(span, p)')),
+  )
+  assert.equal(selectSoa(engine, 'div:has(> div:has(> span))', doc), undefined)
+  assert.equal(snap.lastPlanSel, 'div:has(> div:has(> span))')
   assert.equal(snap.lastPlanVal, null)
-  assert.equal(selectSoa(engine, 'div:has(span, p)', doc), undefined)
+  assert.equal(selectSoa(engine, 'div:has(> div:has(> span))', doc), undefined)
 
   eqIds(engine, '.example pre code', doc.getElementById('m')!, ['code1'])
   eqIds(engine, '.example pre code', doc.getElementById('card')!, [])

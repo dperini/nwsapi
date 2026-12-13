@@ -64,6 +64,7 @@ export interface SoaSnapshot {
   WeakMapCtor: WeakMapConstructor
   resolvedPlans: Map<string, unknown> | null
   elemPlans: Map<string, unknown> | null
+  bitsetPlanCount: number
   matchedDenseBytes: number
   lastPlanSel: string | null
   lastPlanVal: unknown
@@ -80,6 +81,8 @@ export interface SoaSnapshot {
   generation: number
   structureGen: number
   classGen: number
+  classGens: Uint32Array | null
+  classOverflowGen: number
   idGen: number
   attrGens: Map<string, number>
   incrementalPatches: number

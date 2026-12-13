@@ -16,6 +16,7 @@ import {
   clearHookRingRefs,
   getDomHookVersion,
   HOOK_OP_CHILD_ADD,
+  HOOK_OP_CHILD_APPEND,
   HOOK_OP_CHILD_REMOVE,
   HOOK_OP_REBUILD,
   HOOK_OP_TEXT,
@@ -26,12 +27,17 @@ function recordNodeInsert(
   parent: Node,
   c: Node | null,
   prevParent: Node | null,
+  isAppend = false,
 ): void {
   if (c && c.nodeType === 1) {
     if (prevParent !== null) {
       pushHookRecord(HOOK_OP_CHILD_REMOVE, prevParent, c)
     }
-    pushHookRecord(HOOK_OP_CHILD_ADD, parent, c)
+    pushHookRecord(
+      isAppend ? HOOK_OP_CHILD_APPEND : HOOK_OP_CHILD_ADD,
+      parent,
+      c,
+    )
   } else if (c && c.nodeType === 11) {
     pushHookRecord(HOOK_OP_REBUILD, null, null)
   } else {
@@ -55,7 +61,7 @@ function patchNodeSpecializedMethods(
         const c = child as Node | null
         const prevParent = c && c.nodeType === 1 ? c.parentNode : null
         const res = orig.call(this, child)
-        recordNodeInsert(this, c, prevParent)
+        recordNodeInsert(this, c, prevParent, true)
         return res
       },
   )

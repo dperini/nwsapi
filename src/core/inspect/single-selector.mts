@@ -1,4 +1,4 @@
-import { getAttrExactBucket, getAttrIndex } from '../cache/soa/attr.mts'
+import { getAttrExactBucket } from '../cache/soa/attr.mts'
 import {
   getClassBucket,
   getIdBucket,
@@ -139,20 +139,21 @@ function tryUniqueIdSelector(
 }
 
 function readCandidateAttrVal(
-  engine: EngineState,
   el: Element,
   snap: SoaSnapshot | undefined,
   denseIdx: number,
   attr: string,
 ): string | null {
   if (snap !== undefined && denseIdx >= 0) {
-    const idx = getAttrIndex(engine, snap, attr)
-    if (idx.presence[denseIdx] !== 1) {
-      return null
+    const idx = snap.attrIndex?.get(attr)
+    if (idx !== undefined) {
+      if (idx.presence[denseIdx] !== 1) {
+        return null
+      }
+      if (idx.valuesByDense !== null) {
+        return idx.valuesByDense[denseIdx] ?? null
+      }
     }
-    return idx.valuesByDense !== null
-      ? (idx.valuesByDense[denseIdx] ?? null)
-      : el.getAttribute(attr)
   }
   return el.getAttribute(attr)
 }
@@ -204,7 +205,7 @@ function tryUniqueAttrSelector(
   const wantTagId = hasSnapDense ? snap.tagId[denseIdx]! : 0
   for (let i = 0, len = STABLE_ATTRS.length; i < len; i++) {
     const attr = STABLE_ATTRS[i]!
-    const val = readCandidateAttrVal(engine, el, snap, denseIdx, attr)
+    const val = readCandidateAttrVal(el, snap, denseIdx, attr)
     if (!val) {
       continue
     }

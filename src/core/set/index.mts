@@ -153,7 +153,7 @@ function evalArmDom(
 function resolveSnapRange(
   engine: EngineState,
   scope: EngineContext,
-): { snap: SoaSnapshot; start: number; end: number } | null {
+): { snap: SoaSnapshot; start: number; end: number; scanned: number } | null {
   const doc =
     scope.nodeType === 9
       ? (scope as Document)
@@ -162,20 +162,23 @@ function resolveSnapRange(
   if (!snap) {
     return null
   }
+  if (scope.nodeType === 9) {
+    return { snap, start: 0, end: snap.nodes.length, scanned: snap.liveCount }
+  }
   if (!snap.isDenseOrdered) {
     compactEulerToDense(snap)
-  }
-  if (scope.nodeType === 9) {
-    return { snap, start: 0, end: snap.nodes.length }
   }
   const scopeDense = getNodeDense(snap, scope as Element)
   if (scopeDense === undefined) {
     return null
   }
+  const start = scopeDense + 1
+  const end = snap.subtreeEnd[scopeDense]!
   return {
     snap,
-    start: scopeDense + 1,
-    end: snap.subtreeEnd[scopeDense]!,
+    start,
+    end,
+    scanned: end - start,
   }
 }
 
@@ -434,7 +437,7 @@ export function compileSelectorSet(
         )
       : 0
     const elementsScanned = range
-      ? range.end - range.start
+      ? range.scanned
       : matchAllDomFallback(
           engine,
           scope,

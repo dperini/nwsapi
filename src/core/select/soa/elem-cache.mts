@@ -263,8 +263,7 @@ function materializeEulerSlice(
   if (len === 0) {
     return []
   }
-  // oxlint-disable-next-line unicorn/no-new-array -- pre-sized dense result array
-  const out = new Array<Element>(len)
+  const out: Element[] = []
   for (let i = 0; i < len; i++) {
     out[i] = nodes[bucket[lo + i]!]!
   }

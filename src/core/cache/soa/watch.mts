@@ -1,12 +1,19 @@
 import type { EngineContext, EngineState } from '../../state/types.mts'
+import { selectReadonlyQuery } from '../../select/batch.mts'
 import { MAX_CLASS_BITS, MAX_CLASS_BITS_TOTAL } from './buckets.mts'
+import {
+  drainHookRing,
+  getDomHookVersion,
+  registerHookWatchFlusher,
+  unregisterHookWatchFlusher,
+} from './hook-ring.mts'
 import {
   asciiLower,
   ensureObserverConnected,
   ensureSoaCell,
-  getNodeDense,
   getOrBuildSoaSnapshot,
 } from './snapshot.mts'
+import { diffWatchElements } from './diff.mts'
 import type {
   SoaMutationSummary,
   SoaSnapshot,
@@ -210,129 +217,6 @@ function resolveWatchClassMask(
   }
 }
 
-function diffElementsWithSet(
-  prev: Element[],
-  next: Element[],
-): { added: Element[]; removed: Element[] } {
-  const prevSet = new Set<Element>(prev)
-  const nextSet = new Set<Element>(next)
-  const added: Element[] = []
-  const removed: Element[] = []
-  for (let i = 0, len = next.length; i < len; i++) {
-    const el = next[i]!
-    if (!prevSet.has(el)) {
-      added[added.length] = el
-    }
-  }
-  for (let i = 0, len = prev.length; i < len; i++) {
-    const el = prev[i]!
-    if (!nextSet.has(el)) {
-      removed[removed.length] = el
-    }
-  }
-  return { added, removed }
-}
-
-function denseAt(
-  snap: SoaSnapshot,
-  list: Element[],
-  idx: number,
-): number | undefined {
-  return idx < list.length ? getNodeDense(snap, list[idx]!) : undefined
-}
-
-function drainOrderedTail(
-  snap: SoaSnapshot,
-  list: Element[],
-  startIdx: number,
-  initialDense: number | undefined,
-  initialLast: number,
-  out: Element[],
-): boolean {
-  let i = startIdx
-  let d = initialDense
-  let last = initialLast
-  for (const len = list.length; i < len;) {
-    if (d === undefined || d <= last) {
-      return false
-    }
-    out[out.length] = list[i]!
-    last = d
-    d = denseAt(snap, list, ++i)
-  }
-  return true
-}
-
-function diffElementsOrdered(
-  prev: Element[],
-  next: Element[],
-  snap: SoaSnapshot,
-): { added: Element[]; removed: Element[] } | null {
-  const pLen = prev.length
-  const nLen = next.length
-  const added: Element[] = []
-  const removed: Element[] = []
-  let pi = 0
-  let ni = 0
-  let lastPd = -1
-  let lastNd = -1
-  let pd = denseAt(snap, prev, 0)
-  let nd = denseAt(snap, next, 0)
-  while (pi < pLen && ni < nLen) {
-    if (pd === undefined || nd === undefined || pd <= lastPd || nd <= lastNd) {
-      return null
-    }
-    const pe = prev[pi]!
-    const ne = next[ni]!
-    if (pe === ne) {
-      lastPd = pd
-      lastNd = nd
-      pd = denseAt(snap, prev, ++pi)
-      nd = denseAt(snap, next, ++ni)
-      continue
-    }
-    if (pd === nd) {
-      return null
-    }
-    if (pd < nd) {
-      removed[removed.length] = pe
-      lastPd = pd
-      pd = denseAt(snap, prev, ++pi)
-    } else {
-      added[added.length] = ne
-      lastNd = nd
-      nd = denseAt(snap, next, ++ni)
-    }
-  }
-  if (
-    !drainOrderedTail(snap, prev, pi, pd, lastPd, removed) ||
-    !drainOrderedTail(snap, next, ni, nd, lastNd, added)
-  ) {
-    return null
-  }
-  return { added, removed }
-}
-
-function diffElements(
-  prev: Element[],
-  next: Element[],
-  snap: SoaSnapshot | null,
-): { added: Element[]; removed: Element[] } {
-  if (prev.length === 0) {
-    return { added: next.slice(), removed: [] }
-  }
-  if (next.length === 0) {
-    return { added: [], removed: prev.slice() }
-  }
-  if (snap !== null) {
-    const ordered = diffElementsOrdered(prev, next, snap)
-    if (ordered !== null) {
-      return ordered
-    }
-  }
-  return diffElementsWithSet(prev, next)
-}
-
 function classOnlySummaryMatches(
   summary: SoaMutationSummary,
   deps: WatchDeps,
@@ -421,12 +305,27 @@ export function watchSelector(
       }
     }
     evaluations++
-    const next = Array.from(engine.select(selector, scope))
+    const nextRo = selectReadonlyQuery(engine, selector, scope)
     const snap = cell?.current.kind === 'ready' ? cell.current.snapshot : null
-    const { added, removed } = diffElements(current, next, snap)
-    current = next
+    const { added, removed } = diffWatchElements(current, nextRo, snap)
     if (added.length > 0 || removed.length > 0) {
-      callback({ added, removed, matches: next.slice() })
+      const nextCopy = nextRo.slice()
+      current = nextCopy
+      callback({ added, removed, matches: nextCopy.slice() })
+    }
+  }
+
+  let hookFlusher: (() => void) | null = null
+  const flushHookDriven = (): void => {
+    if (!active || !cell || !doc || cell.observerConnected) {
+      return
+    }
+    const ver = getDomHookVersion()
+    if (cell.lastHookVersion !== ver) {
+      const prev = cell.lastHookVersion
+      cell.lastHookVersion = ver
+      drainHookRing(doc, cell, prev, ver)
+      evaluate(null, null)
     }
   }
 
@@ -441,15 +340,26 @@ export function watchSelector(
     } else {
       cell.watchers[cell.watchers.length] = entry
     }
-    if (doc) {
-      ensureObserverConnected(doc, cell)
-    }
-    const stale = cell.current.observer.takeRecords()
-    if (stale.length > 0) {
-      cell.onExternalFlush?.(stale)
+    if (cell.domHooksActive && !cell.observerConnected && doc) {
+      const ver = getDomHookVersion()
+      if (cell.lastHookVersion !== ver) {
+        const prev = cell.lastHookVersion
+        cell.lastHookVersion = ver
+        drainHookRing(doc, cell, prev, ver)
+      }
+      hookFlusher = flushHookDriven
+      registerHookWatchFlusher(hookFlusher)
+    } else {
+      if (doc) {
+        ensureObserverConnected(doc, cell)
+      }
+      const stale = cell.current.observer.takeRecords()
+      if (stale.length > 0) {
+        cell.onExternalFlush?.(stale)
+      }
     }
   }
-  current = Array.from(engine.select(selector, scope))
+  current = selectReadonlyQuery(engine, selector, scope).slice()
   active = true
 
   return {
@@ -458,6 +368,10 @@ export function watchSelector(
         return
       }
       active = false
+      if (hookFlusher !== null) {
+        unregisterHookWatchFlusher(hookFlusher)
+        hookFlusher = null
+      }
       const list = cell?.watchers
       if (list) {
         const idx = list.indexOf(entry)
@@ -471,6 +385,10 @@ export function watchSelector(
     },
     flush() {
       if (!active || !cell) {
+        return
+      }
+      if (!cell.observerConnected && doc) {
+        flushHookDriven()
         return
       }
       const pending = cell.current.observer.takeRecords()

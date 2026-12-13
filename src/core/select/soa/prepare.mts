@@ -96,7 +96,7 @@ function stripSatisfiedExactAttr(
   }
   for (let i = 0, len = preds.length; i < len; i++) {
     const p = preds[i]!
-    if (p.op === '=' && !p.htmlCI) {
+    if (p.op === '=' && !p.htmlCI && !p.forceCI) {
       const exact = p.attrIdx.byExact?.get(p.value)
       if (exact === bucket) {
         lastStep.strippedAttrPred = p
@@ -158,7 +158,7 @@ function collectBitsetPos(
       const p = preds[i]!
       if (p.op === '') {
         pos[pos.length] = getAttrPresenceBitset(snap, p.attrIdx)
-      } else if (p.op === '=' && !p.htmlCI) {
+      } else if (p.op === '=' && !p.htmlCI && !p.forceCI) {
         const bs = getAttrExactBitset(engine, snap, p.name, p.value)
         if (!bs) {
           return 'empty'
@@ -188,6 +188,20 @@ function collectBitsetNeg(
   return neg.length > 0 ? neg : null
 }
 
+function isBitsetEligibleStep(step: ResolvedStep): boolean {
+  return (
+    step.idId === 0 &&
+    step.negTagIds === null &&
+    step.extraPosTables === null &&
+    step.extraNegTables === null &&
+    step.negAttrPreds === null &&
+    step.pos === null &&
+    step.hasChild === null &&
+    step.formMask === 0 &&
+    !step.isRoot
+  )
+}
+
 function tryBuildBitsetMode(
   engine: EngineState,
   snap: SoaSnapshot,
@@ -196,12 +210,7 @@ function tryBuildBitsetMode(
   if (
     snap.hasOutOfOrder ||
     snap.nodes.length < 64 ||
-    step.idId !== 0 ||
-    step.extraPosTables !== null ||
-    step.extraNegTables !== null ||
-    step.pos !== null ||
-    step.hasChild !== null ||
-    step.formMask !== 0
+    !isBitsetEligibleStep(step)
   ) {
     return null
   }
@@ -293,12 +302,15 @@ function isUnionBitsetStep(step: ResolvedStep): boolean {
     step.idId === 0 &&
     step.negMask === 0 &&
     step.negMaskHi === 0 &&
+    step.negTagIds === null &&
     step.extraPosTables === null &&
     step.extraNegTables === null &&
     step.pos === null &&
     step.hasChild === null &&
     step.negAttrIdxs === null &&
-    step.formMask === 0
+    step.negAttrPreds === null &&
+    step.formMask === 0 &&
+    !step.isRoot
   )
 }
 
@@ -408,11 +420,20 @@ export function buildPreparedSoa(
     depClassHi: deps.depClassHi,
     depClassOverflow: deps.depClassOverflow,
     depUnknownClass: deps.depUnknownClass,
+    depUnknownTag: deps.depUnknownTag,
     depAllClasses: deps.depAllClasses,
+    ancDepClassLo: deps.ancDepClassLo,
+    ancDepClassHi: deps.ancDepClassHi,
+    ancDepClassOverflow: deps.ancDepClassOverflow,
+    ancDepUnknownClass: deps.ancDepUnknownClass,
+    ancDepAllClasses: deps.ancDepAllClasses,
+    ancDepAttrs: deps.ancDepAttrs,
     depId: deps.depId,
     depForm: deps.depForm,
-    depPos: deps.depPos,
+    depPosStart: deps.depPosStart,
+    depPosEnd: deps.depPosEnd,
     depHasChild: deps.depHasChild,
+    depHasSib: deps.depHasSib,
     depSibComb: deps.depSibComb,
     depAttrs: deps.depAttrs,
     subjTagId: deps.subjTagId,
@@ -425,5 +446,8 @@ export function buildPreparedSoa(
     combScope,
     dirtyLo: 0,
     dirtyHi: 0,
+    dirtyTailCut: -1,
+    bucketDirty: false,
+    spansNeedRefresh: false,
   }
 }

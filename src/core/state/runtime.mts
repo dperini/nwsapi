@@ -130,6 +130,13 @@ export interface RuntimeState {
   soaFastSel2: string | null
   soaFastCtx2: EngineContext | null
   soaFastNodes2: Element[] | null
+  soaFastCountVer: number
+  soaFastCountSel1: string | null
+  soaFastCountCtx1: EngineContext | null
+  soaFastCountVal1: number
+  soaFastCountSel2: string | null
+  soaFastCountCtx2: EngineContext | null
+  soaFastCountVal2: number
   collectionSnapshot: (
     nodes: ArrayLike<Element>,
     context: EngineContext,

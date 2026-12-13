@@ -64,7 +64,15 @@ export function copyIntoBuffer(
   out: Element[],
 ): Element[] {
   const len = src.length
-  for (let i = 0; i < len; i++) {
+  let i = 0
+  const limit = len - 3
+  for (; i < limit; i += 4) {
+    out[i] = src[i]!
+    out[i + 1] = src[i + 1]!
+    out[i + 2] = src[i + 2]!
+    out[i + 3] = src[i + 3]!
+  }
+  for (; i < len; i++) {
     out[i] = src[i]!
   }
   if (out.length !== len) {
@@ -420,4 +428,27 @@ export function fastHookHitNodes(
     return engine.soaFastNodes2
   }
   return null
+}
+
+export function fastHookHitCount(
+  engine: EngineState,
+  selector: string,
+  scope: EngineContext,
+): number {
+  if (engine.soaFastCountVer !== getDomHookVersion()) {
+    return -1
+  }
+  if (
+    engine.soaFastCountSel1 === selector &&
+    engine.soaFastCountCtx1 === scope
+  ) {
+    return engine.soaFastCountVal1
+  }
+  if (
+    engine.soaFastCountSel2 === selector &&
+    engine.soaFastCountCtx2 === scope
+  ) {
+    return engine.soaFastCountVal2
+  }
+  return -1
 }

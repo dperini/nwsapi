@@ -44,6 +44,7 @@ interface DistillSkeletonCache {
   textValid: boolean
   totalElements: number
   handles: SkeletonHandle[]
+  readonlyResult: DistillResult | null
 }
 
 // Reusable stamp-guarded hidden memo: 0=unknown, 1=visible, 2=hidden
@@ -122,14 +123,30 @@ function readLabelSparse(
   snap: SoaSnapshot,
   el: Element,
   i: number,
+  kind: number,
+  tag: string,
 ): string | null {
-  return (
-    readAttrMaybeCached(snap, el, i, 'aria-label') ||
-    readAttrMaybeCached(snap, el, i, 'placeholder') ||
-    readAttrMaybeCached(snap, el, i, 'title') ||
-    readAttrMaybeCached(snap, el, i, 'alt') ||
-    null
-  )
+  const ariaLabel = readAttrMaybeCached(snap, el, i, 'aria-label')
+  if (ariaLabel) {
+    return ariaLabel
+  }
+  if (kind === 3 || tag === 'textarea') {
+    const placeholder = readAttrMaybeCached(snap, el, i, 'placeholder')
+    if (placeholder) {
+      return placeholder
+    }
+  }
+  const title = readAttrMaybeCached(snap, el, i, 'title')
+  if (title) {
+    return title
+  }
+  if (tag === 'img' || tag === 'area' || kind === 3) {
+    const alt = readAttrMaybeCached(snap, el, i, 'alt')
+    if (alt) {
+      return alt
+    }
+  }
+  return null
 }
 
 function checkInteractiveSparse(
@@ -202,13 +219,16 @@ function materializeCachedDistill(
   nodes: Element[],
   maxTextLength: number,
   domHooksActive: boolean,
+  readonlyView: boolean,
 ): DistillResult {
   const handles = cached.handles
   const hLen = handles.length
   const reuseText =
     cached.textValid && domHooksActive && cached.maxTextLength === maxTextLength
-  // oxlint-disable-next-line unicorn/no-new-array -- pre-sized dense result array
-  const elements = new Array<DistilledElement>(hLen)
+  if (readonlyView && reuseText && cached.readonlyResult !== null) {
+    return cached.readonlyResult
+  }
+  const elements: DistilledElement[] = []
   for (let i = 0; i < hLen; i++) {
     const h = handles[i]!
     elements[i] = {
@@ -225,11 +245,15 @@ function materializeCachedDistill(
       type: h.type,
     }
   }
-  return {
+  const res: DistillResult = {
     totalElements: cached.totalElements,
     distilledCount: hLen,
     elements,
   }
+  if (readonlyView && reuseText) {
+    cached.readonlyResult = res
+  }
+  return res
 }
 
 function collectDistillCandidates(
@@ -281,11 +305,18 @@ function tryBuildSkeletonHandle(
   const el = snap.nodes[i]!
   const tid = snap.tagId[i]!
   const kind = tagKind[tid]!
+  const tag = tagNames[tid]!
   const roleAttr =
     roleIdx.presence[i] === 1 ? readAttrMaybeCached(snap, el, i, 'role') : null
   const role = roleAttr ? asciiLower(roleAttr) : null
-  const href = readAttrMaybeCached(snap, el, i, 'href')
-  const type = readAttrMaybeCached(snap, el, i, 'type')
+  const href =
+    kind === 2 || tag === 'area' || tag === 'link'
+      ? readAttrMaybeCached(snap, el, i, 'href')
+      : null
+  const type =
+    kind === 3 || tag === 'button'
+      ? readAttrMaybeCached(snap, el, i, 'type')
+      : null
   const interactive = checkInteractiveSparse(
     snap,
     el,
@@ -320,15 +351,31 @@ function tryBuildSkeletonHandle(
   return {
     denseIdx: i,
     selector,
-    tag: tagNames[tid]!,
+    tag,
     role,
-    label: readLabelSparse(snap, el, i),
+    label: readLabelSparse(snap, el, i, kind, tag),
     text: readBoundedText(el, ctx.maxTextLength),
     interactive,
     disabled,
     href,
     type,
   }
+}
+
+function isCachedDistillValid(
+  cached: DistillSkeletonCache | null,
+  gen: number,
+  scopeDense: number,
+  interactiveOnly: boolean,
+  maxElements: number,
+): cached is DistillSkeletonCache {
+  return (
+    cached !== null &&
+    cached.gen === gen &&
+    cached.scopeDense === scopeDense &&
+    cached.interactiveOnly === interactiveOnly &&
+    cached.maxElements === maxElements
+  )
 }
 
 export function distillFromSnap(
@@ -340,21 +387,25 @@ export function distillFromSnap(
   maxElements: number,
   maxTextLength: number,
   domHooksActive: boolean,
+  readonlyView = false,
 ): DistillResult {
   const { nodes, subtreeEnd, parentIdx } = snap
   const cached = snap._distillCache as DistillSkeletonCache | null
   if (
-    cached !== null &&
-    cached.gen === snap.generation &&
-    cached.scopeDense === scopeDense &&
-    cached.interactiveOnly === interactiveOnly &&
-    cached.maxElements === maxElements
+    isCachedDistillValid(
+      cached,
+      snap.generation,
+      scopeDense,
+      interactiveOnly,
+      maxElements,
+    )
   ) {
     return materializeCachedDistill(
       cached,
       nodes,
       maxTextLength,
       domHooksActive,
+      readonlyView,
     )
   }
 
@@ -425,6 +476,11 @@ export function distillFromSnap(
   }
 
   const totalElements = end - start
+  const result: DistillResult = {
+    totalElements,
+    distilledCount: elements.length,
+    elements,
+  }
   snap._distillCache = {
     gen: snap.generation,
     scopeDense,
@@ -434,11 +490,8 @@ export function distillFromSnap(
     textValid: domHooksActive,
     totalElements,
     handles,
+    readonlyResult: readonlyView && domHooksActive ? result : null,
   } satisfies DistillSkeletonCache
 
-  return {
-    totalElements,
-    distilledCount: elements.length,
-    elements,
-  }
+  return result
 }

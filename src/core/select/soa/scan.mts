@@ -185,8 +185,7 @@ export function scanExactBucket(
   if (capOne || len <= 1) {
     return len > 0 ? [nodes[bucket[lo]!]!] : []
   }
-  // oxlint-disable-next-line unicorn/no-new-array -- pre-sized dense result array
-  const out = new Array<Element>(len)
+  const out: Element[] = []
   if (lo === 0) {
     for (let i = 0; i < len; i++) {
       out[i] = nodes[bucket[i]!]!

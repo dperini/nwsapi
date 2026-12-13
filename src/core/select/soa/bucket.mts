@@ -72,7 +72,7 @@ function pickAttrBuckets(
   for (let i = 0, len = preds.length; i < len; i++) {
     const p = preds[i]!
     const cand =
-      p.op === '=' && !p.htmlCI
+      p.op === '=' && !p.htmlCI && !p.forceCI
         ? getAttrExactBucket(engine, snap, p.name, p.value) || getEmptyBucket()
         : p.attrIdx.dense
     best = pickBetter(best, cand)
@@ -126,27 +126,31 @@ function countPositivePreds(s: ResolvedStep): number {
   return count
 }
 
+function hasNoNegOrSpecialPreds(s: ResolvedStep): boolean {
+  return (
+    s.negMask === 0 &&
+    s.negMaskHi === 0 &&
+    s.negTagIds === null &&
+    s.extraNegTables === null &&
+    s.pos === null &&
+    s.negAttrIdxs === null &&
+    s.negAttrPreds === null &&
+    s.hasChild === null &&
+    s.formMask === 0 &&
+    !s.isRoot
+  )
+}
+
 /**
  * Returns `true` when `s`'s chosen bucket already equals its exact matches.
  */
 export function isExactBucketStep(s: ResolvedStep): boolean {
-  if (
-    s.negMask !== 0 ||
-    s.negMaskHi !== 0 ||
-    s.extraNegTables !== null ||
-    s.pos !== null ||
-    s.negAttrIdxs !== null ||
-    s.hasChild !== null ||
-    s.formMask !== 0
-  ) {
-    return false
-  }
-  if (countPositivePreds(s) !== 1) {
+  if (!hasNoNegOrSpecialPreds(s) || countPositivePreds(s) !== 1) {
     return false
   }
   if (s.attrPreds !== null) {
     const p = s.attrPreds[0]!
-    return p.op === '' || (p.op === '=' && !p.htmlCI)
+    return p.op === '' || (p.op === '=' && !p.htmlCI && !p.forceCI)
   }
   return true
 }
@@ -158,12 +162,15 @@ export function isExactBucketStep(s: ResolvedStep): boolean {
 export function isSimpleStep(s: ResolvedStep): boolean {
   return (
     s.idId === 0 &&
+    s.negTagIds === null &&
     s.extraPosTables === null &&
     s.extraNegTables === null &&
     s.attrPreds === null &&
     s.negAttrIdxs === null &&
+    s.negAttrPreds === null &&
     s.hasChild === null &&
-    s.pos === null
+    s.pos === null &&
+    !s.isRoot
   )
 }
 
@@ -173,10 +180,13 @@ export function isSimpleStep(s: ResolvedStep): boolean {
 export function isFastChainStep(s: ResolvedStep): boolean {
   return (
     s.idId === 0 &&
+    s.negTagIds === null &&
     s.attrPreds === null &&
     s.negAttrIdxs === null &&
+    s.negAttrPreds === null &&
     s.hasChild === null &&
     s.extraNegTables === null &&
+    !s.isRoot &&
     (s.extraPosTables === null || s.extraPosTables.length <= 1)
   )
 }
@@ -188,11 +198,14 @@ export function isFastChainStep(s: ResolvedStep): boolean {
 export function isAttrOnlyStep(s: ResolvedStep): boolean {
   return (
     s.idId === 0 &&
+    s.negTagIds === null &&
     s.extraPosTables === null &&
     s.extraNegTables === null &&
     s.negAttrIdxs === null &&
+    s.negAttrPreds === null &&
     s.hasChild === null &&
     s.pos === null &&
+    !s.isRoot &&
     s.attrPreds !== null &&
     s.attrPreds.length === 1 &&
     s.attrPreds[0]!.op === ''

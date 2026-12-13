@@ -172,7 +172,8 @@ function buildBucketsFromDense(
   for (let id = 1; id <= maxId; id++) {
     const c = counts[id]!
     if (c > 0) {
-      buckets[id] = new Int32Array(c)
+      const cap = c + Math.max(8, c >>> 2)
+      buckets[id] = new Int32Array(new ArrayBuffer(cap * 4), 0, c)
     }
   }
   counts.fill(0)
@@ -222,7 +223,11 @@ function buildClassBucketDense(
       count++
     }
   }
-  const bucket = new Int32Array(count)
+  const cap = count > 0 ? count + Math.max(8, count >>> 2) : 0
+  const bucket =
+    cap > 0
+      ? new Int32Array(new ArrayBuffer(cap * 4), 0, count)
+      : new Int32Array(0)
   if (count > 0) {
     for (let i = 0, pos = 0; i < len; i++) {
       if ((col[i]! & mask) !== 0) {

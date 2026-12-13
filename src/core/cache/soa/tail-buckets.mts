@@ -12,6 +12,10 @@ import {
 import { MAX_CLASS_BITS, OVERFLOW_CLASS_FLAG } from './buckets.mts'
 import { clearPlanCaches } from './evict/evict.mts'
 import { evictBitsetPlans, evictPlansForTailSplice } from './evict/splice.mts'
+import {
+  clearFormFlagsIfLegendRemoved,
+  patchFormFlagsOnInsertRange,
+} from './form.mts'
 import type { SoaSnapshot } from './types.mts'
 
 function lowerBoundInt32(arr: Int32Array, target: number): number {
@@ -322,8 +326,7 @@ export function patchTailBucketsInsert(
   }
   snap.overflowMembership = null
   patchAttrIndexTailInsert(snap, startIdx, k)
-  snap.formFlags = null
-  snap.formEditableReady = false
+  patchFormFlagsOnInsertRange(snap, startIdx, end)
   evictPlansForTailSplice(
     snap,
     startIdx,
@@ -376,8 +379,7 @@ export function patchTailBucketsRemove(
   }
   snap.overflowMembership = null
   patchAttrIndexTailRemove(snap, removeStart, removeEnd)
-  snap.formFlags = null
-  snap.formEditableReady = false
+  clearFormFlagsIfLegendRemoved(snap, removeStart, removeEnd)
   evictPlansForTailSplice(snap, removeStart, removeEnd, false, false, false)
 }
 

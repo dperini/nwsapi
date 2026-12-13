@@ -9,6 +9,7 @@ import {
 } from '../cache/soa/buckets.mts'
 import { getOrBuildSoaSnapshot } from '../cache/soa/snapshot.mts'
 import type { SoaSnapshot } from '../cache/soa/snapshot.mts'
+import { selectReadonlyQuery } from '../select/batch.mts'
 import { analyzeSelectorBranch } from '../set/compile.mts'
 import { computeSpecificity, splitTopLevelCommas } from '../set/specificity.mts'
 import type { Specificity } from '../set/specificity.mts'
@@ -315,14 +316,14 @@ export function explainSelector(
       ? (scope as Document)
       : scope.ownerDocument || engine.doc
   const snap = doc ? getOrBuildSoaSnapshot(engine, doc) : undefined
-  const totalElements = snap ? snap.nodes.length : 0
+  const totalElements = snap ? snap.liveCount : 0
 
-  let matched: Element[] = []
+  let matchCount = 0
   const t0 = nowMs()
   const prevVerbosity = engine.Config.VERBOSITY
   try {
     engine.Config.VERBOSITY = true
-    matched = Array.from(engine.select(selector, scope))
+    matchCount = selectReadonlyQuery(engine, selector, scope).length
   } catch (err) {
     engine.Config.VERBOSITY = prevVerbosity
     const durationMs = Math.round((nowMs() - t0) * 1000) / 1000
@@ -340,7 +341,7 @@ export function explainSelector(
     branches,
     primary,
     totalElements,
-    matched.length,
+    matchCount,
   )
 
   const { warnings, hints } = collectWarningsAndHints(
@@ -351,7 +352,7 @@ export function explainSelector(
     bucketCount,
   )
   const repairs =
-    matched.length === 0 ? repairSelector(engine, selector, scope) : []
+    matchCount === 0 ? repairSelector(engine, selector, scope) : []
 
   return {
     selector,
@@ -362,7 +363,7 @@ export function explainSelector(
     strategy,
     combinators: primary.combinators,
     totalElements,
-    matchCount: matched.length,
+    matchCount,
     durationMs,
     stages,
     warnings,

@@ -28,22 +28,7 @@ const EMPTY_NODES: Element[] = []
 
 export function copyNodes(nodes: readonly Element[]): Element[] {
   const len = nodes.length
-  if (len === 0) {
-    return []
-  }
-  if (len === 1) {
-    return [nodes[0]!]
-  }
-  if (len === 2) {
-    return [nodes[0]!, nodes[1]!]
-  }
-  if (len === 3) {
-    return [nodes[0]!, nodes[1]!, nodes[2]!]
-  }
-  if (len === 4) {
-    return [nodes[0]!, nodes[1]!, nodes[2]!, nodes[3]!]
-  }
-  return nodes.slice()
+  return len === 0 ? [] : len === 1 ? [nodes[0]!] : nodes.slice()
 }
 
 function runBucketRangeMode(
@@ -90,8 +75,12 @@ function runHasChildMode(
   firstOnly: boolean,
 ): Element[] | Element | null {
   const step = arm.steps[0]!
-  const rel = step.hasChild?.[0]
-  if (rel && step.hasChild!.length === 1) {
+  const branches = step.hasChild?.[0]
+  const rel =
+    branches && step.hasChild!.length === 1 && branches.length === 1
+      ? branches[0]
+      : undefined
+  if (rel) {
     const witnessStep = rel.steps[rel.steps.length - 1]!
     const witnessBucket = pickSmallestBucket(
       exec.engine,

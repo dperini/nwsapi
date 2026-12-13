@@ -25,8 +25,44 @@ export interface SoaExecCtx {
   formFlags: Uint8Array | null
 }
 
+function countTypeSiblings(
+  snap: SoaSnapshot,
+  idx: number,
+  forward: boolean,
+): number {
+  const { tagId, nodes } = snap
+  const links = forward ? snap.nextSiblingIdx : snap.prevSiblingIdx
+  const tid = tagId[idx]!
+  const ns = nodes[idx]!.namespaceURI
+  let count = 1
+  for (let s = links[idx]!; s >= 0; s = links[s]!) {
+    if (tagId[s] === tid && nodes[s]!.namespaceURI === ns) {
+      count++
+    }
+  }
+  return count
+}
+
+function hasTypeSibling(
+  snap: SoaSnapshot,
+  idx: number,
+  forward: boolean,
+): boolean {
+  const { tagId, nodes } = snap
+  const links = forward ? snap.nextSiblingIdx : snap.prevSiblingIdx
+  const tid = tagId[idx]!
+  const ns = nodes[idx]!.namespaceURI
+  for (let s = links[idx]!; s >= 0; s = links[s]!) {
+    if (tagId[s] === tid && nodes[s]!.namespaceURI === ns) {
+      return true
+    }
+  }
+  return false
+}
+
 /**
- * Evaluates a `:nth-child` / `:nth-last-child` / `:only-child` positional spec.
+ * Evaluates a `:nth-child` / `:nth-last-child` / `:only-child` /
+ * `:nth-of-type` / `:nth-last-of-type` / `:only-of-type` positional spec.
  */
 export function matchesPos(
   snap: SoaSnapshot,
@@ -38,13 +74,18 @@ export function matchesPos(
     const p = snap.parentIdx[idx]!
     return (p >= 0 ? snap.childCount[p]! : 1) === 1
   }
+  if (mode === 5) {
+    return !hasTypeSibling(snap, idx, false) && !hasTypeSibling(snap, idx, true)
+  }
   let n: number
-  if (mode) {
+  if (mode === 0) {
+    n = snap.childIndex[idx]!
+  } else if (mode === 1) {
     const p = snap.parentIdx[idx]!
     const sibCount = p >= 0 ? snap.childCount[p]! : 1
     n = sibCount - snap.childIndex[idx]! + 1
   } else {
-    n = snap.childIndex[idx]!
+    n = countTypeSiblings(snap, idx, mode === 4)
   }
   if (a === 0) {
     return n === b
@@ -75,21 +116,36 @@ function matchesAttrPreds(
   snap: SoaSnapshot,
   idx: number,
   preds: ResolvedAttrPred[],
+  negate = false,
 ): boolean {
   for (let i = 0, len = preds.length; i < len; i++) {
     const p = preds[i]!
-    if (
-      !matchesResolvedAttrPredicate(
-        snap,
-        idx,
-        p.attrIdx,
-        p.valuesByDense,
-        p.op,
-        p.value,
-        p.valueLower,
-        p.htmlCI,
-      )
-    ) {
+    const ok = matchesResolvedAttrPredicate(
+      snap,
+      idx,
+      p.attrIdx,
+      p.valuesByDense,
+      p.op,
+      p.value,
+      p.valueLower,
+      p.htmlCI,
+      p.forceCI,
+    )
+    if (negate ? ok : !ok) {
+      return false
+    }
+  }
+  return true
+}
+
+function matchesNegTagIds(
+  snap: SoaSnapshot,
+  idx: number,
+  negTagIds: number[],
+): boolean {
+  const tid = snap.tagId[idx]!
+  for (let i = 0, len = negTagIds.length; i < len; i++) {
+    if (negTagIds[i] === tid) {
       return false
     }
   }
@@ -138,12 +194,34 @@ function matchesFastFields(
   return s.formMask === 0 || (formFlags![idx]! & s.formMask) === s.formMask
 }
 
+function matchesSlowAttrs(
+  snap: SoaSnapshot,
+  idx: number,
+  s: ResolvedStep,
+): boolean {
+  if (s.attrPreds !== null && !matchesAttrPreds(snap, idx, s.attrPreds)) {
+    return false
+  }
+  if (s.negAttrIdxs !== null && !matchesNegAttrs(idx, s.negAttrIdxs)) {
+    return false
+  }
+  return (
+    s.negAttrPreds === null || matchesAttrPreds(snap, idx, s.negAttrPreds, true)
+  )
+}
+
 function matchesSlowFields(
   ctx: SoaExecCtx,
   idx: number,
   s: ResolvedStep,
 ): boolean {
   const { snap } = ctx
+  if (s.isRoot && idx !== 0) {
+    return false
+  }
+  if (s.negTagIds !== null && !matchesNegTagIds(snap, idx, s.negTagIds)) {
+    return false
+  }
   if (s.pos !== null && !matchesPos(snap, idx, s.pos)) {
     return false
   }
@@ -159,10 +237,7 @@ function matchesSlowFields(
   ) {
     return false
   }
-  if (s.attrPreds !== null && !matchesAttrPreds(snap, idx, s.attrPreds)) {
-    return false
-  }
-  return s.negAttrIdxs === null || matchesNegAttrs(idx, s.negAttrIdxs)
+  return matchesSlowAttrs(snap, idx, s)
 }
 
 /**

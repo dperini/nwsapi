@@ -54,7 +54,12 @@ function resolveAttrPreds(
   const out: ResolvedAttrPred[] = []
   for (let i = 0, len = preds.length; i < len; i++) {
     const p = preds[i]!
-    const htmlCI = p.op !== '' && Boolean(htmlTable?.[p.name])
+    const forceCI = p.op !== '' && p.caseFlag === 'i'
+    const htmlCI =
+      p.op !== '' &&
+      p.caseFlag !== 's' &&
+      !forceCI &&
+      Boolean(htmlTable?.[p.name])
     const attrIdx = getAttrIndex(engine, snap, p.name)
     const valuesByDense =
       p.op !== '' ? getAttrValues(engine, snap, p.name, attrIdx) : null
@@ -62,8 +67,9 @@ function resolveAttrPreds(
       name: p.name,
       op: p.op,
       value: p.value,
-      valueLower: htmlCI ? asciiLower(p.value) : p.value,
+      valueLower: forceCI || htmlCI ? asciiLower(p.value) : p.value,
       htmlCI,
+      forceCI,
       attrIdx,
       valuesByDense,
     }
@@ -86,6 +92,67 @@ function resolveNegAttrIdxs(
   return out
 }
 
+function resolveNegTagIds(
+  negTags: string[] | null,
+  tagIds: Map<string, number>,
+  posTagId: number,
+): number[] | null | 'impossible' {
+  if (!negTags) {
+    return null
+  }
+  let out: number[] | null = null
+  for (let i = 0, len = negTags.length; i < len; i++) {
+    const tid = tagIds.get(negTags[i]!)
+    if (tid !== undefined) {
+      if (posTagId !== 0 && tid === posTagId) {
+        return 'impossible'
+      }
+      ;(out || (out = []))[out.length] = tid
+    }
+  }
+  return out
+}
+
+function resolveHasClauses(
+  engine: EngineState,
+  clauses: ParsedStep['hasChild'],
+  snap: SoaSnapshot,
+): ResolvedHasRel[][] | null | undefined {
+  if (clauses === null) {
+    return null
+  }
+  const hasChild: ResolvedHasRel[][] = []
+  for (let i = 0, len = clauses.length; i < len; i++) {
+    const branches = clauses[i]!
+    const resolvedBranches: ResolvedHasRel[] = []
+    for (let b = 0, bLen = branches.length; b < bLen; b++) {
+      const rel = branches[b]!
+      const relSteps: ResolvedStep[] = []
+      let ok = true
+      for (let j = 0, sLen = rel.steps.length; j < sLen; j++) {
+        const rStep = resolveStep(engine, rel.steps[j]!, snap)
+        if (!rStep) {
+          ok = false
+          break
+        }
+        relSteps[j] = rStep
+      }
+      if (ok) {
+        resolvedBranches[resolvedBranches.length] = {
+          leadComb: rel.leadComb,
+          steps: relSteps,
+          combs: rel.combs,
+        }
+      }
+    }
+    if (resolvedBranches.length === 0) {
+      return undefined
+    }
+    hasChild[i] = resolvedBranches
+  }
+  return hasChild
+}
+
 function resolveStep(
   engine: EngineState,
   s: ParsedStep,
@@ -100,6 +167,10 @@ function resolveStep(
   if (tagId === undefined || idId === undefined || pos === null) {
     return null
   }
+  const negTagIds = resolveNegTagIds(s.negTags, snap.tagIds, tagId)
+  if (negTagIds === 'impossible') {
+    return null
+  }
   const neg = resolveClasses(s.negClasses, snap.classIds, false)!
   const extraPosTables = resolveOverflowTables(snap, pos.extra, true)
   if (
@@ -109,27 +180,11 @@ function resolveStep(
   ) {
     return null
   }
-  const extraNegTables = resolveOverflowTables(snap, neg.extra, false) ?? null
-  let hasChild: ResolvedHasRel[] | null = null
-  if (s.hasChild !== null) {
-    hasChild = []
-    for (let i = 0, len = s.hasChild.length; i < len; i++) {
-      const rel = s.hasChild[i]!
-      const relSteps: ResolvedStep[] = []
-      for (let j = 0, sLen = rel.steps.length; j < sLen; j++) {
-        const rStep = resolveStep(engine, rel.steps[j]!, snap)
-        if (!rStep) {
-          return null
-        }
-        relSteps[j] = rStep
-      }
-      hasChild[i] = {
-        leadComb: rel.leadComb,
-        steps: relSteps,
-        combs: rel.combs,
-      }
-    }
+  const hasChild = resolveHasClauses(engine, s.hasChild, snap)
+  if (hasChild === undefined) {
+    return null
   }
+  const extraNegTables = resolveOverflowTables(snap, neg.extra, false) ?? null
   return {
     tagId,
     idId,
@@ -137,6 +192,7 @@ function resolveStep(
     negMask: neg.mask,
     posMaskHi: pos.maskHi,
     negMaskHi: neg.maskHi,
+    negTagIds,
     extraPosClasses: pos.extra,
     extraPosTables,
     extraNegTables,
@@ -144,8 +200,10 @@ function resolveStep(
     attrPreds: resolveAttrPreds(engine, snap, s.attrPreds),
     negAttrNames: s.negAttrNames,
     negAttrIdxs: resolveNegAttrIdxs(engine, snap, s.negAttrNames),
+    negAttrPreds: resolveAttrPreds(engine, snap, s.negAttrPreds),
     hasChild,
     formMask: s.formMask,
+    isRoot: s.isRoot,
   }
 }
 

@@ -5,6 +5,7 @@ import {
   internId,
   lastInternClassHi,
   MAX_CLASS_BITS,
+  MAX_CLASS_BITS_TOTAL,
   mergeOverflowInserts,
   OVERFLOW_CLASS_FLAG,
   readClassString,
@@ -112,6 +113,96 @@ function hasAttrClassPlan(snap: SoaSnapshot): boolean {
   return snap.attrIndex !== null && snap.attrIndex.has('class')
 }
 
+function bumpClassGens(
+  snap: SoaSnapshot,
+  diffLo: number,
+  diffHi: number,
+  overflowChanged: boolean,
+): void {
+  if (diffLo !== 0 || diffHi !== 0) {
+    let cg = snap.classGens
+    if (cg === null) {
+      cg = new Uint32Array(MAX_CLASS_BITS_TOTAL)
+      snap.classGens = cg
+    }
+    for (let lo = diffLo; lo !== 0;) {
+      const lsb = lo & -lo
+      const bit = 31 - Math.clz32(lsb)
+      cg[bit] = cg[bit]! + 1
+      lo ^= lsb
+    }
+    for (let hi = diffHi; hi !== 0;) {
+      const lsb = hi & -hi
+      const bit = MAX_CLASS_BITS + (31 - Math.clz32(lsb))
+      cg[bit] = cg[bit]! + 1
+      hi ^= lsb
+    }
+  }
+  if (overflowChanged) {
+    snap.classOverflowGen++
+  }
+}
+
+function finalizeClassDiff(
+  snap: SoaSnapshot,
+  d: number,
+  diffLo: number,
+  diffHi: number,
+  overflowChanged: boolean,
+  newClassInterned: boolean,
+): void {
+  lastPatchClassDiffLo = diffLo
+  lastPatchClassDiffHi = diffHi
+  lastPatchClassOverflowChanged = overflowChanged
+  if (diffLo !== 0 || diffHi !== 0 || overflowChanged) {
+    bumpClassGens(snap, diffLo, diffHi, overflowChanged)
+    evictPlansForClassDiff(
+      snap,
+      diffLo,
+      diffHi,
+      overflowChanged,
+      newClassInterned,
+      d,
+    )
+    recomputeSubtreeBlooms(snap, d)
+  } else if (hasAttrClassPlan(snap)) {
+    evictPlansForClassDiff(snap, 0, 0, false, false, d)
+  }
+}
+
+function patchOverflowClassNodes(
+  snap: SoaSnapshot,
+  state: ClassInternState,
+  d: number,
+  hadOverflow: boolean,
+): boolean {
+  if (!hadOverflow && !state.hasOverflow) {
+    return false
+  }
+  const overflow =
+    snap.overflowClassNodes ||
+    (snap.overflowClassNodes = new snap.MapCtor<number, Int32Array>())
+  const overflowLists = state.overflowLists
+  let overflowChanged = false
+  if (hadOverflow) {
+    overflow.forEach((bucket, id) => {
+      if (!overflowLists || !overflowLists.has(id)) {
+        if (removeOverflowNodeAt(snap, overflow, id, bucket, d)) {
+          overflowChanged = true
+        }
+      }
+    })
+  }
+  if (overflowLists && overflowLists.size > 0) {
+    mergeOverflowInserts(snap, overflowLists)
+    return true
+  }
+  if (overflowChanged) {
+    snap.overflowMembership = null
+  }
+  return overflowChanged
+}
+
 /**
  * Patches an element's 60-bit class bitmask AND any overflow class buckets
  * (`>= 60`) in place without invalidating unrelated cached plans or rebuilding
@@ -142,7 +233,6 @@ export function patchClassWithOverflow(
   const diffLo = oldLo ^ newLo
   const diffHi = (oldHi ^ newHi) & ~OVERFLOW_CLASS_FLAG
   const newClassInterned = snap.classIds.size !== prevClassSize
-  let overflowChanged = false
 
   snap.classBits[d] = newLo
   snap.classBitsHi[d] = newHi
@@ -155,45 +245,8 @@ export function patchClassWithOverflow(
     patchClassWordBuckets(snap, d, diffHi, newHi, MAX_CLASS_BITS)
   }
 
-  if (hadOverflow || state.hasOverflow) {
-    const overflow =
-      snap.overflowClassNodes ||
-      (snap.overflowClassNodes = new snap.MapCtor<number, Int32Array>())
-    const overflowLists = state.overflowLists
-    if (hadOverflow) {
-      overflow.forEach((bucket, id) => {
-        if (!overflowLists || !overflowLists.has(id)) {
-          if (removeOverflowNodeAt(snap, overflow, id, bucket, d)) {
-            overflowChanged = true
-          }
-        }
-      })
-    }
-    if (overflowLists && overflowLists.size > 0) {
-      mergeOverflowInserts(snap, overflowLists)
-      overflowChanged = true
-    } else if (overflowChanged) {
-      snap.overflowMembership = null
-    }
-  }
-
-  lastPatchClassDiffLo = diffLo
-  lastPatchClassDiffHi = diffHi
-  lastPatchClassOverflowChanged = overflowChanged
-
-  if (diffLo !== 0 || diffHi !== 0 || overflowChanged) {
-    evictPlansForClassDiff(
-      snap,
-      diffLo,
-      diffHi,
-      overflowChanged,
-      newClassInterned,
-      d,
-    )
-    recomputeSubtreeBlooms(snap, d)
-  } else if (hasAttrClassPlan(snap)) {
-    evictPlansForClassDiff(snap, 0, 0, false, false, d)
-  }
+  const overflowChanged = patchOverflowClassNodes(snap, state, d, hadOverflow)
+  finalizeClassDiff(snap, d, diffLo, diffHi, overflowChanged, newClassInterned)
   snap.classGen++
   snap.generation++
   snap.incrementalPatches++

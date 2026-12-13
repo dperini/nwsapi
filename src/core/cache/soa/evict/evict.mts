@@ -1,9 +1,10 @@
 import type { SoaSnapshot } from '../types.mts'
 
 export interface EvictablePlan {
-  mode?: { kind: string }
+  mode?: { kind: string; spansDirty?: boolean }
   matchedNodes?: Element[] | null
   matchedDense?: Int32Array | null
+  firstNode?: Element | null | undefined
   elemCache?: Map<number, Element[]> | null
   lastElemCtx?: Element | null
   lastElemNodes?: Element[] | null
@@ -14,11 +15,20 @@ export interface EvictablePlan {
   depClassHi?: number
   depClassOverflow?: boolean
   depUnknownClass?: boolean
+  depUnknownTag?: boolean
   depAllClasses?: boolean
+  ancDepClassLo?: number
+  ancDepClassHi?: number
+  ancDepClassOverflow?: boolean
+  ancDepUnknownClass?: boolean
+  ancDepAllClasses?: boolean
+  ancDepAttrs?: string[] | null
   depId?: boolean
   depForm?: boolean
-  depPos?: boolean
+  depPosStart?: boolean
+  depPosEnd?: boolean
   depHasChild?: boolean
+  depHasSib?: boolean
   depSibComb?: boolean
   depAttrs?: string[] | null
   subjTagId?: number
@@ -31,10 +41,29 @@ export interface EvictablePlan {
   combScope?: 0 | 1 | 2
   dirtyLo?: number
   dirtyHi?: number
+  dirtyTailCut?: number
+  bucketDirty?: boolean
+  spansNeedRefresh?: boolean
 }
 
 const MAX_DELTA_RANGE = 64
 const MIN_DELTA_SNAP_NODES = 32
+
+export function decrementBitsetCountIfMatch(
+  snap: SoaSnapshot,
+  val: unknown,
+): void {
+  if (!val || typeof val !== 'object') {
+    return
+  }
+  const kind = (val as EvictablePlan).mode?.kind
+  if (
+    (kind === 'bitset' || kind === 'bitsetUnion') &&
+    snap.bitsetPlanCount > 0
+  ) {
+    snap.bitsetPlanCount--
+  }
+}
 
 function markEulerSingleDirty(p: EvictablePlan, lo: number): boolean {
   const prevLo = p.dirtyLo ?? 0
@@ -71,20 +100,28 @@ function markPlanDirtyOrEvict(
   snap: SoaSnapshot,
   p: EvictablePlan,
   mutatedDense: number,
+  ancAffected: boolean,
 ): boolean {
-  const scope = p.combScope
+  const baseScope = p.combScope
   if (
     snap.liveCount < MIN_DELTA_SNAP_NODES ||
-    scope === undefined ||
-    scope === 2
+    baseScope === undefined ||
+    baseScope === 2
   ) {
     return true
   }
+  const scope = baseScope === 1 && !ancAffected ? 0 : baseScope
   if (!snap.isDenseOrdered) {
     return scope !== 0 || markEulerSingleDirty(p, mutatedDense)
   }
   const hi = scope === 0 ? mutatedDense + 1 : snap.subtreeEnd[mutatedDense]!
-  return mergeDenseDirtyRange(snap, p, mutatedDense, hi)
+  if (mergeDenseDirtyRange(snap, p, mutatedDense, hi)) {
+    return true
+  }
+  if (ancAffected && p.mode?.kind === 'spanned') {
+    p.spansNeedRefresh = true
+  }
+  return false
 }
 
 export function planByteCost(plan: unknown): number {
@@ -133,6 +170,41 @@ export function clearInlineSlotIfMatch(
   }
 }
 
+function ancDependsOnClass(
+  p: EvictablePlan,
+  diffLo: number,
+  diffHi: number,
+  overflowChanged: boolean,
+  newClassInterned: boolean,
+): boolean {
+  if (p.ancDepAllClasses) {
+    return true
+  }
+  if (((p.ancDepClassLo ?? 0) & diffLo) !== 0) {
+    return true
+  }
+  if (((p.ancDepClassHi ?? 0) & diffHi) !== 0) {
+    return true
+  }
+  if (overflowChanged && p.ancDepClassOverflow) {
+    return true
+  }
+  return Boolean(newClassInterned && p.ancDepUnknownClass)
+}
+
+function ancDependsOnAttr(p: EvictablePlan, attrLower: string): boolean {
+  const attrs = p.ancDepAttrs
+  if (!attrs) {
+    return false
+  }
+  for (let i = 0, len = attrs.length; i < len; i++) {
+    if (attrs[i] === attrLower) {
+      return true
+    }
+  }
+  return false
+}
+
 function evictClassPlansMap(
   snap: SoaSnapshot,
   plans: Map<string, unknown> | null,
@@ -146,10 +218,7 @@ function evictClassPlansMap(
   if (!plans || plans.size === 0) {
     return
   }
-  const iter = plans.entries()
-  for (let step = iter.next(); !step.done; step = iter.next()) {
-    const key = step.value[0]
-    const val = step.value[1]
+  plans.forEach((val, key) => {
     if (
       !planDependsOnClass(
         val,
@@ -159,24 +228,36 @@ function evictClassPlansMap(
         newClassInterned,
       )
     ) {
-      continue
+      return
     }
     if (
       !isElem &&
       mutatedDense >= 0 &&
       val &&
       typeof val === 'object' &&
-      !markPlanDirtyOrEvict(snap, val as EvictablePlan, mutatedDense)
+      !markPlanDirtyOrEvict(
+        snap,
+        val as EvictablePlan,
+        mutatedDense,
+        ancDependsOnClass(
+          val as EvictablePlan,
+          diffLo,
+          diffHi,
+          overflowChanged,
+          newClassInterned,
+        ),
+      )
     ) {
-      continue
+      return
     }
     snap.matchedDenseBytes = Math.max(
       0,
       snap.matchedDenseBytes - planByteCost(val),
     )
+    decrementBitsetCountIfMatch(snap, val)
     plans.delete(key)
     clearInlineSlotIfMatch(snap, key, isElem)
-  }
+  })
 }
 
 function evictAttrPlansMap(
@@ -190,29 +271,32 @@ function evictAttrPlansMap(
   if (!plans || plans.size === 0) {
     return
   }
-  const iter = plans.entries()
-  for (let step = iter.next(); !step.done; step = iter.next()) {
-    const key = step.value[0]
-    const val = step.value[1]
+  plans.forEach((val, key) => {
     if (!planDependsOnAttr(val, key, attrLower, affectsForm)) {
-      continue
+      return
     }
     if (
       !isElem &&
       mutatedDense >= 0 &&
       val &&
       typeof val === 'object' &&
-      !markPlanDirtyOrEvict(snap, val as EvictablePlan, mutatedDense)
+      !markPlanDirtyOrEvict(
+        snap,
+        val as EvictablePlan,
+        mutatedDense,
+        ancDependsOnAttr(val as EvictablePlan, attrLower),
+      )
     ) {
-      continue
+      return
     }
     snap.matchedDenseBytes = Math.max(
       0,
       snap.matchedDenseBytes - planByteCost(val),
     )
+    decrementBitsetCountIfMatch(snap, val)
     plans.delete(key)
     clearInlineSlotIfMatch(snap, key, isElem)
-  }
+  })
 }
 
 function planDependsOnClass(
@@ -278,6 +362,7 @@ function planDependsOnAttr(
 export function clearPlanCaches(snap: SoaSnapshot): void {
   snap.resolvedPlans = null
   snap.elemPlans = null
+  snap.bitsetPlanCount = 0
   snap.lastPlanSel = null
   snap.lastPlanVal = null
   snap.prevPlanSel = null

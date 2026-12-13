@@ -42,12 +42,14 @@ function armKeyBucket(
   return null
 }
 
+let lastPrefilterPruned = 0
+
 function prefilterRuleWithBloom(
   snap: SoaSnapshot,
   arms: CompiledRuleArm[],
   start: number,
   end: number,
-): { possible: boolean; pruned: number } {
+): boolean {
   let pruned = 0
   let anyPossible = false
   for (let i = 0, len = arms.length; i < len; i++) {
@@ -91,7 +93,8 @@ function prefilterRuleWithBloom(
       break
     }
   }
-  return { possible: anyPossible, pruned }
+  lastPrefilterPruned = pruned
+  return anyPossible
 }
 
 /**
@@ -147,14 +150,14 @@ export function evalSnapRulesFast(
   const ruleCount = buckets.selectors.length
   const isDoc = scope === engine.doc || scope.nodeType === 9
   for (let r = 0; r < ruleCount; r++) {
-    const pre = prefilterRuleWithBloom(
+    const possible = prefilterRuleWithBloom(
       range.snap,
       armsByRule[r]!,
       range.start,
       range.end,
     )
-    bloomPruned += pre.pruned
-    if (!pre.possible) {
+    bloomPruned += lastPrefilterPruned
+    if (!possible) {
       continue
     }
     const sel = buckets.selectors[r]!

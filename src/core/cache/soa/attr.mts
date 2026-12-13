@@ -18,6 +18,19 @@ export interface AttrIndex {
   byExactBitset: Map<string, Uint32Array> | null
 }
 
+function allocInt32WithHeadroom(arr: number[]): Int32Array {
+  const len = arr.length
+  if (len === 0) {
+    return new Int32Array(0)
+  }
+  const cap = len + Math.max(8, len >>> 2)
+  const view = new Int32Array(new ArrayBuffer(cap * 4), 0, len)
+  for (let i = 0; i < len; i++) {
+    view[i] = arr[i]!
+  }
+  return view
+}
+
 const XHTML_NS = 'http://www.w3.org/1999/xhtml'
 
 function isCssSpace(c: number): boolean {
@@ -201,7 +214,7 @@ export function getAttrIndex(
     }
   }
   const created: AttrIndex = {
-    dense: new Int32Array(denseArr),
+    dense: allocInt32WithHeadroom(denseArr),
     presence,
     presenceBitset: null,
     valuesByDense: null,
@@ -330,7 +343,7 @@ export function getAttrExactBucket(
     }
     byExact = new snap.MapCtor<string, Int32Array>()
     lists.forEach((arr, key) => {
-      byExact!.set(key, new Int32Array(arr))
+      byExact!.set(key, allocInt32WithHeadroom(arr))
     })
     idx.byExact = byExact
   }
@@ -408,6 +421,7 @@ export function matchesResolvedAttrPredicate(
   expected: string,
   expectedLower: string,
   htmlCI: boolean,
+  forceCI = false,
 ): boolean {
   if (op === '') {
     return attrIdx.presence[idx] === 1
@@ -416,7 +430,7 @@ export function matchesResolvedAttrPredicate(
   if (actual === null || actual === undefined) {
     return false
   }
-  if (htmlCI && snap.nodes[idx]!.namespaceURI === XHTML_NS) {
+  if (forceCI || (htmlCI && snap.nodes[idx]!.namespaceURI === XHTML_NS)) {
     return matchesAttrOp(asciiLower(actual), op, expectedLower)
   }
   return matchesAttrOp(actual, op, expected)
