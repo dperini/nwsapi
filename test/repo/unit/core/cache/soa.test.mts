@@ -124,7 +124,7 @@ test('posting lists, DFS sibling/child links, and attribute bucket invalidation'
   s1.className = 'alpha'
   assert.equal(getSoaSnapshot(engine, doc), snap)
   assert.ok(snap.classBuckets[alphaBit] !== undefined)
-  assert.equal(snap.classBuckets[betaBit], undefined)
+  assert.deepEqual(Array.from(snap.classBuckets[betaBit] ?? []), [dE1])
   assert.deepEqual(Array.from(getClassBucket(snap, betaBit) ?? []), [dE1])
   assert.deepEqual(ids(selectSoa(engine, '.beta', doc)), ['e1'])
 
@@ -172,9 +172,15 @@ test('lazy per-attribute index operators, empty-value edge cases, and invalidati
 
   const snap = getSoaSnapshot(engine, doc)!
   assert.ok(snap.attrIndex?.has('data-k'))
-  doc.getElementById('s1')!.setAttribute('data-k', 'alpha')
+  const s1El = doc.getElementById('s1')!
+  s1El.setAttribute('data-k', 'alpha')
   assert.equal(getSoaSnapshot(engine, doc), snap)
-  assert.equal(snap.attrIndex?.has('data-k'), false)
+  // In-place single-node AttrIndex patching keeps the index warm without rebuilding all N nodes.
+  assert.equal(snap.attrIndex?.has('data-k'), true)
+  assert.equal(
+    snap.attrIndex?.get('data-k')?.presence[getNodeDense(snap, s1El)!],
+    1,
+  )
   eqIds(engine, '[data-k="alpha"]', doc, ['i2', 's1'])
   nwIds(nw, '[data-k="alpha"]', doc, ['i2', 's1'])
 })
@@ -305,10 +311,18 @@ test('Pass C: PreparedSoa cache, overflow tables, attr existence, and 3/4-step f
     assert.equal(firstSoa(engine, sel, doc)?.id ?? null, expected[0] ?? null)
   }
 
-  assert.equal(selectSoa(engine, 'div:has(span)', doc), undefined)
-  assert.equal(snap.lastPlanSel, 'div:has(span)')
+  assert.deepEqual(
+    selectSoa(engine, 'div:has(span)', doc),
+    Array.from(doc.querySelectorAll('div:has(span)')),
+  )
+  assert.deepEqual(
+    selectSoa(engine, 'div:has(span, p)', doc),
+    Array.from(doc.querySelectorAll('div:has(span, p)')),
+  )
+  assert.equal(selectSoa(engine, 'div:has(> div:has(> span))', doc), undefined)
+  assert.equal(snap.lastPlanSel, 'div:has(> div:has(> span))')
   assert.equal(snap.lastPlanVal, null)
-  assert.equal(selectSoa(engine, 'div:has(span)', doc), undefined)
+  assert.equal(selectSoa(engine, 'div:has(> div:has(> span))', doc), undefined)
 
   eqIds(engine, '.example pre code', doc.getElementById('m')!, ['code1'])
   eqIds(engine, '.example pre code', doc.getElementById('card')!, [])
@@ -371,10 +385,12 @@ test('Pass D: matchedDense caching returns fresh arrays and invalidates on attri
   // Element-rooted 1-step slice uses matchedDense accurately.
   eqIds(engine, '[data-foo="on"]', doc.getElementById('root')!, ['b1'])
 
-  // Non-class/non-id attribute mutation (data-foo) selectively invalidates attribute plans.
+  // Non-class/non-id attribute mutation (data-foo) selectively invalidates attribute plans
+  // while preserving unrelated cached tag plans across class/attribute edits.
   doc.getElementById('s1')!.setAttribute('data-foo', 'on')
   assert.equal(getSoaSnapshot(engine, doc), snap)
-  assert.equal(snap.resolvedPlans?.size ?? 0, 0)
+  assert.equal(snap.resolvedPlans?.has('[data-foo="on"]') ?? false, false)
+  assert.equal(snap.resolvedPlans?.has('button') ?? false, true)
   assert.equal(snap.lastPlanSel, null)
   assert.equal(snap.lastPlanVal, null)
   eqIds(engine, '[data-foo="on"]', doc, ['b1', 's1'])

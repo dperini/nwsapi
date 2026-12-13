@@ -1,23 +1,46 @@
-import { asciiLower, resolveOverflowTables } from '../../cache/soa/snapshot.mts'
-import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
-import type { AttrOp } from '../../cache/soa/attr.mts'
-import * as formFlags from '../../cache/soa/form.mts'
-import type { EngineContext, EngineState } from '../../state/types.mts'
-import { expandSelectorArms } from './expand.mts'
+import type { AttrIndex, AttrOp } from '../../../cache/soa/attr.mts'
+import * as formFlags from '../../../cache/soa/form.mts'
+import { asciiLower, isSoaRoot } from '../../../cache/soa/snapshot.mts'
+import type { EngineContext, EngineState } from '../../../state/types.mts'
+import { computeArmAncestorBloom, expandSelectorArms } from '../expand.mts'
+import { applyHasChild, applyNotClause, isAlwaysEmptyAttr } from './clauses.mts'
 
-export type PosSpec = readonly [mode: 0 | 1 | 2, a: number, b: number]
+export { resolveActiveArms } from '../resolve.mts'
+
+export type PosSpec = readonly [
+  mode: 0 | 1 | 2 | 3 | 4 | 5,
+  a: number,
+  b: number,
+]
 
 export interface ParsedAttrPred {
   name: string
   op: AttrOp
   value: string
+  caseFlag?: 'i' | 's' | undefined
 }
 
 export interface ResolvedAttrPred {
   name: string
   op: AttrOp
   value: string
+  valueLower: string
   htmlCI: boolean
+  forceCI: boolean
+  attrIdx: AttrIndex
+  valuesByDense: Array<string | null> | null
+}
+
+export interface ParsedHasRel {
+  leadComb: 0 | 1 | 2 | 3
+  steps: ParsedStep[]
+  combs: number[]
+}
+
+export interface ResolvedHasRel {
+  leadComb: 0 | 1 | 2 | 3
+  steps: ResolvedStep[]
+  combs: number[]
 }
 
 export interface ParsedStep {
@@ -25,11 +48,14 @@ export interface ParsedStep {
   id: string | null
   posClasses: string[]
   negClasses: string[]
+  negTags: string[] | null
   pos: PosSpec | null
   attrPreds: ParsedAttrPred[] | null
   negAttrNames: string[] | null
-  hasChild: ParsedStep[] | null
+  negAttrPreds: ParsedAttrPred[] | null
+  hasChild: ParsedHasRel[][] | null
   formMask: number
+  isRoot: boolean
   impossible: boolean
 }
 
@@ -38,32 +64,44 @@ export interface ResolvedStep {
   idId: number
   posMask: number
   negMask: number
+  posMaskHi: number
+  negMaskHi: number
+  negTagIds: number[] | null
   extraPosClasses: number[] | null
   extraPosTables: Uint8Array[] | null
   extraNegTables: Uint8Array[] | null
   pos: PosSpec | null
   attrPreds: ResolvedAttrPred[] | null
+  strippedAttrPred?: ResolvedAttrPred | undefined
   negAttrNames: string[] | null
-  hasChild: ResolvedStep[] | null
+  negAttrIdxs: AttrIndex[] | null
+  negAttrPreds: ResolvedAttrPred[] | null
+  hasChild: ResolvedHasRel[][] | null
   formMask: number
+  isRoot: boolean
 }
 
 export interface Arm<Step> {
   steps: Step[]
   combs: number[]
+  ancestorBloomLo?: number | undefined
+  ancestorBloomHi?: number | undefined
+  chainKind?: number | undefined
 }
 
 export interface SoaPlan {
   arms: Array<Arm<ParsedStep>>
   usesClasses: boolean
   usesForm: boolean
+  usesEditable: boolean
   hasId: boolean
+  usesHas: boolean
 }
 
 const PLAN_CACHE_LIMIT = 256
 const MAX_ARMS = 8
 const MAX_STEPS = 32
-const MAX_CLASS_BITS = 30
+const EDITABLE_MASK = formFlags.FORM_READ_WRITE | formFlags.FORM_READ_ONLY
 let planCache: Map<string, SoaPlan | null> | null = null
 
 const FORM_FLAG_BY_NAME: Record<string, number> = {
@@ -76,12 +114,11 @@ const FORM_FLAG_BY_NAME: Record<string, number> = {
 }
 
 const RE_TRIM = /^[\t\n\f\r ]+|[\t\n\f\r ]+$/g
-const RE_CSS_SPACE = /[\t\n\f\r ]/
 const RE_NTH =
   /^(?:(even|odd)|([+-]?\d+)|([+-]?\d*)n(?:[\t\n\f\r ]*([+-])[\t\n\f\r ]*(\d+))?)$/i
 const RE_TAG_Y = /(\*)|([a-zA-Z][a-zA-Z0-9-]*)/y
 const RE_PRED_Y =
-  /#((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)|\.((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)|:not\([\t\n\f\r ]*\.((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)[\t\n\f\r ]*\)|:not\([\t\n\f\r ]*\[[\t\n\f\r ]*((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)[\t\n\f\r ]*\][\t\n\f\r ]*\)|:(first-child|last-child|only-child)(?![a-zA-Z0-9_-]|\()|:(nth-child|nth-last-child)\(([^)]*)\)|:(enabled|disabled|optional|required|read-write|read-only)(?![a-zA-Z0-9_-]|\()|\[[\t\n\f\r ]*((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)(?:[\t\n\f\r ]*([~|^$*]?=)[\t\n\f\r ]*(?:"([^"\\]*)"|'([^'\\]*)'|((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)))?[\t\n\f\r ]*\]|:has\([\t\n\f\r ]*>[\t\n\f\r ]*([^)]*)\)/iy
+  /#((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)|\.((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)|:not\(([^()]*)\)|:(first-child|last-child|only-child|first-of-type|last-of-type|only-of-type|root)(?![a-zA-Z0-9_-]|\()|:(nth-child|nth-last-child|nth-of-type|nth-last-of-type)\(([^)]*)\)|:(enabled|disabled|optional|required|read-write|read-only)(?![a-zA-Z0-9_-]|\()|\[[\t\n\f\r ]*((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)(?:[\t\n\f\r ]*([~|^$*]?=)[\t\n\f\r ]*(?:"([^"\\\n\r\f]*)"|'([^'\\\n\r\f]*)'|((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*))(?:[\t\n\f\r ]+([is]))?)?[\t\n\f\r ]*\]|:has\(([^()]*)\)/iy
 const RE_COMB_Y =
   /[\t\n\f\r ]*([>+~])[\t\n\f\r ]*|[\t\n\f\r ]+(?=[^\t\n\f\r >+~])/y
 
@@ -90,7 +127,7 @@ function toInt(raw: string): number | null {
   return Number.isSafeInteger(n) && Math.abs(n) <= 1_000_000_000 ? n || 0 : null
 }
 
-function parseAnPlusB(raw: string, mode: 0 | 1): PosSpec | null {
+function parseAnPlusB(raw: string, mode: 0 | 1 | 3 | 4): PosSpec | null {
   const m = RE_NTH.exec(raw.replace(RE_TRIM, ''))
   if (!m) {
     return null
@@ -109,56 +146,69 @@ function parseAnPlusB(raw: string, mode: 0 | 1): PosSpec | null {
 }
 
 function applyPosPred(m: RegExpExecArray, s: ParsedStep): boolean {
+  if (m[4]) {
+    const n = asciiLower(m[4])
+    if (n === 'root') {
+      s.isRoot = true
+      return true
+    }
+    if (s.pos !== null) {
+      return false
+    }
+    const mode: 0 | 1 | 2 | 3 | 4 | 5 =
+      n === 'first-child'
+        ? 0
+        : n === 'last-child'
+          ? 1
+          : n === 'only-child'
+            ? 2
+            : n === 'first-of-type'
+              ? 3
+              : n === 'last-of-type'
+                ? 4
+                : 5
+    s.pos = [mode, 0, 1]
+    return true
+  }
   if (s.pos !== null) {
     return false
   }
-  if (m[5]) {
-    const n = asciiLower(m[5])
-    s.pos = [n === 'last-child' ? 1 : n === 'only-child' ? 2 : 0, 0, 1]
-    return true
-  }
-  s.pos = parseAnPlusB(m[7]!, asciiLower(m[6]!) === 'nth-last-child' ? 1 : 0)
+  const kind = asciiLower(m[5]!)
+  const mode: 0 | 1 | 3 | 4 =
+    kind === 'nth-child'
+      ? 0
+      : kind === 'nth-last-child'
+        ? 1
+        : kind === 'nth-of-type'
+          ? 3
+          : 4
+  s.pos = parseAnPlusB(m[6]!, mode)
   return s.pos !== null
 }
 
-function isAlwaysEmptyAttr(op: AttrOp, value: string): boolean {
-  if (value === '') {
-    return op === '^=' || op === '$=' || op === '*=' || op === '~='
-  }
-  return op === '~=' && RE_CSS_SPACE.test(value)
-}
-
 function applyAttrPred(m: RegExpExecArray, s: ParsedStep): boolean {
-  const rawName = m[9]!
+  const rawName = m[8]!
   const name = asciiLower(rawName)
   if (rawName !== name) {
     return false
   }
-  const op = (m[10] || '') as AttrOp
+  const op = (m[9] || '') as AttrOp
   if (op === '') {
     ;(s.attrPreds || (s.attrPreds = [])).push({ name, op: '', value: '' })
     return true
   }
-  const value = m[11] ?? m[12] ?? m[13]!
+  const value = m[10] ?? m[11] ?? m[12]!
+  const rawFlag = m[13]
+  const caseFlag = rawFlag ? (asciiLower(rawFlag) as 'i' | 's') : undefined
   if (isAlwaysEmptyAttr(op, value)) {
     s.impossible = true
     return true
   }
-  if (name === 'class' && op === '~=') {
+  if (name === 'class' && op === '~=' && caseFlag === undefined) {
     s.posClasses[s.posClasses.length] = value
     return true
   }
-  ;(s.attrPreds || (s.attrPreds = [])).push({ name, op, value })
-  return true
-}
-
-function applyHasChild(rawInner: string, s: ParsedStep): boolean {
-  const inner = rawInner.replace(RE_TRIM, '')
-  const parsed = inner ? parseStep(inner, 0, false) : null
-  if (!parsed || parsed.nextIdx !== inner.length) {
-    return false
-  }
-  ;(s.hasChild || (s.hasChild = [])).push(parsed.step)
+  ;(s.attrPreds || (s.attrPreds = [])).push({ name, op, value, caseFlag })
   return true
 }
 
@@ -178,28 +228,18 @@ function applyPred(
     s.posClasses[s.posClasses.length] = m[2]
     return true
   }
-  if (m[3]) {
-    s.negClasses[s.negClasses.length] = m[3]
-    return true
+  if (m[3] !== undefined) {
+    return applyNotClause(m[3], s)
   }
-  if (m[4]) {
-    const raw = m[4]
-    const name = asciiLower(raw)
-    if (raw !== name) {
-      return false
-    }
-    ;(s.negAttrNames || (s.negAttrNames = [])).push(name)
+  if (m[7]) {
+    s.formMask |= FORM_FLAG_BY_NAME[asciiLower(m[7])]!
     return true
   }
   if (m[8]) {
-    s.formMask |= FORM_FLAG_BY_NAME[asciiLower(m[8])]!
-    return true
-  }
-  if (m[9]) {
     return applyAttrPred(m, s)
   }
   if (m[14] !== undefined) {
-    return allowHas && applyHasChild(m[14], s)
+    return allowHas && applyHasChild(m[14], s, parseStep)
   }
   return applyPosPred(m, s)
 }
@@ -218,11 +258,14 @@ function parseStep(
     id: null,
     posClasses: [],
     negClasses: [],
+    negTags: null,
     pos: null,
     attrPreds: null,
     negAttrNames: null,
+    negAttrPreds: null,
     hasChild: null,
     formMask: 0,
+    isRoot: false,
     impossible: false,
   }
   let hasPred = tag !== null
@@ -242,9 +285,17 @@ function parseStep(
 function markPlanFlags(plan: SoaPlan, step: ParsedStep): void {
   plan.usesClasses ||= step.posClasses.length > 0 || step.negClasses.length > 0
   plan.usesForm ||= step.formMask !== 0
+  plan.usesEditable ||= (step.formMask & EDITABLE_MASK) !== 0
   plan.hasId ||= step.id !== null
+  plan.usesHas ||= step.hasChild !== null
   for (let i = 0, len = step.hasChild?.length ?? 0; i < len; i++) {
-    markPlanFlags(plan, step.hasChild![i]!)
+    const branches = step.hasChild![i]!
+    for (let b = 0, bLen = branches.length; b < bLen; b++) {
+      const relSteps = branches[b]!.steps
+      for (let j = 0, sLen = relSteps.length; j < sLen; j++) {
+        markPlanFlags(plan, relSteps[j]!)
+      }
+    }
   }
 }
 
@@ -273,7 +324,9 @@ function parseArm(armText: string, plan: SoaPlan): Arm<ParsedStep> | null {
     const c = cm[1]
     combs[combs.length] = c === '>' ? 1 : c === '+' ? 2 : c === '~' ? 3 : 0
   }
-  return { steps, combs }
+  const [ancestorBloomLo, ancestorBloomHi] =
+    combs.length > 0 ? computeArmAncestorBloom(steps, combs) : [0, 0]
+  return { steps, combs, ancestorBloomLo, ancestorBloomHi }
 }
 
 function parseSoaPlan(selector: string): SoaPlan | null {
@@ -285,7 +338,9 @@ function parseSoaPlan(selector: string): SoaPlan | null {
     arms: [],
     usesClasses: false,
     usesForm: false,
+    usesEditable: false,
     hasId: false,
+    usesHas: false,
   }
   for (let i = 0, total = 0, len = rawArms.length; i < len; i++) {
     const arm = parseArm(rawArms[i]!, plan)
@@ -297,119 +352,18 @@ function parseSoaPlan(selector: string): SoaPlan | null {
   return plan
 }
 
-function resolveClasses(
-  classes: string[],
-  ids: Map<string, number>,
-  req: boolean,
-): { mask: number; extra: number[] | null } | null {
-  let mask = 0
-  let extra: number[] | null = null
-  for (let i = 0, len = classes.length; i < len; i++) {
-    const id = ids.get(classes[i]!)
-    if (id === undefined) {
-      if (req) {
-        return null
-      }
-    } else if (id < MAX_CLASS_BITS) {
-      mask |= 1 << id
-    } else {
-      ;(extra || (extra = []))[extra.length] = id
-    }
-  }
-  return { mask, extra }
-}
-
-function resolveAttrPreds(
-  engine: EngineState,
-  preds: ParsedAttrPred[] | null,
-): ResolvedAttrPred[] | null {
-  if (!preds) {
-    return null
-  }
-  const htmlTable = engine.HTML_TABLE
-  const out: ResolvedAttrPred[] = []
-  for (let i = 0, len = preds.length; i < len; i++) {
-    const p = preds[i]!
-    out[i] = {
-      name: p.name,
-      op: p.op,
-      value: p.value,
-      htmlCI: p.op !== '' && Boolean(htmlTable?.[p.name]),
-    }
-  }
-  return out
-}
-
-function resolveStep(
-  engine: EngineState,
-  s: ParsedStep,
-  snap: SoaSnapshot,
-): ResolvedStep | null {
-  if (s.impossible) {
-    return null
-  }
-  const tagId = s.tag === null ? 0 : snap.tagIds.get(s.tag)
-  const idId = s.id === null ? 0 : snap.idIds.get(s.id)
-  const pos = resolveClasses(s.posClasses, snap.classIds, true)
-  if (tagId === undefined || idId === undefined || pos === null) {
-    return null
-  }
-  const neg = resolveClasses(s.negClasses, snap.classIds, false)!
-  const extraPosTables = resolveOverflowTables(snap, pos.extra, true)
-  if ((pos.mask & neg.mask) !== 0 || extraPosTables === undefined) {
-    return null
-  }
-  const extraNegTables = resolveOverflowTables(snap, neg.extra, false) ?? null
-  let hasChild: ResolvedStep[] | null = null
-  if (s.hasChild !== null) {
-    hasChild = []
-    for (let i = 0, len = s.hasChild.length; i < len; i++) {
-      const childResolved = resolveStep(engine, s.hasChild[i]!, snap)
-      if (!childResolved) {
-        return null
-      }
-      hasChild[i] = childResolved
-    }
-  }
-  return {
-    tagId,
-    idId,
-    posMask: pos.mask,
-    negMask: neg.mask,
-    extraPosClasses: pos.extra,
-    extraPosTables,
-    extraNegTables,
-    pos: s.pos,
-    attrPreds: resolveAttrPreds(engine, s.attrPreds),
-    negAttrNames: s.negAttrNames,
-    hasChild,
-    formMask: s.formMask,
-  }
-}
-
-/**
- * Resolves a parsed SoA plan against `snap` interns, dropping unsatisfiable
- * arms.
- */
-export function resolveActiveArms(
-  engine: EngineState,
-  plan: SoaPlan,
-  snap: SoaSnapshot,
-) {
-  const active: Array<Arm<ResolvedStep>> = []
-  armLoop: for (let i = 0, len = plan.arms.length; i < len; i++) {
-    const arm = plan.arms[i]!
-    const steps: ResolvedStep[] = []
-    for (let j = 0, sLen = arm.steps.length; j < sLen; j++) {
-      const resolved = resolveStep(engine, arm.steps[j]!, snap)
-      if (!resolved) {
-        continue armLoop
-      }
-      steps[j] = resolved
-    }
-    active[active.length] = { steps, combs: arm.combs }
-  }
-  return active
+function stepHasNoExtras(s: ParsedStep): boolean {
+  return (
+    s.negTags === null &&
+    s.pos === null &&
+    s.attrPreds === null &&
+    s.negAttrNames === null &&
+    s.negAttrPreds === null &&
+    s.hasChild === null &&
+    s.formMask === 0 &&
+    !s.isRoot &&
+    !s.impossible
+  )
 }
 
 function isPureIdPlan(plan: SoaPlan): boolean {
@@ -423,13 +377,12 @@ function isPureIdPlan(plan: SoaPlan): boolean {
     s.tag === null &&
     s.posClasses.length === 0 &&
     s.negClasses.length === 0 &&
-    s.pos === null &&
-    s.attrPreds === null &&
-    s.negAttrNames === null &&
-    s.hasChild === null &&
-    s.formMask === 0 &&
-    !s.impossible
+    stepHasNoExtras(s)
   )
+}
+
+export function isKnownIneligiblePlan(sel: string): boolean {
+  return planCache !== null && planCache.get(sel) === null
 }
 
 function getCachedPlan(MapCtor: MapConstructor, sel: string): SoaPlan | null {
@@ -445,6 +398,24 @@ function getCachedPlan(MapCtor: MapConstructor, sel: string): SoaPlan | null {
   return plan
 }
 
+function planHasRightmostId(plan: SoaPlan): boolean {
+  const { arms } = plan
+  for (let i = 0, len = arms.length; i < len; i++) {
+    const steps = arms[i]!.steps
+    if (steps[steps.length - 1]!.id !== null) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * When `IDS_DUPES = false` on a document-rooted query, non-pure selectors
+ * whose rightmost subject has an `#id` (e.g. `a#a1`, `main #dup`, `#dup, span`)
+ * fall through to `getElementById` (matching the engine contract), while
+ * ancestor-ID-anchored chains (`#app .card`, `#nav > ul > li`) remain on SoA
+ * for O(1) subtree-span execution.
+ */
 function isRejectedIdPlan(
   engine: EngineState,
   docRooted: boolean,
@@ -453,9 +424,9 @@ function isRejectedIdPlan(
   return (
     !engine.Config.IDS_DUPES &&
     docRooted &&
-    plan.arms.length === 1 &&
     plan.hasId &&
-    !isPureIdPlan(plan)
+    !isPureIdPlan(plan) &&
+    planHasRightmostId(plan)
   )
 }
 
@@ -470,7 +441,7 @@ export function getEligiblePlan(
   isDoc?: boolean,
 ) {
   const { MapCtor } = engine.primordials
-  const docRooted = isDoc ?? (ctx === engine.doc || ctx.nodeType === 9)
+  const docRooted = isDoc ?? (ctx === engine.doc || isSoaRoot(ctx))
   if (
     !MapCtor ||
     engine.Config.LEGACY ||
@@ -482,5 +453,12 @@ export function getEligiblePlan(
     return undefined
   }
   const plan = getCachedPlan(MapCtor, sel)
-  return !plan || isRejectedIdPlan(engine, docRooted, plan) ? undefined : plan
+  if (
+    !plan ||
+    isRejectedIdPlan(engine, docRooted, plan) ||
+    (plan.usesHas && engine.Config.ROUTE_PLANNER && engine.customBulkHasPlanner)
+  ) {
+    return undefined
+  }
+  return plan
 }

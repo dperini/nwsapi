@@ -1,4 +1,5 @@
 import type { EngineConfiguration } from '../initialize/configuration.mts'
+import type { SoaRoot } from '../cache/soa/types.mts'
 import type { CacheBudget } from '../cache/weighted.mts'
 import type {
   LegacyHooks,
@@ -120,8 +121,23 @@ export interface RuntimeState {
   ) => Element[] | NodeListOf<Element>
   collectionRoots: WeakMap<Node, CollectionSnapshotRoots> | null | undefined
   collectionStates: WeakMap<object, CollectionSnapshotState> | null | undefined
-  soaLastDoc: Document | null | undefined
+  soaLastDoc: SoaRoot | null | undefined
   soaLastState: unknown
+  soaFastVer: number
+  configGen: number
+  soaFastSel1: string | null
+  soaFastCtx1: EngineContext | null
+  soaFastNodes1: Element[] | null
+  soaFastSel2: string | null
+  soaFastCtx2: EngineContext | null
+  soaFastNodes2: Element[] | null
+  soaFastCountVer: number
+  soaFastCountSel1: string | null
+  soaFastCountCtx1: EngineContext | null
+  soaFastCountVal1: number
+  soaFastCountSel2: string | null
+  soaFastCountCtx2: EngineContext | null
+  soaFastCountVal2: number
   collectionSnapshot: (
     nodes: ArrayLike<Element>,
     context: EngineContext,

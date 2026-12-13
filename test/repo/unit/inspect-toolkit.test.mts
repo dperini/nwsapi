@@ -100,3 +100,58 @@ test('distill() and createWebMcpTools() return compact interactive summaries', t
   }>
   assert.equal(repairRes[0]!.selector, '#main-header')
 })
+
+test('distill() prunes descendants inside hidden subtrees and scopes tightly', t => {
+  const { window } = new JSDOM(`
+    <main id="app">
+      <div hidden>
+        <button id="secret-btn">Secret</button>
+        <a href="/secret">Hidden Descendant</a>
+      </div>
+      <section id="visible-sec">
+        <button id="shown-btn">Shown</button>
+      </section>
+    </main>
+  `)
+  t.onTestFinished(() => window.close())
+  const nw = factory(window)
+  const doc = window.document
+
+  const full = nw.distill(doc, { interactiveOnly: true })
+  assert.deepEqual(
+    full.elements.map(e => e.text),
+    ['Shown'],
+  )
+  const scoped = nw.distill(doc.getElementById('visible-sec')!, {
+    interactiveOnly: true,
+  })
+  assert.equal(scoped.totalElements, 2)
+  assert.deepEqual(
+    scoped.elements.map(e => e.text),
+    ['Shown'],
+  )
+})
+
+test('distill() falls back cleanly for detached elements and DocumentFragment scopes', t => {
+  const { window } = new JSDOM(
+    `<!doctype html><button id="in-doc">Doc</button>`,
+  )
+  t.onTestFinished(() => window.close())
+  const nw = factory(window)
+  const doc = window.document
+
+  const detached = doc.createElement('div')
+  detached.innerHTML = '<button id="det">Detached</button>'
+  const detRes = nw.distill(detached, { interactiveOnly: true })
+  assert.equal(detRes.distilledCount, 1)
+  assert.equal(detRes.elements[0]!.selector, '#det')
+
+  const frag = doc.createDocumentFragment()
+  const btn = doc.createElement('button')
+  btn.id = 'in-frag'
+  btn.textContent = 'Frag'
+  frag.appendChild(btn)
+  const fragRes = nw.distill(frag, { interactiveOnly: true })
+  assert.equal(fragRes.distilledCount, 1)
+  assert.equal(fragRes.elements[0]!.selector, '#in-frag')
+})

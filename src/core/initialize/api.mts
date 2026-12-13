@@ -3,13 +3,14 @@ import type { RoutePlannerHost } from '../select/has/policy.mts'
 import type { BulkHasPlanner, EngineContext } from '../state/types.mts'
 import { watchSelector } from '../cache/soa/watch.mts'
 import type { WatchChange } from '../cache/soa/watch.mts'
+import { copyNodes } from '../select/soa/exec.mts'
 import { compileSelectorSet } from '../set/index.mts'
 import { explainSelector } from '../inspect/explain.mts'
 import { repairSelector } from '../inspect/repair.mts'
 import { minimalSelector } from '../inspect/minimal.mts'
 import type { MinimalSelectorOptions } from '../inspect/minimal.mts'
-import { distillDom } from '../inspect/distill.mts'
-import type { DistillOptions } from '../inspect/distill.mts'
+import { distillDom } from '../inspect/distill/distill.mts'
+import type { DistillOptions } from '../inspect/distill/distill.mts'
 import { createWebMcpTools } from '../inspect/webmcp.mts'
 import { hasChild } from '../match/child.mts'
 import {
@@ -35,6 +36,18 @@ import {
 } from '../select/chain/chain.mts'
 import { optimize } from '../compile/optimize.mts'
 import { select } from '../select/all.mts'
+import {
+  copyIntoBuffer,
+  countQuery,
+  fastHookHitCount,
+  fastHookHitNodes,
+  forEachQuery,
+  runBatchQuery,
+  selectIntoQuery,
+  selectReadonlyQuery,
+} from '../select/batch.mts'
+import type { BatchQuery } from '../select/batch.mts'
+import { createPreparedQuery } from '../select/prepare-handle.mts'
 import { first, firstCompiled, selectChildren } from '../first/select.mts'
 import { firstClass } from '../first/class.mts'
 import { firstMatch, has, hasCandidates } from '../match/relative.mts'
@@ -67,7 +80,18 @@ export function initializeApi(engine: EngineState) {
   engine.firstMatch = firstMatch.bind(null, engine) as EngineState['firstMatch']
   engine.firstRoots = null
   engine.firstClass = firstClass.bind(null, engine) as EngineState['firstClass']
-  engine.first = first.bind(null, engine) as EngineState['first']
+  engine.first = function (selectors, context, callback) {
+    if (callback === undefined) {
+      const hit = fastHookHitNodes(engine, selectors, context || engine.doc)
+      if (hit !== null) {
+        return hit.length > 0 ? hit[0]! : null
+      }
+    }
+    if (selectors === undefined && arguments.length === 0) {
+      engine.emit(engine.qsNotArgs, TypeError)
+    }
+    return first(engine, selectors, context, callback)
+  } as EngineState['first']
   engine.firstCompiled = firstCompiled.bind(
     null,
     engine,
@@ -104,7 +128,18 @@ export function initializeApi(engine: EngineState) {
   ) as EngineState['parseSiblingChain']
   engine.descentDeclined = engine.createCache()
   engine.siblingDeclined = engine.createCache()
-  engine.select = select.bind(null, engine) as EngineState['select']
+  engine.select = function (selectors, context, callback) {
+    if (callback === undefined && !engine.Config.NODE_LIST) {
+      const hit = fastHookHitNodes(engine, selectors, context || engine.doc)
+      if (hit !== null) {
+        return copyNodes(hit)
+      }
+    }
+    if (selectors === undefined && arguments.length === 0) {
+      engine.emit(engine.qsNotArgs, TypeError)
+    }
+    return select(engine, selectors, context, callback)
+  } as EngineState['select']
   engine.optimize = optimize.bind(null, engine) as EngineState['optimize']
   engine.collect = collect.bind(null, engine) as EngineState['collect']
   engine.hoverWanted = false
@@ -254,6 +289,7 @@ export function initializeApi(engine: EngineState) {
     useRoutePlanner: function (host: RoutePlannerHost | null) {
       engine.bulkHasPlanner =
         host === null ? undefined : routePlannerPolicy(host)
+      engine.customBulkHasPlanner = false
       engine.configure({ ROUTE_PLANNER: host !== null }, true)
     },
 
@@ -262,6 +298,7 @@ export function initializeApi(engine: EngineState) {
         throw new TypeError('Expected a bulk :has() planner function or null')
       }
       engine.bulkHasPlanner = planner || undefined
+      engine.customBulkHasPlanner = Boolean(planner)
       engine.configure({}, true)
     },
 
@@ -403,6 +440,58 @@ export function initializeApi(engine: EngineState) {
 
     createWebMcpTools: function (context?: EngineContext | null) {
       return createWebMcpTools(engine, context)
+    },
+
+    batch: function <T>(
+      contextOrFn: EngineContext | ((q: BatchQuery) => T) | null | undefined,
+      fn?: (q: BatchQuery) => T,
+    ): T {
+      return runBatchQuery(engine, contextOrFn, fn)
+    },
+
+    count: function (selector: string, context?: EngineContext | null) {
+      const scope = context || engine.doc
+      const fastCount = fastHookHitCount(engine, selector, scope)
+      if (fastCount >= 0) {
+        return fastCount
+      }
+      const hit = fastHookHitNodes(engine, selector, scope)
+      return hit !== null ? hit.length : countQuery(engine, selector, scope)
+    },
+
+    forEach: function (
+      selector: string,
+      callback: (element: Element, index: number) => void,
+      context?: EngineContext | null,
+    ) {
+      forEachQuery(engine, selector, callback, context)
+    },
+
+    selectReadonly: function (
+      selector: string,
+      context?: EngineContext | null,
+    ) {
+      const scope = context || engine.doc
+      return (
+        fastHookHitNodes(engine, selector, scope) ??
+        selectReadonlyQuery(engine, selector, scope)
+      )
+    },
+
+    selectInto: function (
+      selector: string,
+      out: Element[],
+      context?: EngineContext | null,
+    ) {
+      const scope = context || engine.doc
+      const hit = fastHookHitNodes(engine, selector, scope)
+      return hit !== null
+        ? copyIntoBuffer(hit, out)
+        : selectIntoQuery(engine, selector, out, scope)
+    },
+
+    prepare: function (selector: string, context?: EngineContext | null) {
+      return createPreparedQuery(engine, selector, context)
     },
   }
 }

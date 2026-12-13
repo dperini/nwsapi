@@ -32,6 +32,7 @@ export interface ChildPlan {
 
 export interface QueryState {
   bulkHasPlanner?: BulkHasPlanner | undefined
+  customBulkHasPlanner?: boolean | undefined
   codeFactories: CodeFactoryCache | null | undefined
   nthElement: (element: Element | null, dir: number) => number
   nthFiltered: (

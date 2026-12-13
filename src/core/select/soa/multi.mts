@@ -1,6 +1,6 @@
 import { matchesArm, pickSmallestBucket } from './match.mts'
 import type { SoaExecCtx } from './match.mts'
-import type { Arm, ResolvedStep } from './plan.mts'
+import type { Arm, ResolvedStep } from './plan/plan.mts'
 import { lowerBound, scanBucketRange } from './scan.mts'
 
 interface MultiArmCursors {
@@ -49,8 +49,28 @@ function collectMultiArmCursors(
     : { buckets, pos, ends, cArms, k: buckets.length }
 }
 
-function findMinCursorIdx(cur: MultiArmCursors, sentinel: number): number {
+function findMinCursorIdx(
+  cur: MultiArmCursors,
+  sentinel: number,
+  enterKey: Float64Array | null,
+): number {
   const { buckets, pos, ends, k } = cur
+  if (enterKey !== null) {
+    let minD = sentinel
+    let minKey = Infinity
+    for (let c = 0; c < k; c++) {
+      const p = pos[c]!
+      if (p < ends[c]!) {
+        const v = buckets[c]![p]!
+        const vk = enterKey[v]!
+        if (vk < minKey) {
+          minKey = vk
+          minD = v
+        }
+      }
+    }
+    return minD
+  }
   let minD = sentinel
   for (let c = 0; c < k; c++) {
     const p = pos[c]!
@@ -122,8 +142,9 @@ export function scanMultiArmBuckets(
     return firstOnly ? hit : results!
   }
   const nodeCount = ctx.snap.nodes.length
+  const enterKey = ctx.snap.enterKey
   for (;;) {
-    const minD = findMinCursorIdx(cur, nodeCount)
+    const minD = findMinCursorIdx(cur, nodeCount, enterKey)
     if (minD === nodeCount) {
       return firstOnly ? null : results!
     }

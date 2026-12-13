@@ -1,5 +1,5 @@
 import type { EngineContext, EngineState } from '../state/types.mts'
-import { distillDom } from './distill.mts'
+import { distillDom } from './distill/distill.mts'
 import { explainSelector } from './explain.mts'
 import { minimalSelector } from './minimal.mts'
 import { repairSelector } from './repair.mts'

@@ -1,3 +1,10 @@
+import {
+  bloomTmpHi,
+  bloomTmpLo,
+  computeBloomBits,
+} from '../../cache/soa/bloom.mts'
+import type { ParsedStep } from './plan/plan.mts'
+
 const RE_TRIM = /^[\t\n\f\r ]+|[\t\n\f\r ]+$/g
 const RE_OUTER_LOGICAL = /^:(?:is|where|matches)\(/i
 const RE_LOGICAL_Y = /:(?:is|where|matches)\(/iy
@@ -125,22 +132,18 @@ function splitTopLevelCommas(source: string): string[] | null {
   return out
 }
 
-function findSimpleCloseParen(str: string, openIdx: number): number | 'nested' {
+function findBalancedCloseParen(str: string, openIdx: number): number {
   const state: ScanState = { depth: 1, inBracket: false, quote: '' }
   for (let i = openIdx + 1, len = str.length; i < len; i++) {
-    const ch = str.charAt(i)
-    if (ch === '(') {
-      return 'nested'
-    }
     i = updateScanState(str, i, state)
     if (i < 0) {
-      return 'nested'
+      return -1
     }
     if (state.depth === 0) {
       return i
     }
   }
-  return 'nested'
+  return -1
 }
 
 function findFirstLogicalCall(arm: string): LogicalCall | 'nested' | null {
@@ -156,10 +159,8 @@ function findFirstLogicalCall(arm: string): LogicalCall | 'nested' | null {
       const m = RE_LOGICAL_Y.exec(arm)
       if (m) {
         const openIdx = RE_LOGICAL_Y.lastIndex - 1
-        const closeIdx = findSimpleCloseParen(arm, openIdx)
-        return closeIdx === 'nested'
-          ? 'nested'
-          : { start: i, openIdx, closeIdx }
+        const closeIdx = findBalancedCloseParen(arm, openIdx)
+        return closeIdx < 0 ? 'nested' : { start: i, openIdx, closeIdx }
       }
     }
     i = updateScanState(arm, i, state)
@@ -175,6 +176,7 @@ function hasTopLevelCombinator(alt: string): boolean {
   for (let i = 0, len = alt.length; i < len; i++) {
     const ch = alt.charAt(i)
     if (
+      state.depth === 0 &&
       !state.inBracket &&
       state.quote === '' &&
       (ch === '>' ||
@@ -273,4 +275,35 @@ export function expandSelectorArms(
     }
   }
   return expanded
+}
+
+export function computeArmAncestorBloom(
+  steps: ParsedStep[],
+  combs: number[],
+): [number, number] {
+  let lo = 0
+  let hi = 0
+  for (let i = combs.length - 1; i >= 0; i--) {
+    const c = combs[i]!
+    if (c !== 0 && c !== 1) {
+      continue
+    }
+    const st = steps[i]!
+    if (st.tag !== null) {
+      computeBloomBits(116, st.tag)
+      lo = (lo | bloomTmpLo) >>> 0
+      hi = (hi | bloomTmpHi) >>> 0
+    }
+    if (st.id !== null) {
+      computeBloomBits(105, st.id)
+      lo = (lo | bloomTmpLo) >>> 0
+      hi = (hi | bloomTmpHi) >>> 0
+    }
+    for (let j = 0, cLen = st.posClasses.length; j < cLen; j++) {
+      computeBloomBits(99, st.posClasses[j]!)
+      lo = (lo | bloomTmpLo) >>> 0
+      hi = (hi | bloomTmpHi) >>> 0
+    }
+  }
+  return [lo, hi]
 }

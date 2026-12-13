@@ -1,0 +1,247 @@
+import {
+  ancestorBloomMayMatch,
+  ensureAncestorBlooms,
+} from '../cache/soa/bloom.mts'
+import {
+  getClassBucket,
+  getIdBucket,
+  getTagBucket,
+} from '../cache/soa/buckets.mts'
+import { isShadowRoot } from '../cache/soa/snapshot.mts'
+import type { SoaSnapshot } from '../cache/soa/snapshot.mts'
+import { lowerBound } from '../select/soa/scan.mts'
+import { scanSoaOnSnap } from '../select/soa/select.mts'
+import type { EngineContext, EngineState } from '../state/types.mts'
+import type { CompiledRuleArm, CompiledRuleBuckets } from './compile.mts'
+import type { CascadeMatch } from './index.mts'
+import { compareSpecificity } from './specificity.mts'
+
+const EMPTY_BUCKET = new Int32Array(0)
+
+function armKeyBucket(
+  snap: SoaSnapshot,
+  arm: CompiledRuleArm,
+): Int32Array | null {
+  if (arm.bucketKind === 'id') {
+    const id = snap.idIds.get(arm.bucketKey)
+    return id !== undefined
+      ? (getIdBucket(snap, id) ?? EMPTY_BUCKET)
+      : EMPTY_BUCKET
+  }
+  if (arm.bucketKind === 'class') {
+    const cid = snap.classIds.get(arm.bucketKey)
+    return cid !== undefined
+      ? (getClassBucket(snap, cid) ?? EMPTY_BUCKET)
+      : EMPTY_BUCKET
+  }
+  if (arm.bucketKind === 'tag') {
+    const tid = snap.tagIds.get(arm.bucketKey)
+    return tid !== undefined
+      ? (getTagBucket(snap, tid) ?? EMPTY_BUCKET)
+      : EMPTY_BUCKET
+  }
+  return null
+}
+
+let lastPrefilterPruned = 0
+
+function prefilterRuleWithBloom(
+  snap: SoaSnapshot,
+  arms: CompiledRuleArm[],
+  start: number,
+  end: number,
+): boolean {
+  let pruned = 0
+  let anyPossible = false
+  for (let i = 0, len = arms.length; i < len; i++) {
+    const arm = arms[i]!
+    const bucket = armKeyBucket(snap, arm)
+    if (bucket === null) {
+      anyPossible = true
+      continue
+    }
+    const bLen = bucket.length
+    if (bLen === 0) {
+      pruned++
+      continue
+    }
+    const checkBloom = arm.ancestorBloomLo !== 0 || arm.ancestorBloomHi !== 0
+    const lo = start === 0 ? 0 : lowerBound(bucket, start)
+    let branchHasCandidate = false
+    for (let j = lo; j < bLen; j++) {
+      const d = bucket[j]!
+      if (d >= end) {
+        break
+      }
+      if (
+        checkBloom &&
+        !ancestorBloomMayMatch(
+          snap.ancestorBloomLo,
+          snap.ancestorBloomHi,
+          d,
+          arm.ancestorBloomLo,
+          arm.ancestorBloomHi,
+        )
+      ) {
+        pruned++
+        continue
+      }
+      branchHasCandidate = true
+      break
+    }
+    if (branchHasCandidate) {
+      anyPossible = true
+      break
+    }
+  }
+  lastPrefilterPruned = pruned
+  return anyPossible
+}
+
+/**
+ * Shallow-clones match groups so callers receive independent arrays.
+ */
+export function cloneMatchGroups(groups: Element[][]): Element[][] {
+  const len = groups.length
+  const out: Element[][] = []
+  for (let i = 0; i < len; i++) {
+    const g = groups[i]!
+    out[i] = g.length === 0 ? [] : g.slice()
+  }
+  return out
+}
+
+/**
+ * Partitions compiled rule arms by source rule index.
+ */
+export function groupArmsByRule(
+  arms: CompiledRuleArm[],
+  ruleCount: number,
+): CompiledRuleArm[][] {
+  const byRule: CompiledRuleArm[][] = []
+  for (let r = 0; r < ruleCount; r++) {
+    byRule[r] = []
+  }
+  for (let i = 0, len = arms.length; i < len; i++) {
+    const arm = arms[i]!
+    const list = byRule[arm.index]!
+    list[list.length] = arm
+  }
+  return byRule
+}
+
+/**
+ * Evaluates all rules in a `SelectorSet` against an already-validated SoA
+ * snapshot range, skipping dead keys and ancestor-Bloom-pruned rules in O(1)
+ * and calling `scanSoaOnSnap` directly (ZERO per-rule `takeRecords()` calls!).
+ */
+export function evalSnapRulesFast(
+  engine: EngineState,
+  scope: EngineContext,
+  range: { snap: SoaSnapshot; start: number; end: number },
+  buckets: CompiledRuleBuckets,
+  armsByRule: CompiledRuleArm[][],
+  matches: Element[][],
+  readonlyView = false,
+): number {
+  if (buckets.deps.usesAncestorBloom) {
+    ensureAncestorBlooms(range.snap)
+  }
+  let bloomPruned = 0
+  const ruleCount = buckets.selectors.length
+  const isDoc =
+    scope === engine.doc || scope.nodeType === 9 || isShadowRoot(scope)
+  for (let r = 0; r < ruleCount; r++) {
+    const possible = prefilterRuleWithBloom(
+      range.snap,
+      armsByRule[r]!,
+      range.start,
+      range.end,
+    )
+    bloomPruned += lastPrefilterPruned
+    if (!possible) {
+      continue
+    }
+    const sel = buckets.selectors[r]!
+    const soaOut = scanSoaOnSnap(
+      engine,
+      range.snap,
+      sel,
+      scope,
+      isDoc,
+      false,
+      readonlyView,
+    ) as Element[] | undefined
+    matches[r] =
+      soaOut !== undefined ? soaOut : Array.from(engine.select(sel, scope))
+  }
+  return bloomPruned
+}
+
+/**
+ * Counts how many rule buckets produced at least one match.
+ */
+export function countNonEmpty(matches: Element[][]): number {
+  let count = 0
+  for (let r = 0, len = matches.length; r < len; r++) {
+    if (matches[r]!.length > 0) {
+      count++
+    }
+  }
+  return count
+}
+
+/**
+ * Allocates an empty match bucket array for each rule.
+ */
+export function emptyMatchGroups(ruleCount: number): Element[][] {
+  const matches: Element[][] = []
+  for (let r = 0; r < ruleCount; r++) {
+    matches[r] = []
+  }
+  return matches
+}
+
+function isSpace(c: number): boolean {
+  return c === 32 || c === 9 || c === 10 || c === 12 || c === 13
+}
+
+export function forEachClassToken(
+  raw: string,
+  cb: (tok: string) => void,
+): void {
+  if (!raw) {
+    return
+  }
+  for (let i = 0, len = raw.length; i < len;) {
+    while (i < len && isSpace(raw.charCodeAt(i))) {
+      i++
+    }
+    if (i >= len) {
+      break
+    }
+    let end = i + 1
+    while (end < len && !isSpace(raw.charCodeAt(end))) {
+      end++
+    }
+    cb(i === 0 && end === len ? raw : raw.slice(i, end))
+    i = end + 1
+  }
+}
+
+export function insertSortedCascade(
+  list: CascadeMatch[],
+  item: CascadeMatch,
+): void {
+  let i = list.length
+  while (i > 0) {
+    const prev = list[i - 1]!
+    const cmp = compareSpecificity(prev.specificity, item.specificity)
+    if (cmp < 0 || (cmp === 0 && prev.index <= item.index)) {
+      break
+    }
+    list[i] = prev
+    i--
+  }
+  list[i] = item
+}

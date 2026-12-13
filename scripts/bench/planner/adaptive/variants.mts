@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { baselinePath } from '../has/variants.mts'
-import { replaceFunction } from '../has/instrument.mts'
+import { bypassSoaHas, replaceFunction } from '../has/instrument.mts'
 import { adaptiveHas, forwardTo, inverseSuffix } from './runtime.mts'
 
 export type AdaptiveMode =
@@ -43,7 +43,9 @@ export function adaptiveBundle(
     function selectBulkHas(engine, plan, context, anchors) {
       return adaptiveHas(engine, plan, context, anchors, ${count}, adaptiveChoice);
     }`
-  const source = replaceFunction(original, 'selectBulkHas', replacement)
+  const source = bypassSoaHas(
+    replaceFunction(original, 'selectBulkHas', replacement),
+  )
   return instrument
     ? `var adaptiveObservations = [];\n${source}
     ;module.exports.observations = function() { return adaptiveObservations; };

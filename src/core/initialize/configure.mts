@@ -1,4 +1,5 @@
 import type { EngineState } from '../state/types.mts'
+import { setDomHooksEnabled } from '../cache/soa/dom-hooks.mts'
 import { resetSoaState } from '../cache/soa/snapshot.mts'
 import { validateCacheOptions } from './configuration.mts'
 export function configure(
@@ -25,6 +26,21 @@ export function configure(
     const changed = applyOption(engine, key, option[key])
     clear = clear || changed
   }
+  engine.soaFastVer = -1
+  engine.configGen++
+  engine.soaFastSel1 = null
+  engine.soaFastCtx1 = null
+  engine.soaFastNodes1 = null
+  engine.soaFastSel2 = null
+  engine.soaFastCtx2 = null
+  engine.soaFastNodes2 = null
+  engine.soaFastCountVer = -1
+  engine.soaFastCountSel1 = null
+  engine.soaFastCountCtx1 = null
+  engine.soaFastCountVal1 = -1
+  engine.soaFastCountSel2 = null
+  engine.soaFastCountCtx2 = null
+  engine.soaFastCountVal2 = -1
   // clear lambda cache
   if (clear) {
     engine.childPlans.clear()
@@ -56,6 +72,10 @@ function applyOption(engine: EngineState, key: string, value: unknown) {
   }
   const changed = engine.Config[key] !== !!value
   engine.Config[key] = !!value
+  if (key === 'DOM_HOOKS' && changed) {
+    setDomHooksEnabled(engine.doc, !!value)
+    return false
+  }
   if (key === 'LEGACY' && changed) {
     engine.matcherDoc = engine.matcherCache = null
     return true
