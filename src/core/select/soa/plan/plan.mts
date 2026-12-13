@@ -106,7 +106,7 @@ const RE_NTH =
   /^(?:(even|odd)|([+-]?\d+)|([+-]?\d*)n(?:[\t\n\f\r ]*([+-])[\t\n\f\r ]*(\d+))?)$/i
 const RE_TAG_Y = /(\*)|([a-zA-Z][a-zA-Z0-9-]*)/y
 const RE_PRED_Y =
-  /#((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)|\.((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)|:not\([\t\n\f\r ]*\.((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)[\t\n\f\r ]*\)|:not\([\t\n\f\r ]*\[[\t\n\f\r ]*((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)[\t\n\f\r ]*\][\t\n\f\r ]*\)|:(first-child|last-child|only-child)(?![a-zA-Z0-9_-]|\()|:(nth-child|nth-last-child)\(([^)]*)\)|:(enabled|disabled|optional|required|read-write|read-only)(?![a-zA-Z0-9_-]|\()|\[[\t\n\f\r ]*((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)(?:[\t\n\f\r ]*([~|^$*]?=)[\t\n\f\r ]*(?:"([^"\\]*)"|'([^'\\]*)'|((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)))?[\t\n\f\r ]*\]|:has\(([^()]*)\)/iy
+  /#((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)|\.((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)|:not\([\t\n\f\r ]*\.((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)[\t\n\f\r ]*\)|:not\([\t\n\f\r ]*\[[\t\n\f\r ]*((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)[\t\n\f\r ]*\][\t\n\f\r ]*\)|:(first-child|last-child|only-child)(?![a-zA-Z0-9_-]|\()|:(nth-child|nth-last-child)\(([^)]*)\)|:(enabled|disabled|optional|required|read-write|read-only)(?![a-zA-Z0-9_-]|\()|\[[\t\n\f\r ]*((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)(?:[\t\n\f\r ]*([~|^$*]?=)[\t\n\f\r ]*(?:"([^"\\\n\r\f]*)"|'([^'\\\n\r\f]*)'|((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)))?[\t\n\f\r ]*\]|:has\(([^()]*)\)/iy
 const RE_COMB_Y =
   /[\t\n\f\r ]*([>+~])[\t\n\f\r ]*|[\t\n\f\r ]+(?=[^\t\n\f\r >+~])/y
 

@@ -18,7 +18,12 @@ export function switchContext(
   if (oldDoc && oldDoc !== engine.doc && engine.codeFactories === undefined) {
     engine.codeFactories = null
   }
-  if (force || oldDoc !== engine.doc) {
+  if (
+    force ||
+    oldDoc !== engine.doc ||
+    (engine.HTML_DOCUMENT &&
+      engine.QUIRKS_MODE !== engine.doc.compatMode.indexOf('CSS') < 0)
+  ) {
     // force a new check for each document change
     // performed before the next select operation
     engine.root = engine.doc.documentElement
