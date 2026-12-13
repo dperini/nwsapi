@@ -1,5 +1,11 @@
-import { getSoaSnapshot, syncSoaCell } from '../../cache/soa/snapshot.mts'
-import type { SoaSnapshot, SoaStateCell } from '../../cache/soa/snapshot.mts'
+import {
+  getOwnerDocumentForRoot,
+  getReadySoaSnapshotIfReady,
+  getSoaSnapshot,
+  isSoaRoot,
+  resolveElementRoot,
+} from '../../cache/soa/snapshot.mts'
+import type { SoaRoot, SoaSnapshot } from '../../cache/soa/snapshot.mts'
 import type { EngineContext, EngineState } from '../../state/types.mts'
 import { countElemSoaFast, scanElemSoa } from './elem-cache.mts'
 import { copyNodes, countModeFast, runSoaMode, scanDocSoa } from './exec.mts'
@@ -10,43 +16,46 @@ import {
   lookupFastHookCount,
   lookupFastHookNodes,
   recordFastHookCount,
-  recordFastHookHit,
   syncIdsDupesMode,
 } from './cache.mts'
 import type { PreparedMode, PreparedSoa } from './cache.mts'
 import { flushPreparedDirty } from './delta/delta.mts'
+import {
+  getInlineCachedFirst,
+  getInlineCachedNodes,
+  getInlineIsDoc,
+  getInlinePrepared,
+  getInlineSnap,
+  isSoaEnabled,
+  probeInlineCache,
+} from './inline.mts'
 import { buildPreparedSoa } from './prepare.mts'
 import { getEligiblePlan } from './plan/plan.mts'
 
-export { lookupCachedPlan, syncIdsDupesMode }
-export type { PreparedMode, PreparedSoa }
-
-/**
- * Returns `true` when SoA acceleration is active for `engine`.
- */
-export function isSoaEnabled(engine: EngineState): boolean {
-  return (
-    !engine.Config.LEGACY &&
-    engine.HTML_DOCUMENT &&
-    !engine.QUIRKS_MODE &&
-    !engine.hasExtensions
-  )
+export {
+  getInlinePrepared,
+  getInlineSnap,
+  isSoaEnabled,
+  lookupCachedPlan,
+  probeInlineCache,
+  syncIdsDupesMode,
 }
+export type { PreparedMode, PreparedSoa }
 
 function getReadySnap(
   engine: EngineState,
   ctx: EngineContext,
-  isDoc: boolean,
+  isRoot: boolean,
 ): SoaSnapshot | undefined {
   if (
     !engine.primordials.MapCtor ||
     !isSoaEnabled(engine) ||
-    (!isDoc && ctx.nodeType !== 1)
+    (!isRoot && ctx.nodeType !== 1)
   ) {
     return undefined
   }
-  const doc = isDoc ? (ctx as Document) : ctx.ownerDocument
-  return doc ? getSoaSnapshot(engine, doc) : undefined
+  const root = isRoot ? (ctx as SoaRoot) : resolveElementRoot(ctx as Element)
+  return root ? getSoaSnapshot(engine, root) : undefined
 }
 
 export function getPreparedForSnap(
@@ -81,8 +90,10 @@ export function getPreparedForSnap(
     return undefined
   }
   if (prepared.formFlags !== null) {
-    const doc = docRooted ? (ctx as Document) : ctx.ownerDocument!
-    if (doc.designMode === 'on') {
+    const doc = isSoaRoot(ctx)
+      ? getOwnerDocumentForRoot(ctx)
+      : ctx.ownerDocument
+    if (doc?.designMode === 'on') {
       return undefined
     }
   }
@@ -198,19 +209,19 @@ function scanSoa(
   firstOnly: boolean,
   readonlyView = false,
 ): Element[] | Element | null | undefined {
-  const isDoc = ctx === engine.doc || ctx.nodeType === 9
-  if (!getEligiblePlan(engine, sel, ctx, isDoc)) {
+  const isRoot = ctx === engine.doc || isSoaRoot(ctx)
+  if (!getEligiblePlan(engine, sel, ctx, isRoot)) {
     return undefined
   }
-  const snap = getReadySnap(engine, ctx, isDoc)
+  const snap = getReadySnap(engine, ctx, isRoot)
   if (!snap) {
     return undefined
   }
-  const prepared = getPreparedForSnap(engine, snap, sel, isDoc, ctx)
+  const prepared = getPreparedForSnap(engine, snap, sel, isRoot, ctx)
   if (!prepared) {
     return undefined
   }
-  return isDoc
+  return isRoot
     ? scanDocSoa(engine, snap, prepared, firstOnly, readonlyView)
     : scanElemSoa(
         engine,
@@ -223,126 +234,43 @@ function scanSoa(
       )
 }
 
-// Zero-allocation scratch slots for `probeInlineCache`
-let inlineSnap: SoaSnapshot | undefined
-let inlinePrepared: PreparedSoa | undefined
-let inlineIsDoc = false
-
-export function getInlineSnap(): SoaSnapshot | undefined {
-  return inlineSnap
-}
-
-export function getInlinePrepared(): PreparedSoa | undefined {
-  return inlinePrepared
-}
-
-function resolveInlinePrepared(
+function shouldRetryElementInOtherRoot(
   engine: EngineState,
-  snap: SoaSnapshot,
-  doc: Document,
-  sel: string,
-  useElemMap: boolean,
-): PreparedSoa | undefined {
-  const prepared = lookupCachedPlan(snap, sel, useElemMap)
-  if (!prepared) {
-    return undefined
-  }
-  if (
-    (prepared.dirtyTailCut >= 0 ||
-      prepared.dirtyHi > prepared.dirtyLo ||
-      prepared.bucketDirty) &&
-    !flushPreparedDirty(engine, snap, prepared)
-  ) {
-    evictSinglePlan(snap, sel, prepared, useElemMap)
-    return undefined
-  }
-  return prepared.formFlags === null || doc.designMode !== 'on'
-    ? prepared
-    : undefined
-}
-
-/**
- * Probes the inline SoA snapshot + 2-slot plan cache with AT MOST ONE
- * `observer.takeRecords()` (ZERO inside `batch()` or with `DOM_HOOKS` when
- * clean) and ZERO wrapper object allocations.
- */
-export function probeInlineCache(
-  engine: EngineState,
-  sel: string,
-  ctx: EngineContext,
+  context: EngineContext,
 ): boolean {
-  inlineSnap = undefined
-  inlinePrepared = undefined
-  const isDoc = ctx === engine.doc
-  inlineIsDoc = isDoc
-  const doc = isDoc ? ctx : ctx.nodeType === 1 ? ctx.ownerDocument : null
-  if (doc === null || engine.soaLastDoc !== doc || !isSoaEnabled(engine)) {
-    return false
-  }
-  const cell = engine.soaLastState as SoaStateCell | undefined
-  if (!cell || cell.current.kind !== 'ready') {
-    return false
-  }
-  syncSoaCell(engine, doc as Document, cell)
-  if (cell.current.kind !== 'ready') {
-    return false
-  }
-  const snap = cell.current.snapshot
-  inlineSnap = snap
-  if (snap.lastIdsDupes !== Boolean(engine.Config.IDS_DUPES)) {
-    syncIdsDupesMode(engine, snap)
-    return true
-  }
-  inlinePrepared = resolveInlinePrepared(
-    engine,
-    snap,
-    doc as Document,
-    sel,
-    !engine.Config.IDS_DUPES && !isDoc,
-  )
-  return true
+  const elRoot = resolveElementRoot(context as Element)
+  return elRoot !== null && elRoot !== engine.soaLastDoc
 }
 
-function getInlineCachedNodes(
+function firstSoaOnOtherReadyRoot(
   engine: EngineState,
   selector: string,
   context: EngineContext,
-): Element[] | null {
-  const p = inlinePrepared
-  if (p === undefined) {
-    return null
-  }
-  const nodes = inlineIsDoc
-    ? p.matchedNodes
-    : p.lastElemCtx === context
-      ? p.lastElemNodes
-      : null
-  if (nodes !== null && p.formFlags === null) {
-    recordFastHookHit(engine, selector, context, nodes)
-  }
-  return nodes
-}
-
-function getInlineCachedFirst(
-  context: EngineContext,
 ): Element | null | undefined {
-  const p = inlinePrepared
-  if (p === undefined) {
+  if (!isSoaEnabled(engine)) {
     return undefined
   }
-  if (inlineIsDoc) {
-    if (p.matchedNodes !== null) {
-      return p.matchedNodes.length > 0 ? p.matchedNodes[0]! : null
-    }
-    return p.firstNode
+  const isRoot = context === engine.doc || isSoaRoot(context)
+  const root = isRoot
+    ? (context as SoaRoot)
+    : context.nodeType === 1
+      ? resolveElementRoot(context as Element)
+      : null
+  if (!root || root === engine.soaLastDoc) {
+    return undefined
   }
-  if (p.lastElemFirstCtx === context && p.lastElemFirstNode !== undefined) {
-    return p.lastElemFirstNode
-  }
-  if (p.lastElemCtx === context && p.lastElemNodes !== null) {
-    return p.lastElemNodes.length > 0 ? p.lastElemNodes[0]! : null
-  }
-  return undefined
+  const readySnap = getReadySoaSnapshotIfReady(engine, root)
+  return readySnap
+    ? (scanSoaOnSnap(
+        engine,
+        readySnap,
+        selector,
+        context,
+        isRoot,
+        true,
+        false,
+      ) as Element | null | undefined)
+    : undefined
 }
 
 /**
@@ -362,15 +290,23 @@ export function selectSoa(
     if (hit !== null) {
       return copyNodes(hit)
     }
-    return scanSoaOnSnap(
+    const isRoot = getInlineIsDoc()
+    const out = scanSoaOnSnap(
       engine,
-      inlineSnap!,
+      getInlineSnap()!,
       selector,
       context,
-      inlineIsDoc,
+      isRoot,
       false,
       false,
     ) as Element[] | undefined
+    if (
+      out !== undefined ||
+      isRoot ||
+      !shouldRetryElementInOtherRoot(engine, context)
+    ) {
+      return out
+    }
   }
   return scanSoa(engine, selector, context, false, false) as
     | Element[]
@@ -395,15 +331,23 @@ export function selectSoaReadonly(
     if (hit !== null) {
       return hit
     }
-    return scanSoaOnSnap(
+    const isRoot = getInlineIsDoc()
+    const out = scanSoaOnSnap(
       engine,
-      inlineSnap!,
+      getInlineSnap()!,
       selector,
       context,
-      inlineIsDoc,
+      isRoot,
       false,
       true,
     ) as readonly Element[] | undefined
+    if (
+      out !== undefined ||
+      isRoot ||
+      !shouldRetryElementInOtherRoot(engine, context)
+    ) {
+      return out
+    }
   }
   return scanSoa(engine, selector, context, false, true) as
     | readonly Element[]
@@ -431,18 +375,32 @@ export function countSoa(
     if (hit !== null) {
       return hit.length
     }
-    return countSoaOnSnap(engine, inlineSnap!, selector, context, inlineIsDoc)
+    const isRoot = getInlineIsDoc()
+    const out = countSoaOnSnap(
+      engine,
+      getInlineSnap()!,
+      selector,
+      context,
+      isRoot,
+    )
+    if (
+      out !== undefined ||
+      isRoot ||
+      !shouldRetryElementInOtherRoot(engine, context)
+    ) {
+      return out
+    }
   }
-  const isDoc = context === engine.doc || context.nodeType === 9
-  const snap = getReadySnap(engine, context, isDoc)
+  const isRoot = context === engine.doc || isSoaRoot(context)
+  const snap = getReadySnap(engine, context, isRoot)
   return snap
-    ? countSoaOnSnap(engine, snap, selector, context, isDoc)
+    ? countSoaOnSnap(engine, snap, selector, context, isRoot)
     : undefined
 }
 
 /**
  * Runs a SoA-accelerated `first` query ONLY when a ready `SoaSnapshot` is
- * already active for `context`'s document (zero warming side-effects).
+ * already active for `context`'s root (zero warming side-effects).
  */
 export function firstSoaIfReady(
   engine: EngineState,
@@ -453,22 +411,27 @@ export function firstSoaIfReady(
   if (fast !== null) {
     return fast.length > 0 ? fast[0]! : null
   }
-  if (!probeInlineCache(engine, selector, context)) {
-    return undefined
+  if (probeInlineCache(engine, selector, context)) {
+    const cached = getInlineCachedFirst(context)
+    if (cached !== undefined) {
+      return cached
+    }
+    const isRoot = getInlineIsDoc()
+    const out = scanSoaOnSnap(
+      engine,
+      getInlineSnap()!,
+      selector,
+      context,
+      isRoot,
+      true,
+      false,
+    ) as Element | null | undefined
+    if (out !== undefined || isRoot) {
+      return out
+    }
+    return firstSoaOnOtherReadyRoot(engine, selector, context)
   }
-  const cached = getInlineCachedFirst(context)
-  if (cached !== undefined) {
-    return cached
-  }
-  return scanSoaOnSnap(
-    engine,
-    inlineSnap!,
-    selector,
-    context,
-    inlineIsDoc,
-    true,
-    false,
-  ) as Element | null | undefined
+  return firstSoaOnOtherReadyRoot(engine, selector, context)
 }
 
 /**

@@ -1,6 +1,6 @@
 import type { AttrIndex, AttrOp } from '../../../cache/soa/attr.mts'
 import * as formFlags from '../../../cache/soa/form.mts'
-import { asciiLower } from '../../../cache/soa/snapshot.mts'
+import { asciiLower, isSoaRoot } from '../../../cache/soa/snapshot.mts'
 import type { EngineContext, EngineState } from '../../../state/types.mts'
 import { computeArmAncestorBloom, expandSelectorArms } from '../expand.mts'
 import { applyHasChild, applyNotClause, isAlwaysEmptyAttr } from './clauses.mts'
@@ -441,7 +441,7 @@ export function getEligiblePlan(
   isDoc?: boolean,
 ) {
   const { MapCtor } = engine.primordials
-  const docRooted = isDoc ?? (ctx === engine.doc || ctx.nodeType === 9)
+  const docRooted = isDoc ?? (ctx === engine.doc || isSoaRoot(ctx))
   if (
     !MapCtor ||
     engine.Config.LEGACY ||

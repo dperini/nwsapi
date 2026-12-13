@@ -103,12 +103,12 @@ export function spliceRemoveNode(
     maxRemove,
     Math.max(1, Math.floor(snap.liveCount * MAX_INCREMENTAL_RATIO)),
   )
+  const oldLen = snap.nodes.length
+  if (d <= 0 || d >= oldLen || snap.parentIdx[d]! < 0) {
+    return -1
+  }
   if (!snap.isDenseOrdered) {
     return eulerRemoveSubtree(snap, d, maxAllowed)
-  }
-  const oldLen = snap.nodes.length
-  if (d <= 0 || d >= oldLen) {
-    return -1
   }
   const end = snap.subtreeEnd[d]!
   const removed = end - d

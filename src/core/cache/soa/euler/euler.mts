@@ -88,6 +88,16 @@ export function patchBucketByEnterKey(
   return bucket.subarray(0, nextLen)
 }
 
+function resolvePreorderStop(
+  snap: SoaSnapshot,
+  rootSlot: number,
+  strictDescendants: boolean,
+): number {
+  return !strictDescendants && rootSlot === 0 && snap.isShadowRoot
+    ? -1
+    : rootSlot
+}
+
 /**
  * Collects live slot IDs in exact document preorder starting from `rootSlot`
  * (or strict descendants when `strictDescendants` is true) — ZERO DOM reads.
@@ -100,6 +110,7 @@ export function collectLivePreorder(
   const { firstChildIdx, nextSiblingIdx, parentIdx } = snap
   const out = new Int32Array(snap.liveCount)
   let count = 0
+  const stopAtRoot = resolvePreorderStop(snap, rootSlot, strictDescendants)
   let cur = strictDescendants ? firstChildIdx[rootSlot]! : rootSlot
   while (cur >= 0) {
     out[count++] = cur
@@ -108,13 +119,13 @@ export function collectLivePreorder(
       cur = fc
       continue
     }
-    if (!strictDescendants && cur === rootSlot) {
+    if (cur === stopAtRoot) {
       break
     }
     let next = nextSiblingIdx[cur]!
     while (next < 0) {
       const p = parentIdx[cur]!
-      if (p < 0 || p === rootSlot) {
+      if (p < 0 || p === stopAtRoot) {
         return count === out.length ? out : out.subarray(0, count)
       }
       cur = p

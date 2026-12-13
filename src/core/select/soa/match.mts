@@ -72,7 +72,7 @@ export function matchesPos(
   const [mode, a, b] = pos
   if (mode === 2) {
     const p = snap.parentIdx[idx]!
-    return (p >= 0 ? snap.childCount[p]! : 1) === 1
+    return (p >= 0 ? snap.childCount[p]! : snap.rootChildCount) === 1
   }
   if (mode === 5) {
     return !hasTypeSibling(snap, idx, false) && !hasTypeSibling(snap, idx, true)
@@ -82,7 +82,7 @@ export function matchesPos(
     n = snap.childIndex[idx]!
   } else if (mode === 1) {
     const p = snap.parentIdx[idx]!
-    const sibCount = p >= 0 ? snap.childCount[p]! : 1
+    const sibCount = p >= 0 ? snap.childCount[p]! : snap.rootChildCount
     n = sibCount - snap.childIndex[idx]! + 1
   } else {
     n = countTypeSiblings(snap, idx, mode === 4)
@@ -216,7 +216,7 @@ function matchesSlowFields(
   s: ResolvedStep,
 ): boolean {
   const { snap } = ctx
-  if (s.isRoot && idx !== 0) {
+  if (s.isRoot && (snap.isShadowRoot || idx !== 0)) {
     return false
   }
   if (s.negTagIds !== null && !matchesNegTagIds(snap, idx, s.negTagIds)) {

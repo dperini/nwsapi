@@ -1,6 +1,10 @@
 import { getDomHookVersion } from '../cache/soa/hook-ring.mts'
-import { getNodeDense } from '../cache/soa/snapshot.mts'
-import type { SoaStateCell } from '../cache/soa/types.mts'
+import {
+  getNodeDense,
+  isShadowRoot,
+  resolveElementRoot,
+} from '../cache/soa/snapshot.mts'
+import type { SoaRoot, SoaStateCell } from '../cache/soa/types.mts'
 import type { EngineContext, EngineState } from '../state/types.mts'
 import { copyIntoBuffer, selectReadonlyQuery } from './batch.mts'
 import { lookupCachedPlan } from './soa/cache.mts'
@@ -28,8 +32,13 @@ export function createPreparedQuery(
   context?: EngineContext | null,
 ): PreparedQuery {
   const scope: EngineContext = context || engine.doc
-  const isDoc = scope === engine.doc || scope.nodeType === 9
-  const doc = isDoc ? (scope as Document) : scope.ownerDocument || engine.doc
+  const isDoc =
+    scope === engine.doc || scope.nodeType === 9 || isShadowRoot(scope)
+  const doc: SoaRoot | null = isDoc
+    ? (scope as SoaRoot)
+    : scope.nodeType === 1
+      ? resolveElementRoot(scope as Element) || engine.doc
+      : null
   let cachedVer = -1
   let cachedCfgGen = -1
   let cachedNodes: readonly Element[] | null = null
@@ -63,7 +72,7 @@ export function createPreparedQuery(
   const refresh = (): readonly Element[] => {
     const list = selectReadonlyQuery(engine, selector, scope)
     const cell =
-      engine.soaLastDoc === doc
+      doc !== null && engine.soaLastDoc === doc
         ? (engine.soaLastState as SoaStateCell | undefined)
         : undefined
     const ver = getDomHookVersion()

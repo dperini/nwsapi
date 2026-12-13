@@ -1,8 +1,12 @@
 import type { AttrIndex } from './attr.mts'
 
+export type SoaRoot = Document | ShadowRoot
+
 export interface SoaSnapshot {
   nodes: Element[]
   capacity: number
+  isShadowRoot: boolean
+  rootChildCount: number
   /**
    * Backing geometric buffers (views below are `.subarray(0, nodes.length)`).
    */

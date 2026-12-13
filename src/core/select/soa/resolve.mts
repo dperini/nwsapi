@@ -158,7 +158,7 @@ function resolveStep(
   s: ParsedStep,
   snap: SoaSnapshot,
 ): ResolvedStep | null {
-  if (s.impossible) {
+  if (s.impossible || (s.isRoot && snap.isShadowRoot)) {
     return null
   }
   const tagId = s.tag === null ? 0 : snap.tagIds.get(s.tag)

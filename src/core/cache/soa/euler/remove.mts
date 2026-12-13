@@ -190,11 +190,17 @@ export function eulerRemoveSubtree(
   d: number,
   maxRemoved: number,
 ): number {
+  if (d < 0 || d >= snap.nodes.length) {
+    return 0
+  }
+  if (snap.parentIdx[d]! < 0) {
+    return -1
+  }
   if (snap.isDenseOrdered) {
     enterEulerMode(snap)
   }
   const slotAlive = snap.slotAlive!
-  if (d <= 0 || d >= snap.nodes.length || slotAlive[d] !== 1) {
+  if (slotAlive[d] !== 1) {
     return 0
   }
   let removed: number[] | null

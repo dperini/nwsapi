@@ -12,6 +12,8 @@ import {
   ensureObserverConnected,
   ensureSoaCell,
   getOrBuildSoaSnapshot,
+  isSoaRoot,
+  resolveElementRoot,
 } from './snapshot.mts'
 import { diffWatchElements } from './diff.mts'
 import type {
@@ -247,6 +249,16 @@ function classOnlySummaryMatches(
   return Boolean(mask.hasOverflow && summary.classOverflowChanged)
 }
 
+function resolveWatchRoot(engine: EngineState, scope: EngineContext) {
+  if (isSoaRoot(scope)) {
+    return scope
+  }
+  if (scope.nodeType === 1) {
+    return resolveElementRoot(scope as Element) || engine.doc
+  }
+  return scope.ownerDocument || engine.doc
+}
+
 /**
  * Watches a CSS selector on `context` (defaulting to `engine.doc`) using the
  * incremental SoA MutationObserver hook, skipping unrelated mutations in O(1)
@@ -259,15 +271,12 @@ export function watchSelector(
   context?: EngineContext | null,
 ): WatchHandle {
   const scope: EngineContext = context || engine.doc
-  const doc =
-    scope.nodeType === 9
-      ? (scope as Document)
-      : scope.ownerDocument || engine.doc
+  const root = resolveWatchRoot(engine, scope)
   const deps = extractWatchDeps(selector)
-  if (doc) {
-    getOrBuildSoaSnapshot(engine, doc)
+  if (root) {
+    getOrBuildSoaSnapshot(engine, root)
   }
-  const cell = ensureSoaCell(engine, doc)
+  const cell = ensureSoaCell(engine, root)
   let current: Element[] = []
   let evaluations = 1
   let skipped = 0
@@ -317,15 +326,18 @@ export function watchSelector(
 
   let hookFlusher: (() => void) | null = null
   const flushHookDriven = (): void => {
-    if (!active || !cell || !doc || cell.observerConnected) {
+    if (!active || !cell || !root || cell.observerConnected) {
       return
     }
     const ver = getDomHookVersion()
     if (cell.lastHookVersion !== ver) {
       const prev = cell.lastHookVersion
       cell.lastHookVersion = ver
-      drainHookRing(doc, cell, prev, ver)
-      evaluate(null, null)
+      if (drainHookRing(root, cell, prev, ver)) {
+        evaluate(null, null)
+      } else {
+        skipped++
+      }
     }
   }
 
@@ -340,18 +352,18 @@ export function watchSelector(
     } else {
       cell.watchers[cell.watchers.length] = entry
     }
-    if (cell.domHooksActive && !cell.observerConnected && doc) {
+    if (cell.domHooksActive && !cell.observerConnected && root) {
       const ver = getDomHookVersion()
       if (cell.lastHookVersion !== ver) {
         const prev = cell.lastHookVersion
         cell.lastHookVersion = ver
-        drainHookRing(doc, cell, prev, ver)
+        drainHookRing(root, cell, prev, ver)
       }
       hookFlusher = flushHookDriven
       registerHookWatchFlusher(hookFlusher)
     } else {
-      if (doc) {
-        ensureObserverConnected(doc, cell)
+      if (root) {
+        ensureObserverConnected(root, cell)
       }
       const stale = cell.current.observer.takeRecords()
       if (stale.length > 0) {
@@ -387,7 +399,7 @@ export function watchSelector(
       if (!active || !cell) {
         return
       }
-      if (!cell.observerConnected && doc) {
+      if (!cell.observerConnected && root) {
         flushHookDriven()
         return
       }

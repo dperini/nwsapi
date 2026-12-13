@@ -8,8 +8,10 @@ import {
   asciiLower,
   getNodeDense,
   getOrBuildSoaSnapshot,
+  isShadowRoot,
+  resolveElementRoot,
 } from '../cache/soa/snapshot.mts'
-import type { SoaSnapshot } from '../cache/soa/snapshot.mts'
+import type { SoaRoot, SoaSnapshot } from '../cache/soa/snapshot.mts'
 import type { EngineContext, EngineState } from '../state/types.mts'
 import { buildRuleBuckets } from './compile.mts'
 import type { CompiledRuleArm, CompiledRuleBuckets } from './compile.mts'
@@ -154,15 +156,17 @@ function resolveSnapRange(
   engine: EngineState,
   scope: EngineContext,
 ): { snap: SoaSnapshot; start: number; end: number; scanned: number } | null {
-  const doc =
-    scope.nodeType === 9
-      ? (scope as Document)
-      : scope.ownerDocument || engine.doc
-  const snap = doc ? getOrBuildSoaSnapshot(engine, doc) : undefined
+  const isRoot = scope.nodeType === 9 || isShadowRoot(scope)
+  const root: SoaRoot | null = isRoot
+    ? (scope as SoaRoot)
+    : scope.nodeType === 1
+      ? resolveElementRoot(scope as Element) || engine.doc
+      : null
+  const snap = root ? getOrBuildSoaSnapshot(engine, root) : undefined
   if (!snap) {
     return null
   }
-  if (scope.nodeType === 9) {
+  if (isRoot) {
     return { snap, start: 0, end: snap.nodes.length, scanned: snap.liveCount }
   }
   if (!snap.isDenseOrdered) {
@@ -344,8 +348,8 @@ export function compileSelectorSet(
     if (!element || element.nodeType !== 1 || ruleCount === 0) {
       return []
     }
-    const doc = element.ownerDocument || engine.doc
-    const snap = doc ? getOrBuildSoaSnapshot(engine, doc) : undefined
+    const root = resolveElementRoot(element) || engine.doc
+    const snap = root ? getOrBuildSoaSnapshot(engine, root) : undefined
     const denseIdx =
       snap !== undefined ? (getNodeDense(snap, element) ?? -1) : -1
     const stamp = nextStamp(seenStamp, stampRef.value)
@@ -368,8 +372,8 @@ export function compileSelectorSet(
     if (!element || element.nodeType !== 1 || ruleCount === 0) {
       return []
     }
-    const doc = element.ownerDocument || engine.doc
-    const snap = doc ? getOrBuildSoaSnapshot(engine, doc) : undefined
+    const root = resolveElementRoot(element) || engine.doc
+    const snap = root ? getOrBuildSoaSnapshot(engine, root) : undefined
     const denseIdx =
       snap !== undefined ? (getNodeDense(snap, element) ?? -1) : -1
     cascadeStampCur = nextStamp(cascadeStamp, cascadeStampCur)

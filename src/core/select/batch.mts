@@ -1,6 +1,15 @@
 import { getDomHookVersion } from '../cache/soa/hook-ring.mts'
-import { getOrBuildSoaSnapshot } from '../cache/soa/snapshot.mts'
-import type { SoaSnapshot, SoaStateCell } from '../cache/soa/snapshot.mts'
+import {
+  getNodeDense,
+  getOrBuildSoaSnapshot,
+  isShadowRoot,
+  resolveElementRoot,
+} from '../cache/soa/snapshot.mts'
+import type {
+  SoaRoot,
+  SoaSnapshot,
+  SoaStateCell,
+} from '../cache/soa/snapshot.mts'
 import type { EngineContext, EngineState } from '../state/types.mts'
 import { copyNodes } from './soa/exec.mts'
 import {
@@ -32,13 +41,17 @@ export interface BatchQuery {
   ) => void
 }
 
-function resolveDoc(
+function resolveRoot(
   engine: EngineState,
   scope: EngineContext,
-): Document | null {
-  return scope === engine.doc || scope.nodeType === 9
-    ? (scope as Document)
-    : scope.ownerDocument || engine.doc || null
+): SoaRoot | null {
+  if (scope === engine.doc || scope.nodeType === 9 || isShadowRoot(scope)) {
+    return scope as SoaRoot
+  }
+  if (scope.nodeType === 1) {
+    return resolveElementRoot(scope as Element) || engine.doc || null
+  }
+  return null
 }
 
 /**
@@ -130,7 +143,7 @@ export function forEachQuery(
 class PooledBatchQuery implements BatchQuery {
   private _engine!: EngineState
   private _defaultScope!: EngineContext
-  private _doc: Document | null = null
+  private _doc: SoaRoot | null = null
   private _snap: SoaSnapshot | undefined = undefined
   private _soaOk = false
   private _defaultIsDoc = false
@@ -150,15 +163,18 @@ class PooledBatchQuery implements BatchQuery {
   init(
     engine: EngineState,
     defaultScope: EngineContext,
-    doc: Document | null,
+    root: SoaRoot | null,
     snap: SoaSnapshot | undefined,
   ): this {
     this._engine = engine
     this._defaultScope = defaultScope
-    this._doc = doc
+    this._doc = root
     this._snap = snap
     const soaOk = snap !== undefined && isSoaEnabled(engine)
-    const defaultIsDoc = defaultScope === doc || defaultScope.nodeType === 9
+    const defaultIsDoc =
+      defaultScope === root ||
+      defaultScope.nodeType === 9 ||
+      isShadowRoot(defaultScope)
     if (soaOk) {
       syncIdsDupesMode(engine, snap!)
     }
@@ -205,11 +221,15 @@ class PooledBatchQuery implements BatchQuery {
       this._lastScopeSameDoc = false
       return false
     }
-    const isDoc = scope === this._doc || scope.nodeType === 9
+    const isDoc =
+      scope === this._doc || scope.nodeType === 9 || isShadowRoot(scope)
     this._lastScopeIsDoc = isDoc
     this._lastScopeSameDoc = isDoc
       ? scope === this._doc
-      : scope.ownerDocument === this._doc
+      : scope.nodeType === 1 &&
+        (this._snap!.isShadowRoot
+          ? getNodeDense(this._snap!, scope as Element) !== undefined
+          : scope.ownerDocument === this._doc)
     return this._lastScopeSameDoc
   }
 
@@ -383,10 +403,10 @@ export function runBatchQuery<T>(
       : (maybeFn as (q: BatchQuery) => T)
   const scope: EngineContext =
     typeof contextOrFn === 'function' || !contextOrFn ? engine.doc : contextOrFn
-  const doc = resolveDoc(engine, scope)
-  const snap = doc ? getOrBuildSoaSnapshot(engine, doc) : undefined
+  const root = resolveRoot(engine, scope)
+  const snap = root ? getOrBuildSoaSnapshot(engine, root) : undefined
   const cell: SoaStateCell | undefined =
-    doc && engine.soaLastDoc === doc
+    root && engine.soaLastDoc === root
       ? (engine.soaLastState as SoaStateCell | undefined)
       : undefined
   if (cell) {
@@ -399,7 +419,7 @@ export function runBatchQuery<T>(
   if (usePooled) {
     pooledBatchInUse = true
   }
-  q.init(engine, scope, doc, snap)
+  q.init(engine, scope, root, snap)
   try {
     return fn(q)
   } finally {

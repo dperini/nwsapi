@@ -9,6 +9,7 @@ import {
   pushHookRecord,
   pushHookRecordPayload,
 } from './hook-ring.mts'
+import { isNodeLiveForHooks, liveTargetAfterMutation } from './root.mts'
 
 export interface HookPatchEntry {
   target: object
@@ -100,6 +101,15 @@ export function installMethodHook(
   patches[patches.length] = { target: proto, prop, descriptor: desc }
 }
 
+function nodeTargetOf(self: unknown): Node | null {
+  return self !== null &&
+    self !== undefined &&
+    typeof self === 'object' &&
+    'nodeType' in self
+    ? (self as Node)
+    : null
+}
+
 export function patchRebuildMethod(
   patches: HookPatchEntry[],
   proto: object | undefined,
@@ -111,8 +121,14 @@ export function patchRebuildMethod(
     prop,
     orig =>
       function (this: unknown) {
+        const selfNode = nodeTargetOf(this)
+        const prevParent = selfNode ? selfNode.parentNode : null
         const res = orig.apply(this, arguments as unknown as unknown[])
-        pushHookRecord(HOOK_OP_REBUILD, null, null)
+        pushHookRecord(
+          HOOK_OP_REBUILD,
+          selfNode ? liveTargetAfterMutation(selfNode, prevParent) : null,
+          null,
+        )
         return res
       },
   )
@@ -159,8 +175,8 @@ export function patchTextMethod(
     orig =>
       function (this: Node) {
         const res = orig.apply(this, arguments as unknown as unknown[])
-        if (this.isConnected !== false) {
-          pushHookRecord(HOOK_OP_TEXT, null, null)
+        if (isNodeLiveForHooks(this)) {
+          pushHookRecord(HOOK_OP_TEXT, this, null)
         }
         return res
       },
@@ -185,8 +201,8 @@ export function patchTextSetter(
     enumerable: Boolean(desc.enumerable),
     set(this: Node, val: unknown) {
       origSet.call(this, val)
-      if (this.isConnected !== false) {
-        pushHookRecord(HOOK_OP_TEXT, null, null)
+      if (isNodeLiveForHooks(this)) {
+        pushHookRecord(HOOK_OP_TEXT, this, null)
       }
     },
   }
@@ -216,14 +232,20 @@ export function patchRebuildSetter(
     enumerable: Boolean(desc.enumerable),
     set: checkConnected
       ? function (this: Node, val: unknown) {
+          const live = isNodeLiveForHooks(this)
+          const prevParent = live ? this.parentNode : null
           origSet.call(this, val)
-          if (this.isConnected !== false) {
-            pushHookRecord(HOOK_OP_REBUILD, null, null)
+          if (live) {
+            pushHookRecord(
+              HOOK_OP_REBUILD,
+              liveTargetAfterMutation(this, prevParent),
+              null,
+            )
           }
         }
       : function (this: unknown, val: unknown) {
           origSet.call(this, val)
-          pushHookRecord(HOOK_OP_REBUILD, null, null)
+          pushHookRecord(HOOK_OP_REBUILD, nodeTargetOf(this), null)
         },
   }
   if (desc.get) {
@@ -250,7 +272,7 @@ export function patchGetterRebuild(
     configurable: true,
     enumerable: Boolean(desc.enumerable),
     get(this: unknown) {
-      pushHookRecord(HOOK_OP_REBUILD, null, null)
+      pushHookRecord(HOOK_OP_REBUILD, nodeTargetOf(this), null)
       return origGet.call(this)
     },
   }

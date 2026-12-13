@@ -12,6 +12,7 @@ import {
   patchTokenListProto,
 } from './proto-hooks.mts'
 import type { HookPatchEntry } from './proto-hooks.mts'
+import type { SoaRoot } from './types.mts'
 import {
   clearHookRingRefs,
   getDomHookVersion,
@@ -39,9 +40,9 @@ function recordNodeInsert(
       c,
     )
   } else if (c && c.nodeType === 11) {
-    pushHookRecord(HOOK_OP_REBUILD, null, null)
+    pushHookRecord(HOOK_OP_REBUILD, parent, null)
   } else {
-    pushHookRecord(HOOK_OP_TEXT, null, null)
+    pushHookRecord(HOOK_OP_TEXT, parent, null)
   }
 }
 
@@ -75,7 +76,7 @@ function patchNodeSpecializedMethods(
         const res = orig.call(this, child)
         pushHookRecord(
           c && c.nodeType === 1 ? HOOK_OP_CHILD_REMOVE : HOOK_OP_TEXT,
-          c && c.nodeType === 1 ? this : null,
+          this,
           c && c.nodeType === 1 ? c : null,
         )
         return res
@@ -130,11 +131,15 @@ export function bumpDomHookVersion(): void {
   pushHookRecord(HOOK_OP_REBUILD, null, null)
 }
 
-function getWindowForDoc(doc: Document | null | undefined): object | null {
-  if (!doc) {
+function getWindowForRoot(root: SoaRoot | null | undefined): object | null {
+  if (!root) {
     return null
   }
-  const win = doc.defaultView
+  const doc =
+    root.nodeType === 9
+      ? (root as Document)
+      : (root as ShadowRoot).host?.ownerDocument || root.ownerDocument
+  const win = doc?.defaultView
   if (win && typeof win === 'object') {
     return win
   }
@@ -142,11 +147,11 @@ function getWindowForDoc(doc: Document | null | undefined): object | null {
 }
 
 /**
- * Returns `true` when opt-in DOM hooks are currently installed for `doc`'s
+ * Returns `true` when opt-in DOM hooks are currently installed for `root`'s
  * window realm.
  */
-export function isDomHooksActive(doc: Document | null | undefined): boolean {
-  const win = getWindowForDoc(doc)
+export function isDomHooksActive(root: SoaRoot | null | undefined): boolean {
+  const win = getWindowForRoot(root)
   return win !== null && hookedWindows?.get(win)?.active === true
 }
 
@@ -157,6 +162,7 @@ interface DomRealm {
   Text?: { prototype?: object }
   Document?: { prototype?: object }
   DocumentFragment?: { prototype?: object }
+  ShadowRoot?: { prototype?: object }
   DOMTokenList?: { prototype?: object }
   Attr?: { prototype?: object }
   NamedNodeMap?: { prototype?: object }
@@ -354,6 +360,7 @@ function patchRealmSetters(patches: HookPatchEntry[], realm: DomRealm): void {
   patchAttrSetter(patches, elemProto, 'slot', 'slot')
   patchRebuildSetter(patches, elemProto, 'innerHTML', true)
   patchRebuildSetter(patches, elemProto, 'outerHTML', true)
+  patchRebuildSetter(patches, realm.ShadowRoot?.prototype, 'innerHTML', false)
   patchRebuildSetter(patches, realm.Node?.prototype, 'textContent', true)
   patchTextSetter(patches, realm.Node?.prototype, 'nodeValue')
   patchTextSetter(patches, realm.CharacterData?.prototype, 'data')
@@ -415,10 +422,10 @@ function uninstallHooksForWindow(win: object): void {
  * `MutationObserver` via a zero-alloc JS mutation ring buffer.
  */
 export function setDomHooksEnabled(
-  doc: Document | null | undefined,
+  root: SoaRoot | null | undefined,
   enabled: boolean,
 ): void {
-  const win = getWindowForDoc(doc)
+  const win = getWindowForRoot(root)
   if (!win) {
     return
   }

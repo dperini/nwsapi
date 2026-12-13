@@ -20,7 +20,20 @@ import {
   patchAttr,
   patchChildListRecord,
 } from './incremental.mts'
-import type { SoaMutationSummary, SoaSnapshot, SoaStateCell } from './types.mts'
+import { asciiLower, lowerNodeName } from './ascii.mts'
+import {
+  getOwnerDocumentForRoot,
+  isShadowRoot,
+  isSoaRoot,
+  resolveElementRoot,
+  resolveObserverCtor,
+} from './root.mts'
+import type {
+  SoaMutationSummary,
+  SoaRoot,
+  SoaSnapshot,
+  SoaStateCell,
+} from './types.mts'
 
 export {
   computeAncestorSpans,
@@ -31,84 +44,36 @@ export {
   hasOverflowClass,
   resolveOverflowTables,
 } from './buckets.mts'
+export {
+  asciiLower,
+  getOwnerDocumentForRoot,
+  isShadowRoot,
+  isSoaRoot,
+  lowerNodeName,
+  resolveElementRoot,
+}
 export type {
   SoaMutationSummary,
+  SoaRoot,
   SoaSnapshot,
   SoaState,
   SoaStateCell,
   SoaWatcherEntry,
 } from './types.mts'
 
-let documentStates: WeakMap<Document, SoaStateCell> | null = null
-
-const LOWER_NODE_NAME_CACHE: Record<string, string> = {
-  A: 'a',
-  ARTICLE: 'article',
-  ASIDE: 'aside',
-  BODY: 'body',
-  BUTTON: 'button',
-  DIV: 'div',
-  FOOTER: 'footer',
-  FORM: 'form',
-  H1: 'h1',
-  H2: 'h2',
-  H3: 'h3',
-  H4: 'h4',
-  HEADER: 'header',
-  HTML: 'html',
-  IMG: 'img',
-  INPUT: 'input',
-  LABEL: 'label',
-  LI: 'li',
-  MAIN: 'main',
-  NAV: 'nav',
-  OL: 'ol',
-  OPTION: 'option',
-  P: 'p',
-  SECTION: 'section',
-  SELECT: 'select',
-  SPAN: 'span',
-  TABLE: 'table',
-  TBODY: 'tbody',
-  TD: 'td',
-  TEXTAREA: 'textarea',
-  TH: 'th',
-  TR: 'tr',
-  UL: 'ul',
-}
-
-/**
- * Lowercases an element's `nodeName` without allocating on common HTML tags.
- */
-export function lowerNodeName(nodeName: string): string {
-  const cached = LOWER_NODE_NAME_CACHE[nodeName]
-  return cached !== undefined ? cached : asciiLower(nodeName)
-}
-
-/**
- * Lowercases ASCII uppercase letters in `name` without allocating when clean.
- */
-export function asciiLower(name: string): string {
-  for (let i = 0, len = name.length; i < len; i++) {
-    const c = name.charCodeAt(i)
-    if (c >= 65 && c <= 90) {
-      return name.toLowerCase()
-    }
-  }
-  return name
-}
+let documentStates: WeakMap<SoaRoot, SoaStateCell> | null = null
 
 function createObserver(
-  doc: Document,
+  root: SoaRoot,
   ObserverCtor: typeof MutationObserver,
 ): MutationObserver {
   const observer = new ObserverCtor(records => {
-    const cell = documentStates?.get(doc)
+    const cell = documentStates?.get(root)
     if (cell) {
       applyMutations(cell, records)
     }
   })
-  observer.observe(doc, OBSERVER_OPTS)
+  observer.observe(root, OBSERVER_OPTS)
   return observer
 }
 
@@ -265,7 +230,7 @@ export function applyMutations(
  */
 export function syncSoaCell(
   engine: EngineState,
-  doc: Document,
+  root: SoaRoot,
   cell: SoaStateCell,
 ): void {
   if (cell.frozenBatchDepth > 0) {
@@ -275,7 +240,7 @@ export function syncSoaCell(
     const epoch = getDomHookToggleEpoch()
     if (cell.domHooksEpoch !== epoch) {
       cell.domHooksEpoch = epoch
-      cell.domHooksActive = isDomHooksActive(doc)
+      cell.domHooksActive = isDomHooksActive(root)
     }
     if (cell.domHooksActive) {
       const hasWatchers = Boolean(cell.watchers && cell.watchers.length > 0)
@@ -296,11 +261,11 @@ export function syncSoaCell(
         }
         const prev = cell.lastHookVersion
         cell.lastHookVersion = ver
-        drainHookRing(doc, cell, prev, ver)
+        drainHookRing(root, cell, prev, ver)
         return
       }
       if (!cell.observerConnected) {
-        ensureObserverConnected(doc, cell)
+        ensureObserverConnected(root, cell)
       }
       const ver = getDomHookVersion()
       if (cell.lastHookVersion === ver) {
@@ -308,11 +273,11 @@ export function syncSoaCell(
       }
       cell.lastHookVersion = ver
     } else if (!cell.observerConnected) {
-      reconnectObserverAfterHookDisable(doc, cell)
+      reconnectObserverAfterHookDisable(root, cell)
       return
     }
   } else if (!cell.observerConnected) {
-    reconnectObserverAfterHookDisable(doc, cell)
+    reconnectObserverAfterHookDisable(root, cell)
     return
   }
   const records = cell.current.observer.takeRecords()
@@ -322,15 +287,15 @@ export function syncSoaCell(
 }
 
 /**
- * Ensures `doc` has an observed `SoaStateCell` attached for incremental
+ * Ensures `root` has an observed `SoaStateCell` attached for incremental
  * updates and live selector watchers. Checks the inline `soaLastDoc` cache
  * FIRST before touching DOM `defaultView?.MutationObserver`.
  */
 export function ensureSoaCell(
   engine: EngineState,
-  doc: Document,
+  root: SoaRoot,
 ): SoaStateCell | undefined {
-  if (engine.soaLastDoc === doc && engine.soaLastState !== undefined) {
+  if (engine.soaLastDoc === root && engine.soaLastState !== undefined) {
     return engine.soaLastState as SoaStateCell
   }
   const { MapCtor, WeakMapCtor } = engine.primordials
@@ -344,23 +309,21 @@ export function ensureSoaCell(
   }
   const states =
     documentStates ||
-    (documentStates = engine.createWeakMap<Document, SoaStateCell>() || null)
+    (documentStates = engine.createWeakMap<SoaRoot, SoaStateCell>() || null)
   if (!states) {
     return undefined
   }
-  let cell = states.get(doc)
+  let cell = states.get(root)
   if (!cell) {
-    const ObserverCtor =
-      doc.defaultView?.MutationObserver ||
-      (typeof MutationObserver === 'function' ? MutationObserver : undefined)
-    if (typeof ObserverCtor !== 'function') {
+    const ObserverCtor = resolveObserverCtor(root)
+    if (!ObserverCtor) {
       return undefined
     }
     const created: SoaStateCell = {
       current: {
         kind: 'warming',
         queries: 0,
-        observer: createObserver(doc, ObserverCtor),
+        observer: createObserver(root, ObserverCtor),
       },
       frozenBatchDepth: 0,
       lastHookVersion: getDomHookVersion(),
@@ -371,37 +334,37 @@ export function ensureSoaCell(
     created.onExternalFlush = records => {
       applyMutations(created, records)
     }
-    states.set(doc, created)
+    states.set(root, created)
     cell = created
   }
   return cell
 }
 
 /**
- * Immediately returns (or builds) a ready `SoaSnapshot` for `doc`, bypassing
+ * Immediately returns (or builds) a ready `SoaSnapshot` for `root`, bypassing
  * the 2-query warming gate for inspection, `SelectorSet`, `batch`, and
  * `minimalSelector`.
  */
 export function getOrBuildSoaSnapshot(
   engine: EngineState,
-  doc: Document,
+  root: SoaRoot,
 ): SoaSnapshot | undefined {
-  const cell = ensureSoaCell(engine, doc)
+  const cell = ensureSoaCell(engine, root)
   if (!cell) {
     return undefined
   }
-  syncSoaCell(engine, doc, cell)
+  syncSoaCell(engine, root, cell)
   if (cell.current.kind === 'ready') {
-    engine.soaLastDoc = doc
+    engine.soaLastDoc = root
     engine.soaLastState = cell
     return cell.current.snapshot
   }
   const { MapCtor, WeakMapCtor } = engine.primordials
-  const snapshot = buildSoaSnapshot(doc, MapCtor!, WeakMapCtor!)
+  const snapshot = buildSoaSnapshot(root, MapCtor!, WeakMapCtor!)
   if (snapshot) {
     cell.current = { kind: 'ready', snapshot, observer: cell.current.observer }
     cell.lastHookVersion = getDomHookVersion()
-    engine.soaLastDoc = doc
+    engine.soaLastDoc = root
     engine.soaLastState = cell
   }
   return snapshot
@@ -409,14 +372,14 @@ export function getOrBuildSoaSnapshot(
 
 function getWarmingSoaSnapshot(
   engine: EngineState,
-  doc: Document,
+  root: SoaRoot,
 ): SoaSnapshot | undefined {
-  const cell = ensureSoaCell(engine, doc)
+  const cell = ensureSoaCell(engine, root)
   if (!cell) {
     return undefined
   }
-  syncSoaCell(engine, doc, cell)
-  engine.soaLastDoc = doc
+  syncSoaCell(engine, root, cell)
+  engine.soaLastDoc = root
   engine.soaLastState = cell
   const state = cell.current
   if (state.kind === 'ready') {
@@ -426,7 +389,7 @@ function getWarmingSoaSnapshot(
     return undefined
   }
   const { MapCtor, WeakMapCtor } = engine.primordials
-  const snapshot = buildSoaSnapshot(doc, MapCtor!, WeakMapCtor!)
+  const snapshot = buildSoaSnapshot(root, MapCtor!, WeakMapCtor!)
   if (snapshot) {
     cell.current = { kind: 'ready', snapshot, observer: state.observer }
     cell.lastHookVersion = getDomHookVersion()
@@ -435,10 +398,11 @@ function getWarmingSoaSnapshot(
 }
 
 /**
- * Disconnects the SoA `MutationObserver` for `doc` and clears cached SoA state.
+ * Disconnects the SoA `MutationObserver` for `root` and clears cached SoA
+ * state.
  */
-export function resetSoaState(engine: EngineState, doc: Document): void {
-  const cell = documentStates?.get(doc)
+export function resetSoaState(engine: EngineState, root: SoaRoot): void {
+  const cell = documentStates?.get(root)
   if (cell) {
     cell.current.observer.disconnect()
     cell.current = {
@@ -447,7 +411,7 @@ export function resetSoaState(engine: EngineState, doc: Document): void {
       observer: cell.current.observer,
     }
     cell.frozenBatchDepth = 0
-    documentStates?.delete(doc)
+    documentStates?.delete(root)
   }
   engine.soaLastDoc = null
   engine.soaLastState = undefined
@@ -468,27 +432,54 @@ export function resetSoaState(engine: EngineState, doc: Document): void {
 }
 
 /**
- * Returns a ready SoA DOM snapshot for `doc` after the 2nd-query gate, or
+ * Returns an already-ready `SoaSnapshot` for `root` after syncing pending
+ * mutations, without warming or building a new snapshot.
+ */
+export function getReadySoaSnapshotIfReady(
+  engine: EngineState,
+  root: SoaRoot,
+): SoaSnapshot | undefined {
+  if (documentStates === null) {
+    return undefined
+  }
+  const cell =
+    root === engine.soaLastDoc
+      ? (engine.soaLastState as SoaStateCell | undefined)
+      : documentStates.get(root)
+  if (cell === undefined || cell.current.kind !== 'ready') {
+    return undefined
+  }
+  syncSoaCell(engine, root, cell)
+  if (cell.current.kind !== 'ready') {
+    return undefined
+  }
+  engine.soaLastDoc = root
+  engine.soaLastState = cell
+  return cell.current.snapshot
+}
+
+/**
+ * Returns a ready SoA DOM snapshot for `root` after the 2nd-query gate, or
  * `undefined` when SoA cannot be used.
  */
 export function getSoaSnapshot(
   engine: EngineState,
-  doc: Document,
+  root: SoaRoot,
 ): SoaSnapshot | undefined {
   const { MapCtor, WeakMapCtor } = engine.primordials
   if (documentStates !== null && MapCtor && WeakMapCtor) {
     const cell =
-      doc === engine.soaLastDoc
+      root === engine.soaLastDoc
         ? (engine.soaLastState as SoaStateCell | undefined)
-        : documentStates.get(doc)
+        : documentStates.get(root)
     if (cell !== undefined && cell.current.kind === 'ready') {
-      syncSoaCell(engine, doc, cell)
+      syncSoaCell(engine, root, cell)
       if (cell.current.kind === 'ready') {
-        engine.soaLastDoc = doc
+        engine.soaLastDoc = root
         engine.soaLastState = cell
         return cell.current.snapshot
       }
     }
   }
-  return getWarmingSoaSnapshot(engine, doc)
+  return getWarmingSoaSnapshot(engine, root)
 }

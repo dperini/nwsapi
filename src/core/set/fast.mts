@@ -7,6 +7,7 @@ import {
   getIdBucket,
   getTagBucket,
 } from '../cache/soa/buckets.mts'
+import { isShadowRoot } from '../cache/soa/snapshot.mts'
 import type { SoaSnapshot } from '../cache/soa/snapshot.mts'
 import { lowerBound } from '../select/soa/scan.mts'
 import { scanSoaOnSnap } from '../select/soa/select.mts'
@@ -148,7 +149,8 @@ export function evalSnapRulesFast(
   }
   let bloomPruned = 0
   const ruleCount = buckets.selectors.length
-  const isDoc = scope === engine.doc || scope.nodeType === 9
+  const isDoc =
+    scope === engine.doc || scope.nodeType === 9 || isShadowRoot(scope)
   for (let r = 0; r < ruleCount; r++) {
     const possible = prefilterRuleWithBloom(
       range.snap,

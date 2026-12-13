@@ -1,12 +1,12 @@
 import { patchAttr } from './incremental.mts'
 import { patchAttrWithVal, patchSingleClassToken } from './patch/payload.mts'
-import { getNodeDense } from './snapshot.mts'
+import { getNodeDense, getOwnerDocumentForRoot } from './snapshot.mts'
 import {
   MAX_INCREMENTAL_RATIO,
   spliceInsertElement,
   spliceRemoveNode,
 } from './splice.mts'
-import type { SoaSnapshot, SoaStateCell } from './types.mts'
+import type { SoaRoot, SoaSnapshot, SoaStateCell } from './types.mts'
 
 export const HOOK_OP_ATTR = 1
 export const HOOK_OP_CHILD_ADD = 2
@@ -24,10 +24,10 @@ export const OBSERVER_OPTS: MutationObserverInit = {
 }
 
 export function reconnectObserverAfterHookDisable(
-  doc: Document,
+  root: SoaRoot,
   cell: SoaStateCell,
 ): void {
-  cell.current.observer.observe(doc, OBSERVER_OPTS)
+  cell.current.observer.observe(root, OBSERVER_OPTS)
   cell.observerConnected = true
   invalidateCellToWarming(cell)
 }
@@ -38,7 +38,7 @@ export function reconnectObserverAfterHookDisable(
  * `MutationRecord` batches.
  */
 export function ensureObserverConnected(
-  doc: Document,
+  root: SoaRoot,
   cell: SoaStateCell,
 ): void {
   if (cell.observerConnected) {
@@ -48,9 +48,9 @@ export function ensureObserverConnected(
   if (cell.lastHookVersion !== ver) {
     const prev = cell.lastHookVersion
     cell.lastHookVersion = ver
-    drainHookRing(doc, cell, prev, ver)
+    drainHookRing(root, cell, prev, ver)
   }
-  cell.current.observer.observe(doc, OBSERVER_OPTS)
+  cell.current.observer.observe(root, OBSERVER_OPTS)
   cell.observerConnected = true
 }
 export const HOOK_RING_SIZE = 256
@@ -178,13 +178,33 @@ export function invalidateCellToWarming(cell: SoaStateCell): void {
   }
 }
 
+function isWarmingTargetRelevant(root: SoaRoot, target: Node | null): boolean {
+  if (target === null || target === root) {
+    return true
+  }
+  const nt = target.nodeType
+  if (nt === 9 || nt === 11) {
+    return false
+  }
+  return typeof target.getRootNode === 'function'
+    ? target.getRootNode() === root
+    : root.nodeType === 9 && target.ownerDocument === root
+}
+
 function drainWarmingRing(
+  root: SoaRoot,
   state: { kind: 'warming'; queries: number },
   fromVer: number,
   toVer: number,
-): void {
+): boolean {
+  let affected = false
   for (let seq = fromVer + 1; seq <= toVer; seq++) {
-    const op = hookRingOp[seq & HOOK_RING_MASK]!
+    const slot = seq & HOOK_RING_MASK
+    const op = hookRingOp[slot]!
+    if (!isWarmingTargetRelevant(root, hookRingTarget[slot]!)) {
+      continue
+    }
+    affected = true
     if (
       op === HOOK_OP_REBUILD ||
       op === HOOK_OP_CHILD_ADD ||
@@ -192,9 +212,10 @@ function drainWarmingRing(
       op === HOOK_OP_CHILD_REMOVE
     ) {
       state.queries = 0
-      return
+      return true
     }
   }
+  return affected
 }
 
 function applyRingRemove(
@@ -224,7 +245,7 @@ function applyRingRemove(
 }
 
 function applyRingAdd(
-  doc: Document,
+  root: SoaRoot,
   snap: SoaSnapshot,
   target: Node,
   child: Node | null,
@@ -236,7 +257,7 @@ function applyRingAdd(
     return touched
   }
   if (target.nodeType !== 1) {
-    return target === doc ? -1 : touched
+    return target === root ? -1 : touched
   }
   const parentIdx = getNodeDense(snap, target as Element)
   if (parentIdx === undefined) {
@@ -301,24 +322,83 @@ function applyRingAttrOrClass(
     : -1
 }
 
+function isTargetInRoot(
+  root: SoaRoot,
+  ownerDoc: Document | null,
+  snap: SoaSnapshot,
+  target: Node,
+): boolean {
+  if (target === root) {
+    return true
+  }
+  const nt = target.nodeType
+  if (nt === 9 || nt === 11) {
+    return false
+  }
+  if (nt === 1) {
+    if (getNodeDense(snap, target as Element) !== undefined) {
+      return true
+    }
+    if (target.ownerDocument !== ownerDoc) {
+      return false
+    }
+    return typeof target.getRootNode === 'function'
+      ? target.getRootNode() === root
+      : !snap.isShadowRoot
+  }
+  const parent = target.parentNode
+  if (parent === root) {
+    return true
+  }
+  if (
+    parent !== null &&
+    parent.nodeType === 1 &&
+    getNodeDense(snap, parent as Element) !== undefined
+  ) {
+    return true
+  }
+  if (target.ownerDocument !== ownerDoc) {
+    return false
+  }
+  return typeof target.getRootNode === 'function'
+    ? target.getRootNode() === root
+    : !snap.isShadowRoot
+}
+
+function applyRingGlobalOp(
+  root: SoaRoot,
+  ownerDoc: Document | null,
+  snap: SoaSnapshot,
+  op: number,
+  target: Node | null,
+  touched: number,
+): number {
+  const matchesRoot =
+    target === null || isTargetInRoot(root, ownerDoc, snap, target)
+  if (op === HOOK_OP_TEXT) {
+    if (matchesRoot) {
+      snap.structureGen++
+      snap.generation++
+    }
+    return touched
+  }
+  return matchesRoot ? -1 : touched
+}
+
 function applyRingSlot(
-  doc: Document,
+  root: SoaRoot,
+  ownerDoc: Document | null,
   snap: SoaSnapshot,
   slot: number,
   maxBatch: number,
   touched: number,
 ): number {
   const op = hookRingOp[slot]!
-  if (op === HOOK_OP_TEXT) {
-    snap.structureGen++
-    snap.generation++
-    return touched
+  const target = hookRingTarget[slot] ?? null
+  if (op === HOOK_OP_TEXT || op === HOOK_OP_REBUILD) {
+    return applyRingGlobalOp(root, ownerDoc, snap, op, target, touched)
   }
-  if (op === HOOK_OP_REBUILD) {
-    return -1
-  }
-  const target = hookRingTarget[slot]
-  if (!target || (target !== doc && target.ownerDocument !== doc)) {
+  if (!target || (target !== root && target.ownerDocument !== ownerDoc)) {
     return touched
   }
   if (
@@ -338,7 +418,7 @@ function applyRingSlot(
   }
   if (op === HOOK_OP_CHILD_ADD || op === HOOK_OP_CHILD_APPEND) {
     return applyRingAdd(
-      doc,
+      root,
       snap,
       target,
       hookRingArg[slot] as Node | null,
@@ -353,27 +433,29 @@ function applyRingSlot(
 /**
  * Replays queued `DOM_HOOKS` ring buffer mutations `(fromVer, toVer]` directly
  * into `cell`'s `SoaSnapshot` without invoking `MutationObserver.takeRecords`.
+ * Returns `true` when at least one queued mutation affected `root`.
  */
 export function drainHookRing(
-  doc: Document,
+  root: SoaRoot,
   cell: SoaStateCell,
   fromVer: number,
   toVer: number,
-): void {
+): boolean {
   const count = toVer - fromVer
   if (count <= 0) {
-    return
+    return false
   }
   if (count > HOOK_RING_SIZE) {
     invalidateCellToWarming(cell)
-    return
+    return true
   }
   const state = cell.current
   if (state.kind !== 'ready') {
-    drainWarmingRing(state, fromVer, toVer)
-    return
+    return drainWarmingRing(root, state, fromVer, toVer)
   }
   const snap = state.snapshot
+  const ownerDoc = getOwnerDocumentForRoot(root)
+  const prevGen = snap.generation
   const maxBatch = Math.max(
     16,
     Math.min(
@@ -383,10 +465,18 @@ export function drainHookRing(
   )
   let touched = 0
   for (let seq = fromVer + 1; seq <= toVer; seq++) {
-    touched = applyRingSlot(doc, snap, seq & HOOK_RING_MASK, maxBatch, touched)
+    touched = applyRingSlot(
+      root,
+      ownerDoc,
+      snap,
+      seq & HOOK_RING_MASK,
+      maxBatch,
+      touched,
+    )
     if (touched < 0) {
       invalidateCellToWarming(cell)
-      return
+      return true
     }
   }
+  return snap.generation !== prevGen
 }

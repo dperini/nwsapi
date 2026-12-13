@@ -8,7 +8,7 @@ import {
 } from './buckets.mts'
 import type { ClassInternState } from './buckets.mts'
 import { asciiLower } from './snapshot.mts'
-import type { SoaSnapshot } from './types.mts'
+import type { SoaRoot, SoaSnapshot } from './types.mts'
 
 const EMPTY_U32 = new Uint32Array(0)
 const COL_COUNT = 11
@@ -96,17 +96,39 @@ function internTagMissOnly(ids: Map<string, number>, raw: string): number {
   return internName(ids, asciiLower(raw))
 }
 
+function firstElementOfRoot(root: SoaRoot, isShadow: boolean): Element | null {
+  return isShadow
+    ? (root as ShadowRoot).firstElementChild
+    : (root as Document).documentElement
+}
+
+function buildOverflowClassNodes(
+  MapCtor: MapConstructor,
+  overflowLists: Map<number, number[]> | null,
+): Map<number, Int32Array> | null {
+  if (!overflowLists) {
+    return null
+  }
+  const map = new MapCtor<number, Int32Array>()
+  overflowLists.forEach((arr, id) => {
+    map.set(id, new Int32Array(arr))
+  })
+  return map
+}
+
 /**
- * Performs a single preorder traversal of `doc.documentElement` to build a
- * freshly interned, single-`ArrayBuffer`-backed `SoaSnapshot`.
+ * Performs a single preorder traversal of `root` (`Document.documentElement` or
+ * all top-level element children of a `ShadowRoot`) to build a freshly
+ * interned, single-`ArrayBuffer`-backed `SoaSnapshot`.
  */
 export function buildSoaSnapshot(
-  doc: Document,
+  root: SoaRoot,
   MapCtor: MapConstructor,
   WeakMapCtor: WeakMapConstructor,
 ): SoaSnapshot | undefined {
-  const root = doc.documentElement
-  if (!root) {
+  const isShadow = root.nodeType === 11
+  const firstRoot = firstElementOfRoot(root, isShadow)
+  if (!firstRoot) {
     return undefined
   }
   const nodes: Element[] = []
@@ -123,7 +145,7 @@ export function buildSoaSnapshot(
   buildChildCntStack[0] = 0
   let openTop = 0
   let depth = 0
-  let cur: Element | null = root
+  let cur: Element | null = firstRoot
 
   while (cur) {
     const d = nodes.length
@@ -179,8 +201,13 @@ export function buildSoaSnapshot(
       cols.subtreeEnd[finished] = nodes.length
       cur = nodes[finished]!
     }
+    if (next === null && isShadow) {
+      next = cur.nextElementSibling
+    }
     cur = next
   }
+
+  const rootChildCount = buildChildCntStack[0]!
 
   const len = nodes.length
   const minCap = Math.max(64, len + Math.max(32, len >> 2))
@@ -192,13 +219,10 @@ export function buildSoaSnapshot(
   classBuckets.length = MAX_CLASS_BITS_TOTAL
   const classBitsets: Array<Uint32Array | undefined> = []
   classBitsets.length = MAX_CLASS_BITS_TOTAL
-  let overflowClassNodes: Map<number, Int32Array> | null = null
-  if (classState.overflowLists) {
-    overflowClassNodes = new MapCtor<number, Int32Array>()
-    classState.overflowLists.forEach((arr, id) => {
-      overflowClassNodes!.set(id, new Int32Array(arr))
-    })
-  }
+  const overflowClassNodes = buildOverflowClassNodes(
+    MapCtor,
+    classState.overflowLists,
+  )
   const _parentIdx = cols.parent
   const _prevSiblingIdx = cols.prevSib
   const _firstChildIdx = cols.firstChild
@@ -214,6 +238,8 @@ export function buildSoaSnapshot(
   return {
     nodes,
     capacity,
+    isShadowRoot: isShadow,
+    rootChildCount,
     _parentIdx,
     _prevSiblingIdx,
     _firstChildIdx,
