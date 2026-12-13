@@ -154,3 +154,81 @@ test('a shared parent can reject a sibling chain before walking its children', t
   assert.equal(nextReads, 0)
   assert.equal(previousReads, 0)
 })
+
+test('multi-step pure attribute sibling chains scan each parent once in O(N)', t => {
+  const { window, document, engine } = fixture(t)
+  const parent = document.querySelector('main')
+  parent.innerHTML = '<i data-a></i><b data-b></b>' + '<span class="end"></span>'.repeat(256)
+  const selector = '[data-a] ~ [data-b] ~ .end'
+  const expected = Array.from(document.querySelectorAll(selector))
+  const prototype = window.Element.prototype
+  const next = Object.getOwnPropertyDescriptor(prototype, 'nextElementSibling')
+  const previous = Object.getOwnPropertyDescriptor(prototype, 'previousElementSibling')
+  let reads = 0
+  Object.defineProperty(prototype, 'nextElementSibling', {
+    configurable: true,
+    get() { reads++; return next.get.call(this) },
+  })
+  Object.defineProperty(prototype, 'previousElementSibling', {
+    configurable: true,
+    get() { reads++; return previous.get.call(this) },
+  })
+  t.after(() => {
+    Object.defineProperty(prototype, 'nextElementSibling', next)
+    Object.defineProperty(prototype, 'previousElementSibling', previous)
+  })
+  assert.deepEqual(Array.from(engine.select(selector, document)), expected)
+  assert.ok(reads < 600, `expected O(N) sibling reads, got ${reads}`)
+})
+
+test('mixed sibling chains memoize and handle WeakMap = undefined safely', t => {
+  const { document, engine } = fixture(t)
+  const main = document.querySelector('main')
+  main.innerHTML = '<section><i data-a></i>' + '<span class="end"></span>'.repeat(64) + '</section>' +
+    '<div><h1></h1><h2></h2>' + '<p></p>'.repeat(64) + '</div>'
+  for (const selector of ['section > [data-a] ~ .end', 'div h2 ~ p', 'h1 + h2 ~ p']) {
+    assert.deepEqual(
+      Array.from(engine.select(selector, document)),
+      Array.from(document.querySelectorAll(selector)),
+    )
+  }
+
+  const { window: w2 } = new JSDOM('<!doctype html><main></main>', { runScripts: 'outside-only' })
+  t.after(() => w2.close())
+  w2.WeakMap = undefined
+  w2.eval(source)
+  const d2 = w2.document
+  d2.querySelector('main').innerHTML = '<section><i data-a></i>' + '<span class="end"></span>'.repeat(16) + '</section>'
+  assert.deepEqual(
+    Array.from(w2.NW.Dom.select('section > [data-a] ~ .end', d2)),
+    Array.from(d2.querySelectorAll('section > [data-a] ~ .end')),
+  )
+})
+
+test('element-rooted simple sibling chains match document.querySelectorAll', t => {
+  const { document, engine } = fixture(t)
+  const main = document.querySelector('main')
+  main.innerHTML = '<section id="s"><i class="start"></i><b class="end"></b><b class="end"></b></section>'
+  const sec = document.getElementById('s')
+  assert.deepEqual(
+    Array.from(engine.select('.start ~ .end', sec)),
+    Array.from(sec.querySelectorAll('.start ~ .end')),
+  )
+  assert.deepEqual(
+    Array.from(engine.select('section > .start ~ .end', sec)),
+    Array.from(sec.querySelectorAll('section > .start ~ .end')),
+  )
+})
+
+test('multi-step pure attribute sibling chains work on DocumentFragment direct children', t => {
+  const { document, engine } = fixture(t)
+  const frag = document.createDocumentFragment()
+  const a = document.createElement('i')
+  a.setAttribute('data-a', '1')
+  const b = document.createElement('b')
+  b.setAttribute('data-b', '1')
+  const end = document.createElement('span')
+  end.className = 'end'
+  frag.append(a, b, end)
+  assert.deepEqual(Array.from(engine.select('[data-a] ~ [data-b] ~ .end', frag)), [end])
+})
