@@ -43,6 +43,74 @@ export function lowerBoundFrom(
   return lo
 }
 
+function scanSimple1TagOrAll(
+  nodes: Element[],
+  tagId: Uint16Array | Int32Array,
+  t: number,
+  bucket: Int32Array,
+  lo: number,
+  hi: number,
+  firstOnly: boolean,
+  results: Element[] | null,
+): Element | null {
+  if (t === 0) {
+    if (firstOnly) {
+      return lo < hi ? nodes[bucket[lo]!]! : null
+    }
+    for (let i = lo; i < hi; i++) {
+      results![results!.length] = nodes[bucket[i]!]!
+    }
+    return null
+  }
+  for (let i = lo; i < hi; i++) {
+    const d = bucket[i]!
+    if (tagId[d] === t) {
+      if (firstOnly) {
+        return nodes[d]!
+      }
+      results![results!.length] = nodes[d]!
+    }
+  }
+  return null
+}
+
+function scanSimple1Class(
+  nodes: Element[],
+  tagId: Uint16Array | Int32Array,
+  classBits: Int32Array,
+  t: number,
+  m: number,
+  pm: number,
+  bucket: Int32Array,
+  lo: number,
+  hi: number,
+  firstOnly: boolean,
+  results: Element[] | null,
+): Element | null {
+  if (t === 0) {
+    for (let i = lo; i < hi; i++) {
+      const d = bucket[i]!
+      if ((classBits[d]! & m) === pm) {
+        if (firstOnly) {
+          return nodes[d]!
+        }
+        results![results!.length] = nodes[d]!
+      }
+    }
+    return null
+  }
+  for (let i = lo; i < hi; i++) {
+    const d = bucket[i]!
+    if (tagId[d] === t && (classBits[d]! & m) === pm) {
+      if (firstOnly) {
+        return nodes[d]!
+      }
+      results![results!.length] = nodes[d]!
+    }
+  }
+  return null
+}
+
 /**
  * Scans `bucket[lo..hi)` for a simple 1-step selector.
  */
@@ -63,6 +131,23 @@ export function scanSimple1(
   const pmH = s.posMaskHi
   const mH = pmH | s.negMaskHi
   const fm = s.formMask
+  if (mH === 0 && fm === 0) {
+    return m === 0
+      ? scanSimple1TagOrAll(nodes, tagId, t, bucket, lo, hi, firstOnly, results)
+      : scanSimple1Class(
+          nodes,
+          tagId,
+          classBits,
+          t,
+          m,
+          pm,
+          bucket,
+          lo,
+          hi,
+          firstOnly,
+          results,
+        )
+  }
   for (let i = lo; i < hi; i++) {
     const d = bucket[i]!
     if (

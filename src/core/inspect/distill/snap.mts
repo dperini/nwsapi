@@ -1,4 +1,4 @@
-import { getAttrIndex } from '../../cache/soa/attr.mts'
+import { getAttrIndices } from '../../cache/soa/attr.mts'
 import type { AttrIndex } from '../../cache/soa/attr.mts'
 import { getTagBucket } from '../../cache/soa/buckets.mts'
 import { asciiLower } from '../../cache/soa/snapshot.mts'
@@ -12,18 +12,9 @@ import {
   readBoundedText,
 } from '../text.mts'
 
-const HIDDEN_STYLE_RE = /display\s*:\s*none|visibility\s*:\s*hidden/i
+import { isHiddenElement } from './hidden.mts'
 
-export function isHiddenElement(el: Element): boolean {
-  if (el.hasAttributes && !el.hasAttributes()) {
-    return false
-  }
-  if (el.hasAttribute('hidden') || el.getAttribute('aria-hidden') === 'true') {
-    return true
-  }
-  const style = el.getAttribute('style')
-  return Boolean(style && HIDDEN_STYLE_RE.test(style))
-}
+export { isHiddenElement }
 
 interface SkeletonHandle {
   denseIdx: number
@@ -416,9 +407,15 @@ export function distillFromSnap(
   const selectorScopeStart = scopeDense >= 0 ? scopeDense + 1 : 0
   const end = scopeDense >= 0 ? subtreeEnd[scopeDense]! : nodes.length
   const { tagKind, tagNames } = buildTagKindTables(snap)
-  const roleIdx = getAttrIndex(engine, snap, 'role')
-  const tabIdx = getAttrIndex(engine, snap, 'tabindex')
-  const ceIdx = getAttrIndex(engine, snap, 'contenteditable')
+  const [roleIdx, tabIdx, ceIdx] = getAttrIndices(engine, snap, [
+    'role',
+    'tabindex',
+    'contenteditable',
+  ]) as [
+    ReturnType<typeof getAttrIndices>[number],
+    ReturnType<typeof getAttrIndices>[number],
+    ReturnType<typeof getAttrIndices>[number],
+  ]
 
   const candidates = collectDistillCandidates(
     snap,

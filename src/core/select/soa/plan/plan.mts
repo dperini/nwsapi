@@ -117,8 +117,12 @@ const RE_TRIM = /^[\t\n\f\r ]+|[\t\n\f\r ]+$/g
 const RE_NTH =
   /^(?:(even|odd)|([+-]?\d+)|([+-]?\d*)n(?:[\t\n\f\r ]*([+-])[\t\n\f\r ]*(\d+))?)$/i
 const RE_TAG_Y = /(\*)|([a-zA-Z][a-zA-Z0-9-]*)/y
+const RE_ESC = /\\(.)/g
+const unescapeIdent = (s: string): string =>
+  s.indexOf('\\') === -1 ? s : s.replace(RE_ESC, '$1')
+
 const RE_PRED_Y =
-  /#((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)|\.((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)|:not\(([^()]*)\)|:(first-child|last-child|only-child|first-of-type|last-of-type|only-of-type|root)(?![a-zA-Z0-9_-]|\()|:(nth-child|nth-last-child|nth-of-type|nth-last-of-type)\(([^)]*)\)|:(enabled|disabled|optional|required|read-write|read-only)(?![a-zA-Z0-9_-]|\()|\[[\t\n\f\r ]*((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)(?:[\t\n\f\r ]*([~|^$*]?=)[\t\n\f\r ]*(?:"([^"\\\n\r\f]*)"|'([^'\\\n\r\f]*)'|((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*))(?:[\t\n\f\r ]+([is]))?)?[\t\n\f\r ]*\]|:has\(([^()]*)\)/iy
+  /#((?:--|-?[a-zA-Z_]|\\[^\da-fA-F\r\n\f])(?:[a-zA-Z0-9_-]|\\[^\da-fA-F\r\n\f])*)|\.((?:--|-?[a-zA-Z_]|\\[^\da-fA-F\r\n\f])(?:[a-zA-Z0-9_-]|\\[^\da-fA-F\r\n\f])*)|:not\(([^()]*)\)|:(first-child|last-child|only-child|first-of-type|last-of-type|only-of-type|root)(?![a-zA-Z0-9_-]|\()|:(nth-child|nth-last-child|nth-of-type|nth-last-of-type)\(([^)]*)\)|:(enabled|disabled|optional|required|read-write|read-only)(?![a-zA-Z0-9_-]|\()|\[[\t\n\f\r ]*((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)(?:[\t\n\f\r ]*([~|^$*]?=)[\t\n\f\r ]*(?:"([^"\\\n\r\f]*)"|'([^'\\\n\r\f]*)'|((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*))(?:[\t\n\f\r ]+([is]))?)?[\t\n\f\r ]*\]|:has\(([^()]*)\)/iy
 const RE_COMB_Y =
   /[\t\n\f\r ]*([>+~])[\t\n\f\r ]*|[\t\n\f\r ]+(?=[^\t\n\f\r >+~])/y
 
@@ -221,11 +225,11 @@ function applyPred(
     if (s.id !== null) {
       return false
     }
-    s.id = m[1]
+    s.id = unescapeIdent(m[1])
     return true
   }
   if (m[2]) {
-    s.posClasses[s.posClasses.length] = m[2]
+    s.posClasses[s.posClasses.length] = unescapeIdent(m[2])
     return true
   }
   if (m[3] !== undefined) {

@@ -6,6 +6,7 @@ import { asciiLower } from './snapshot.mts'
 import type { SoaSnapshot } from './snapshot.mts'
 
 export { patchSortedInt32InPlace }
+export { getAttrIndices } from './attr-bulk.mts'
 
 export type AttrOp = '' | '=' | '^=' | '$=' | '*=' | '~=' | '|='
 

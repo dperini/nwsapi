@@ -116,6 +116,36 @@ function buildOverflowClassNodes(
   return map
 }
 
+function internCachedClass(
+  classState: ClassInternState,
+  rawClassLo: Map<string, number>,
+  rawClassHi: Map<string, number>,
+  cols: BuildCols,
+  d: number,
+  rawClass: string,
+): void {
+  if (!rawClass) {
+    cols.classBits[d] = 0
+    cols.classBitsHi[d] = 0
+    return
+  }
+  const cachedLo = rawClassLo.get(rawClass)
+  if (cachedLo !== undefined) {
+    cols.classBits[d] = cachedLo
+    cols.classBitsHi[d] = rawClassHi.get(rawClass)!
+    return
+  }
+  const hadOverflow = classState.hasOverflow
+  const lo = internClassTokens(classState, rawClass, d)
+  const hi = lastInternClassHi
+  cols.classBits[d] = lo
+  cols.classBitsHi[d] = hi
+  if (classState.hasOverflow === hadOverflow) {
+    rawClassLo.set(rawClass, lo)
+    rawClassHi.set(rawClass, hi)
+  }
+}
+
 /**
  * Performs a single preorder traversal of `root` (`Document.documentElement` or
  * all top-level element children of a `ShadowRoot`) to build a freshly
@@ -141,6 +171,8 @@ export function buildSoaSnapshot(
     MapCtor,
     hasOverflow: false,
   }
+  const rawClassLo = new MapCtor<string, number>()
+  const rawClassHi = new MapCtor<string, number>()
   buildPrevSibStack[0] = -1
   buildChildCntStack[0] = 0
   let openTop = 0
@@ -163,8 +195,14 @@ export function buildSoaSnapshot(
     }
     cols.tagId[d] = internTagMissOnly(tagIds, cur.localName)
     cols.idId[d] = internId(idIds, cur)
-    cols.classBits[d] = internClassTokens(classState, readClassString(cur), d)
-    cols.classBitsHi[d] = lastInternClassHi
+    internCachedClass(
+      classState,
+      rawClassLo,
+      rawClassHi,
+      cols,
+      d,
+      readClassString(cur),
+    )
     const prev = buildPrevSibStack[depth]!
     cols.prevSib[d] = prev
     if (prev >= 0) {
@@ -210,10 +248,6 @@ export function buildSoaSnapshot(
   const rootChildCount = buildChildCntStack[0]!
 
   const len = nodes.length
-  const minCap = Math.max(64, len + Math.max(32, len >> 2))
-  if (cols.cap < minCap) {
-    cols = growBuildCols(cols, len, minCap)
-  }
   const capacity = cols.cap
   const classBuckets: Array<Int32Array | undefined> = []
   classBuckets.length = MAX_CLASS_BITS_TOTAL

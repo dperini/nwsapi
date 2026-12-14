@@ -43,6 +43,10 @@ export function createPreparedQuery(
   let cachedVer = -1
   let cachedCfgGen = -1
   let cachedNodes: readonly Element[] | null = null
+  const matchSym = Symbol('nwsapi.m')
+  let matchVer = -1
+  let matchCfgGen = -1
+  let matchStamp = 0
 
   const canCachePreparedHit = (
     cell: SoaStateCell | undefined,
@@ -123,7 +127,30 @@ export function createPreparedQuery(
       }
     },
     match(element: Element): boolean {
-      return engine.match(selector, element)
+      if (
+        !engine.Config['DOM_HOOKS'] ||
+        engine.Config.LEGACY ||
+        engine.hasExtensions
+      ) {
+        return engine.match(selector, element)
+      }
+      const ver = getDomHookVersion()
+      if (ver !== matchVer || engine.configGen !== matchCfgGen) {
+        matchVer = ver
+        matchCfgGen = engine.configGen
+        matchStamp += 2
+      }
+      const expando = element as unknown as Record<symbol, number | undefined>
+      const cached = expando[matchSym]
+      if (cached === matchStamp) {
+        return false
+      }
+      if (cached === matchStamp + 1) {
+        return true
+      }
+      const result = engine.match(selector, element)
+      expando[matchSym] = result ? matchStamp + 1 : matchStamp
+      return result
     },
   }
 }

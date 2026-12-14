@@ -13,6 +13,7 @@ import { asciiLower } from '../cache/soa/snapshot.mts'
 import type { SoaSnapshot } from '../cache/soa/snapshot.mts'
 import type { EngineContext, EngineState } from '../state/types.mts'
 import { buildRuleBuckets } from './compile.mts'
+import { buildSelectorSetFlatResult } from './flat.mts'
 import type { CompiledRuleArm, CompiledRuleBuckets } from './compile.mts'
 import {
   cloneMatchGroups,
@@ -52,6 +53,15 @@ export interface SelectorSetResult {
   bloomPruned: number
 }
 
+export interface SelectorSetFlatResult {
+  elements: Element[]
+  offsets: Uint32Array
+  counts: Uint32Array
+  matchedRuleCount: number
+  elementsScanned: number
+  bloomPruned: number
+}
+
 export interface SelectorSet {
   readonly size: number
   readonly selectors: readonly string[]
@@ -59,6 +69,7 @@ export interface SelectorSet {
   cascade: (element: Element) => CascadeMatch[]
   matchAll: (context?: EngineContext | null) => SelectorSetResult
   matchAllReadonly: (context?: EngineContext | null) => SelectorSetResult
+  matchAllFlat: (context?: EngineContext | null) => SelectorSetFlatResult
 }
 
 function formatSetResult(
@@ -462,6 +473,10 @@ export function compileSelectorSet(
   const matchAllReadonly = (
     context?: EngineContext | null,
   ): SelectorSetResult => evalMatchAllInternal(context, true)
+  const matchAllFlat = (
+    context?: EngineContext | null,
+  ): SelectorSetFlatResult =>
+    buildSelectorSetFlatResult(evalMatchAllInternal(context, true))
   return {
     size: ruleCount,
     selectors: buckets.selectors,
@@ -469,5 +484,6 @@ export function compileSelectorSet(
     cascade,
     matchAll,
     matchAllReadonly,
+    matchAllFlat,
   }
 }
