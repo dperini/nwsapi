@@ -50,6 +50,9 @@ function recordTokenListOwner(list: object): Element | null {
 
 function recordTokenListMutation(list: object): void {
   const owner = recordTokenListOwner(list)
+  if (owner !== null && !isNodeLiveForHooks(owner)) {
+    return
+  }
   pushHookRecord(
     owner !== null ? HOOK_OP_ATTR : HOOK_OP_REBUILD,
     owner,
@@ -153,7 +156,9 @@ export function patchAttrSetter(
     enumerable: Boolean(desc.enumerable),
     set(this: Node, val: unknown) {
       origSet.call(this, val)
-      pushHookRecord(HOOK_OP_ATTR, this, attrName)
+      if (isNodeLiveForHooks(this)) {
+        pushHookRecord(HOOK_OP_ATTR, this, attrName)
+      }
     },
   }
   if (desc.get) {
@@ -449,28 +454,26 @@ export function patchElementSpecializedMethods(
           arguments.length > 1
             ? orig.call(this, name, force)
             : orig.call(this, name)
-        if (!res) {
-          pushHookRecordPayload(HOOK_OP_ATTR_VAL, this, String(name), null, 0)
-        } else {
-          pushHookRecord(HOOK_OP_ATTR, this, String(name))
+        if (isNodeLiveForHooks(this)) {
+          if (!res) {
+            pushHookRecordPayload(HOOK_OP_ATTR_VAL, this, String(name), null, 0)
+          } else {
+            pushHookRecord(HOOK_OP_ATTR, this, String(name))
+          }
         }
         return res
       },
   )
-  installMethodHook(
-    patches,
-    proto,
-    'remove',
-    orig =>
-      function (this: Element) {
-        const parent = this.parentNode
-        const res = orig.call(this)
-        if (parent !== null) {
-          pushHookRecord(HOOK_OP_CHILD_REMOVE, parent, this)
-        }
-        return res
-      },
-  )
+  installMethodHook(patches, proto, 'remove', orig => {
+    return function (this: Element) {
+      const parent = this.parentNode
+      const res = orig.call(this)
+      if (parent !== null && isNodeLiveForHooks(parent)) {
+        pushHookRecord(HOOK_OP_CHILD_REMOVE, parent, this)
+      }
+      return res
+    }
+  })
   installMethodHook(
     patches,
     proto,
@@ -481,11 +484,11 @@ export function patchElementSpecializedMethods(
         const prevParent = el && el.nodeType === 1 ? el.parentNode : null
         const res = orig.call(this, where, elem) as Element | null
         if (res && res.nodeType === 1) {
-          if (prevParent !== null) {
+          if (prevParent !== null && isNodeLiveForHooks(prevParent)) {
             pushHookRecord(HOOK_OP_CHILD_REMOVE, prevParent, res)
           }
           const nextParent = res.parentNode
-          if (nextParent !== null) {
+          if (nextParent !== null && isNodeLiveForHooks(nextParent)) {
             pushHookRecord(HOOK_OP_CHILD_ADD, nextParent, res)
           }
         }

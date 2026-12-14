@@ -12,7 +12,7 @@ import type { SoaRoot, SoaSnapshot } from './types.mts'
 
 const EMPTY_U32 = new Uint32Array(0)
 const COL_COUNT = 11
-const INITIAL_BUILD_CAP = 256
+const INITIAL_BUILD_CAP = 512
 
 let buildOpenStack = new Int32Array(64)
 let buildPrevSibStack = new Int32Array(64)

@@ -52,6 +52,8 @@ export const descriptions: Record<string, string> = {
     'Synthesizes the shortest stable unique CSS4 selector for an element using SoA posting-list cardinalities.',
   distill:
     'Distills a DOM subtree into a compact list of visible interactive and landmark elements with unique minimal selectors.',
+  distillReadonly:
+    'Distills a DOM subtree in read-only mode without mutating DOM state or installing prototype hooks.',
   createWebMcpTools:
     'Creates WebMCP-compatible tool descriptors exposing explain, repair, minimal selector, and DOM distillation.',
   CFG: 'Contains the compiler syntax settings.',

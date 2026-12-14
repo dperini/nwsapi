@@ -161,6 +161,7 @@ export function renderApiMarkdown(
         'repairSelector',
         'minimalSelector',
         'distill',
+        'distillReadonly',
         'createWebMcpTools',
       ],
       'Diagnostics, query-plan profiling, fuzzy typo repair, unique selector synthesis, and AI-agent WebMCP tools.',

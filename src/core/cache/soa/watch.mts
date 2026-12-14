@@ -325,6 +325,7 @@ export function watchSelector(
   }
 
   let hookFlusher: (() => void) | null = null
+  let watcherHookVer = cell ? cell.lastHookVersion : -1
   const flushHookDriven = (): void => {
     if (!active || !cell || !root || cell.observerConnected) {
       return
@@ -333,11 +334,11 @@ export function watchSelector(
     if (cell.lastHookVersion !== ver) {
       const prev = cell.lastHookVersion
       cell.lastHookVersion = ver
-      if (drainHookRing(root, cell, prev, ver)) {
-        evaluate(null, null)
-      } else {
-        skipped++
-      }
+      drainHookRing(root, cell, prev, ver)
+    }
+    if (watcherHookVer !== ver) {
+      watcherHookVer = ver
+      evaluate(null, null)
     }
   }
 

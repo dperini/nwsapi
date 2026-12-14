@@ -202,6 +202,9 @@ function tryUniqueAttrSelector(
   denseIdx: number,
 ): string | null {
   const hasSnapDense = snap !== undefined && denseIdx >= 0
+  if (el.hasAttributes && !el.hasAttributes()) {
+    return null
+  }
   const wantTagId = hasSnapDense ? snap.tagId[denseIdx]! : 0
   for (let i = 0, len = STABLE_ATTRS.length; i < len; i++) {
     const attr = STABLE_ATTRS[i]!

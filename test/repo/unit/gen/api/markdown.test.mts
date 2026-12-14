@@ -47,6 +47,7 @@ const methodNames = [
   'repairSelector',
   'minimalSelector',
   'distill',
+  'distillReadonly',
   'createWebMcpTools',
   'install',
   'uninstall',

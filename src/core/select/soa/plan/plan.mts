@@ -99,7 +99,7 @@ export interface SoaPlan {
 }
 
 const PLAN_CACHE_LIMIT = 256
-const MAX_ARMS = 8
+const MAX_ARMS = 16
 const MAX_STEPS = 32
 const EDITABLE_MASK = formFlags.FORM_READ_WRITE | formFlags.FORM_READ_ONLY
 let planCache: Map<string, SoaPlan | null> | null = null

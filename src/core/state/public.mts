@@ -339,6 +339,10 @@ export interface PublicState {
       context?: EngineContext | null,
       options?: DistillOptions,
     ) => DistillResult
+    distillReadonly: (
+      context?: EngineContext | null,
+      options?: DistillOptions,
+    ) => DistillResult
     createWebMcpTools: (
       context?: EngineContext | null,
     ) => WebMcpToolDescriptor[]

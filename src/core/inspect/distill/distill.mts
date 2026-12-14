@@ -1,9 +1,11 @@
 import { isDomHooksActive } from '../../cache/soa/dom-hooks.mts'
+import { getDomHookVersion } from '../../cache/soa/hook-ring.mts'
 import { compactEulerToDense } from '../../cache/soa/euler/euler.mts'
 import {
   asciiLower,
   getNodeDense,
   getOrBuildSoaSnapshot,
+  isShadowRoot,
 } from '../../cache/soa/snapshot.mts'
 import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
 import type { EngineContext, EngineState } from '../../state/types.mts'
@@ -159,14 +161,15 @@ function resolveDistillSnap(
   engine: EngineState,
   scope: EngineContext,
 ): { snap: SoaSnapshot; scopeDense: number; domHooksActive: boolean } | null {
-  if (scope.nodeType !== 9 && scope.nodeType !== 1) {
+  const isShadow = isShadowRoot(scope)
+  if (scope.nodeType !== 9 && scope.nodeType !== 1 && !isShadow) {
     return null
   }
-  const doc =
-    scope.nodeType === 9
-      ? (scope as Document)
+  const root =
+    scope.nodeType === 9 || isShadow
+      ? (scope as Document | ShadowRoot)
       : scope.ownerDocument || engine.doc
-  const snap = doc ? getOrBuildSoaSnapshot(engine, doc) : undefined
+  const snap = root ? getOrBuildSoaSnapshot(engine, root) : undefined
   if (!snap) {
     return null
   }
@@ -174,20 +177,70 @@ function resolveDistillSnap(
     compactEulerToDense(snap)
   }
   const domHooksActive = Boolean(
-    engine.Config['DOM_HOOKS'] && isDomHooksActive(doc),
+    engine.Config['DOM_HOOKS'] && isDomHooksActive(root),
   )
-  if (scope.nodeType === 9) {
+  if (scope.nodeType === 9 || isShadow) {
     return { snap, scopeDense: -1, domHooksActive }
   }
   const sd = getNodeDense(snap, scope as Element)
   return sd !== undefined ? { snap, scopeDense: sd, domHooksActive } : null
 }
 
+let cachedDistillVer = -1
+let cachedDistillScope: EngineContext | null = null
+let cachedDistillInteractive = false
+let cachedDistillMax = 0
+let cachedDistillMaxText = 0
+let cachedDistillResult: DistillResult | null = null
+
 /**
  * Distills a DOM subtree into a compact, token-efficient list of visible
  * interactive and landmark elements with synthesized unique `minimalSelector()`
  * handles for AI agents and WebMCP tools.
  */
+function tryGetCachedDistill(
+  engine: EngineState,
+  scope: EngineContext,
+  interactiveOnly: boolean,
+  maxElements: number,
+  maxTextLength: number,
+  readonlyView: boolean,
+): DistillResult | null {
+  if (!readonlyView || !engine.Config['DOM_HOOKS']) {
+    return null
+  }
+  const ver = getDomHookVersion()
+  if (
+    ver !== -1 &&
+    ver === cachedDistillVer &&
+    scope === cachedDistillScope &&
+    interactiveOnly === cachedDistillInteractive &&
+    maxElements === cachedDistillMax &&
+    maxTextLength === cachedDistillMaxText
+  ) {
+    return cachedDistillResult
+  }
+  return null
+}
+
+function saveCachedDistill(
+  scope: EngineContext,
+  interactiveOnly: boolean,
+  maxElements: number,
+  maxTextLength: number,
+  result: DistillResult,
+): void {
+  const ver = getDomHookVersion()
+  if (ver !== -1) {
+    cachedDistillVer = ver
+    cachedDistillScope = scope
+    cachedDistillInteractive = interactiveOnly
+    cachedDistillMax = maxElements
+    cachedDistillMaxText = maxTextLength
+    cachedDistillResult = result
+  }
+}
+
 export function distillDom(
   engine: EngineState,
   context?: EngineContext | null,
@@ -198,8 +251,19 @@ export function distillDom(
   const maxElements = options?.maxElements ?? 200
   const maxTextLength = options?.maxTextLength ?? 80
   const readonlyView = options?.readonly ?? false
+  const cached = tryGetCachedDistill(
+    engine,
+    scope,
+    interactiveOnly,
+    maxElements,
+    maxTextLength,
+    readonlyView,
+  )
+  if (cached !== null) {
+    return cached
+  }
   const resolved = resolveDistillSnap(engine, scope)
-  return resolved
+  const result = resolved
     ? distillFromSnap(
         engine,
         resolved.snap,
@@ -212,4 +276,14 @@ export function distillDom(
         readonlyView,
       )
     : distillFromDom(engine, scope, interactiveOnly, maxElements, maxTextLength)
+  if (readonlyView && resolved?.domHooksActive) {
+    saveCachedDistill(
+      scope,
+      interactiveOnly,
+      maxElements,
+      maxTextLength,
+      result,
+    )
+  }
+  return result
 }

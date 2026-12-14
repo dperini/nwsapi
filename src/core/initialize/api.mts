@@ -5,13 +5,11 @@ import { watchSelector } from '../cache/soa/watch.mts'
 import type { WatchChange } from '../cache/soa/watch.mts'
 import { copyNodes } from '../select/soa/exec.mts'
 import { compileSelectorSet } from '../set/index.mts'
-import { explainSelector } from '../inspect/explain.mts'
-import { repairSelector } from '../inspect/repair.mts'
-import { minimalSelector } from '../inspect/minimal.mts'
-import type { MinimalSelectorOptions } from '../inspect/minimal.mts'
-import { distillDom } from '../inspect/distill/distill.mts'
-import type { DistillOptions } from '../inspect/distill/distill.mts'
-import { createWebMcpTools } from '../inspect/webmcp.mts'
+import type { BatchQuery } from '../select/batch.mts'
+import {
+  attachFastMatchMethods,
+  createBatchAndInspectApi,
+} from './inspect-api.mts'
 import { hasChild } from '../match/child.mts'
 import {
   forgivingWeight,
@@ -36,18 +34,7 @@ import {
 } from '../select/chain/chain.mts'
 import { optimize } from '../compile/optimize.mts'
 import { select } from '../select/all.mts'
-import {
-  copyIntoBuffer,
-  countQuery,
-  fastHookHitCount,
-  fastHookHitNodes,
-  forEachQuery,
-  runBatchQuery,
-  selectIntoQuery,
-  selectReadonlyQuery,
-} from '../select/batch.mts'
-import type { BatchQuery } from '../select/batch.mts'
-import { createPreparedQuery } from '../select/prepare-handle.mts'
+import { fastHookHitNodes } from '../select/batch.mts'
 import { first, firstCompiled, selectChildren } from '../first/select.mts'
 import { firstClass } from '../first/class.mts'
 import { firstMatch, has, hasCandidates } from '../match/relative.mts'
@@ -62,11 +49,23 @@ import type {
 
 export function initializeApi(engine: EngineState) {
   engine.parse = parse.bind(null, engine) as EngineState['parse']
-  engine.match = match.bind(null, engine) as EngineState['match']
-  engine.matchPublic = matchPublic.bind(
-    null,
-    engine,
-  ) as EngineState['matchPublic']
+  const fastMatch = attachFastMatchMethods(engine)
+  const fastMatchCore = fastMatch(match)
+  const fastMatchPub = fastMatch(matchPublic)
+  engine.match = function (selectors, element, callback) {
+    if (arguments.length === 0) {
+      engine.emit(engine.qsNotArgs, TypeError)
+      return false
+    }
+    return fastMatchCore(selectors, element, callback)
+  } as EngineState['match']
+  engine.matchPublic = function (selectors, element, callback) {
+    if (arguments.length === 0) {
+      engine.emit(engine.qsNotArgs, TypeError)
+      return false
+    }
+    return fastMatchPub(selectors, element, callback)
+  } as EngineState['matchPublic']
   engine.matchForgiving = matchForgiving.bind(
     null,
     engine,
@@ -412,86 +411,62 @@ export function initializeApi(engine: EngineState) {
       return compileSelectorSet(engine, selectors)
     },
 
-    explain: function (selector: string, context?: EngineContext | null) {
-      return explainSelector(engine, selector, context)
+    explain: function (s: string, c?: EngineContext | null) {
+      return createBatchAndInspectApi(engine).explain(s, c)
     },
-
-    repairSelector: function (
-      selector: string,
-      context?: EngineContext | null,
-    ) {
-      return repairSelector(engine, selector, context)
+    repairSelector: function (s: string, c?: EngineContext | null) {
+      return createBatchAndInspectApi(engine).repairSelector(s, c)
     },
-
     minimalSelector: function (
-      element: Element,
-      context?: EngineContext | null,
-      options?: MinimalSelectorOptions,
+      el: Element,
+      c?: EngineContext | null,
+      o?: Parameters<
+        ReturnType<typeof createBatchAndInspectApi>['minimalSelector']
+      >[2],
     ) {
-      return minimalSelector(engine, element, context, options)
+      return createBatchAndInspectApi(engine).minimalSelector(el, c, o)
     },
-
     distill: function (
-      context?: EngineContext | null,
-      options?: DistillOptions,
+      c?: EngineContext | null,
+      o?: Parameters<ReturnType<typeof createBatchAndInspectApi>['distill']>[1],
     ) {
-      return distillDom(engine, context, options)
+      return createBatchAndInspectApi(engine).distill(c, o)
     },
-
-    createWebMcpTools: function (context?: EngineContext | null) {
-      return createWebMcpTools(engine, context)
+    distillReadonly: function (
+      c?: EngineContext | null,
+      o?: Parameters<
+        ReturnType<typeof createBatchAndInspectApi>['distillReadonly']
+      >[1],
+    ) {
+      return createBatchAndInspectApi(engine).distillReadonly(c, o)
     },
-
+    createWebMcpTools: function (c?: EngineContext | null) {
+      return createBatchAndInspectApi(engine).createWebMcpTools(c)
+    },
     batch: function <T>(
-      contextOrFn: EngineContext | ((q: BatchQuery) => T) | null | undefined,
+      c: EngineContext | ((q: BatchQuery) => T) | null | undefined,
       fn?: (q: BatchQuery) => T,
     ): T {
-      return runBatchQuery(engine, contextOrFn, fn)
+      return createBatchAndInspectApi(engine).batch(c, fn)
     },
-
-    count: function (selector: string, context?: EngineContext | null) {
-      const scope = context || engine.doc
-      const fastCount = fastHookHitCount(engine, selector, scope)
-      if (fastCount >= 0) {
-        return fastCount
-      }
-      const hit = fastHookHitNodes(engine, selector, scope)
-      return hit !== null ? hit.length : countQuery(engine, selector, scope)
+    count: function (s: string, c?: EngineContext | null) {
+      return createBatchAndInspectApi(engine).count(s, c)
     },
-
     forEach: function (
-      selector: string,
-      callback: (element: Element, index: number) => void,
-      context?: EngineContext | null,
+      s: string,
+      cb: (el: Element, idx: number) => void,
+      c?: EngineContext | null,
     ) {
-      forEachQuery(engine, selector, callback, context)
+      createBatchAndInspectApi(engine).forEach(s, cb, c)
     },
-
-    selectReadonly: function (
-      selector: string,
-      context?: EngineContext | null,
-    ) {
-      const scope = context || engine.doc
-      return (
-        fastHookHitNodes(engine, selector, scope) ??
-        selectReadonlyQuery(engine, selector, scope)
-      )
+    selectReadonly: function (s: string, c?: EngineContext | null) {
+      return createBatchAndInspectApi(engine).selectReadonly(s, c)
     },
-
-    selectInto: function (
-      selector: string,
-      out: Element[],
-      context?: EngineContext | null,
-    ) {
-      const scope = context || engine.doc
-      const hit = fastHookHitNodes(engine, selector, scope)
-      return hit !== null
-        ? copyIntoBuffer(hit, out)
-        : selectIntoQuery(engine, selector, out, scope)
+    selectInto: function (s: string, out: Element[], c?: EngineContext | null) {
+      return createBatchAndInspectApi(engine).selectInto(s, out, c)
     },
-
-    prepare: function (selector: string, context?: EngineContext | null) {
-      return createPreparedQuery(engine, selector, context)
+    prepare: function (s: string, c?: EngineContext | null) {
+      return createBatchAndInspectApi(engine).prepare(s, c)
     },
   }
 }

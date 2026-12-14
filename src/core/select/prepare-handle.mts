@@ -18,6 +18,7 @@ export interface PreparedQuery {
   first: () => Element | null
   count: () => number
   forEach: (callback: (element: Element, index: number) => void) => void
+  match: (element: Element) => boolean
 }
 
 /**
@@ -120,6 +121,9 @@ export function createPreparedQuery(
       for (let i = 0, len = list.length; i < len; i++) {
         callback(list[i]!, i)
       }
+    },
+    match(element: Element): boolean {
+      return engine.match(selector, element)
     },
   }
 }

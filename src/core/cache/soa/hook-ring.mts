@@ -288,9 +288,6 @@ function applyRingAttrOrClass(
   slot: number,
   touched: number,
 ): number {
-  if (target.nodeType !== 1) {
-    return touched
-  }
   const d = getNodeDense(snap, target as Element)
   if (d === undefined) {
     return touched

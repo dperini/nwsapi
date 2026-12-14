@@ -63,37 +63,42 @@ function drainOrderedTail(
   return true
 }
 
-function diffElementsOrdered(
+function mergeOrderedMismatch(
+  snap: SoaSnapshot,
+  enterKey: Float64Array | null,
   prev: readonly Element[],
   next: readonly Element[],
-  snap: SoaSnapshot,
-): { added: Element[]; removed: Element[] } | null {
+  piStart: number,
+  niStart: number,
+  added: Element[],
+  removed: Element[],
+): boolean {
   const pLen = prev.length
   const nLen = next.length
-  const added: Element[] = []
-  const removed: Element[] = []
-  const enterKey = snap.enterKey
-  let pi = 0
-  let ni = 0
+  let pi = piStart
+  let ni = niStart
   let lastPk = -1
   let lastNk = -1
-  let pk = orderKeyAt(snap, enterKey, prev, 0)
-  let nk = orderKeyAt(snap, enterKey, next, 0)
+  let pk = pi < pLen ? orderKeyAt(snap, enterKey, prev, pi) : undefined
+  let nk = ni < nLen ? orderKeyAt(snap, enterKey, next, ni) : undefined
   while (pi < pLen && ni < nLen) {
-    if (pk === undefined || nk === undefined || pk <= lastPk || nk <= lastNk) {
-      return null
-    }
     const pe = prev[pi]!
     const ne = next[ni]!
     if (pe === ne) {
-      lastPk = pk
-      lastNk = nk
+      lastPk = pk!
+      lastNk = nk!
       pk = orderKeyAt(snap, enterKey, prev, ++pi)
       nk = orderKeyAt(snap, enterKey, next, ++ni)
       continue
     }
-    if (pk === nk) {
-      return null
+    if (
+      pk === undefined ||
+      nk === undefined ||
+      pk <= lastPk ||
+      nk <= lastNk ||
+      pk === nk
+    ) {
+      return false
     }
     if (pk < nk) {
       removed[removed.length] = pe
@@ -105,9 +110,41 @@ function diffElementsOrdered(
       nk = orderKeyAt(snap, enterKey, next, ++ni)
     }
   }
+  return (
+    drainOrderedTail(snap, enterKey, prev, pi, pk, lastPk, removed) &&
+    drainOrderedTail(snap, enterKey, next, ni, nk, lastNk, added)
+  )
+}
+
+function diffElementsOrdered(
+  prev: readonly Element[],
+  next: readonly Element[],
+  snap: SoaSnapshot,
+): { added: Element[]; removed: Element[] } | null {
+  const pLen = prev.length
+  const nLen = next.length
+  const added: Element[] = []
+  const removed: Element[] = []
+  let pi = 0
+  let ni = 0
+  while (pi < pLen && ni < nLen && prev[pi] === next[ni]) {
+    pi++
+    ni++
+  }
+  if (pi === pLen && ni === nLen) {
+    return { added: [], removed: [] }
+  }
   if (
-    !drainOrderedTail(snap, enterKey, prev, pi, pk, lastPk, removed) ||
-    !drainOrderedTail(snap, enterKey, next, ni, nk, lastNk, added)
+    !mergeOrderedMismatch(
+      snap,
+      snap.enterKey,
+      prev,
+      next,
+      pi,
+      ni,
+      added,
+      removed,
+    )
   ) {
     return null
   }

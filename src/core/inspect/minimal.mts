@@ -93,10 +93,78 @@ function stepSelectorSegment(
   return isUniqueMatch(engine, nthCand, el, scope) ? nthCand : null
 }
 
+let anchorMemoBySnap: WeakMap<
+  SoaSnapshot,
+  {
+    scopeStart: number
+    scopeEnd: number
+    map: Map<number, string | null>
+  }
+> | null = null
+
+function getAnchorMemo(
+  snap: SoaSnapshot,
+  scopeStart: number,
+  scopeEnd: number,
+): Map<number, string | null> | null {
+  if (typeof WeakMap !== 'function' || typeof Map !== 'function') {
+    return null
+  }
+  if (!anchorMemoBySnap) {
+    anchorMemoBySnap = new WeakMap()
+  }
+  let entry = anchorMemoBySnap.get(snap)
+  if (
+    !entry ||
+    entry.scopeStart !== scopeStart ||
+    entry.scopeEnd !== scopeEnd
+  ) {
+    entry = { scopeStart, scopeEnd, map: new Map() }
+    anchorMemoBySnap.set(snap, entry)
+  }
+  return entry.map
+}
+
 /**
  * Fast internal entry point reusing an already-validated `SoaSnapshot` and
  * known `[scopeStart, scopeEnd)` + `elDense`.
  */
+function resolveMemoizedAnchor(
+  engine: EngineState,
+  cur: Element,
+  curTag: string,
+  scope: EngineContext,
+  snap: SoaSnapshot | undefined,
+  scopeStart: number,
+  scopeEnd: number,
+  curDense: number,
+  stable: boolean,
+  scoredOut: { classes: ScoredClass[] | null },
+): string | null {
+  scoredOut.classes = null
+  const memo =
+    snap && curDense >= 0 ? getAnchorMemo(snap, scopeStart, scopeEnd) : null
+  if (memo && memo.has(curDense)) {
+    return memo.get(curDense)!
+  }
+  const anchor = trySingleElementSelector(
+    engine,
+    cur,
+    curTag,
+    scope,
+    snap,
+    scopeStart,
+    scopeEnd,
+    curDense,
+    stable,
+    scoredOut,
+  )
+  if (memo) {
+    memo.set(curDense, anchor)
+  }
+  return anchor
+}
+
 export function minimalSelectorOnSnap(
   engine: EngineState,
   el: Element,
@@ -134,8 +202,7 @@ export function minimalSelectorOnSnap(
       cur === el ? elTag : resolveTagName(cur, snap, curDense, tagNames)
     let curScored: ScoredClass[] | null = cur === el ? scoredOut.classes : null
     if (cur !== el) {
-      scoredOut.classes = null
-      const anchor = trySingleElementSelector(
+      const anchor = resolveMemoizedAnchor(
         engine,
         cur,
         curTag,
