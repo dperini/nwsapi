@@ -49,13 +49,17 @@ export interface ParsedStep {
   posClasses: string[]
   negClasses: string[]
   negTags: string[] | null
+  negIds: string[] | null
   pos: PosSpec | null
   attrPreds: ParsedAttrPred[] | null
   negAttrNames: string[] | null
   negAttrPreds: ParsedAttrPred[] | null
   hasChild: ParsedHasRel[][] | null
   formMask: number
+  negFormMask: number
   isRoot: boolean
+  isScope: boolean
+  isLink: boolean
   impossible: boolean
 }
 
@@ -67,6 +71,7 @@ export interface ResolvedStep {
   posMaskHi: number
   negMaskHi: number
   negTagIds: number[] | null
+  negIdIds: number[] | null
   extraPosClasses: number[] | null
   extraPosTables: Uint8Array[] | null
   extraNegTables: Uint8Array[] | null
@@ -78,7 +83,12 @@ export interface ResolvedStep {
   negAttrPreds: ResolvedAttrPred[] | null
   hasChild: ResolvedHasRel[][] | null
   formMask: number
+  negFormMask: number
   isRoot: boolean
+  isLink: boolean
+  linkATagId: number
+  linkAreaTagId: number
+  linkHrefIdx: AttrIndex | null
 }
 
 export interface Arm<Step> {
@@ -96,6 +106,7 @@ export interface SoaPlan {
   usesEditable: boolean
   hasId: boolean
   usesHas: boolean
+  usesScope: boolean
 }
 
 const PLAN_CACHE_LIMIT = 256
@@ -122,7 +133,7 @@ const unescapeIdent = (s: string): string =>
   s.indexOf('\\') === -1 ? s : s.replace(RE_ESC, '$1')
 
 const RE_PRED_Y =
-  /#((?:--|-?[a-zA-Z_]|\\[^\da-fA-F\r\n\f])(?:[a-zA-Z0-9_-]|\\[^\da-fA-F\r\n\f])*)|\.((?:--|-?[a-zA-Z_]|\\[^\da-fA-F\r\n\f])(?:[a-zA-Z0-9_-]|\\[^\da-fA-F\r\n\f])*)|:not\(([^()]*)\)|:(first-child|last-child|only-child|first-of-type|last-of-type|only-of-type|root)(?![a-zA-Z0-9_-]|\()|:(nth-child|nth-last-child|nth-of-type|nth-last-of-type)\(([^)]*)\)|:(enabled|disabled|optional|required|read-write|read-only)(?![a-zA-Z0-9_-]|\()|\[[\t\n\f\r ]*((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)(?:[\t\n\f\r ]*([~|^$*]?=)[\t\n\f\r ]*(?:"([^"\\\n\r\f]*)"|'([^'\\\n\r\f]*)'|((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*))(?:[\t\n\f\r ]+([is]))?)?[\t\n\f\r ]*\]|:has\(([^()]*)\)/iy
+  /#((?:--|-?[a-zA-Z_]|\\[^\da-fA-F\r\n\f])(?:[a-zA-Z0-9_-]|\\[^\da-fA-F\r\n\f])*)|\.((?:--|-?[a-zA-Z_]|\\[^\da-fA-F\r\n\f])(?:[a-zA-Z0-9_-]|\\[^\da-fA-F\r\n\f])*)|:not\(([^()]*)\)|:(first-child|last-child|only-child|first-of-type|last-of-type|only-of-type|root|scope|link|any-link)(?![a-zA-Z0-9_-]|\()|:(nth-child|nth-last-child|nth-of-type|nth-last-of-type)\(([^)]*)\)|:(enabled|disabled|optional|required|read-write|read-only)(?![a-zA-Z0-9_-]|\()|\[[\t\n\f\r ]*((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)(?:[\t\n\f\r ]*([~|^$*]?=)[\t\n\f\r ]*(?:"([^"\\\n\r\f]*)"|'([^'\\\n\r\f]*)'|((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*))(?:[\t\n\f\r ]+([is]))?)?[\t\n\f\r ]*\]|:has\(([^()]*)\)/iy
 const RE_COMB_Y =
   /[\t\n\f\r ]*([>+~])[\t\n\f\r ]*|[\t\n\f\r ]+(?=[^\t\n\f\r >+~])/y
 
@@ -149,44 +160,45 @@ function parseAnPlusB(raw: string, mode: 0 | 1 | 3 | 4): PosSpec | null {
   return a === null || b === null ? null : [mode, a, b]
 }
 
+const SIMPLE_POS_MODE: Record<string, 0 | 1 | 2 | 3 | 4 | 5> = {
+  'first-child': 0,
+  'last-child': 1,
+  'only-child': 2,
+  'first-of-type': 3,
+  'last-of-type': 4,
+  'only-of-type': 5,
+}
+const NTH_POS_MODE: Record<string, 0 | 1 | 3 | 4> = {
+  'nth-child': 0,
+  'nth-last-child': 1,
+  'nth-of-type': 3,
+  'nth-last-of-type': 4,
+}
+
 function applyPosPred(m: RegExpExecArray, s: ParsedStep): boolean {
   if (m[4]) {
     const n = asciiLower(m[4])
-    if (n === 'root') {
+    if (n === 'root' || n === 'scope') {
       s.isRoot = true
+      if (n === 'scope') {
+        s.isScope = true
+      }
+      return true
+    }
+    if (n === 'link' || n === 'any-link') {
+      s.isLink = true
       return true
     }
     if (s.pos !== null) {
       return false
     }
-    const mode: 0 | 1 | 2 | 3 | 4 | 5 =
-      n === 'first-child'
-        ? 0
-        : n === 'last-child'
-          ? 1
-          : n === 'only-child'
-            ? 2
-            : n === 'first-of-type'
-              ? 3
-              : n === 'last-of-type'
-                ? 4
-                : 5
-    s.pos = [mode, 0, 1]
+    s.pos = [SIMPLE_POS_MODE[n]!, 0, 1]
     return true
   }
   if (s.pos !== null) {
     return false
   }
-  const kind = asciiLower(m[5]!)
-  const mode: 0 | 1 | 3 | 4 =
-    kind === 'nth-child'
-      ? 0
-      : kind === 'nth-last-child'
-        ? 1
-        : kind === 'nth-of-type'
-          ? 3
-          : 4
-  s.pos = parseAnPlusB(m[6]!, mode)
+  s.pos = parseAnPlusB(m[6]!, NTH_POS_MODE[asciiLower(m[5]!)]!)
   return s.pos !== null
 }
 
@@ -263,13 +275,17 @@ function parseStep(
     posClasses: [],
     negClasses: [],
     negTags: null,
+    negIds: null,
     pos: null,
     attrPreds: null,
     negAttrNames: null,
     negAttrPreds: null,
     hasChild: null,
     formMask: 0,
+    negFormMask: 0,
     isRoot: false,
+    isScope: false,
+    isLink: false,
     impossible: false,
   }
   let hasPred = tag !== null
@@ -288,10 +304,12 @@ function parseStep(
 
 function markPlanFlags(plan: SoaPlan, step: ParsedStep): void {
   plan.usesClasses ||= step.posClasses.length > 0 || step.negClasses.length > 0
-  plan.usesForm ||= step.formMask !== 0
-  plan.usesEditable ||= (step.formMask & EDITABLE_MASK) !== 0
-  plan.hasId ||= step.id !== null
+  plan.usesForm ||= step.formMask !== 0 || step.negFormMask !== 0
+  plan.usesEditable ||=
+    ((step.formMask | step.negFormMask) & EDITABLE_MASK) !== 0
+  plan.hasId ||= step.id !== null || step.negIds !== null
   plan.usesHas ||= step.hasChild !== null
+  plan.usesScope ||= step.isScope
   for (let i = 0, len = step.hasChild?.length ?? 0; i < len; i++) {
     const branches = step.hasChild![i]!
     for (let b = 0, bLen = branches.length; b < bLen; b++) {
@@ -328,8 +346,9 @@ function parseArm(armText: string, plan: SoaPlan): Arm<ParsedStep> | null {
     const c = cm[1]
     combs[combs.length] = c === '>' ? 1 : c === '+' ? 2 : c === '~' ? 3 : 0
   }
-  const [ancestorBloomLo, ancestorBloomHi] =
-    combs.length > 0 ? computeArmAncestorBloom(steps, combs) : [0, 0]
+  const bloom = combs.length > 0 ? computeArmAncestorBloom(steps, combs) : null
+  const ancestorBloomLo = bloom !== null ? bloom[0] : 0
+  const ancestorBloomHi = bloom !== null ? bloom[1] : 0
   return { steps, combs, ancestorBloomLo, ancestorBloomHi }
 }
 
@@ -345,6 +364,7 @@ function parseSoaPlan(selector: string): SoaPlan | null {
     usesEditable: false,
     hasId: false,
     usesHas: false,
+    usesScope: false,
   }
   for (let i = 0, total = 0, len = rawArms.length; i < len; i++) {
     const arm = parseArm(rawArms[i]!, plan)
@@ -359,13 +379,16 @@ function parseSoaPlan(selector: string): SoaPlan | null {
 function stepHasNoExtras(s: ParsedStep): boolean {
   return (
     s.negTags === null &&
+    s.negIds === null &&
     s.pos === null &&
     s.attrPreds === null &&
     s.negAttrNames === null &&
     s.negAttrPreds === null &&
     s.hasChild === null &&
     s.formMask === 0 &&
+    s.negFormMask === 0 &&
     !s.isRoot &&
+    !s.isLink &&
     !s.impossible
   )
 }
@@ -434,31 +457,30 @@ function isRejectedIdPlan(
   )
 }
 
-/**
- * Returns a cached `SoaPlan` when `sel` and `ctx` are eligible for SoA
- * execution.
- */
+function isEngineSoaCapable(engine: EngineState): boolean {
+  return (
+    Boolean(engine.primordials.MapCtor) &&
+    !engine.Config.LEGACY &&
+    engine.HTML_DOCUMENT &&
+    !engine.QUIRKS_MODE &&
+    !engine.hasExtensions
+  )
+}
+
 export function getEligiblePlan(
   engine: EngineState,
   sel: string,
   ctx: EngineContext,
   isDoc?: boolean,
 ) {
-  const { MapCtor } = engine.primordials
   const docRooted = isDoc ?? (ctx === engine.doc || isSoaRoot(ctx))
-  if (
-    !MapCtor ||
-    engine.Config.LEGACY ||
-    !engine.HTML_DOCUMENT ||
-    engine.QUIRKS_MODE ||
-    engine.hasExtensions ||
-    (!docRooted && ctx.nodeType !== 1)
-  ) {
+  if (!isEngineSoaCapable(engine) || (!docRooted && ctx.nodeType !== 1)) {
     return undefined
   }
-  const plan = getCachedPlan(MapCtor, sel)
+  const plan = getCachedPlan(engine.primordials.MapCtor!, sel)
   if (
     !plan ||
+    (plan.usesScope && (!docRooted || ctx.nodeType !== 9)) ||
     isRejectedIdPlan(engine, docRooted, plan) ||
     (plan.usesHas && engine.Config.ROUTE_PLANNER && engine.customBulkHasPlanner)
   ) {

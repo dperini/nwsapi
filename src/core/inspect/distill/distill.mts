@@ -241,18 +241,6 @@ function saveCachedDistill(
   }
 }
 
-function resolveDistillOptions(
-  options?: DistillOptions,
-  forceReadonly?: boolean,
-) {
-  return {
-    interactiveOnly: options?.interactiveOnly ?? false,
-    maxElements: options?.maxElements ?? 200,
-    maxTextLength: options?.maxTextLength ?? 80,
-    readonlyView: forceReadonly || (options?.readonly ?? false),
-  }
-}
-
 export function distillDom(
   engine: EngineState,
   context?: EngineContext | null,
@@ -260,8 +248,19 @@ export function distillDom(
   forceReadonly?: boolean,
 ): DistillResult {
   const scope: EngineContext = context || engine.doc
-  const { interactiveOnly, maxElements, maxTextLength, readonlyView } =
-    resolveDistillOptions(options, forceReadonly)
+  const interactiveOnly =
+    options !== undefined && options.interactiveOnly === true
+  const maxElements =
+    options !== undefined && options.maxElements !== undefined
+      ? options.maxElements
+      : 200
+  const maxTextLength =
+    options !== undefined && options.maxTextLength !== undefined
+      ? options.maxTextLength
+      : 80
+  const readonlyView =
+    forceReadonly === true ||
+    (options !== undefined && options.readonly === true)
   const cached = tryGetCachedDistill(
     engine,
     scope,

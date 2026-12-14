@@ -1,10 +1,4 @@
-import {
-  getClassBucket,
-  getTagBucket,
-  hasOverflowClass,
-  MAX_CLASS_BITS,
-  MAX_CLASS_BITS_TOTAL,
-} from '../../../cache/soa/buckets.mts'
+import { getClassBucket, getTagBucket } from '../../../cache/soa/buckets.mts'
 import { lowerBoundByEnterKey } from '../../../cache/soa/euler/euler.mts'
 import { getNodeDense } from '../../../cache/soa/snapshot.mts'
 import type { SoaSnapshot } from '../../../cache/soa/snapshot.mts'
@@ -24,13 +18,20 @@ import {
   spliceMatchedSingle,
   tryPureTailAppend,
 } from './exact.mts'
+import { matchesPreparedAt } from './match-at.mts'
 export { buildExactMode, computeCombScope } from './dense.mts'
-import { matchesArm, pickSmallestBucket } from '../match.mts'
+export { matchesPreparedAt } from './match-at.mts'
+import { pickSmallestBucket } from '../match.mts'
 import type { SoaExecCtx } from '../match.mts'
-import type { Arm, ResolvedStep } from '../plan/plan.mts'
 
 const EMPTY_NODES: Element[] = []
 const EMPTY_INT32 = new Int32Array(0)
+const deltaExecScratch: SoaExecCtx = {
+  engine: null as unknown as EngineState,
+  snap: null as unknown as SoaSnapshot,
+  formFlags: null,
+}
+let deltaExecInUse = false
 
 function clearSubCaches(snap: SoaSnapshot, prepared: PreparedSoa): void {
   let freed = 0
@@ -125,131 +126,6 @@ function refreshModeBucket(
   }
 }
 
-function matchesExactAt(
-  snap: SoaSnapshot,
-  mode: Extract<PreparedMode, { kind: 'exact' }>,
-  d: number,
-): boolean {
-  if (mode.srcTagId !== undefined) {
-    return snap.tagId[d] === mode.srcTagId
-  }
-  const cid = mode.srcClassId
-  if (cid !== undefined) {
-    if (cid < MAX_CLASS_BITS) {
-      return (snap.classBits[d]! & (1 << cid)) !== 0
-    }
-    if (cid < MAX_CLASS_BITS_TOTAL) {
-      return (snap.classBitsHi[d]! & (1 << (cid - MAX_CLASS_BITS))) !== 0
-    }
-    return hasOverflowClass(snap, d, cid)
-  }
-  const attrIdx = mode.srcAttrIdx
-  if (attrIdx !== undefined) {
-    if (mode.srcAttrExact !== undefined) {
-      return attrIdx.valuesByDense?.[d] === mode.srcAttrExact
-    }
-    return attrIdx.presence[d] === 1
-  }
-  const b = mode.bucket
-  const enterKey = snap.enterKey
-  if (enterKey !== null) {
-    const lo = lowerBoundByEnterKey(b, enterKey, enterKey[d]!, false)
-    return lo < b.length && b[lo] === d
-  }
-  let lo = 0
-  let hi = b.length
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1
-    if (b[mid]! < d) {
-      lo = mid + 1
-    } else {
-      hi = mid
-    }
-  }
-  return lo < b.length && b[lo] === d
-}
-
-function matchesBitsetAt(
-  mode: Extract<PreparedMode, { kind: 'bitset' }>,
-  d: number,
-): boolean {
-  const w = d >>> 5
-  const mask = (1 << (d & 31)) >>> 0
-  const pos = mode.posBitsets
-  for (let i = 0, len = pos.length; i < len; i++) {
-    if ((pos[i]![w]! & mask) === 0) {
-      return false
-    }
-  }
-  const neg = mode.negBitsets
-  if (neg !== null) {
-    for (let i = 0, len = neg.length; i < len; i++) {
-      if ((neg[i]![w]! & mask) !== 0) {
-        return false
-      }
-    }
-  }
-  return true
-}
-
-function matchesBitsetUnionAt(bitsets: Uint32Array[], d: number): boolean {
-  const w = d >>> 5
-  const mask = (1 << (d & 31)) >>> 0
-  for (let i = 0, len = bitsets.length; i < len; i++) {
-    if ((bitsets[i]![w]! & mask) !== 0) {
-      return true
-    }
-  }
-  return false
-}
-
-function matchesArmWithStripped(
-  exec: SoaExecCtx,
-  arm: Arm<ResolvedStep>,
-  d: number,
-): boolean {
-  const sp = arm.steps[arm.steps.length - 1]!.strippedAttrPred
-  if (sp !== undefined && sp.attrIdx.valuesByDense?.[d] !== sp.value) {
-    return false
-  }
-  return matchesArm(exec, d, arm)
-}
-
-export function matchesPreparedAt(
-  exec: SoaExecCtx,
-  mode: PreparedMode,
-  d: number,
-): boolean {
-  switch (mode.kind) {
-    case 'empty':
-      return false
-    case 'exact':
-      return matchesExactAt(exec.snap, mode, d)
-    case 'bitset':
-      return matchesBitsetAt(mode, d)
-    case 'bitsetUnion':
-      return matchesBitsetUnionAt(mode.bitsets, d)
-    case 'simple1':
-    case 'attrOnly':
-    case 'bucket':
-    case 'spanned':
-    case 'dense':
-    case 'hasChild':
-      return matchesArmWithStripped(exec, mode.arm, d)
-    case 'multi': {
-      const { arms } = mode
-      for (let i = 0, len = arms.length; i < len; i++) {
-        if (matchesArm(exec, d, arms[i]!)) {
-          return true
-        }
-      }
-      return false
-    }
-    default:
-      return false
-  }
-}
-
 function lowerBoundNodesFrom(
   snap: SoaSnapshot,
   nodes: Element[],
@@ -333,15 +209,25 @@ function patchSingleMatchedNode(
     return
   }
   if (nowMatches) {
-    const next = spliceMatchedSingle(matchedNodes, pos, snap.nodes[d]!)
-    prepared.matchedNodes = next
-    prepared.matchedNodesShared = false
-    prepared.firstNode = next[0]!
-    snap.matchedDenseBytes += 8
+    if (!prepared.matchedNodesShared && matchedNodes !== EMPTY_NODES) {
+      matchedNodes.splice(pos, 0, snap.nodes[d]!)
+      prepared.firstNode = matchedNodes[0]!
+      snap.matchedDenseBytes += 8
+    } else {
+      const next = spliceMatchedSingle(matchedNodes, pos, snap.nodes[d]!)
+      prepared.matchedNodes = next
+      prepared.matchedNodesShared = false
+      prepared.firstNode = next[0]!
+      snap.matchedDenseBytes += 8
+    }
   } else if (oldLen === 1) {
     prepared.matchedNodes = EMPTY_NODES
     prepared.matchedNodesShared = false
     prepared.firstNode = null
+    snap.matchedDenseBytes = Math.max(0, snap.matchedDenseBytes - 8)
+  } else if (!prepared.matchedNodesShared && matchedNodes !== EMPTY_NODES) {
+    matchedNodes.splice(pos, 1)
+    prepared.firstNode = matchedNodes[0]!
     snap.matchedDenseBytes = Math.max(0, snap.matchedDenseBytes - 8)
   } else {
     const next = spliceMatchedSingle(matchedNodes, pos, null)
@@ -434,6 +320,50 @@ function patchRangeMatchedNodes(
   )
 }
 
+function flushDirtyEulerAndRange(
+  exec: SoaExecCtx,
+  prepared: PreparedSoa,
+  eulerSlots: number[] | null,
+  lo: number,
+  hi: number,
+): void {
+  const { engine, snap } = exec
+  if (eulerSlots !== null) {
+    const alive = snap.slotAlive
+    for (let i = 0, len = eulerSlots.length; i < len; i++) {
+      const slot = eulerSlots[i]!
+      if (slot >= 0 && slot < snap.nodes.length) {
+        const isAlive = alive === null || alive[slot] === 1
+        const nowMatches =
+          isAlive && matchesPreparedAt(exec, prepared.mode, slot)
+        patchSingleMatchedNode(
+          engine,
+          snap,
+          prepared,
+          prepared.matchedNodes!,
+          slot,
+          nowMatches,
+        )
+      }
+    }
+  }
+  if (hi === lo + 1) {
+    const alive = snap.slotAlive
+    const isAlive = alive === null || alive[lo] === 1
+    const nowMatches = isAlive && matchesPreparedAt(exec, prepared.mode, lo)
+    patchSingleMatchedNode(
+      engine,
+      snap,
+      prepared,
+      prepared.matchedNodes!,
+      lo,
+      nowMatches,
+    )
+  } else if (hi > lo) {
+    patchRangeMatchedNodes(exec, prepared, prepared.matchedNodes!, lo, hi)
+  }
+}
+
 /**
  * Lazily flushes pending tail cuts, bucket refreshes, and subtree-range
  * mutations `[dirtyLo, dirtyHi)` on `prepared` in O(subtree + log M) without
@@ -448,40 +378,52 @@ export function flushPreparedDirty(
   const tailCut = prepared.dirtyTailCut
   const lo = prepared.dirtyLo
   const hi = Math.min(prepared.dirtyHi, snap.nodes.length)
-  const bucketDirty = prepared.bucketDirty
-  const spansNeedRefresh = prepared.spansNeedRefresh
-  if (tailCut < 0 && hi <= lo && !bucketDirty) {
+  const eulerSlots = prepared.dirtyEulerSlots
+  if (tailCut < 0 && hi <= lo && eulerSlots === null && !prepared.bucketDirty) {
     prepared.dirtyLo = 0
     prepared.dirtyHi = 0
     prepared.spansNeedRefresh = false
     return true
   }
-  if (!refreshModeBucket(engine, snap, prepared.mode, spansNeedRefresh)) {
+  if (
+    !refreshModeBucket(engine, snap, prepared.mode, prepared.spansNeedRefresh)
+  ) {
     return false
   }
   clearSubCaches(snap, prepared)
   prepared.dirtyTailCut = -1
   prepared.dirtyLo = 0
   prepared.dirtyHi = 0
+  prepared.dirtyEulerSlots = null
   prepared.bucketDirty = false
   prepared.spansNeedRefresh = false
   if (tailCut >= 0) {
     applyTailCut(snap, prepared, tailCut)
   }
-  if (hi <= lo) {
+  if (hi <= lo && eulerSlots === null) {
     return true
   }
-  const matchedNodes = prepared.matchedNodes
-  if (matchedNodes === null) {
+  if (prepared.matchedNodes === null) {
     prepared.firstNode = undefined
     return true
   }
-  const exec: SoaExecCtx = { engine, snap, formFlags: prepared.formFlags }
-  if (hi === lo + 1) {
-    const nowMatches = matchesPreparedAt(exec, prepared.mode, lo)
-    patchSingleMatchedNode(engine, snap, prepared, matchedNodes, lo, nowMatches)
-  } else {
-    patchRangeMatchedNodes(exec, prepared, matchedNodes, lo, hi)
+  const useScratch = !deltaExecInUse
+  const exec: SoaExecCtx = useScratch
+    ? ((deltaExecInUse = true),
+      (deltaExecScratch.engine = engine),
+      (deltaExecScratch.snap = snap),
+      (deltaExecScratch.formFlags = prepared.formFlags),
+      deltaExecScratch)
+    : { engine, snap, formFlags: prepared.formFlags }
+  try {
+    flushDirtyEulerAndRange(exec, prepared, eulerSlots, lo, hi)
+  } finally {
+    if (useScratch) {
+      deltaExecScratch.engine = null as unknown as EngineState
+      deltaExecScratch.snap = null as unknown as SoaSnapshot
+      deltaExecScratch.formFlags = null
+      deltaExecInUse = false
+    }
   }
   return true
 }

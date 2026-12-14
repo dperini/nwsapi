@@ -1,11 +1,20 @@
 import type { AttrOp } from '../../../cache/soa/attr.mts'
+import * as formFlags from '../../../cache/soa/form.mts'
 import { asciiLower } from '../../../cache/soa/snapshot.mts'
 import type { ParsedHasRel, ParsedStep } from './plan.mts'
 
 const RE_TRIM = /^[\t\n\f\r ]+|[\t\n\f\r ]+$/g
 const RE_CSS_SPACE = /[\t\n\f\r ]/
+const NOT_FORM_FLAG_BY_NAME: Record<string, number> = {
+  disabled: formFlags.FORM_DISABLED,
+  enabled: formFlags.FORM_ENABLED,
+  required: formFlags.FORM_REQUIRED,
+  optional: formFlags.FORM_OPTIONAL,
+  'read-write': formFlags.FORM_READ_WRITE,
+  'read-only': formFlags.FORM_READ_ONLY,
+}
 const RE_NOT_ITEM =
-  /^(?:\.((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)|([a-zA-Z][a-zA-Z0-9-]*)|\[[\t\n\f\r ]*((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)(?:[\t\n\f\r ]*([~|^$*]?=)[\t\n\f\r ]*(?:"([^"\\\n\r\f]*)"|'([^'\\\n\r\f]*)'|((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*))(?:[\t\n\f\r ]+([is]))?)?[\t\n\f\r ]*\])$/i
+  /^(?:\.((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)|([a-zA-Z][a-zA-Z0-9-]*)|\[[\t\n\f\r ]*((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)(?:[\t\n\f\r ]*([~|^$*]?=)[\t\n\f\r ]*(?:"([^"\\\n\r\f]*)"|'([^'\\\n\r\f]*)'|((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*))(?:[\t\n\f\r ]+([is]))?)?[\t\n\f\r ]*\]|#((?:--|-?[a-zA-Z_])[a-zA-Z0-9_-]*)|:(enabled|disabled|optional|required|read-write|read-only))$/i
 const RE_COMB_Y =
   /[\t\n\f\r ]*([>+~])[\t\n\f\r ]*|[\t\n\f\r ]+(?=[^\t\n\f\r >+~])/y
 
@@ -135,6 +144,10 @@ export function applyNotClause(rawInner: string, s: ParsedStep): boolean {
       s.negClasses[s.negClasses.length] = nm[1]
     } else if (nm[2]) {
       ;(s.negTags || (s.negTags = [])).push(asciiLower(nm[2]))
+    } else if (nm[9]) {
+      ;(s.negIds || (s.negIds = [])).push(nm[9])
+    } else if (nm[10]) {
+      s.negFormMask |= NOT_FORM_FLAG_BY_NAME[asciiLower(nm[10])]!
     } else if (!nm[3] || !applyNotAttrItem(nm, s)) {
       return false
     }

@@ -28,7 +28,9 @@ import {
   eulerInsertSubtree,
   eulerRemoveSubtree,
 } from './euler/ops.mts'
+import { stampNodeSlot } from './root.mts'
 import { getNodeDense, lowerNodeName } from './snapshot.mts'
+import { insertShadowRootTail, removeShadowRootTail } from './splice-shadow.mts'
 import {
   copyWithinAll,
   recordMidSplice,
@@ -104,8 +106,11 @@ export function spliceRemoveNode(
     Math.max(1, Math.floor(snap.liveCount * MAX_INCREMENTAL_RATIO)),
   )
   const oldLen = snap.nodes.length
-  if (d <= 0 || d >= oldLen || snap.parentIdx[d]! < 0) {
+  if (d < 0 || d >= oldLen) {
     return -1
+  }
+  if (snap.parentIdx[d]! < 0) {
+    return removeShadowRootTail(snap, d, oldLen, maxAllowed, shadowHelpers)
   }
   if (!snap.isDenseOrdered) {
     return eulerRemoveSubtree(snap, d, maxAllowed)
@@ -177,12 +182,10 @@ function extendTailAncestorSubtreeEnds(
   parentIdx: number,
   newLen: number,
 ): void {
-  let anc = parentIdx
-  while (anc >= 0) {
+  for (let anc = parentIdx; anc >= 0; anc = snap.parentIdx[anc]!) {
     if (snap.subtreeEnd[anc]! < newLen) {
       snap.subtreeEnd[anc] = newLen
     }
-    anc = snap.parentIdx[anc]!
   }
 }
 
@@ -195,13 +198,18 @@ function linkInsertedNode(
 ): void {
   if (adjPrev >= 0) {
     snap.nextSiblingIdx[adjPrev] = insertPos
-  } else {
+  } else if (adjParent >= 0) {
     snap.firstChildIdx[adjParent] = insertPos
   }
   if (adjNext >= 0) {
     snap.prevSiblingIdx[adjNext] = insertPos
   }
-  updateParentChildrenOnInsert(snap, adjParent, insertPos, adjPrev, adjNext)
+  if (adjParent >= 0) {
+    updateParentChildrenOnInsert(snap, adjParent, insertPos, adjPrev, adjNext)
+  } else {
+    snap.rootChildCount++
+    snap._childIndex[insertPos] = snap.rootChildCount
+  }
 }
 
 function writeLeafBloom(
@@ -248,6 +256,7 @@ function spliceInsertSingleLeaf(
   ensureSnapCapacity(snap, newLen)
   if (isTail) {
     snap.nodes[oldLen] = el
+    stampNodeSlot(snap, el, oldLen)
   } else {
     snap.nodes.splice(insertPos, 0, el)
     copyWithinAll(snap, insertPos + 1, insertPos, oldLen)
@@ -376,16 +385,13 @@ function computeDenseInsertPos(
   if (!snap.isDenseOrdered) {
     return -1
   }
-  if (prevSib >= 0) {
-    return snap.subtreeEnd[prevSib]!
-  }
-  return nextSib >= 0 ? nextSib : snap.subtreeEnd[parentIdx]!
+  return prevSib >= 0
+    ? snap.subtreeEnd[prevSib]!
+    : nextSib >= 0
+      ? nextSib
+      : snap.subtreeEnd[parentIdx]!
 }
 
-/**
- * Inserts `el` and its subtree under `parentIdx` into `snap`, returning the
- * inserted node count or `-1` when `budget` is exceeded.
- */
 export function spliceInsertElement(
   snap: SoaSnapshot,
   parentIdx: number,
@@ -466,6 +472,24 @@ export function spliceInsertElement(
     snap.classIds.size !== prevClassSize,
   )
   return k
+}
+
+const shadowHelpers = {
+  unlinkSiblingPointers,
+  shrinkTailRemove,
+  findSiblingDense,
+  spliceInsertSingleLeaf,
+  linkInsertedNode,
+  finalizeSubtreeBuckets,
+}
+
+export function spliceInsertShadowRootElement(
+  snap: SoaSnapshot,
+  el: Element,
+  budget: number,
+  isAppend = false,
+): number {
+  return insertShadowRootTail(snap, el, budget, isAppend, shadowHelpers)
 }
 
 export { recomputeSubtreeBlooms }

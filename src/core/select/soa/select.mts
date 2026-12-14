@@ -58,6 +58,35 @@ function getReadySnap(
   return root ? getSoaSnapshot(engine, root) : undefined
 }
 
+function isPreparedDirty(prepared: PreparedSoa): boolean {
+  return (
+    prepared.dirtyTailCut >= 0 ||
+    prepared.dirtyHi > prepared.dirtyLo ||
+    prepared.dirtyEulerSlots !== null ||
+    prepared.bucketDirty
+  )
+}
+
+function isPreparedUsable(
+  prepared: PreparedSoa | null,
+  snap: SoaSnapshot,
+  docRooted: boolean,
+  ctx: EngineContext,
+): prepared is PreparedSoa {
+  if (!prepared || (prepared.usesScope && (!docRooted || snap.isShadowRoot))) {
+    return false
+  }
+  if (prepared.formFlags !== null) {
+    const doc = isSoaRoot(ctx)
+      ? getOwnerDocumentForRoot(ctx)
+      : ctx.ownerDocument
+    if (doc?.designMode === 'on') {
+      return false
+    }
+  }
+  return true
+}
+
 export function getPreparedForSnap(
   engine: EngineState,
   snap: SoaSnapshot,
@@ -68,12 +97,7 @@ export function getPreparedForSnap(
   syncIdsDupesMode(engine, snap)
   const useElemMap = !engine.Config.IDS_DUPES && !docRooted
   let prepared = lookupCachedPlan(snap, sel, useElemMap)
-  if (
-    prepared &&
-    (prepared.dirtyTailCut >= 0 ||
-      prepared.dirtyHi > prepared.dirtyLo ||
-      prepared.bucketDirty)
-  ) {
+  if (prepared && isPreparedDirty(prepared)) {
     if (!flushPreparedDirty(engine, snap, prepared)) {
       evictSinglePlan(snap, sel, prepared, useElemMap)
       prepared = undefined
@@ -86,18 +110,7 @@ export function getPreparedForSnap(
     }
     cacheResolvedPlan(snap, sel, prepared, useElemMap)
   }
-  if (!prepared) {
-    return undefined
-  }
-  if (prepared.formFlags !== null) {
-    const doc = isSoaRoot(ctx)
-      ? getOwnerDocumentForRoot(ctx)
-      : ctx.ownerDocument
-    if (doc?.designMode === 'on') {
-      return undefined
-    }
-  }
-  return prepared
+  return isPreparedUsable(prepared, snap, docRooted, ctx) ? prepared : undefined
 }
 
 /**
@@ -322,12 +335,12 @@ export function selectSoaReadonly(
   selector: string,
   context: EngineContext,
 ): readonly Element[] | undefined {
-  const fast = lookupFastHookNodes(engine, selector, context)
+  const fast = lookupFastHookNodes(engine, selector, context, true)
   if (fast !== null) {
     return fast
   }
   if (probeInlineCache(engine, selector, context)) {
-    const hit = getInlineCachedNodes(engine, selector, context)
+    const hit = getInlineCachedNodes(engine, selector, context, true)
     if (hit !== null) {
       return hit
     }

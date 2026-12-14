@@ -3,9 +3,13 @@ import type { AttrIndex } from './attr.mts'
 export type SoaRoot = Document | ShadowRoot
 
 export interface SoaSnapshot {
+  root: SoaRoot
+  snapIdShift: number
+  useNodeSlot: boolean
   nodes: Element[]
   capacity: number
   isShadowRoot: boolean
+  firstRootChild: number
   rootChildCount: number
   /**
    * Backing geometric buffers (views below are `.subarray(0, nodes.length)`).
@@ -68,6 +72,7 @@ export interface SoaSnapshot {
   WeakMapCtor: WeakMapConstructor
   resolvedPlans: Map<string, unknown> | null
   elemPlans: Map<string, unknown> | null
+  _planIndex: unknown
   bitsetPlanCount: number
   matchedDenseBytes: number
   lastPlanSel: string | null

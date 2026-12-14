@@ -5,13 +5,11 @@ import { watchSelector } from '../cache/soa/watch.mts'
 import type { WatchChange } from '../cache/soa/watch.mts'
 import { copyNodes } from '../select/soa/exec.mts'
 import { compileSelectorSet } from '../set/index.mts'
-import type { BatchQuery } from '../select/batch.mts'
-import type { DistillOptions } from '../inspect/distill/distill.mts'
-import type { MinimalSelectorOptions } from '../inspect/minimal.mts'
-import {
-  attachFastMatchMethods,
-  createBatchAndInspectApi,
-} from './inspect-api.mts'
+import type { BatchQuery } from './inspect-api.mts'
+import type { DistillOptions } from './inspect-api.mts'
+import type { MinimalSelectorOptions } from './inspect-api.mts'
+import * as api from './inspect-api.mts'
+import { createFastMatchState, runFastMatch as fm } from './inspect-api.mts'
 import { hasChild } from '../match/child.mts'
 import {
   forgivingWeight,
@@ -51,23 +49,23 @@ import type {
 
 export function initializeApi(engine: EngineState) {
   engine.parse = parse.bind(null, engine) as EngineState['parse']
-  const fastMatch = attachFastMatchMethods(engine)
-  const batchAndInspect = createBatchAndInspectApi(engine)
-  const fastMatchCore = fastMatch(match)
-  const fastMatchPub = fastMatch(matchPublic)
+  const m0 = createFastMatchState()
+  const m1 = createFastMatchState()
+  // Direct fast-match dispatch without double closure forwarding.
+  const runMatch = fm
   engine.match = function (selectors, element, callback) {
     if (arguments.length === 0) {
       engine.emit(engine.qsNotArgs, TypeError)
       return false
     }
-    return fastMatchCore(selectors, element, callback)
+    return runMatch(engine, m0, match, selectors, element, callback)
   } as EngineState['match']
   engine.matchPublic = function (selectors, element, callback) {
     if (arguments.length === 0) {
       engine.emit(engine.qsNotArgs, TypeError)
       return false
     }
-    return fastMatchPub(selectors, element, callback)
+    return runMatch(engine, m1, matchPublic, selectors, element, callback)
   } as EngineState['matchPublic']
   engine.matchForgiving = matchForgiving.bind(
     null,
@@ -415,14 +413,14 @@ export function initializeApi(engine: EngineState) {
     },
 
     explain: function (selector: string, context?: EngineContext | null) {
-      return batchAndInspect.explain(selector, context)
+      return api.explainSelector(engine, selector, context)
     },
 
     repairSelector: function (
       selector: string,
       context?: EngineContext | null,
     ) {
-      return batchAndInspect.repairSelector(selector, context)
+      return api.repairSelector(engine, selector, context)
     },
 
     minimalSelector: function (
@@ -430,36 +428,36 @@ export function initializeApi(engine: EngineState) {
       context?: EngineContext | null,
       options?: MinimalSelectorOptions,
     ) {
-      return batchAndInspect.minimalSelector(element, context, options)
+      return api.minimalSelector(engine, element, context, options)
     },
 
     distill: function (
       context?: EngineContext | null,
       options?: DistillOptions,
     ) {
-      return batchAndInspect.distill(context, options)
+      return api.distillDom(engine, context, options)
     },
 
     distillReadonly: function (
       context?: EngineContext | null,
       options?: DistillOptions,
     ) {
-      return batchAndInspect.distillReadonly(context, options)
+      return api.distillDom(engine, context, options, true)
     },
 
     createWebMcpTools: function (context?: EngineContext | null) {
-      return batchAndInspect.createWebMcpTools(context)
+      return api.createWebMcpTools(engine, context)
     },
 
     batch: function <T>(
       contextOrFn: EngineContext | ((q: BatchQuery) => T) | null | undefined,
       fn?: (q: BatchQuery) => T,
     ): T {
-      return batchAndInspect.batch(contextOrFn, fn)
+      return api.runBatchQuery(engine, contextOrFn, fn)
     },
 
     count: function (selector: string, context?: EngineContext | null) {
-      return batchAndInspect.count(selector, context)
+      return api.fastCountQuery(engine, selector, context)
     },
 
     forEach: function (
@@ -467,14 +465,14 @@ export function initializeApi(engine: EngineState) {
       callback: (element: Element, index: number) => void,
       context?: EngineContext | null,
     ) {
-      batchAndInspect.forEach(selector, callback, context)
+      api.forEachQuery(engine, selector, callback, context)
     },
 
     selectReadonly: function (
       selector: string,
       context?: EngineContext | null,
     ) {
-      return batchAndInspect.selectReadonly(selector, context)
+      return api.fastSelectReadonlyQuery(engine, selector, context)
     },
 
     selectInto: function (
@@ -482,11 +480,11 @@ export function initializeApi(engine: EngineState) {
       out: Element[],
       context?: EngineContext | null,
     ) {
-      return batchAndInspect.selectInto(selector, out, context)
+      return api.fastSelectIntoQuery(engine, selector, out, context)
     },
 
     prepare: function (selector: string, context?: EngineContext | null) {
-      return batchAndInspect.prepare(selector, context)
+      return api.createPreparedQuery(engine, selector, context)
     },
   }
 }

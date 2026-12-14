@@ -153,22 +153,54 @@ function resolveHasClauses(
   return hasChild
 }
 
-function resolveStep(
+function resolveNegIdIds(
+  negIds: string[] | null,
+  idIds: Map<string, number>,
+  posIdId: number,
+): number[] | null | 'impossible' {
+  if (!negIds) {
+    return null
+  }
+  let out: number[] | null = null
+  for (let i = 0, len = negIds.length; i < len; i++) {
+    const iid = idIds.get(negIds[i]!)
+    if (iid !== undefined) {
+      if (posIdId !== 0 && iid === posIdId) {
+        return 'impossible'
+      }
+      ;(out || (out = []))[out.length] = iid
+    }
+  }
+  return out
+}
+
+function resolveLinkInfo(
   engine: EngineState,
+  snap: SoaSnapshot,
+  tagId: number,
+): { aId: number; areaId: number; hrefIdx: AttrIndex } | null {
+  const aId = snap.tagIds.get('a') ?? 0
+  const areaId = snap.tagIds.get('area') ?? 0
+  if (
+    (aId === 0 && areaId === 0) ||
+    (tagId !== 0 && tagId !== aId && tagId !== areaId)
+  ) {
+    return null
+  }
+  const hrefIdx = getAttrIndex(engine, snap, 'href')
+  return hrefIdx.dense.length > 0 ? { aId, areaId, hrefIdx } : null
+}
+
+function resolveClassMasksForStep(
   s: ParsedStep,
   snap: SoaSnapshot,
-): ResolvedStep | null {
-  if (s.impossible || (s.isRoot && snap.isShadowRoot)) {
-    return null
-  }
-  const tagId = s.tag === null ? 0 : snap.tagIds.get(s.tag)
-  const idId = s.id === null ? 0 : snap.idIds.get(s.id)
+): {
+  pos: { mask: number; maskHi: number; extra: number[] | null }
+  neg: { mask: number; maskHi: number; extra: number[] | null }
+  extraPosTables: Uint8Array[] | null
+} | null {
   const pos = resolveClasses(s.posClasses, snap.classIds, true)
-  if (tagId === undefined || idId === undefined || pos === null) {
-    return null
-  }
-  const negTagIds = resolveNegTagIds(s.negTags, snap.tagIds, tagId)
-  if (negTagIds === 'impossible') {
+  if (pos === null) {
     return null
   }
   const neg = resolveClasses(s.negClasses, snap.classIds, false)!
@@ -180,22 +212,80 @@ function resolveStep(
   ) {
     return null
   }
-  const hasChild = resolveHasClauses(engine, s.hasChild, snap)
-  if (hasChild === undefined) {
+  return { pos, neg, extraPosTables }
+}
+
+function isStepTriviallyImpossible(s: ParsedStep, snap: SoaSnapshot): boolean {
+  return (
+    s.impossible ||
+    (s.isRoot && snap.isShadowRoot) ||
+    (s.formMask & s.negFormMask) !== 0
+  )
+}
+
+function resolveStep(
+  engine: EngineState,
+  s: ParsedStep,
+  snap: SoaSnapshot,
+): ResolvedStep | null {
+  if (isStepTriviallyImpossible(s, snap)) {
     return null
   }
-  const extraNegTables = resolveOverflowTables(snap, neg.extra, false) ?? null
+  const tagId = s.tag === null ? 0 : snap.tagIds.get(s.tag)
+  const idId = s.id === null ? 0 : snap.idIds.get(s.id)
+  if (tagId === undefined || idId === undefined) {
+    return null
+  }
+  const negTagIds = resolveNegTagIds(s.negTags, snap.tagIds, tagId)
+  const negIdIds = resolveNegIdIds(s.negIds, snap.idIds, idId)
+  if (negTagIds === 'impossible' || negIdIds === 'impossible') {
+    return null
+  }
+  const linkInfo = s.isLink ? resolveLinkInfo(engine, snap, tagId) : null
+  const cls =
+    !s.isLink || linkInfo !== null ? resolveClassMasksForStep(s, snap) : null
+  const hasChild = cls ? resolveHasClauses(engine, s.hasChild, snap) : undefined
+  if (!cls || hasChild === undefined) {
+    return null
+  }
+  return buildResolvedStep(
+    engine,
+    s,
+    snap,
+    tagId,
+    idId,
+    negTagIds,
+    negIdIds,
+    cls,
+    hasChild,
+    linkInfo,
+  )
+}
+
+function buildResolvedStep(
+  engine: EngineState,
+  s: ParsedStep,
+  snap: SoaSnapshot,
+  tagId: number,
+  idId: number,
+  negTagIds: number[] | null,
+  negIdIds: number[] | null,
+  cls: NonNullable<ReturnType<typeof resolveClassMasksForStep>>,
+  hasChild: ResolvedHasRel[][] | null,
+  linkInfo: { aId: number; areaId: number; hrefIdx: AttrIndex } | null,
+): ResolvedStep {
   return {
     tagId,
     idId,
-    posMask: pos.mask,
-    negMask: neg.mask,
-    posMaskHi: pos.maskHi,
-    negMaskHi: neg.maskHi,
+    posMask: cls.pos.mask,
+    negMask: cls.neg.mask,
+    posMaskHi: cls.pos.maskHi,
+    negMaskHi: cls.neg.maskHi,
     negTagIds,
-    extraPosClasses: pos.extra,
-    extraPosTables,
-    extraNegTables,
+    negIdIds,
+    extraPosClasses: cls.pos.extra,
+    extraPosTables: cls.extraPosTables,
+    extraNegTables: resolveOverflowTables(snap, cls.neg.extra, false) ?? null,
     pos: s.pos,
     attrPreds: resolveAttrPreds(engine, snap, s.attrPreds),
     negAttrNames: s.negAttrNames,
@@ -203,7 +293,12 @@ function resolveStep(
     negAttrPreds: resolveAttrPreds(engine, snap, s.negAttrPreds),
     hasChild,
     formMask: s.formMask,
+    negFormMask: s.negFormMask,
     isRoot: s.isRoot,
+    isLink: s.isLink,
+    linkATagId: linkInfo ? linkInfo.aId : 0,
+    linkAreaTagId: linkInfo ? linkInfo.areaId : 0,
+    linkHrefIdx: linkInfo ? linkInfo.hrefIdx : null,
   }
 }
 

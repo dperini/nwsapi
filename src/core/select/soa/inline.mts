@@ -85,6 +85,7 @@ function resolveInlinePrepared(
   if (
     (prepared.dirtyTailCut >= 0 ||
       prepared.dirtyHi > prepared.dirtyLo ||
+      prepared.dirtyEulerSlots !== null ||
       prepared.bucketDirty) &&
     !flushPreparedDirty(engine, snap, prepared)
   ) {
@@ -164,7 +165,7 @@ export function getInlineCachedNodes(
     nodes = p.lastElemCtx === context ? p.lastElemNodes : null
   }
   if (nodes !== null && p.formFlags === null) {
-    recordFastHookHit(engine, selector, context, nodes)
+    recordFastHookHit(engine, selector, context, nodes, inlineIsDoc ? p : null)
   }
   return nodes
 }

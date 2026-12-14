@@ -15,7 +15,13 @@ export function configure(
   if (!option || typeof option != 'object') {
     return engine.Config
   }
-  option = { ...option }
+  const copied: Record<string, unknown> = {}
+  const optKeys = Object.keys(option)
+  for (let i = 0, len = optKeys.length; i < len; ++i) {
+    const k = optKeys[i]!
+    copied[k] = option[k]
+  }
+  option = copied
   validateCacheOptions(option)
   if (!engine.legacyHooks && option['LEGACY']) {
     throw new TypeError('Load modules/nwsapi-legacy.js before enabling LEGACY')
@@ -31,9 +37,11 @@ export function configure(
   engine.soaFastSel1 = null
   engine.soaFastCtx1 = null
   engine.soaFastNodes1 = null
+  engine.soaFastPlan1 = null
   engine.soaFastSel2 = null
   engine.soaFastCtx2 = null
   engine.soaFastNodes2 = null
+  engine.soaFastPlan2 = null
   engine.soaFastCountVer = -1
   engine.soaFastCountSel1 = null
   engine.soaFastCountCtx1 = null

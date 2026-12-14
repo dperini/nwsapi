@@ -1,7 +1,10 @@
 import type { EngineState } from '../../state/types.mts'
 import type { AttrIndex } from './attr.mts'
 import { collectLivePreorder } from './euler/euler.mts'
+import { getNodeDense } from './snapshot.mts'
 import type { SoaSnapshot } from './snapshot.mts'
+
+let inAttrBulkQsa = false
 
 function allocInt32WithHeadroom(arr: number[]): Int32Array {
   const len = arr.length
@@ -47,13 +50,9 @@ function collectViaQuerySelectorAll(
   for (let m = 0, mLen = missingNames.length; m < mLen; m++) {
     sel += (m > 0 ? ',[' : '[') + missingNames[m]! + ']'
   }
-  const nodeToDense = snap.nodeToDense
-  if (!nodeToDense) {
-    return
-  }
   if (root.nodeType === 1) {
     const rootEl = root as unknown as Element
-    const d = nodeToDense.get(rootEl)
+    const d = getNodeDense(snap, rootEl)
     if (d !== undefined) {
       recordAttrMatches(rootEl, d, missingNames, denseArrs, presences, null)
     }
@@ -61,7 +60,7 @@ function collectViaQuerySelectorAll(
   const matched = root.querySelectorAll(sel)
   for (let i = 0, qLen = matched.length; i < qLen; i++) {
     const el = matched[i]!
-    const d = nodeToDense.get(el)
+    const d = getNodeDense(snap, el)
     if (d !== undefined) {
       recordAttrMatches(el, d, missingNames, denseArrs, presences, null)
     }
@@ -120,7 +119,8 @@ export function getAttrIndices(
   names: readonly string[],
 ): AttrIndex[] {
   const count = names.length
-  const out = Array.from<AttrIndex>({ length: count })
+  const out: AttrIndex[] = []
+  out.length = count
   let map = snap.attrIndex
   const missingIdx: number[] = []
   for (let k = 0; k < count; k++) {
@@ -137,39 +137,30 @@ export function getAttrIndices(
   }
   const { nodes } = snap
   const cap = Math.max(nodes.length, snap.capacity)
-  const denseArrs = Array.from<number[]>({ length: mLen })
-  const presences = Array.from<Uint8Array>({ length: mLen })
-  const missingNames = Array.from<string>({ length: mLen })
+  const denseArrs: number[][] = []
+  const presences: Uint8Array[] = []
+  const missingNames: string[] = []
   for (let m = 0; m < mLen; m++) {
     denseArrs[m] = []
     presences[m] = new Uint8Array(cap)
     missingNames[m] = names[missingIdx[m]!]!
   }
   const hasAttrOf = engine.hasAttrOf
-  const root = (
-    snap as unknown as {
-      root?: {
-        nodeType?: number
-        querySelectorAll?: (sel: string) => ArrayLike<Element>
-      }
-    }
-  ).root
+  const root = snap.root
   if (
+    !inAttrBulkQsa &&
     !hasAttrOf &&
+    !engine._querySelectorAllDoc &&
     root &&
     typeof root.querySelectorAll === 'function' &&
     snap.isDenseOrdered
   ) {
-    collectViaQuerySelectorAll(
-      snap,
-      root as {
-        nodeType?: number
-        querySelectorAll: (sel: string) => ArrayLike<Element>
-      },
-      missingNames,
-      denseArrs,
-      presences,
-    )
+    inAttrBulkQsa = true
+    try {
+      collectViaQuerySelectorAll(snap, root, missingNames, denseArrs, presences)
+    } finally {
+      inAttrBulkQsa = false
+    }
   } else if (snap.isDenseOrdered) {
     collectDenseOrdered(nodes, missingNames, denseArrs, presences, hasAttrOf)
   } else {

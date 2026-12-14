@@ -422,7 +422,7 @@ test('Pass D: matchedDense caching returns fresh arrays and invalidates on attri
   nwIds(nw, 'div > button.btn', doc, ['b1', 'b2', 'b3'])
 })
 
-test('lazy nodeToDense stays null on document-rooted exact queries and populates on element-root or patchAttr', () => {
+test('lazy nodeToDense stays null on document-rooted queries without stamping DOM elements when DOM_HOOKS is off', () => {
   const s1 = setup(
     '<!doctype html><div id="root"><span id="a" class="btn"></span></div>',
   )
@@ -432,7 +432,16 @@ test('lazy nodeToDense stays null on document-rooted exact queries and populates
   eqIds(e1, '.btn', s1.doc, ['a'])
   eqIds(e1, '#a', s1.doc, ['a'])
   const snap1 = getSoaSnapshot(e1, s1.doc)!
+  assert.equal(snap1.useNodeSlot, false)
   assert.equal(snap1.nodeToDense, null)
+  assert.deepEqual(
+    Object.getOwnPropertySymbols(s1.doc.getElementById('root')!),
+    [],
+  )
+  assert.deepEqual(
+    Object.getOwnPropertySymbols(s1.doc.getElementById('a')!),
+    [],
+  )
   eqIds(e1, '.btn', s1.doc.getElementById('root')!, ['a'])
   assert.ok(getSoaSnapshot(e1, s1.doc)!.nodeToDense instanceof WeakMap)
 
@@ -442,11 +451,16 @@ test('lazy nodeToDense stays null on document-rooted exact queries and populates
   const e2 = makeDirectEngine(s2.doc)
   selectSoa(e2, '.btn', s2.doc)
   const snap2 = getSoaSnapshot(e2, s2.doc)!
+  assert.equal(snap2.useNodeSlot, false)
   assert.equal(snap2.nodeToDense, null)
   s2.doc.getElementById('a')!.className = 'btn active'
   const snap2After = getSoaSnapshot(e2, s2.doc)!
   assert.equal(snap2After, snap2)
   assert.ok(snap2After.nodeToDense instanceof WeakMap)
+  assert.deepEqual(
+    Object.getOwnPropertySymbols(s2.doc.getElementById('a')!),
+    [],
+  )
 })
 
 test('lazy AttrIndex.valuesByDense stays null on [attr] existence and populates on [attr="val"]', () => {

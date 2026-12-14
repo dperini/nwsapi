@@ -192,13 +192,16 @@ function isBitsetEligibleStep(step: ResolvedStep): boolean {
   return (
     step.idId === 0 &&
     step.negTagIds === null &&
+    step.negIdIds === null &&
     step.extraPosTables === null &&
     step.extraNegTables === null &&
     step.negAttrPreds === null &&
     step.pos === null &&
     step.hasChild === null &&
     step.formMask === 0 &&
-    !step.isRoot
+    step.negFormMask === 0 &&
+    !step.isRoot &&
+    !step.isLink
   )
 }
 
@@ -303,6 +306,7 @@ function isUnionBitsetStep(step: ResolvedStep): boolean {
     step.negMask === 0 &&
     step.negMaskHi === 0 &&
     step.negTagIds === null &&
+    step.negIdIds === null &&
     step.extraPosTables === null &&
     step.extraNegTables === null &&
     step.pos === null &&
@@ -310,7 +314,9 @@ function isUnionBitsetStep(step: ResolvedStep): boolean {
     step.negAttrIdxs === null &&
     step.negAttrPreds === null &&
     step.formMask === 0 &&
-    !step.isRoot
+    step.negFormMask === 0 &&
+    !step.isRoot &&
+    !step.isLink
   )
 }
 
@@ -407,6 +413,7 @@ export function buildPreparedSoa(
   return {
     mode,
     formFlags,
+    usesScope: plan.usesScope,
     matchedDense: null,
     matchedNodes: null,
     matchedNodesShared: false,
@@ -448,6 +455,7 @@ export function buildPreparedSoa(
     dirtyLo: 0,
     dirtyHi: 0,
     dirtyTailCut: -1,
+    dirtyEulerSlots: null,
     bucketDirty: false,
     spansNeedRefresh: false,
   }

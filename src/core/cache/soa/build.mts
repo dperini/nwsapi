@@ -8,6 +8,7 @@ import {
 } from './buckets.mts'
 import type { ClassInternState } from './buckets.mts'
 import { asciiLower } from './snapshot.mts'
+import { allocSnapIdShift, NODE_SLOT_MASK, NODE_SLOT_SYM } from './root.mts'
 import type { SoaRoot, SoaSnapshot } from './types.mts'
 
 const EMPTY_U32 = new Uint32Array(0)
@@ -119,7 +120,7 @@ function buildOverflowClassNodes(
 function internCachedClass(
   classState: ClassInternState,
   rawClassLo: Map<string, number>,
-  rawClassHi: Map<string, number>,
+  rawClassHiRef: { map: Map<string, number> | null },
   cols: BuildCols,
   d: number,
   rawClass: string,
@@ -132,7 +133,8 @@ function internCachedClass(
   const cachedLo = rawClassLo.get(rawClass)
   if (cachedLo !== undefined) {
     cols.classBits[d] = cachedLo
-    cols.classBitsHi[d] = rawClassHi.get(rawClass)!
+    cols.classBitsHi[d] =
+      rawClassHiRef.map !== null ? (rawClassHiRef.map.get(rawClass) ?? 0) : 0
     return
   }
   const hadOverflow = classState.hasOverflow
@@ -142,7 +144,14 @@ function internCachedClass(
   cols.classBitsHi[d] = hi
   if (classState.hasOverflow === hadOverflow) {
     rawClassLo.set(rawClass, lo)
-    rawClassHi.set(rawClass, hi)
+    if (hi !== 0) {
+      let hiMap = rawClassHiRef.map
+      if (hiMap === null) {
+        hiMap = new classState.MapCtor<string, number>()
+        rawClassHiRef.map = hiMap
+      }
+      hiMap.set(rawClass, hi)
+    }
   }
 }
 
@@ -151,16 +160,40 @@ function internCachedClass(
  * all top-level element children of a `ShadowRoot`) to build a freshly
  * interned, single-`ArrayBuffer`-backed `SoaSnapshot`.
  */
+function tryStampBuildNode(
+  cur: Element,
+  d: number,
+  snapIdShift: number,
+): boolean {
+  if (d > NODE_SLOT_MASK) {
+    return true
+  }
+  try {
+    ;(cur as unknown as Record<symbol, number>)[NODE_SLOT_SYM!] =
+      snapIdShift | d
+    return true
+  } catch {
+    return false
+  }
+}
+
+function canUseNodeSlot(allowNodeSlot?: boolean): boolean {
+  return Boolean(allowNodeSlot) && NODE_SLOT_SYM !== null
+}
+
 export function buildSoaSnapshot(
   root: SoaRoot,
   MapCtor: MapConstructor,
   WeakMapCtor: WeakMapConstructor,
+  allowNodeSlot?: boolean,
 ): SoaSnapshot | undefined {
   const isShadow = root.nodeType === 11
   const firstRoot = firstElementOfRoot(root, isShadow)
   if (!firstRoot) {
     return undefined
   }
+  const snapIdShift = allocSnapIdShift()
+  let useNodeSlot = canUseNodeSlot(allowNodeSlot)
   const nodes: Element[] = []
   let cols = allocBuildCols(INITIAL_BUILD_CAP)
   const tagIds = new MapCtor<string, number>()
@@ -172,7 +205,7 @@ export function buildSoaSnapshot(
     hasOverflow: false,
   }
   const rawClassLo = new MapCtor<string, number>()
-  const rawClassHi = new MapCtor<string, number>()
+  const rawClassHiRef: { map: Map<string, number> | null } = { map: null }
   buildPrevSibStack[0] = -1
   buildChildCntStack[0] = 0
   let openTop = 0
@@ -185,6 +218,9 @@ export function buildSoaSnapshot(
       cols = growBuildCols(cols, d, cols.cap * 2)
     }
     nodes[d] = cur
+    if (useNodeSlot) {
+      useNodeSlot = tryStampBuildNode(cur, d, snapIdShift)
+    }
     const p = openTop > 0 ? buildOpenStack[openTop - 1]! : -1
     cols.parent[d] = p
     cols.firstChild[d] = -1
@@ -198,7 +234,7 @@ export function buildSoaSnapshot(
     internCachedClass(
       classState,
       rawClassLo,
-      rawClassHi,
+      rawClassHiRef,
       cols,
       d,
       readClassString(cur),
@@ -270,9 +306,13 @@ export function buildSoaSnapshot(
   const _childCount = cols.childCount
 
   return {
+    root,
+    snapIdShift,
+    useNodeSlot,
     nodes,
     capacity,
     isShadowRoot: isShadow,
+    firstRootChild: 0,
     rootChildCount,
     _parentIdx,
     _prevSiblingIdx,
@@ -332,6 +372,7 @@ export function buildSoaSnapshot(
     WeakMapCtor,
     resolvedPlans: null,
     elemPlans: null,
+    _planIndex: null,
     bitsetPlanCount: 0,
     matchedDenseBytes: 0,
     lastPlanSel: null,

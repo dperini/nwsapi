@@ -392,8 +392,14 @@ function spliceNullSlots(
   pos: number,
   count: number,
 ): void {
-  const nulls = Array.from<null>({ length: count }).fill(null)
-  vals.splice(pos, 0, ...nulls)
+  const oldLen = vals.length
+  vals.length = oldLen + count
+  for (let i = oldLen - 1; i >= pos; i--) {
+    vals[i + count] = vals[i]!
+  }
+  for (let i = 0; i < count; i++) {
+    vals[pos + i] = null
+  }
 }
 
 /**

@@ -38,6 +38,146 @@ import { matchLogical, matchNth } from '../parser/logical.mts'
 import { normalizeCombinators } from '../parser/combinator.mts'
 import { splitList } from '../parser/list.mts'
 
+const SHARED_REX = {
+  HasEscapes: /\\/,
+  HexNumbers: /^[0-9a-fA-F]/,
+  EscOrQuote: /^\\|[\x22\x27]/,
+  RegExpChar: /(?!\\)[\\^$.,*+?()[\]{}|\/]/g,
+  TrimSpaces: /^[\x20\t\r\n\f]+|[\x20\t\r\n\f]+$/g,
+  SplitGroup: /(\([^)]*\)|\[[^[]*\]|\\.|[^,])+/g,
+  CommaGroup: /(\s*,\s*)(?![^\x5b]*\x5d)(?![^\x28]*\x29)/g,
+  FixEscapes: /\\([0-9a-fA-F]{1,6}[\x20\t\r\n\f]?|.)|([\x22\x27])/g,
+  CombineWSP:
+    /\\[0-9a-fA-F]{1,6}(?:\r\n|[\t\n\r\f\x20])?|[\n\r\f\x20]+(?=(?:[^']*['][^']*['])*[^']*$)(?=(?:[^"]*["][^"]*["])*[^"]*$)/g,
+  TabCharWSP:
+    /(\x20?\t+\x20?)(?=(?:[^']*['][^']*['])*[^']*$)(?=(?:[^"]*["][^"]*["])*[^"]*$)/g,
+  LogicalPfx: /^:(is|where|matches|not|has)\x28/i,
+}
+
+const SHARED_STD = {
+  apimethods: /^(?:\w+|\*)\|/,
+}
+
+const SHARED_PATTERNS: Record<string, RegExp> = {
+  treestruct: /^:(nth(?:-last)?(?:-child|-of-type))\(/i,
+  structural:
+    /^:(?:(scope|root|empty|(?:(?:first|last|only)(?:-child|\-of\-type)))\b)(.*)/i,
+  linguistic: /^:(?:(dir)(?:\x28\s?([-\w]{2,})\s?(?:\x29|$)))(.*)/i,
+  useraction: /^:(?:(hover|active|focus\-within|focus\-visible|focus)\b)(.*)/i,
+  inputstate:
+    /^:(?:(enabled|disabled|read\-only|read\-write|placeholder\-shown|default|autofill|-webkit\-autofill)\b)(.*)/i,
+  inputvalue:
+    /^:(?:(checked|indeterminate|required|optional|valid|invalid|in\-range|out\-of\-range)\b)(.*)/i,
+  rsrc_state:
+    /^:(?:(playing|paused|seeking|buffering|stalled|muted|volume\-locked)\b)(.*)/i,
+  disp_state:
+    /^:(?:(open|closed|modal|fullscreen|picture\-in\-picture|popover\-open|popover)\b)(.*)/i,
+  time_state: /^:(?:(current|past|future)\b)(.*)/i,
+  locationpc: /^:(?:(any\-link|link|visited|target|defined)\b)(.*)/i,
+  logicalsel:
+    /^:(?:(is|where|matches|not|has)(?:\x28\s?([^()]*|.*)\s?(?:\x29|$)))(.*)/i,
+  pseudo_sng: /^:(?:(after|before|first\-letter|first\-line)\b)(.*)/i,
+  children: /^[\x20\t\r\n\f]?\>[\x20\t\r\n\f]?(.*)/,
+  adjacent: /^[\x20\t\r\n\f]?\+[\x20\t\r\n\f]?(.*)/,
+  relative: /^[\x20\t\r\n\f]?\~[\x20\t\r\n\f]?(.*)/,
+  ancestor: /^[\x20\t\r\n\f]+(.*)/,
+  universal: /^(\*)(.*)/,
+  namespace: /^(\*|[\w-]+)?\|(.*)/,
+}
+
+const SHARED_RE_LINK_NAME = /^(?:a|area)$/i
+const SHARED_RE_NTH_ELEM = /(:nth(?:-last)?-child)/i
+const SHARED_RE_NTH_TYPE = /(:nth(?:-last)?-of-type)/i
+const SHARED_ATTR_STD_OPS: Record<string, number> = {
+  '=': 1,
+  '^=': 1,
+  '$=': 1,
+  '|=': 1,
+  '*=': 1,
+  '~=': 1,
+}
+const SHARED_HTML_TABLE: Record<string, number> = {
+  accept: 1,
+  'accept-charset': 1,
+  align: 1,
+  alink: 1,
+  axis: 1,
+  bgcolor: 1,
+  charset: 1,
+  checked: 1,
+  clear: 1,
+  codetype: 1,
+  color: 1,
+  compact: 1,
+  declare: 1,
+  defer: 1,
+  dir: 1,
+  direction: 1,
+  disabled: 1,
+  enctype: 1,
+  face: 1,
+  frame: 1,
+  hreflang: 1,
+  'http-equiv': 1,
+  lang: 1,
+  language: 1,
+  link: 1,
+  media: 1,
+  method: 1,
+  multiple: 1,
+  nohref: 1,
+  noresize: 1,
+  noshade: 1,
+  nowrap: 1,
+  readonly: 1,
+  rel: 1,
+  rev: 1,
+  rules: 1,
+  scope: 1,
+  scrolling: 1,
+  selected: 1,
+  shape: 1,
+  target: 1,
+  text: 1,
+  type: 1,
+  valign: 1,
+  valuetype: 1,
+  vlink: 1,
+}
+const SHARED_METHOD = {
+  '#': 'getElementById',
+  '*': 'getElementsByTagName',
+  '|': 'getElementsByTagNameNS',
+  '.': 'getElementsByClassName',
+} as const
+const DEFAULT_ATTR_OF = (e: Element, name: string) => e.getAttribute(name)
+const DEFAULT_HAS_ATTR_OF = (e: Element, name: string) => e.hasAttribute(name)
+const DEFAULT_UP_OF = (e: Element) => e.parentElement
+const DEFAULT_NEXT_OF = (e: Element) => e.nextElementSibling
+const DEFAULT_PREV_OF = (e: Element) => e.previousElementSibling
+const DEFAULT_READ_DIRECT = {
+  tag: (v: string) => v + '.localName',
+  id: (v: string) => v + '.id',
+  cls: (v: string) => 's.classOf(' + v + ')',
+  up: (v: string) => v + '.parentElement',
+  next: (v: string) => v + '.nextElementSibling',
+  prev: (v: string) => v + '.previousElementSibling',
+  attr: (v: string, name: string) => v + '.getAttribute("' + name + '")',
+  has: (v: string, name: string) => v + '.hasAttribute("' + name + '")',
+}
+const DEFAULT_READ_GUARDED = {
+  tag: DEFAULT_READ_DIRECT.tag,
+  id: DEFAULT_READ_DIRECT.id,
+  cls: DEFAULT_READ_DIRECT.cls,
+  up: DEFAULT_READ_DIRECT.up,
+  next: DEFAULT_READ_DIRECT.next,
+  prev: DEFAULT_READ_DIRECT.prev,
+  attr: (v: string, name: string) =>
+    v + '.getAttribute&&' + v + '.getAttribute("' + name + '")',
+  has: (v: string, name: string) =>
+    v + '.hasAttribute&&' + v + '.hasAttribute("' + name + '")',
+}
+
 export function initializeRuntime(engine: EngineState) {
   engine.version = 'nwsapi-3.0.0-prerelease'
   engine.primordials = (
@@ -54,56 +194,16 @@ export function initializeRuntime(engine: EngineState) {
     operators: '[~*^$|]=|=',
     combinators: '[\\x20\\t>+~](?=[^>+~])',
   }
-  engine.REX = {
-    HasEscapes: /\\/,
-    HexNumbers: /^[0-9a-fA-F]/,
-    EscOrQuote: /^\\|[\x22\x27]/,
-    RegExpChar: /(?!\\)[\\^$.,*+?()[\]{}|\/]/g,
-    TrimSpaces: /^[\x20\t\r\n\f]+|[\x20\t\r\n\f]+$/g,
-    SplitGroup: /(\([^)]*\)|\[[^[]*\]|\\.|[^,])+/g,
-    CommaGroup: /(\s*,\s*)(?![^\x5b]*\x5d)(?![^\x28]*\x29)/g,
-    FixEscapes: /\\([0-9a-fA-F]{1,6}[\x20\t\r\n\f]?|.)|([\x22\x27])/g,
-    CombineWSP:
-      /\\[0-9a-fA-F]{1,6}(?:\r\n|[\t\n\r\f\x20])?|[\n\r\f\x20]+(?=(?:[^']*['][^']*['])*[^']*$)(?=(?:[^"]*["][^"]*["])*[^"]*$)/g,
-    TabCharWSP:
-      /(\x20?\t+\x20?)(?=(?:[^']*['][^']*['])*[^']*$)(?=(?:[^"]*["][^"]*["])*[^"]*$)/g,
-    LogicalPfx: /^:(is|where|matches|not|has)\x28/i,
-  }
-  engine.STD = {
-    apimethods: /^(?:\w+|\*)\|/,
-  }
-  engine.Patterns = {
-    treestruct: /^:(nth(?:-last)?(?:-child|-of-type))\(/i,
-    structural:
-      /^:(?:(scope|root|empty|(?:(?:first|last|only)(?:-child|\-of\-type)))\b)(.*)/i,
-    linguistic: /^:(?:(dir)(?:\x28\s?([-\w]{2,})\s?(?:\x29|$)))(.*)/i,
-    useraction:
-      /^:(?:(hover|active|focus\-within|focus\-visible|focus)\b)(.*)/i,
-    inputstate:
-      /^:(?:(enabled|disabled|read\-only|read\-write|placeholder\-shown|default|autofill|-webkit\-autofill)\b)(.*)/i,
-    inputvalue:
-      /^:(?:(checked|indeterminate|required|optional|valid|invalid|in\-range|out\-of\-range)\b)(.*)/i,
-    rsrc_state:
-      /^:(?:(playing|paused|seeking|buffering|stalled|muted|volume\-locked)\b)(.*)/i,
-    disp_state:
-      /^:(?:(open|closed|modal|fullscreen|picture\-in\-picture|popover\-open|popover)\b)(.*)/i,
-    time_state: /^:(?:(current|past|future)\b)(.*)/i,
-    locationpc: /^:(?:(any\-link|link|visited|target|defined)\b)(.*)/i,
-    logicalsel:
-      /^:(?:(is|where|matches|not|has)(?:\x28\s?([^()]*|.*)\s?(?:\x29|$)))(.*)/i,
-    pseudo_sng: /^:(?:(after|before|first\-letter|first\-line)\b)(.*)/i,
-    children: /^[\x20\t\r\n\f]?\>[\x20\t\r\n\f]?(.*)/,
-    adjacent: /^[\x20\t\r\n\f]?\+[\x20\t\r\n\f]?(.*)/,
-    relative: /^[\x20\t\r\n\f]?\~[\x20\t\r\n\f]?(.*)/,
-    ancestor: /^[\x20\t\r\n\f]+(.*)/,
-    universal: /^(\*)(.*)/,
-    namespace: /^(\*|[\w-]+)?\|(.*)/,
-  }
-  engine.reLinkName = /^(?:a|area)$/i
+  engine.REX = SHARED_REX
+  engine.STD = SHARED_STD
+  engine.Patterns = engine.primordials.ObjectCreate(
+    SHARED_PATTERNS,
+  ) as EngineState['Patterns']
+  engine.reLinkName = SHARED_RE_LINK_NAME
   engine.qsNotArgs = 'Not enough arguments'
   engine.qsInvalid = ' is not a valid selector'
-  engine.reNthElem = /(:nth(?:-last)?-child)/i
-  engine.reNthType = /(:nth(?:-last)?-of-type)/i
+  engine.reNthElem = SHARED_RE_NTH_ELEM
+  engine.reNthType = SHARED_RE_NTH_TYPE
   engine.Config = {
     CACHE_LIMIT: 4096,
     CACHE_BYTES: 4 * 1024 * 1024,
@@ -121,62 +221,8 @@ export function initializeRuntime(engine: EngineState) {
     null,
     engine,
   ) as EngineState['createWeakMap']
-  engine.ATTR_STD_OPS = {
-    '=': 1,
-    '^=': 1,
-    '$=': 1,
-    '|=': 1,
-    '*=': 1,
-    '~=': 1,
-  }
-  engine.HTML_TABLE = {
-    accept: 1,
-    'accept-charset': 1,
-    align: 1,
-    alink: 1,
-    axis: 1,
-    bgcolor: 1,
-    charset: 1,
-    checked: 1,
-    clear: 1,
-    codetype: 1,
-    color: 1,
-    compact: 1,
-    declare: 1,
-    defer: 1,
-    dir: 1,
-    direction: 1,
-    disabled: 1,
-    enctype: 1,
-    face: 1,
-    frame: 1,
-    hreflang: 1,
-    'http-equiv': 1,
-    lang: 1,
-    language: 1,
-    link: 1,
-    media: 1,
-    method: 1,
-    multiple: 1,
-    nohref: 1,
-    noresize: 1,
-    noshade: 1,
-    nowrap: 1,
-    readonly: 1,
-    rel: 1,
-    rev: 1,
-    rules: 1,
-    scope: 1,
-    scrolling: 1,
-    selected: 1,
-    shape: 1,
-    target: 1,
-    text: 1,
-    type: 1,
-    valign: 1,
-    valuetype: 1,
-    vlink: 1,
-  }
+  engine.ATTR_STD_OPS = SHARED_ATTR_STD_OPS
+  engine.HTML_TABLE = SHARED_HTML_TABLE
   engine.Combinators = {}
   engine.Selectors = {}
   engine.hasExtensions = false
@@ -243,12 +289,7 @@ export function initializeRuntime(engine: EngineState) {
     null,
     engine,
   ) as EngineState['normalizeCombinators']
-  engine.method = {
-    '#': 'getElementById',
-    '*': 'getElementsByTagName',
-    '|': 'getElementsByTagNameNS',
-    '.': 'getElementsByClassName',
-  } as const
+  engine.method = SHARED_METHOD
   engine.fetch = {
     '#': (n, c) => engine.byId(n, c),
     '*': (n, c) => engine.byTag(n, c),
@@ -294,32 +335,16 @@ export function initializeRuntime(engine: EngineState) {
   ) as EngineState['hasAttributeNS']
   engine.includes = engine.primordials.StringPrototypeIncludes!
   engine.attrOf =
-    (engine.hostReaders && engine.hostReaders.attrOf) ||
-    function (e, name) {
-      return e.getAttribute(name)
-    }
+    (engine.hostReaders && engine.hostReaders.attrOf) || DEFAULT_ATTR_OF
   engine.hasAttrOf =
-    (engine.hostReaders && engine.hostReaders.hasAttrOf) ||
-    function (e, name) {
-      return e.hasAttribute(name)
-    }
+    (engine.hostReaders && engine.hostReaders.hasAttrOf) || DEFAULT_HAS_ATTR_OF
   engine.tagOf = tagOf.bind(null, engine) as EngineState['tagOf']
   engine.idOf = idOf.bind(null, engine) as EngineState['idOf']
-  engine.upOf =
-    (engine.hostReaders && engine.hostReaders.upOf) ||
-    function (e) {
-      return e.parentElement
-    }
+  engine.upOf = (engine.hostReaders && engine.hostReaders.upOf) || DEFAULT_UP_OF
   engine.nextOf =
-    (engine.hostReaders && engine.hostReaders.nextOf) ||
-    function (e) {
-      return e.nextElementSibling
-    }
+    (engine.hostReaders && engine.hostReaders.nextOf) || DEFAULT_NEXT_OF
   engine._prevOf =
-    (engine.hostReaders && engine.hostReaders.prevOf) ||
-    function (e) {
-      return e.previousElementSibling
-    }
+    (engine.hostReaders && engine.hostReaders.prevOf) || DEFAULT_PREV_OF
   engine.firstOf = firstOf.bind(null, engine) as EngineState['firstOf']
   engine.attrNamesOf = attrNamesOf.bind(
     null,
@@ -347,58 +372,57 @@ export function initializeRuntime(engine: EngineState) {
   }
   engine.useLegacy = useLegacy.bind(null, engine) as EngineState['useLegacy']
   engine.classOf = classOf.bind(null, engine) as EngineState['classOf']
-  engine.readDirect = {
-    tag: function (v: string) {
-      return v + '.localName'
-    },
-    id: function (v: string) {
-      return v + '.id'
-    },
-    cls: function (v: string) {
-      return 's.classOf(' + v + ')'
-    },
-    up: function (v: string) {
-      return engine.hostReaders && engine.hostReaders.upOf
-        ? 's.upOf(' + v + ')'
-        : v + '.parentElement'
-    },
-    next: function (v: string) {
-      return engine.hostReaders && engine.hostReaders.nextOf
-        ? 's.nextOf(' + v + ')'
-        : v + '.nextElementSibling'
-    },
-    prev: function (v: string) {
-      return engine.hostReaders && engine.hostReaders.prevOf
-        ? 's.prevOf(' + v + ')'
-        : v + '.previousElementSibling'
-    },
-    attr: function (v: string, name: string) {
-      return engine.hostReaders && engine.hostReaders.attrOf
-        ? 's.attrOf(' + v + ',"' + name + '")'
-        : v + '.getAttribute("' + name + '")'
-    },
-    has: function (v: string, name: string) {
-      return engine.hostReaders && engine.hostReaders.hasAttrOf
-        ? 's.hasAttrOf(' + v + ',"' + name + '")'
-        : v + '.hasAttribute("' + name + '")'
-    },
-  }
-  engine.readGuarded = {
-    tag: engine.readDirect.tag,
-    id: engine.readDirect.id,
-    cls: engine.readDirect.cls,
-    up: engine.readDirect.up,
-    next: engine.readDirect.next,
-    prev: engine.readDirect.prev,
-    attr: function (v: string, name: string) {
-      return engine.hostReaders && engine.hostReaders.attrOf
-        ? engine.readDirect.attr(v, name)
-        : v + '.getAttribute&&' + v + '.getAttribute("' + name + '")'
-    },
-    has: function (v: string, name: string) {
-      return engine.hostReaders && engine.hostReaders.hasAttrOf
-        ? engine.readDirect.has(v, name)
-        : v + '.hasAttribute&&' + v + '.hasAttribute("' + name + '")'
-    },
+  if (!engine.hostReaders) {
+    engine.readDirect = DEFAULT_READ_DIRECT
+    engine.readGuarded = DEFAULT_READ_GUARDED
+  } else {
+    engine.readDirect = {
+      tag: DEFAULT_READ_DIRECT.tag,
+      id: DEFAULT_READ_DIRECT.id,
+      cls: DEFAULT_READ_DIRECT.cls,
+      up: function (v: string) {
+        return engine.hostReaders && engine.hostReaders.upOf
+          ? 's.upOf(' + v + ')'
+          : v + '.parentElement'
+      },
+      next: function (v: string) {
+        return engine.hostReaders && engine.hostReaders.nextOf
+          ? 's.nextOf(' + v + ')'
+          : v + '.nextElementSibling'
+      },
+      prev: function (v: string) {
+        return engine.hostReaders && engine.hostReaders.prevOf
+          ? 's.prevOf(' + v + ')'
+          : v + '.previousElementSibling'
+      },
+      attr: function (v: string, name: string) {
+        return engine.hostReaders && engine.hostReaders.attrOf
+          ? 's.attrOf(' + v + ',"' + name + '")'
+          : v + '.getAttribute("' + name + '")'
+      },
+      has: function (v: string, name: string) {
+        return engine.hostReaders && engine.hostReaders.hasAttrOf
+          ? 's.hasAttrOf(' + v + ',"' + name + '")'
+          : v + '.hasAttribute("' + name + '")'
+      },
+    }
+    engine.readGuarded = {
+      tag: engine.readDirect.tag,
+      id: engine.readDirect.id,
+      cls: engine.readDirect.cls,
+      up: engine.readDirect.up,
+      next: engine.readDirect.next,
+      prev: engine.readDirect.prev,
+      attr: function (v: string, name: string) {
+        return engine.hostReaders && engine.hostReaders.attrOf
+          ? engine.readDirect.attr(v, name)
+          : v + '.getAttribute&&' + v + '.getAttribute("' + name + '")'
+      },
+      has: function (v: string, name: string) {
+        return engine.hostReaders && engine.hostReaders.hasAttrOf
+          ? engine.readDirect.has(v, name)
+          : v + '.hasAttribute&&' + v + '.hasAttribute("' + name + '")'
+      },
+    }
   }
 }

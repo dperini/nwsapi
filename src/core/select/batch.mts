@@ -437,14 +437,25 @@ export function fastHookHitNodes(
   engine: EngineState,
   selector: string | undefined,
   scope: EngineContext,
+  readonly = false,
 ): Element[] | null {
   if (engine.soaFastVer !== getDomHookVersion()) {
     return null
   }
   if (engine.soaFastSel1 === selector && engine.soaFastCtx1 === scope) {
+    if (readonly && engine.soaFastPlan1 !== null) {
+      ;(
+        engine.soaFastPlan1 as { matchedNodesShared: boolean }
+      ).matchedNodesShared = true
+    }
     return engine.soaFastNodes1
   }
   if (engine.soaFastSel2 === selector && engine.soaFastCtx2 === scope) {
+    if (readonly && engine.soaFastPlan2 !== null) {
+      ;(
+        engine.soaFastPlan2 as { matchedNodesShared: boolean }
+      ).matchedNodesShared = true
+    }
     return engine.soaFastNodes2
   }
   return null

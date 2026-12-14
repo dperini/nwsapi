@@ -166,6 +166,17 @@ function matchesNegAttrs(
   return true
 }
 
+function matchesFormPreds(
+  formFlags: Uint8Array | null,
+  idx: number,
+  s: ResolvedStep,
+): boolean {
+  if (s.formMask !== 0 && (formFlags![idx]! & s.formMask) !== s.formMask) {
+    return false
+  }
+  return s.negFormMask === 0 || (formFlags![idx]! & s.negFormMask) === 0
+}
+
 function matchesFastFields(
   ctx: SoaExecCtx,
   idx: number,
@@ -193,7 +204,7 @@ function matchesFastFields(
   if (s.negMaskHi !== 0 && (snap.classBitsHi[idx]! & s.negMaskHi) !== 0) {
     return false
   }
-  return s.formMask === 0 || (formFlags![idx]! & s.formMask) === s.formMask
+  return matchesFormPreds(formFlags, idx, s)
 }
 
 function matchesSlowAttrs(
@@ -212,6 +223,47 @@ function matchesSlowAttrs(
   )
 }
 
+function matchesNegIdIds(
+  snap: SoaSnapshot,
+  idx: number,
+  negIdIds: number[],
+): boolean {
+  const iid = snap.idId[idx]!
+  if (iid === 0) {
+    return true
+  }
+  for (let i = 0, len = negIdIds.length; i < len; i++) {
+    if (negIdIds[i] === iid) {
+      return false
+    }
+  }
+  return true
+}
+
+function matchesLinkPred(
+  snap: SoaSnapshot,
+  idx: number,
+  s: ResolvedStep,
+): boolean {
+  const tid = snap.tagId[idx]!
+  return (
+    (tid === s.linkATagId || tid === s.linkAreaTagId) &&
+    s.linkHrefIdx!.presence[idx] === 1
+  )
+}
+
+function matchesExtraClassTables(idx: number, s: ResolvedStep): boolean {
+  if (
+    s.extraPosTables !== null &&
+    !matchesExtraTables(idx, s.extraPosTables, 1)
+  ) {
+    return false
+  }
+  return (
+    s.extraNegTables === null || matchesExtraTables(idx, s.extraNegTables, 0)
+  )
+}
+
 function matchesSlowFields(
   ctx: SoaExecCtx,
   idx: number,
@@ -221,25 +273,19 @@ function matchesSlowFields(
   if (s.isRoot && (snap.isShadowRoot || idx !== 0)) {
     return false
   }
+  if (s.isLink && !matchesLinkPred(snap, idx, s)) {
+    return false
+  }
   if (s.negTagIds !== null && !matchesNegTagIds(snap, idx, s.negTagIds)) {
+    return false
+  }
+  if (s.negIdIds !== null && !matchesNegIdIds(snap, idx, s.negIdIds)) {
     return false
   }
   if (s.pos !== null && !matchesPos(snap, idx, s.pos)) {
     return false
   }
-  if (
-    s.extraPosTables !== null &&
-    !matchesExtraTables(idx, s.extraPosTables, 1)
-  ) {
-    return false
-  }
-  if (
-    s.extraNegTables !== null &&
-    !matchesExtraTables(idx, s.extraNegTables, 0)
-  ) {
-    return false
-  }
-  return matchesSlowAttrs(snap, idx, s)
+  return matchesExtraClassTables(idx, s) && matchesSlowAttrs(snap, idx, s)
 }
 
 /**

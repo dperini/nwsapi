@@ -370,7 +370,13 @@ function parseChildPlan(engine: EngineState, selectors: string) {
     }
     intermediate[intermediate.length] = { tag: part[1], cls: part[2] }
   }
-  const terminals = [...new Set(terminal)]
+  const terminals: string[] = []
+  for (let t = 0, tLen = terminal.length; t < tLen; ++t) {
+    const tag = terminal[t]!
+    if (terminals.indexOf(tag) === -1) {
+      terminals[terminals.length] = tag
+    }
+  }
   return {
     tag: root[1],
     cls: root[2]!,

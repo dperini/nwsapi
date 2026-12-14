@@ -2,16 +2,19 @@ import {
   clearTokenListCache,
   installMethodHook,
   patchAttrSetter,
+  patchAttrValSetter,
   patchClassListGetter,
   patchElementSpecializedMethods,
   patchGetterRebuild,
   patchRebuildMethod,
   patchRebuildSetter,
+  patchTextContentSetter,
   patchTextMethod,
   patchTextSetter,
   patchTokenListProto,
 } from './proto-hooks.mts'
 import type { HookPatchEntry } from './proto-hooks.mts'
+import { isNodeLiveForHooks } from './root.mts'
 import type { SoaRoot } from './types.mts'
 import {
   clearHookRingRefs,
@@ -30,18 +33,23 @@ function recordNodeInsert(
   prevParent: Node | null,
   isAppend = false,
 ): void {
+  const parentLive = isNodeLiveForHooks(parent)
   if (c && c.nodeType === 1) {
-    if (prevParent !== null) {
+    if (prevParent !== null && isNodeLiveForHooks(prevParent)) {
       pushHookRecord(HOOK_OP_CHILD_REMOVE, prevParent, c)
     }
-    pushHookRecord(
-      isAppend ? HOOK_OP_CHILD_APPEND : HOOK_OP_CHILD_ADD,
-      parent,
-      c,
-    )
+    if (parentLive) {
+      pushHookRecord(
+        isAppend ? HOOK_OP_CHILD_APPEND : HOOK_OP_CHILD_ADD,
+        parent,
+        c,
+      )
+    }
   } else if (c && c.nodeType === 11) {
-    pushHookRecord(HOOK_OP_REBUILD, parent, null)
-  } else {
+    if (parentLive) {
+      pushHookRecord(HOOK_OP_REBUILD, parent, null)
+    }
+  } else if (parentLive) {
     pushHookRecord(HOOK_OP_TEXT, parent, null)
   }
 }
@@ -74,11 +82,13 @@ function patchNodeSpecializedMethods(
       function (this: Node, child: unknown) {
         const c = child as Node | null
         const res = orig.call(this, child)
-        pushHookRecord(
-          c && c.nodeType === 1 ? HOOK_OP_CHILD_REMOVE : HOOK_OP_TEXT,
-          this,
-          c && c.nodeType === 1 ? c : null,
-        )
+        if (isNodeLiveForHooks(this)) {
+          pushHookRecord(
+            c && c.nodeType === 1 ? HOOK_OP_CHILD_REMOVE : HOOK_OP_TEXT,
+            this,
+            c && c.nodeType === 1 ? c : null,
+          )
+        }
         return res
       },
   )
@@ -190,7 +200,6 @@ const ELEMENT_REBUILD_METHODS = [
   'setAttributeNodeNS',
   'removeAttributeNS',
   'removeAttributeNode',
-  'append',
   'prepend',
   'before',
   'after',
@@ -355,13 +364,13 @@ function patchRealmSetters(patches: HookPatchEntry[], realm: DomRealm): void {
   const htmlProto = realm.HTMLElement?.prototype
   const styleProto = realm.CSSStyleDeclaration?.prototype
   patchClassListGetter(patches, elemProto)
-  patchAttrSetter(patches, elemProto, 'id', 'id')
-  patchAttrSetter(patches, elemProto, 'className', 'class')
+  patchAttrValSetter(patches, elemProto, 'id', 'id')
+  patchAttrValSetter(patches, elemProto, 'className', 'class')
   patchAttrSetter(patches, elemProto, 'slot', 'slot')
   patchRebuildSetter(patches, elemProto, 'innerHTML', true)
   patchRebuildSetter(patches, elemProto, 'outerHTML', true)
   patchRebuildSetter(patches, realm.ShadowRoot?.prototype, 'innerHTML', false)
-  patchRebuildSetter(patches, realm.Node?.prototype, 'textContent', true)
+  patchTextContentSetter(patches, realm.Node?.prototype)
   patchTextSetter(patches, realm.Node?.prototype, 'nodeValue')
   patchTextSetter(patches, realm.CharacterData?.prototype, 'data')
   patchRebuildSetter(patches, realm.Attr?.prototype, 'value', false)

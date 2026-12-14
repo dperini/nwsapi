@@ -1,6 +1,11 @@
 import type { AttrIndex } from '../../cache/soa/attr.mts'
 import { getDomHookVersion } from '../../cache/soa/dom-hooks.mts'
 import { clearPlanCaches } from '../../cache/soa/evict/evict.mts'
+import {
+  registerPlanIndex,
+  tombstonePlanEntry,
+} from '../../cache/soa/evict/plan-index.mts'
+import type { PlanIndexEntry } from '../../cache/soa/evict/plan-index.mts'
 import type { SoaSnapshot, SoaStateCell } from '../../cache/soa/snapshot.mts'
 import type { EngineContext, EngineState } from '../../state/types.mts'
 import type { Arm, ResolvedStep } from './plan/plan.mts'
@@ -49,6 +54,7 @@ export type PreparedMode =
 export interface PreparedSoa {
   mode: PreparedMode
   formFlags: Uint8Array | null
+  usesScope: boolean
   matchedDense: Int32Array | null
   matchedNodes: Element[] | null
   matchedNodesShared: boolean
@@ -90,8 +96,10 @@ export interface PreparedSoa {
   dirtyLo: number
   dirtyHi: number
   dirtyTailCut: number
+  dirtyEulerSlots: number[] | null
   bucketDirty: boolean
   spansNeedRefresh: boolean
+  _idxEntry?: PlanIndexEntry | null
 }
 
 function isBitsetPlan(plan: PreparedSoa | null | undefined): boolean {
@@ -142,6 +150,7 @@ export function evictSinglePlan(
   plan: PreparedSoa,
   useElemMap: boolean,
 ): void {
+  tombstonePlanEntry(plan)
   subtractPlanBytes(snap, plan)
   const plans = (useElemMap ? snap.elemPlans : snap.resolvedPlans) as Map<
     string,
@@ -192,6 +201,7 @@ export function cacheResolvedPlan(
     const oldestKey = plans.keys().next().value!
     const oldest = plans.get(oldestKey)
     if (oldest) {
+      tombstonePlanEntry(oldest)
       subtractPlanBytes(snap, oldest)
       if (isBitsetPlan(oldest) && snap.bitsetPlanCount > 0) {
         snap.bitsetPlanCount--
@@ -200,6 +210,9 @@ export function cacheResolvedPlan(
     plans.delete(oldestKey)
   }
   const existing = plans.get(sel)
+  if (existing) {
+    tombstonePlanEntry(existing)
+  }
   if (isBitsetPlan(existing) && snap.bitsetPlanCount > 0) {
     snap.bitsetPlanCount--
   }
@@ -207,6 +220,7 @@ export function cacheResolvedPlan(
     snap.bitsetPlanCount++
   }
   plans.set(sel, prepared)
+  registerPlanIndex(snap, sel, prepared, useElemMap)
   pushInlinePlan(snap, sel, prepared, useElemMap)
 }
 
@@ -261,14 +275,21 @@ export function lookupFastHookNodes(
   engine: EngineState,
   selector: string,
   context: EngineContext,
+  readonly = false,
 ): Element[] | null {
   if (engine.soaFastVer !== getDomHookVersion()) {
     return null
   }
   if (engine.soaFastSel1 === selector && engine.soaFastCtx1 === context) {
+    if (readonly && engine.soaFastPlan1 !== null) {
+      ;(engine.soaFastPlan1 as PreparedSoa).matchedNodesShared = true
+    }
     return engine.soaFastNodes1
   }
   if (engine.soaFastSel2 === selector && engine.soaFastCtx2 === context) {
+    if (readonly && engine.soaFastPlan2 !== null) {
+      ;(engine.soaFastPlan2 as PreparedSoa).matchedNodesShared = true
+    }
     return engine.soaFastNodes2
   }
   return null
@@ -282,6 +303,7 @@ export function recordFastHookHit(
   selector: string,
   context: EngineContext,
   nodes: Element[],
+  plan: PreparedSoa | null = null,
 ): void {
   const cell = engine.soaLastState as SoaStateCell | undefined
   if (!engine.Config['DOM_HOOKS'] || !cell || !cell.domHooksActive) {
@@ -296,25 +318,31 @@ export function recordFastHookHit(
     engine.soaFastSel1 = selector
     engine.soaFastCtx1 = context
     engine.soaFastNodes1 = nodes
+    engine.soaFastPlan1 = plan
     engine.soaFastSel2 = null
     engine.soaFastCtx2 = null
     engine.soaFastNodes2 = null
+    engine.soaFastPlan2 = null
     return
   }
   if (engine.soaFastSel1 === selector && engine.soaFastCtx1 === context) {
     engine.soaFastNodes1 = nodes
+    engine.soaFastPlan1 = plan
     return
   }
   if (engine.soaFastSel2 === selector && engine.soaFastCtx2 === context) {
     engine.soaFastNodes2 = nodes
+    engine.soaFastPlan2 = plan
     return
   }
   engine.soaFastSel2 = engine.soaFastSel1
   engine.soaFastCtx2 = engine.soaFastCtx1
   engine.soaFastNodes2 = engine.soaFastNodes1
+  engine.soaFastPlan2 = engine.soaFastPlan1
   engine.soaFastSel1 = selector
   engine.soaFastCtx1 = context
   engine.soaFastNodes1 = nodes
+  engine.soaFastPlan1 = plan
 }
 
 /**

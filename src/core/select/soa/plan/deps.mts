@@ -152,26 +152,11 @@ function addDepTags(
   }
 }
 
-function collectStepDeps(
+function collectStepAttrDeps(
   deps: PlanDeps,
   step: ParsedStep,
-  tagIds: Map<string, number>,
-  classIds: Map<string, number>,
   isAnc: boolean,
 ): void {
-  addDepTags(deps, step, tagIds)
-  if (step.id !== null) {
-    deps.depId = true
-  }
-  if (step.formMask !== 0) {
-    deps.depForm = true
-  }
-  if (step.posClasses.length > 0) {
-    addDepClasses(deps, step.posClasses, classIds, isAnc)
-  }
-  if (step.negClasses.length > 0) {
-    addDepClasses(deps, step.negClasses, classIds, isAnc)
-  }
   if (step.attrPreds !== null) {
     for (let i = 0, len = step.attrPreds.length; i < len; i++) {
       addDepAttr(deps, step.attrPreds[i]!.name, isAnc)
@@ -187,6 +172,35 @@ function collectStepDeps(
       addDepAttr(deps, step.negAttrPreds[i]!.name, isAnc)
     }
   }
+}
+
+function collectStepDeps(
+  deps: PlanDeps,
+  step: ParsedStep,
+  tagIds: Map<string, number>,
+  classIds: Map<string, number>,
+  isAnc: boolean,
+): void {
+  addDepTags(deps, step, tagIds)
+  if (step.id !== null || step.negIds !== null) {
+    deps.depId = true
+  }
+  if (step.formMask !== 0 || step.negFormMask !== 0) {
+    deps.depForm = true
+  }
+  if (step.isLink) {
+    addDepAttr(deps, 'href', isAnc)
+    if (!tagIds.has('a') || !tagIds.has('area')) {
+      deps.depUnknownTag = true
+    }
+  }
+  if (step.posClasses.length > 0) {
+    addDepClasses(deps, step.posClasses, classIds, isAnc)
+  }
+  if (step.negClasses.length > 0) {
+    addDepClasses(deps, step.negClasses, classIds, isAnc)
+  }
+  collectStepAttrDeps(deps, step, isAnc)
   collectStepPosAndHasDeps(deps, step, tagIds, classIds)
 }
 

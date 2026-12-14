@@ -191,6 +191,31 @@ function tryUniqueAttrOnSnap(
   return null
 }
 
+function hasAnyStableAttr(el: Element): boolean {
+  const attrs = el.attributes
+  if (!attrs) {
+    return true
+  }
+  const len = attrs.length
+  if (len === 0) {
+    return false
+  }
+  for (let i = 0; i < len; i++) {
+    const name = attrs[i]!.name
+    if (
+      name === 'data-testid' ||
+      name === 'data-test' ||
+      name === 'data-cy' ||
+      name === 'aria-label' ||
+      name === 'name' ||
+      name === 'role'
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
 function tryUniqueAttrSelector(
   engine: EngineState,
   el: Element,
@@ -202,7 +227,7 @@ function tryUniqueAttrSelector(
   denseIdx: number,
 ): string | null {
   const hasSnapDense = snap !== undefined && denseIdx >= 0
-  if (el.hasAttributes && !el.hasAttributes()) {
+  if ((el.hasAttributes && !el.hasAttributes()) || !hasAnyStableAttr(el)) {
     return null
   }
   const wantTagId = hasSnapDense ? snap.tagId[denseIdx]! : 0

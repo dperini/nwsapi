@@ -28,22 +28,25 @@ function pickClassBuckets(
   best: Int32Array | null,
 ): Int32Array | null {
   let mask = step.posMask
-  for (let bit = 0; mask !== 0; bit++, mask >>>= 1) {
-    if ((mask & 1) !== 0) {
-      best = pickBetter(best, getClassBucket(snap, bit))
-      if (best && best.length === 0) {
-        return best
-      }
+  while (mask !== 0) {
+    const lsb = mask & -mask
+    best = pickBetter(best, getClassBucket(snap, 31 - Math.clz32(lsb)))
+    if (best && best.length === 0) {
+      return best
     }
+    mask ^= lsb
   }
   let maskHi = step.posMaskHi
-  for (let bit = 0; maskHi !== 0; bit++, maskHi >>>= 1) {
-    if ((maskHi & 1) !== 0) {
-      best = pickBetter(best, getClassBucket(snap, MAX_CLASS_BITS + bit))
-      if (best && best.length === 0) {
-        return best
-      }
+  while (maskHi !== 0) {
+    const lsb = maskHi & -maskHi
+    best = pickBetter(
+      best,
+      getClassBucket(snap, MAX_CLASS_BITS + (31 - Math.clz32(lsb))),
+    )
+    if (best && best.length === 0) {
+      return best
     }
+    maskHi ^= lsb
   }
   const extra = step.extraPosClasses
   if (extra !== null) {
@@ -106,6 +109,12 @@ export function pickSmallestBucket(
   if (best && best.length === 0) {
     return best
   }
+  if (step.isLink && step.linkHrefIdx !== null) {
+    best = pickBetter(best, step.linkHrefIdx.dense)
+    if (best && best.length === 0) {
+      return best
+    }
+  }
   return pickAttrBuckets(engine, snap, step.attrPreds, best)
 }
 
@@ -131,13 +140,16 @@ function hasNoNegOrSpecialPreds(s: ResolvedStep): boolean {
     s.negMask === 0 &&
     s.negMaskHi === 0 &&
     s.negTagIds === null &&
+    s.negIdIds === null &&
     s.extraNegTables === null &&
     s.pos === null &&
     s.negAttrIdxs === null &&
     s.negAttrPreds === null &&
     s.hasChild === null &&
     s.formMask === 0 &&
-    !s.isRoot
+    s.negFormMask === 0 &&
+    !s.isRoot &&
+    !s.isLink
   )
 }
 
@@ -163,6 +175,7 @@ export function isSimpleStep(s: ResolvedStep): boolean {
   return (
     s.idId === 0 &&
     s.negTagIds === null &&
+    s.negIdIds === null &&
     s.extraPosTables === null &&
     s.extraNegTables === null &&
     s.attrPreds === null &&
@@ -170,7 +183,9 @@ export function isSimpleStep(s: ResolvedStep): boolean {
     s.negAttrPreds === null &&
     s.hasChild === null &&
     s.pos === null &&
-    !s.isRoot
+    s.negFormMask === 0 &&
+    !s.isRoot &&
+    !s.isLink
   )
 }
 
@@ -181,12 +196,15 @@ export function isFastChainStep(s: ResolvedStep): boolean {
   return (
     s.idId === 0 &&
     s.negTagIds === null &&
+    s.negIdIds === null &&
     s.attrPreds === null &&
     s.negAttrIdxs === null &&
     s.negAttrPreds === null &&
     s.hasChild === null &&
     s.extraNegTables === null &&
+    s.negFormMask === 0 &&
     !s.isRoot &&
+    !s.isLink &&
     (s.extraPosTables === null || s.extraPosTables.length <= 1)
   )
 }
@@ -199,13 +217,16 @@ export function isAttrOnlyStep(s: ResolvedStep): boolean {
   return (
     s.idId === 0 &&
     s.negTagIds === null &&
+    s.negIdIds === null &&
     s.extraPosTables === null &&
     s.extraNegTables === null &&
     s.negAttrIdxs === null &&
     s.negAttrPreds === null &&
     s.hasChild === null &&
     s.pos === null &&
+    s.negFormMask === 0 &&
     !s.isRoot &&
+    !s.isLink &&
     s.attrPreds !== null &&
     s.attrPreds.length === 1 &&
     s.attrPreds[0]!.op === ''

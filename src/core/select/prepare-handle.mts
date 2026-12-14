@@ -1,14 +1,18 @@
 import { getDomHookVersion } from '../cache/soa/hook-ring.mts'
 import {
   getNodeDense,
+  getOrBuildSoaSnapshot,
   isShadowRoot,
   resolveElementRoot,
 } from '../cache/soa/snapshot.mts'
-import type { SoaRoot, SoaStateCell } from '../cache/soa/types.mts'
+import type { SoaRoot, SoaSnapshot, SoaStateCell } from '../cache/soa/types.mts'
 import type { EngineContext, EngineState } from '../state/types.mts'
 import { copyIntoBuffer, selectReadonlyQuery } from './batch.mts'
 import { lookupCachedPlan } from './soa/cache.mts'
+import type { PreparedSoa } from './soa/cache.mts'
 import { copyNodes } from './soa/exec.mts'
+import { getPreparedForSnap, isSoaEnabled } from './soa/select.mts'
+import { evalPreparedMatchAt } from './soa/single.mts'
 
 export interface PreparedQuery {
   readonly selector: string
@@ -24,8 +28,9 @@ export interface PreparedQuery {
 /**
  * Creates a reusable prepared query handle bound to `(selector, context)`.
  * When `DOM_HOOKS` is active and the document is clean, `count()`,
- * `selectReadonly()`, `first()`, `selectInto()`, and `select()` check a single
- * integer version counter (`~3–5 ns`) with zero selector/context dispatch.
+ * `selectReadonly()`, `first()`, `selectInto()`, `select()`, and `match()`
+ * check a single integer version counter with zero selector/context dispatch
+ * and zero per-query `Symbol` hidden-class pollution.
  */
 export function createPreparedQuery(
   engine: EngineState,
@@ -43,10 +48,10 @@ export function createPreparedQuery(
   let cachedVer = -1
   let cachedCfgGen = -1
   let cachedNodes: readonly Element[] | null = null
-  const matchSym = Symbol('nwsapi.m')
   let matchVer = -1
   let matchCfgGen = -1
-  let matchStamp = 0
+  let matchSnap: SoaSnapshot | null = null
+  let matchPrepared: PreparedSoa | null = null
 
   const canCachePreparedHit = (
     cell: SoaStateCell | undefined,
@@ -93,8 +98,10 @@ export function createPreparedQuery(
   }
 
   const getReadonly = (): readonly Element[] => {
+    const ver = getDomHookVersion()
     if (
-      cachedVer === getDomHookVersion() &&
+      ver !== -1 &&
+      cachedVer === ver &&
       cachedCfgGen === engine.configGen &&
       !engine.hasExtensions &&
       cachedNodes !== null
@@ -102,6 +109,32 @@ export function createPreparedQuery(
       return cachedNodes
     }
     return refresh()
+  }
+
+  const refreshMatchCache = (ver: number): void => {
+    matchVer = ver
+    matchCfgGen = engine.configGen
+    matchSnap = null
+    matchPrepared = null
+    if (doc === null || !isSoaEnabled(engine)) {
+      return
+    }
+    const snap = getOrBuildSoaSnapshot(engine, doc)
+    if (!snap) {
+      return
+    }
+    const cell =
+      engine.soaLastDoc === doc
+        ? (engine.soaLastState as SoaStateCell | undefined)
+        : undefined
+    if (!cell || !cell.domHooksActive || cell.lastHookVersion !== ver) {
+      return
+    }
+    const prepared = getPreparedForSnap(engine, snap, selector, true, doc)
+    if (prepared && !prepared.usesScope && prepared.formFlags === null) {
+      matchSnap = snap
+      matchPrepared = prepared
+    }
   }
 
   return {
@@ -128,6 +161,7 @@ export function createPreparedQuery(
     },
     match(element: Element): boolean {
       if (
+        !element ||
         !engine.Config['DOM_HOOKS'] ||
         engine.Config.LEGACY ||
         engine.hasExtensions
@@ -135,22 +169,18 @@ export function createPreparedQuery(
         return engine.match(selector, element)
       }
       const ver = getDomHookVersion()
-      if (ver !== matchVer || engine.configGen !== matchCfgGen) {
-        matchVer = ver
-        matchCfgGen = engine.configGen
-        matchStamp += 2
+      if (ver !== -1) {
+        if (ver !== matchVer || engine.configGen !== matchCfgGen) {
+          refreshMatchCache(ver)
+        }
+        if (matchSnap !== null && matchPrepared !== null) {
+          const d = getNodeDense(matchSnap, element)
+          if (d !== undefined) {
+            return evalPreparedMatchAt(engine, matchSnap, matchPrepared, d)
+          }
+        }
       }
-      const expando = element as unknown as Record<symbol, number | undefined>
-      const cached = expando[matchSym]
-      if (cached === matchStamp) {
-        return false
-      }
-      if (cached === matchStamp + 1) {
-        return true
-      }
-      const result = engine.match(selector, element)
-      expando[matchSym] = result ? matchStamp + 1 : matchStamp
-      return result
+      return engine.match(selector, element)
     },
   }
 }

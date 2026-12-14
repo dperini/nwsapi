@@ -42,10 +42,16 @@ export function resolveSnapRange(
   }
 }
 
+let lastResolvedSnap: SoaSnapshot | undefined
+
+export function getLastResolvedSnap(): SoaSnapshot | undefined {
+  return lastResolvedSnap
+}
+
 export function resolveSnapAndDense(
   engine: EngineState,
   element: Element,
-): { snap: SoaSnapshot | undefined; denseIdx: number } {
+): number {
   let root: SoaRoot | null = element.ownerDocument || engine.doc
   let snap = root ? getOrBuildSoaSnapshot(engine, root) : undefined
   let denseIdx = snap !== undefined ? (getNodeDense(snap, element) ?? -1) : -1
@@ -57,7 +63,8 @@ export function resolveSnapAndDense(
       denseIdx = snap !== undefined ? (getNodeDense(snap, element) ?? -1) : -1
     }
   }
-  return { snap, denseIdx }
+  lastResolvedSnap = snap
+  return denseIdx
 }
 
 export function sortNumberArray(arr: number[]): void {

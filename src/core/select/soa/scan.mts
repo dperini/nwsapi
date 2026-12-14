@@ -57,18 +57,26 @@ function scanSimple1TagOrAll(
     if (firstOnly) {
       return lo < hi ? nodes[bucket[lo]!]! : null
     }
+    const out = results!
     for (let i = lo; i < hi; i++) {
-      results![results!.length] = nodes[bucket[i]!]!
+      out[out.length] = nodes[bucket[i]!]!
     }
     return null
   }
+  if (firstOnly) {
+    for (let i = lo; i < hi; i++) {
+      const d = bucket[i]!
+      if (tagId[d] === t) {
+        return nodes[d]!
+      }
+    }
+    return null
+  }
+  const out = results!
   for (let i = lo; i < hi; i++) {
     const d = bucket[i]!
     if (tagId[d] === t) {
-      if (firstOnly) {
-        return nodes[d]!
-      }
-      results![results!.length] = nodes[d]!
+      out[out.length] = nodes[d]!
     }
   }
   return null
@@ -88,24 +96,38 @@ function scanSimple1Class(
   results: Element[] | null,
 ): Element | null {
   if (t === 0) {
+    if (firstOnly) {
+      for (let i = lo; i < hi; i++) {
+        const d = bucket[i]!
+        if ((classBits[d]! & m) === pm) {
+          return nodes[d]!
+        }
+      }
+      return null
+    }
+    const out = results!
     for (let i = lo; i < hi; i++) {
       const d = bucket[i]!
       if ((classBits[d]! & m) === pm) {
-        if (firstOnly) {
-          return nodes[d]!
-        }
-        results![results!.length] = nodes[d]!
+        out[out.length] = nodes[d]!
       }
     }
     return null
   }
+  if (firstOnly) {
+    for (let i = lo; i < hi; i++) {
+      const d = bucket[i]!
+      if (tagId[d] === t && (classBits[d]! & m) === pm) {
+        return nodes[d]!
+      }
+    }
+    return null
+  }
+  const out = results!
   for (let i = lo; i < hi; i++) {
     const d = bucket[i]!
     if (tagId[d] === t && (classBits[d]! & m) === pm) {
-      if (firstOnly) {
-        return nodes[d]!
-      }
-      results![results!.length] = nodes[d]!
+      out[out.length] = nodes[d]!
     }
   }
   return null

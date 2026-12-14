@@ -4,6 +4,7 @@ import { getNodeDense, getOwnerDocumentForRoot } from './snapshot.mts'
 import {
   MAX_INCREMENTAL_RATIO,
   spliceInsertElement,
+  spliceInsertShadowRootElement,
   spliceRemoveNode,
 } from './splice.mts'
 import type { SoaRoot, SoaSnapshot, SoaStateCell } from './types.mts'
@@ -257,6 +258,23 @@ function applyRingAdd(
     return touched
   }
   if (target.nodeType !== 1) {
+    if (target === root && snap.isShadowRoot) {
+      const added = spliceInsertShadowRootElement(
+        snap,
+        child as Element,
+        maxBatch - touched,
+        isAppend,
+      )
+      if (added < 0) {
+        return -1
+      }
+      if (added > 0) {
+        snap.structureGen++
+        snap.generation++
+        snap.incrementalPatches++
+      }
+      return touched + added
+    }
     return target === root ? -1 : touched
   }
   const parentIdx = getNodeDense(snap, target as Element)

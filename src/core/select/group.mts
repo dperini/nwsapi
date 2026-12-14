@@ -29,7 +29,9 @@ export function groupSelectors(engine: EngineState, selectors: string[]) {
     if (branches.length > 1 && branches.length <= 8 && argument.length <= 512) {
       result.push(seed + ':is(' + argument + ')')
     } else {
-      result.push(...branches)
+      for (let b = 0, bLen = branches.length; b < bLen; ++b) {
+        result[result.length] = branches[b]!
+      }
     }
   }
   return result

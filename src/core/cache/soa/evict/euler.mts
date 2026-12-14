@@ -45,7 +45,8 @@ function canDeltaEulerSingle(
     p.combScope !== 0 ||
     newTagInterned ||
     newClassInterned ||
-    p.mode?.kind === 'empty'
+    p.mode?.kind === 'empty' ||
+    p.dirtyEulerSlots != null
   ) {
     return false
   }

@@ -5,7 +5,7 @@ import {
 import { getNodeDense } from '../../cache/soa/snapshot.mts'
 import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
 import type { EngineState } from '../../state/types.mts'
-import { countModeFast } from './exec.mts'
+import { copyNodes, countModeFast } from './exec.mts'
 import type { SoaExecCtx } from './match.mts'
 import {
   scanAttrPresence1,
@@ -17,10 +17,36 @@ import type { PreparedMode, PreparedSoa } from './select.mts'
 
 const EMPTY_NODES: Element[] = []
 const MAX_MATCHED_DENSE_BYTES = 524288
+const elemExecScratch: SoaExecCtx = {
+  engine: null as unknown as EngineState,
+  snap: null as unknown as SoaSnapshot,
+  formFlags: null,
+}
+let elemExecInUse = false
 
-function copyNodes(nodes: Element[]): Element[] {
-  const len = nodes.length
-  return len === 0 ? [] : len === 1 ? [nodes[0]!] : nodes.slice()
+function acquireElemExec(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  formFlags: Uint8Array | null,
+): SoaExecCtx {
+  if (elemExecInUse) {
+    return { engine, snap, formFlags }
+  }
+  elemExecInUse = true
+  elemExecScratch.engine = engine
+  elemExecScratch.snap = snap
+  elemExecScratch.formFlags = formFlags
+  return elemExecScratch
+}
+
+function releaseElemExec(exec: SoaExecCtx): void {
+  if (exec !== elemExecScratch) {
+    return
+  }
+  elemExecScratch.engine = null as unknown as EngineState
+  elemExecScratch.snap = null as unknown as SoaSnapshot
+  elemExecScratch.formFlags = null
+  elemExecInUse = false
 }
 
 function readCachedElem(
@@ -28,10 +54,13 @@ function readCachedElem(
   firstOnly: boolean,
   readonlyView: boolean,
 ): Element[] | Element | null {
-  if (firstOnly) {
-    return nodes.length > 0 ? nodes[0]! : null
-  }
-  return readonlyView ? nodes : copyNodes(nodes)
+  return firstOnly
+    ? nodes.length > 0
+      ? nodes[0]!
+      : null
+    : readonlyView
+      ? nodes
+      : copyNodes(nodes)
 }
 
 function cacheElemResult(
@@ -151,8 +180,12 @@ function computeElemResult(
       false,
     )
   }
-  const exec: SoaExecCtx = { engine, snap, formFlags: prepared.formFlags }
-  return runMode(exec, mode, start, end, false, firstOnly)
+  const exec = acquireElemExec(engine, snap, prepared.formFlags)
+  try {
+    return runMode(exec, mode, start, end, false, firstOnly)
+  } finally {
+    releaseElemExec(exec)
+  }
 }
 
 function cacheElemFirstResult(
@@ -164,11 +197,9 @@ function cacheElemFirstResult(
 ): void {
   prepared.lastElemFirstCtx = ctx
   prepared.lastElemFirstNode = hit
-  let cache = prepared.elemFirstCache
-  if (cache === null) {
-    cache = new snap.MapCtor<number, Element | null>()
-    prepared.elemFirstCache = cache
-  }
+  const cache =
+    prepared.elemFirstCache ??
+    (prepared.elemFirstCache = new snap.MapCtor<number, Element | null>())
   cache.set(rootDense, hit)
 }
 
@@ -260,9 +291,6 @@ function materializeEulerSlice(
   if (firstOnly) {
     return len > 0 ? nodes[bucket[lo]!]! : null
   }
-  if (len === 0) {
-    return []
-  }
   const out: Element[] = []
   for (let i = 0; i < len; i++) {
     out[i] = nodes[bucket[lo + i]!]!
@@ -286,23 +314,28 @@ function scanEulerBucketMode(
   if (lo >= hi) {
     return firstOnly ? null : []
   }
-  const exec: SoaExecCtx = { engine, snap, formFlags: prepared.formFlags }
+  const exec = acquireElemExec(engine, snap, prepared.formFlags)
   const results: Element[] | null = firstOnly ? null : []
-  const hit =
-    mode.kind === 'attrOnly' && bucket !== mode.attr.dense
-      ? scanAttrPresence1(
-          exec,
-          arm.steps[0]!,
-          mode.attr.presence,
-          bucket,
-          lo,
-          hi,
-          firstOnly,
-          results,
-        )
-      : mode.kind !== 'bucket'
-        ? scanSimple1(exec, arm.steps[0]!, bucket, lo, hi, firstOnly, results)
-        : scanBucketRange(exec, arm, bucket, lo, hi, firstOnly, results)
+  let hit: Element | null
+  try {
+    hit =
+      mode.kind === 'attrOnly' && bucket !== mode.attr.dense
+        ? scanAttrPresence1(
+            exec,
+            arm.steps[0]!,
+            mode.attr.presence,
+            bucket,
+            lo,
+            hi,
+            firstOnly,
+            results,
+          )
+        : mode.kind !== 'bucket'
+          ? scanSimple1(exec, arm.steps[0]!, bucket, lo, hi, firstOnly, results)
+          : scanBucketRange(exec, arm, bucket, lo, hi, firstOnly, results)
+  } finally {
+    releaseElemExec(exec)
+  }
   return firstOnly ? hit : results!
 }
 
