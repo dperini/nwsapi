@@ -331,7 +331,11 @@ export function scanDocSoa(
     if (firstOnly) {
       return matchedNodes.length > 0 ? matchedNodes[0]! : null
     }
-    return readonlyView ? matchedNodes : copyNodes(matchedNodes)
+    if (readonlyView) {
+      prepared.matchedNodesShared = true
+      return matchedNodes
+    }
+    return copyNodes(matchedNodes)
   }
   if (firstOnly && prepared.firstNode !== undefined) {
     return prepared.firstNode
@@ -349,7 +353,11 @@ export function scanDocSoa(
   const arr = out as Element[]
   const cached = cacheMatchedResult(engine, snap, prepared, arr)
   if (readonlyView) {
-    return prepared.matchedNodes !== null ? prepared.matchedNodes : arr
+    if (prepared.matchedNodes !== null) {
+      prepared.matchedNodesShared = true
+      return prepared.matchedNodes
+    }
+    return arr
   }
   return cached ? copyNodes(arr) : arr
 }

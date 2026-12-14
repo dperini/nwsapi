@@ -90,8 +90,15 @@ export function patchSingleExactNode(
     if (bLen !== oldLen + 1 || pos >= bLen || bucket[pos] !== d) {
       return false
     }
+    if (!prepared.matchedNodesShared && matchedNodes !== EMPTY_NODES) {
+      matchedNodes.splice(pos, 0, snap.nodes[d]!)
+      prepared.firstNode = matchedNodes[0]!
+      snap.matchedDenseBytes += 8
+      return true
+    }
     const next = insertPackedNode(matchedNodes, pos, snap.nodes[d]!)
     prepared.matchedNodes = next
+    prepared.matchedNodesShared = false
     prepared.firstNode = next[0]!
     snap.matchedDenseBytes += 8
     return true
@@ -106,11 +113,18 @@ export function patchSingleExactNode(
   snap.matchedDenseBytes = Math.max(0, snap.matchedDenseBytes - 8)
   if (oldLen === 1) {
     prepared.matchedNodes = EMPTY_NODES
+    prepared.matchedNodesShared = false
     prepared.firstNode = null
+    return true
+  }
+  if (!prepared.matchedNodesShared && matchedNodes !== EMPTY_NODES) {
+    matchedNodes.splice(pos, 1)
+    prepared.firstNode = matchedNodes[0]!
     return true
   }
   const next = removePackedNode(matchedNodes, pos)
   prepared.matchedNodes = next
+  prepared.matchedNodesShared = false
   prepared.firstNode = next[0]!
   return true
 }
@@ -202,7 +216,15 @@ export function tryPureTailAppend(
   }
   if (oldLen === 0) {
     prepared.matchedNodes = delta
+    prepared.matchedNodesShared = false
     prepared.firstNode = delta[0]!
+    return true
+  }
+  if (!prepared.matchedNodesShared && matchedNodes !== EMPTY_NODES) {
+    for (let i = 0; i < deltaLen; i++) {
+      matchedNodes[oldLen + i] = delta[i]!
+    }
+    prepared.firstNode = matchedNodes[0]!
     return true
   }
   const next: Element[] = []
@@ -213,8 +235,33 @@ export function tryPureTailAppend(
     next[oldLen + i] = delta[i]!
   }
   prepared.matchedNodes = next
+  prepared.matchedNodesShared = false
   prepared.firstNode = next[0]!
   return true
+}
+
+function computeTailCutLen(
+  snap: SoaSnapshot,
+  matchedNodes: Element[],
+  dense: Int32Array | null,
+  oldLen: number,
+  tailCut: number,
+): number {
+  let cutLen = oldLen
+  if (dense !== null && dense.length === oldLen) {
+    while (cutLen > 0 && dense[cutLen - 1]! >= tailCut) {
+      cutLen--
+    }
+    return cutLen
+  }
+  while (cutLen > 0) {
+    const d = getNodeDense(snap, matchedNodes[cutLen - 1]!)
+    if (d !== undefined && d < tailCut) {
+      break
+    }
+    cutLen--
+  }
+  return cutLen
 }
 
 export function applyTailCut(
@@ -232,31 +279,17 @@ export function applyTailCut(
     return
   }
   const dense = prepared.matchedDense
-  let cutLen = oldLen
+  const cutLen = computeTailCutLen(snap, matchedNodes, dense, oldLen, tailCut)
+  if (cutLen === oldLen) {
+    return
+  }
   if (dense !== null && dense.length === oldLen) {
-    while (cutLen > 0 && dense[cutLen - 1]! >= tailCut) {
-      cutLen--
-    }
-    if (cutLen === oldLen) {
-      return
-    }
     prepared.matchedDense =
       cutLen === 0 ? EMPTY_INT32 : dense.subarray(0, cutLen)
     snap.matchedDenseBytes = Math.max(
       0,
       snap.matchedDenseBytes - (oldLen - cutLen) * 4,
     )
-  } else {
-    while (cutLen > 0) {
-      const d = getNodeDense(snap, matchedNodes[cutLen - 1]!)
-      if (d !== undefined && d < tailCut) {
-        break
-      }
-      cutLen--
-    }
-    if (cutLen === oldLen) {
-      return
-    }
   }
   snap.matchedDenseBytes = Math.max(
     0,
@@ -264,10 +297,17 @@ export function applyTailCut(
   )
   if (cutLen === 0) {
     prepared.matchedNodes = EMPTY_NODES
+    prepared.matchedNodesShared = false
     prepared.firstNode = null
+    return
+  }
+  if (!prepared.matchedNodesShared && matchedNodes !== EMPTY_NODES) {
+    matchedNodes.length = cutLen
+    prepared.firstNode = matchedNodes[0]!
     return
   }
   const next = matchedNodes.slice(0, cutLen)
   prepared.matchedNodes = next
+  prepared.matchedNodesShared = false
   prepared.firstNode = next[0]!
 }

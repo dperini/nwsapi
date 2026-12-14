@@ -153,11 +153,15 @@ export function getInlineCachedNodes(
   if (p === undefined) {
     return null
   }
-  const nodes = inlineIsDoc
-    ? p.matchedNodes
-    : p.lastElemCtx === context
-      ? p.lastElemNodes
-      : null
+  let nodes: Element[] | null
+  if (inlineIsDoc) {
+    nodes = p.matchedNodes
+    if (nodes !== null) {
+      p.matchedNodesShared = true
+    }
+  } else {
+    nodes = p.lastElemCtx === context ? p.lastElemNodes : null
+  }
   if (nodes !== null && p.formFlags === null) {
     recordFastHookHit(engine, selector, context, nodes)
   }

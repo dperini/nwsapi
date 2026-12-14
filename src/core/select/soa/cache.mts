@@ -51,6 +51,7 @@ export interface PreparedSoa {
   formFlags: Uint8Array | null
   matchedDense: Int32Array | null
   matchedNodes: Element[] | null
+  matchedNodesShared: boolean
   firstNode: Element | null | undefined
   lastElemCtx: Element | null
   lastElemNodes: Element[] | null

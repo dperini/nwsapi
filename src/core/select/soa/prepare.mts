@@ -409,6 +409,7 @@ export function buildPreparedSoa(
     formFlags,
     matchedDense: null,
     matchedNodes: null,
+    matchedNodesShared: false,
     firstNode: undefined,
     lastElemCtx: null,
     lastElemNodes: null,

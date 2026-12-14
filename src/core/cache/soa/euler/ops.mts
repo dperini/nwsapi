@@ -193,6 +193,26 @@ interface CollectedEulerSubtree {
   eventTick: number
 }
 
+let eulerOpenStack = new Int32Array(64)
+let eulerPrevSibStack = new Int32Array(64)
+let eulerChildIdxStack = new Int32Array(64)
+
+function ensureEulerDepth(depth: number): void {
+  if (depth < eulerOpenStack.length) {
+    return
+  }
+  const nextLen = Math.max(depth + 16, eulerOpenStack.length * 2)
+  const nextOpen = new Int32Array(nextLen)
+  nextOpen.set(eulerOpenStack)
+  eulerOpenStack = nextOpen
+  const nextPrev = new Int32Array(nextLen)
+  nextPrev.set(eulerPrevSibStack)
+  eulerPrevSibStack = nextPrev
+  const nextCnt = new Int32Array(nextLen)
+  nextCnt.set(eulerChildIdxStack)
+  eulerChildIdxStack = nextCnt
+}
+
 function walkEulerSubtree(
   root: Element,
   budget: number,
@@ -204,11 +224,12 @@ function walkEulerSubtree(
   const localNext: number[] = []
   const localChildIdx: number[] = []
   const localChildCnt: number[] = []
-  const openStack: number[] = []
-  const sibsAtDepth: number[][] = [[]]
   const enterOrder: number[] = []
   const exitOrder: number[] = []
+  let openLen = 0
   let depth = 0
+  eulerPrevSibStack[0] = -1
+  eulerChildIdxStack[0] = 0
   let cur: Element | null = root
   let eventTick = 0
 
@@ -218,7 +239,7 @@ function walkEulerSubtree(
     }
     const idx = elems.length
     elems[idx] = cur
-    const pLocal = openStack.length > 0 ? openStack[openStack.length - 1]! : -1
+    const pLocal = openLen > 0 ? eulerOpenStack[openLen - 1]! : -1
     localParent[idx] = pLocal
     localFirst[idx] = -1
     localNext[idx] = -1
@@ -226,35 +247,37 @@ function walkEulerSubtree(
     if (pLocal >= 0) {
       localChildCnt[pLocal] = localChildCnt[pLocal]! + 1
     }
-    const sibs = sibsAtDepth[depth] || (sibsAtDepth[depth] = [])
-    const pv = sibs.length > 0 ? sibs[sibs.length - 1]! : -1
+    const pv = eulerPrevSibStack[depth]!
     localPrev[idx] = pv
     if (pv >= 0) {
       localNext[pv] = idx
     } else if (pLocal >= 0) {
       localFirst[pLocal] = idx
     }
-    sibs[sibs.length] = idx
-    localChildIdx[idx] = sibs.length
+    eulerPrevSibStack[depth] = idx
+    const cIdx = (eulerChildIdxStack[depth] = eulerChildIdxStack[depth]! + 1)
+    localChildIdx[idx] = cIdx
     enterOrder[idx] = ++eventTick
 
     const fc: Element | null = cur.firstElementChild
     if (fc) {
-      openStack[openStack.length] = idx
+      ensureEulerDepth(depth + 1)
+      eulerOpenStack[openLen++] = idx
       depth++
+      eulerPrevSibStack[depth] = -1
+      eulerChildIdxStack[depth] = 0
       cur = fc
       continue
     }
     exitOrder[idx] = ++eventTick
     let next: Element | null = null
-    while (openStack.length > 0) {
+    while (openLen > 0) {
       const sibling: Element | null = cur.nextElementSibling
       if (sibling) {
         next = sibling
         break
       }
-      sibsAtDepth[depth]!.length = 0
-      const fin = openStack.pop()!
+      const fin = eulerOpenStack[--openLen]!
       depth--
       exitOrder[fin] = ++eventTick
       cur = elems[fin]!
