@@ -156,10 +156,28 @@ export function patchRangeExactNodes(
   )
   if (bLen === 0) {
     prepared.matchedNodes = EMPTY_NODES
+    prepared.matchedNodesShared = false
     prepared.firstNode = null
     return true
   }
   const { nodes } = snap
+  if (!prepared.matchedNodesShared) {
+    if (idxHi === oldLen) {
+      for (let i = 0; i < deltaLen; i++) {
+        matchedNodes[idxLo + i] = nodes[bucket[bLo + i]!]!
+      }
+      matchedNodes.length = idxLo + deltaLen
+      prepared.firstNode = matchedNodes[0]!
+      return true
+    }
+    if (deltaLen === idxHi - idxLo) {
+      for (let i = 0; i < deltaLen; i++) {
+        matchedNodes[idxLo + i] = nodes[bucket[bLo + i]!]!
+      }
+      prepared.firstNode = matchedNodes[0]!
+      return true
+    }
+  }
   const next: Element[] = []
   for (let i = 0; i < idxLo; i++) {
     next[i] = matchedNodes[i]!
@@ -172,6 +190,7 @@ export function patchRangeExactNodes(
     next[tailOffset + (i - idxHi)] = matchedNodes[i]!
   }
   prepared.matchedNodes = next
+  prepared.matchedNodesShared = false
   prepared.firstNode = next[0]!
   return true
 }
@@ -307,6 +326,42 @@ export function applyTailCut(
     return
   }
   const next = matchedNodes.slice(0, cutLen)
+  prepared.matchedNodes = next
+  prepared.matchedNodesShared = false
+  prepared.firstNode = next[0]!
+}
+
+export function applyMatchedRangeUpdate(
+  prepared: PreparedSoa,
+  matchedNodes: Element[],
+  idxLo: number,
+  idxHi: number,
+  oldLen: number,
+  newLen: number,
+  delta: Element[],
+): void {
+  if (newLen === 0) {
+    prepared.matchedNodes = EMPTY_NODES
+    prepared.matchedNodesShared = false
+    prepared.firstNode = null
+    return
+  }
+  const deltaLen = delta.length
+  const removedCount = idxHi - idxLo
+  if (
+    !prepared.matchedNodesShared &&
+    (idxHi === oldLen || deltaLen === removedCount)
+  ) {
+    for (let i = 0; i < deltaLen; i++) {
+      matchedNodes[idxLo + i] = delta[i]!
+    }
+    if (idxHi === oldLen) {
+      matchedNodes.length = newLen
+    }
+    prepared.firstNode = matchedNodes[0]!
+    return
+  }
+  const next = spliceMatchedRange(matchedNodes, idxLo, idxHi, delta)
   prepared.matchedNodes = next
   prepared.matchedNodesShared = false
   prepared.firstNode = next[0]!

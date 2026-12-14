@@ -148,6 +148,7 @@ export function getInlineCachedNodes(
   engine: EngineState,
   selector: string,
   context: EngineContext,
+  readonly?: boolean,
 ): Element[] | null {
   const p = inlinePrepared
   if (p === undefined) {
@@ -156,7 +157,7 @@ export function getInlineCachedNodes(
   let nodes: Element[] | null
   if (inlineIsDoc) {
     nodes = p.matchedNodes
-    if (nodes !== null) {
+    if (nodes !== null && readonly) {
       p.matchedNodesShared = true
     }
   } else {

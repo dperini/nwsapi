@@ -3,6 +3,7 @@ import type { SoaSnapshot } from '../types.mts'
 export interface EvictablePlan {
   mode?: { kind: string; spansDirty?: boolean }
   matchedNodes?: Element[] | null
+  matchedNodesShared?: boolean
   matchedDense?: Int32Array | null
   firstNode?: Element | null | undefined
   elemCache?: Map<number, Element[]> | null

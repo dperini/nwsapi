@@ -241,16 +241,27 @@ function saveCachedDistill(
   }
 }
 
+function resolveDistillOptions(
+  options?: DistillOptions,
+  forceReadonly?: boolean,
+) {
+  return {
+    interactiveOnly: options?.interactiveOnly ?? false,
+    maxElements: options?.maxElements ?? 200,
+    maxTextLength: options?.maxTextLength ?? 80,
+    readonlyView: forceReadonly || (options?.readonly ?? false),
+  }
+}
+
 export function distillDom(
   engine: EngineState,
   context?: EngineContext | null,
   options?: DistillOptions,
+  forceReadonly?: boolean,
 ): DistillResult {
   const scope: EngineContext = context || engine.doc
-  const interactiveOnly = options?.interactiveOnly ?? false
-  const maxElements = options?.maxElements ?? 200
-  const maxTextLength = options?.maxTextLength ?? 80
-  const readonlyView = options?.readonly ?? false
+  const { interactiveOnly, maxElements, maxTextLength, readonlyView } =
+    resolveDistillOptions(options, forceReadonly)
   const cached = tryGetCachedDistill(
     engine,
     scope,

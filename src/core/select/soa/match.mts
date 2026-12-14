@@ -69,7 +69,9 @@ export function matchesPos(
   idx: number,
   pos: PosSpec,
 ): boolean {
-  const [mode, a, b] = pos
+  const mode = pos[0]
+  const a = pos[1]
+  const b = pos[2]
   if (mode === 2) {
     const p = snap.parentIdx[idx]!
     return (p >= 0 ? snap.childCount[p]! : snap.rootChildCount) === 1

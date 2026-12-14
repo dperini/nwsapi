@@ -22,6 +22,7 @@ import { createPreparedQuery } from '../select/prepare-handle.mts'
 
 export function attachFastMatchMethods(engine: EngineState) {
   let soaFastMatchVer = -1
+  let soaFastMatchCfgGen = -1
   let soaFastMatchSel0 = ''
   let soaFastMatchEl0: Element | null = null
   let soaFastMatchRes0 = false
@@ -29,6 +30,18 @@ export function attachFastMatchMethods(engine: EngineState) {
   let soaFastMatchEl1: Element | null = null
   let soaFastMatchRes1 = false
   let soaFastMatchNext = 0
+
+  const isFastMatchEligible = (
+    selectors: string,
+    element: Element,
+    callback?: ((element: Element) => void) | undefined,
+  ): boolean =>
+    callback === undefined &&
+    Boolean(element) &&
+    typeof selectors === 'string' &&
+    Boolean(engine.Config['DOM_HOOKS']) &&
+    !engine.Config.LEGACY &&
+    !engine.hasExtensions
 
   const makeFastMatch = (
     matchFn: (
@@ -44,18 +57,13 @@ export function attachFastMatchMethods(engine: EngineState) {
       element: Element,
       callback?: ((element: Element) => void) | undefined,
     ): boolean {
-      if (
-        callback === undefined &&
-        element &&
-        typeof selectors === 'string' &&
-        selectors.indexOf(':') === -1 &&
-        engine.Config['DOM_HOOKS'] &&
-        !engine.Config.LEGACY
-      ) {
+      if (isFastMatchEligible(selectors, element, callback)) {
         const ver = getDomHookVersion()
+        const cfgGen = engine.configGen
         if (ver !== -1) {
-          if (ver !== soaFastMatchVer) {
+          if (ver !== soaFastMatchVer || cfgGen !== soaFastMatchCfgGen) {
             soaFastMatchVer = ver
+            soaFastMatchCfgGen = cfgGen
             soaFastMatchSel0 = ''
             soaFastMatchEl0 = null
             soaFastMatchSel1 = ''
@@ -68,19 +76,21 @@ export function attachFastMatchMethods(engine: EngineState) {
               return soaFastMatchRes1
             }
           }
-          const res = matchFn(engine, selectors, element, callback)
-          if (soaFastMatchNext === 0) {
-            soaFastMatchSel0 = selectors
-            soaFastMatchEl0 = element
-            soaFastMatchRes0 = res
-            soaFastMatchNext = 1
-          } else {
-            soaFastMatchSel1 = selectors
-            soaFastMatchEl1 = element
-            soaFastMatchRes1 = res
-            soaFastMatchNext = 0
+          if (selectors.indexOf(':') === -1) {
+            const res = matchFn(engine, selectors, element, callback)
+            if (soaFastMatchNext === 0) {
+              soaFastMatchSel0 = selectors
+              soaFastMatchEl0 = element
+              soaFastMatchRes0 = res
+              soaFastMatchNext = 1
+            } else {
+              soaFastMatchSel1 = selectors
+              soaFastMatchEl1 = element
+              soaFastMatchRes1 = res
+              soaFastMatchNext = 0
+            }
+            return res
           }
-          return res
         }
       }
       if (arguments.length === 0) {
@@ -125,11 +135,7 @@ export function createBatchAndInspectApi(engine: EngineState) {
       context?: EngineContext | null,
       options?: DistillOptions,
     ) {
-      return distillDom(
-        engine,
-        context,
-        options ? { ...options, readonly: true } : { readonly: true },
-      )
+      return distillDom(engine, context, options, true)
     },
 
     createWebMcpTools: function (context?: EngineContext | null) {

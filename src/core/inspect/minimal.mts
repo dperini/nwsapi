@@ -96,8 +96,10 @@ function stepSelectorSegment(
 let anchorMemoBySnap: WeakMap<
   SoaSnapshot,
   {
+    generation: number
     scopeStart: number
     scopeEnd: number
+    stable: boolean
     map: Map<number, string | null>
   }
 > | null = null
@@ -106,6 +108,7 @@ function getAnchorMemo(
   snap: SoaSnapshot,
   scopeStart: number,
   scopeEnd: number,
+  stable: boolean,
 ): Map<number, string | null> | null {
   if (typeof WeakMap !== 'function' || typeof Map !== 'function') {
     return null
@@ -116,10 +119,18 @@ function getAnchorMemo(
   let entry = anchorMemoBySnap.get(snap)
   if (
     !entry ||
+    entry.generation !== snap.generation ||
     entry.scopeStart !== scopeStart ||
-    entry.scopeEnd !== scopeEnd
+    entry.scopeEnd !== scopeEnd ||
+    entry.stable !== stable
   ) {
-    entry = { scopeStart, scopeEnd, map: new Map() }
+    entry = {
+      generation: snap.generation,
+      scopeStart,
+      scopeEnd,
+      stable,
+      map: new Map(),
+    }
     anchorMemoBySnap.set(snap, entry)
   }
   return entry.map
@@ -143,7 +154,9 @@ function resolveMemoizedAnchor(
 ): string | null {
   scoredOut.classes = null
   const memo =
-    snap && curDense >= 0 ? getAnchorMemo(snap, scopeStart, scopeEnd) : null
+    snap && curDense >= 0
+      ? getAnchorMemo(snap, scopeStart, scopeEnd, stable)
+      : null
   if (memo && memo.has(curDense)) {
     return memo.get(curDense)!
   }

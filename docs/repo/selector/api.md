@@ -24,15 +24,15 @@ Select descendants, test a match, count or iterate zero-copy, run frozen read ba
 | Method | Result |
 | --- | --- |
 | [`closest(selectors, element, callback)`](../../../src/core/ancestor/closest.mts#L3) | Returns the nearest match, starting with the element, or `null`. |
-| [`first(selectors, context, callback)`](../../../src/core/initialize/api.mts#L82) | Returns the first matching descendant, or `null`. |
-| [`match(selectors, element, callback)`](../../../src/core/initialize/api.mts#L62) | Returns whether the element matches. |
-| [`select(selectors, context, callback)`](../../../src/core/initialize/api.mts#L130) | Returns matching descendants. Results are arrays by default. `NODE_LIST` can enable static NodeList results. |
-| [`selectReadonly(s, c)`](../../../src/core/initialize/api.mts#L462) | Returns a zero-copy readonly view of matching descendants without copying the cached array. |
-| [`selectInto(s, out, c)`](../../../src/core/initialize/api.mts#L465) | Writes matching descendants into a caller-supplied array without allocating a new result array. |
-| [`count(s, c)`](../../../src/core/initialize/api.mts#L452) | Counts matching descendants without allocating a result array. |
-| [`forEach(s, cb, c)`](../../../src/core/initialize/api.mts#L455) | Iterates matching descendants in document order without allocating a result array. |
-| [`batch(c, fn)`](../../../src/core/initialize/api.mts#L446) | Runs a read-only batch transaction against a frozen SoA snapshot with a single mutation check at entry. |
-| [`prepare(s, c)`](../../../src/core/initialize/api.mts#L468) | Prepares a reusable query handle bound to a selector and optional context for single-compare cached reads. |
+| [`first(selectors, context, callback)`](../../../src/core/initialize/api.mts#L85) | Returns the first matching descendant, or `null`. |
+| [`match(selectors, element, callback)`](../../../src/core/initialize/api.mts#L65) | Returns whether the element matches. |
+| [`select(selectors, context, callback)`](../../../src/core/initialize/api.mts#L133) | Returns matching descendants. Results are arrays by default. `NODE_LIST` can enable static NodeList results. |
+| [`selectReadonly(selector, context)`](../../../src/core/initialize/api.mts#L473) | Returns a zero-copy readonly view of matching descendants without copying the cached array. |
+| [`selectInto(selector, out, context)`](../../../src/core/initialize/api.mts#L480) | Writes matching descendants into a caller-supplied array without allocating a new result array. |
+| [`count(selector, context)`](../../../src/core/initialize/api.mts#L461) | Counts matching descendants without allocating a result array. |
+| [`forEach(selector, callback, context)`](../../../src/core/initialize/api.mts#L465) | Iterates matching descendants in document order without allocating a result array. |
+| [`batch(contextOrFn, fn)`](../../../src/core/initialize/api.mts#L454) | Runs a read-only batch transaction against a frozen SoA snapshot with a single mutation check at entry. |
+| [`prepare(selector, context)`](../../../src/core/initialize/api.mts#L488) | Prepares a reusable query handle bound to a selector and optional context for single-compare cached reads. |
 
 ### Look up elements
 
@@ -52,9 +52,9 @@ Change engine options and error handling.
 | --- | --- |
 | [`configure(option, clear)`](../../../src/core/initialize/configure.mts#L5) | Reads or changes options. Pass `true` as the second argument to clear compiled selectors. |
 | [`emit(message, proto)`](../../../src/core/validation/error.mts#L2) | Reports an error using the configured error policy. |
-| [`registerLegacyHooks(factory)`](../../../src/core/initialize/api.mts#L305) | Registers the optional DOM compatibility module on this engine. Returns false when hooks are already registered. |
-| [`useRoutePlanner(host)`](../../../src/core/initialize/api.mts#L288) | Selects the Chromium or jsdom routing policy. Pass null to disable the planner and clear its callback. |
-| [`registerBulkHasPlanner(planner)`](../../../src/core/initialize/api.mts#L295) | Registers a custom bulk :has() routing callback. Pass null to remove it. Query caches are cleared. |
+| [`registerLegacyHooks(factory)`](../../../src/core/initialize/api.mts#L308) | Registers the optional DOM compatibility module on this engine. Returns false when hooks are already registered. |
+| [`useRoutePlanner(host)`](../../../src/core/initialize/api.mts#L291) | Selects the Chromium or jsdom routing policy. Pass null to disable the planner and clear its callback. |
+| [`registerBulkHasPlanner(planner)`](../../../src/core/initialize/api.mts#L298) | Registers a custom bulk :has() routing callback. Pass null to remove it. Query caches are cleared. |
 
 ### Compile and extend selectors
 
@@ -63,11 +63,11 @@ Advanced APIs for compiled resolvers, single-pass selector sets, live watchers, 
 | Method | Result |
 | --- | --- |
 | [`compile(selector, mode, callback, relative, existenceOnly)`](../../../src/core/compile/resolver.mts#L12) | Compiles a selector into a resolver function. This is an advanced API. |
-| [`compileSet(selectors)`](../../../src/core/initialize/api.mts#L410) | Compiles multiple CSS selectors into a rightmost-key indexed `SelectorSet` for single-pass matching and CSS cascade resolution. |
-| [`watch(selector, callback, context)`](../../../src/core/initialize/api.mts#L402) | Watches a selector on the document or context via the incremental SoA mutation hook and invokes the callback when matches change. |
-| [`registerCombinator(combinator, resolver)`](../../../src/core/initialize/api.mts#L324) | Adds a relationship between elements using trusted resolver code. |
-| [`registerOperator(operator, resolver)`](../../../src/core/initialize/api.mts#L359) | Adds an attribute operator using a resolver with `p1`, `p2`, and `p3` fields. |
-| [`registerSelector(name, rexp, func)`](../../../src/core/initialize/api.mts#L386) | Adds a selector pattern and a compiler callback that returns `source` and `status`. |
+| [`compileSet(selectors)`](../../../src/core/initialize/api.mts#L413) | Compiles multiple CSS selectors into a rightmost-key indexed `SelectorSet` for single-pass matching and CSS cascade resolution. |
+| [`watch(selector, callback, context)`](../../../src/core/initialize/api.mts#L405) | Watches a selector on the document or context via the incremental SoA mutation hook and invokes the callback when matches change. |
+| [`registerCombinator(combinator, resolver)`](../../../src/core/initialize/api.mts#L327) | Adds a relationship between elements using trusted resolver code. |
+| [`registerOperator(operator, resolver)`](../../../src/core/initialize/api.mts#L362) | Adds an attribute operator using a resolver with `p1`, `p2`, and `p3` fields. |
+| [`registerSelector(name, rexp, func)`](../../../src/core/initialize/api.mts#L389) | Adds a selector pattern and a compiler callback that returns `source` and `status`. |
 
 ### Inspect and distill selectors
 
@@ -75,12 +75,12 @@ Diagnostics, query-plan profiling, fuzzy typo repair, unique selector synthesis,
 
 | Method | Result |
 | --- | --- |
-| [`explain(s, c)`](../../../src/core/initialize/api.mts#L414) | Runs EXPLAIN ANALYZE on a selector, returning strategy, specificity, pruning funnel, timing, hints, and fuzzy repairs. |
-| [`repairSelector(s, c)`](../../../src/core/initialize/api.mts#L417) | Suggests fuzzy repairs for a zero-match selector against the live SoA document index. |
-| [`minimalSelector(el, c, o)`](../../../src/core/initialize/api.mts#L420) | Synthesizes the shortest stable unique CSS4 selector for an element using SoA posting-list cardinalities. |
-| [`distill(c, o)`](../../../src/core/initialize/api.mts#L429) | Distills a DOM subtree into a compact list of visible interactive and landmark elements with unique minimal selectors. |
-| [`distillReadonly(c, o)`](../../../src/core/initialize/api.mts#L435) | Distills a DOM subtree in read-only mode without mutating DOM state or installing prototype hooks. |
-| [`createWebMcpTools(c)`](../../../src/core/initialize/api.mts#L443) | Creates WebMCP-compatible tool descriptors exposing explain, repair, minimal selector, and DOM distillation. |
+| [`explain(selector, context)`](../../../src/core/initialize/api.mts#L417) | Runs EXPLAIN ANALYZE on a selector, returning strategy, specificity, pruning funnel, timing, hints, and fuzzy repairs. |
+| [`repairSelector(selector, context)`](../../../src/core/initialize/api.mts#L421) | Suggests fuzzy repairs for a zero-match selector against the live SoA document index. |
+| [`minimalSelector(element, context, options)`](../../../src/core/initialize/api.mts#L428) | Synthesizes the shortest stable unique CSS4 selector for an element using SoA posting-list cardinalities. |
+| [`distill(context, options)`](../../../src/core/initialize/api.mts#L436) | Distills a DOM subtree into a compact list of visible interactive and landmark elements with unique minimal selectors. |
+| [`distillReadonly(context, options)`](../../../src/core/initialize/api.mts#L443) | Distills a DOM subtree in read-only mode without mutating DOM state or installing prototype hooks. |
+| [`createWebMcpTools(context)`](../../../src/core/initialize/api.mts#L450) | Creates WebMCP-compatible tool descriptors exposing explain, repair, minimal selector, and DOM distillation. |
 
 ### Override browser DOM methods
 
@@ -143,17 +143,17 @@ These exports support extensions and debugging. Prefer query methods and `config
 | [`Config`](../../../src/core/initialize/runtime.mts#L107) | Contains the active options. Use `configure()` to change them. |
 | [`M_BODY`](../../../src/core/initialize/matching.mts#L177) | Contains the matching resolver body template. |
 | [`M_TEST`](../../../src/core/initialize/matching.mts#L183) | Contains the matching resolver test template. |
-| [`matchLambdas`](../../../src/core/initialize/api.mts#L155) | Caches compiled matching functions, not DOM results. |
-| [`matchResolvers`](../../../src/core/initialize/api.mts#L162) | Caches matching plans, not DOM results. |
+| [`matchLambdas`](../../../src/core/initialize/api.mts#L158) | Caches compiled matching functions, not DOM results. |
+| [`matchResolvers`](../../../src/core/initialize/api.mts#L165) | Caches matching plans, not DOM results. |
 | [`N_BODY`](../../../src/core/initialize/matching.mts#L177) | Exposes the matching resolver body template. |
 | [`N_TEST`](../../../src/core/initialize/matching.mts#L184) | Contains the alternate resolver test template. |
 | [`Operators`](../../../src/core/initialize/runtime.mts#L183) | Contains registered attribute operators. |
 | [`S_BODY`](../../../src/core/initialize/matching.mts#L176) | Contains the selection resolver body template. |
 | [`S_TEST`](../../../src/core/initialize/matching.mts#L182) | Contains the selection resolver test template. |
-| [`selectLambdas`](../../../src/core/initialize/api.mts#L158) | Caches compiled selection functions, not DOM results. |
+| [`selectLambdas`](../../../src/core/initialize/api.mts#L161) | Caches compiled selection functions, not DOM results. |
 | [`Selectors`](../../../src/core/initialize/runtime.mts#L181) | Contains registered selector extensions. |
-| [`selectResolvers`](../../../src/core/initialize/api.mts#L169) | Caches selection plans, not DOM results. |
-| [`Snapshot`](../../../src/core/initialize/api.mts#L175) | Contains the document state and helpers used by compiled selectors. |
+| [`selectResolvers`](../../../src/core/initialize/api.mts#L172) | Caches selection plans, not DOM results. |
+| [`Snapshot`](../../../src/core/initialize/api.mts#L178) | Contains the document state and helpers used by compiled selectors. |
 | [`Version`](../../../src/core/initialize/runtime.mts#L42) | Contains the engine version string. |
 
 </details>

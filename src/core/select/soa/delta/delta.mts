@@ -17,10 +17,10 @@ import {
   spliceDenseSingle,
 } from './dense.mts'
 import {
+  applyMatchedRangeUpdate,
   applyTailCut,
   patchRangeExactNodes,
   patchSingleExactNode,
-  spliceMatchedRange,
   spliceMatchedSingle,
   tryPureTailAppend,
 } from './exact.mts'
@@ -335,15 +335,18 @@ function patchSingleMatchedNode(
   if (nowMatches) {
     const next = spliceMatchedSingle(matchedNodes, pos, snap.nodes[d]!)
     prepared.matchedNodes = next
+    prepared.matchedNodesShared = false
     prepared.firstNode = next[0]!
     snap.matchedDenseBytes += 8
   } else if (oldLen === 1) {
     prepared.matchedNodes = EMPTY_NODES
+    prepared.matchedNodesShared = false
     prepared.firstNode = null
     snap.matchedDenseBytes = Math.max(0, snap.matchedDenseBytes - 8)
   } else {
     const next = spliceMatchedSingle(matchedNodes, pos, null)
     prepared.matchedNodes = next
+    prepared.matchedNodesShared = false
     prepared.firstNode = next[0]!
     snap.matchedDenseBytes = Math.max(0, snap.matchedDenseBytes - 8)
   }
@@ -420,14 +423,15 @@ function patchRangeMatchedNodes(
   if (dense !== null) {
     spliceDenseRange(snap, prepared, dense, idxLo, idxHi, deltaDense)
   }
-  if (newLen === 0) {
-    prepared.matchedNodes = EMPTY_NODES
-    prepared.firstNode = null
-    return
-  }
-  const next = spliceMatchedRange(matchedNodes, idxLo, idxHi, delta)
-  prepared.matchedNodes = next
-  prepared.firstNode = next[0]!
+  applyMatchedRangeUpdate(
+    prepared,
+    matchedNodes,
+    idxLo,
+    idxHi,
+    oldLen,
+    newLen,
+    delta,
+  )
 }
 
 /**

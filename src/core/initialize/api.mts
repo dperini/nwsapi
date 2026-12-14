@@ -6,6 +6,8 @@ import type { WatchChange } from '../cache/soa/watch.mts'
 import { copyNodes } from '../select/soa/exec.mts'
 import { compileSelectorSet } from '../set/index.mts'
 import type { BatchQuery } from '../select/batch.mts'
+import type { DistillOptions } from '../inspect/distill/distill.mts'
+import type { MinimalSelectorOptions } from '../inspect/minimal.mts'
 import {
   attachFastMatchMethods,
   createBatchAndInspectApi,
@@ -50,6 +52,7 @@ import type {
 export function initializeApi(engine: EngineState) {
   engine.parse = parse.bind(null, engine) as EngineState['parse']
   const fastMatch = attachFastMatchMethods(engine)
+  const batchAndInspect = createBatchAndInspectApi(engine)
   const fastMatchCore = fastMatch(match)
   const fastMatchPub = fastMatch(matchPublic)
   engine.match = function (selectors, element, callback) {
@@ -411,62 +414,79 @@ export function initializeApi(engine: EngineState) {
       return compileSelectorSet(engine, selectors)
     },
 
-    explain: function (s: string, c?: EngineContext | null) {
-      return createBatchAndInspectApi(engine).explain(s, c)
+    explain: function (selector: string, context?: EngineContext | null) {
+      return batchAndInspect.explain(selector, context)
     },
-    repairSelector: function (s: string, c?: EngineContext | null) {
-      return createBatchAndInspectApi(engine).repairSelector(s, c)
+
+    repairSelector: function (
+      selector: string,
+      context?: EngineContext | null,
+    ) {
+      return batchAndInspect.repairSelector(selector, context)
     },
+
     minimalSelector: function (
-      el: Element,
-      c?: EngineContext | null,
-      o?: Parameters<
-        ReturnType<typeof createBatchAndInspectApi>['minimalSelector']
-      >[2],
+      element: Element,
+      context?: EngineContext | null,
+      options?: MinimalSelectorOptions,
     ) {
-      return createBatchAndInspectApi(engine).minimalSelector(el, c, o)
+      return batchAndInspect.minimalSelector(element, context, options)
     },
+
     distill: function (
-      c?: EngineContext | null,
-      o?: Parameters<ReturnType<typeof createBatchAndInspectApi>['distill']>[1],
+      context?: EngineContext | null,
+      options?: DistillOptions,
     ) {
-      return createBatchAndInspectApi(engine).distill(c, o)
+      return batchAndInspect.distill(context, options)
     },
+
     distillReadonly: function (
-      c?: EngineContext | null,
-      o?: Parameters<
-        ReturnType<typeof createBatchAndInspectApi>['distillReadonly']
-      >[1],
+      context?: EngineContext | null,
+      options?: DistillOptions,
     ) {
-      return createBatchAndInspectApi(engine).distillReadonly(c, o)
+      return batchAndInspect.distillReadonly(context, options)
     },
-    createWebMcpTools: function (c?: EngineContext | null) {
-      return createBatchAndInspectApi(engine).createWebMcpTools(c)
+
+    createWebMcpTools: function (context?: EngineContext | null) {
+      return batchAndInspect.createWebMcpTools(context)
     },
+
     batch: function <T>(
-      c: EngineContext | ((q: BatchQuery) => T) | null | undefined,
+      contextOrFn: EngineContext | ((q: BatchQuery) => T) | null | undefined,
       fn?: (q: BatchQuery) => T,
     ): T {
-      return createBatchAndInspectApi(engine).batch(c, fn)
+      return batchAndInspect.batch(contextOrFn, fn)
     },
-    count: function (s: string, c?: EngineContext | null) {
-      return createBatchAndInspectApi(engine).count(s, c)
+
+    count: function (selector: string, context?: EngineContext | null) {
+      return batchAndInspect.count(selector, context)
     },
+
     forEach: function (
-      s: string,
-      cb: (el: Element, idx: number) => void,
-      c?: EngineContext | null,
+      selector: string,
+      callback: (element: Element, index: number) => void,
+      context?: EngineContext | null,
     ) {
-      createBatchAndInspectApi(engine).forEach(s, cb, c)
+      batchAndInspect.forEach(selector, callback, context)
     },
-    selectReadonly: function (s: string, c?: EngineContext | null) {
-      return createBatchAndInspectApi(engine).selectReadonly(s, c)
+
+    selectReadonly: function (
+      selector: string,
+      context?: EngineContext | null,
+    ) {
+      return batchAndInspect.selectReadonly(selector, context)
     },
-    selectInto: function (s: string, out: Element[], c?: EngineContext | null) {
-      return createBatchAndInspectApi(engine).selectInto(s, out, c)
+
+    selectInto: function (
+      selector: string,
+      out: Element[],
+      context?: EngineContext | null,
+    ) {
+      return batchAndInspect.selectInto(selector, out, context)
     },
-    prepare: function (s: string, c?: EngineContext | null) {
-      return createBatchAndInspectApi(engine).prepare(s, c)
+
+    prepare: function (selector: string, context?: EngineContext | null) {
+      return batchAndInspect.prepare(selector, context)
     },
   }
 }
