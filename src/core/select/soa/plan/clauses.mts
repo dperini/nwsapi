@@ -25,6 +25,15 @@ export function isAlwaysEmptyAttr(op: AttrOp, value: string): boolean {
   return op === '~=' && RE_CSS_SPACE.test(value)
 }
 
+export function matchesMissingNullCoercion(op: AttrOp, value: string): boolean {
+  return (
+    (op === '^=' || op === '$=' || op === '*=' || op === '|=') &&
+    value.length > 0 &&
+    value.length <= 4 &&
+    'null'.includes(asciiLower(value))
+  )
+}
+
 function pushTrimmedSegment(out: string[], raw: string): boolean {
   const seg = raw.replace(RE_TRIM, '')
   if (!seg) {

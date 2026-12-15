@@ -1,4 +1,5 @@
 import type { EngineContext, EngineState } from '../state/types.mts'
+import { distillDiffDom } from './distill/diff.mts'
 import { distillDom } from './distill/distill.mts'
 import { explainSelector } from './explain.mts'
 import { minimalSelector } from './minimal.mts'
@@ -118,6 +119,42 @@ export function createWebMcpTools(
             typeof input['maxTextLength'] === 'number'
               ? input['maxTextLength']
               : 80,
+        })
+      },
+    },
+    {
+      name: 'nwsapi_distill_diff',
+      description:
+        'Incrementally diffs visible interactive and landmark DOM elements since a previous cursor, returning only added, removed, and updated elements with persistent ref IDs.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          cursor: {
+            type: 'string',
+            description: 'Opaque cursor returned by a prior distillDiff call',
+          },
+          interactiveOnly: { type: 'boolean' },
+          maxElements: { type: 'number' },
+          maxTextLength: { type: 'number' },
+          fullResetThreshold: { type: 'number' },
+        },
+      },
+      execute(input) {
+        const cursor =
+          typeof input['cursor'] === 'string' ? input['cursor'] : null
+        return distillDiffDom(engine, cursor, scope, {
+          interactiveOnly: input['interactiveOnly'] === true,
+          maxElements:
+            typeof input['maxElements'] === 'number'
+              ? input['maxElements']
+              : 200,
+          maxTextLength:
+            typeof input['maxTextLength'] === 'number'
+              ? input['maxTextLength']
+              : 80,
+          ...(typeof input['fullResetThreshold'] === 'number'
+            ? { fullResetThreshold: input['fullResetThreshold'] }
+            : {}),
         })
       },
     },

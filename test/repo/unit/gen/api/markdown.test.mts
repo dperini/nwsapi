@@ -48,6 +48,7 @@ const methodNames = [
   'minimalSelector',
   'distill',
   'distillReadonly',
+  'distillDiff',
   'createWebMcpTools',
   'install',
   'uninstall',

@@ -3,12 +3,14 @@ import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
 import type { EngineContext, EngineState } from '../../state/types.mts'
 import type { DistilledElement, DistillResult } from './distill.mts'
 import { minimalSelectorOnSnap } from '../minimal.mts'
+import { buildTagKindTables, readBoundedText } from '../text.mts'
 import {
-  buildTagKindTables,
-  INTERACTIVE_ROLES,
-  readBoundedText,
-} from '../text.mts'
-import { HIDDEN_STYLE_RE, isHiddenElement } from './hidden.mts'
+  isScannedInteractive,
+  resolveScannedLabel,
+  scanAttr,
+  scanElementAttrsFast,
+} from './attrs.mts'
+import { isHiddenElement } from './hidden.mts'
 
 export { isHiddenElement }
 
@@ -37,114 +39,6 @@ interface DistillSkeletonCache {
   readonlyResult: DistillResult | null
 }
 
-const scanAttr = {
-  hidden: false,
-  role: null as string | null,
-  tabindex: null as string | null,
-  contenteditable: null as string | null,
-  href: null as string | null,
-  type: null as string | null,
-  disabled: false,
-  ariaLabel: null as string | null,
-  placeholder: null as string | null,
-  title: null as string | null,
-  alt: null as string | null,
-}
-
-function resetScanAttr(): void {
-  scanAttr.hidden = false
-  scanAttr.role = null
-  scanAttr.tabindex = null
-  scanAttr.contenteditable = null
-  scanAttr.href = null
-  scanAttr.type = null
-  scanAttr.disabled = false
-  scanAttr.ariaLabel = null
-  scanAttr.placeholder = null
-  scanAttr.title = null
-  scanAttr.alt = null
-}
-
-function recordSemanticAttr(name: string, value: string): void {
-  if (name === 'role') {
-    scanAttr.role = value
-  } else if (name === 'tabindex') {
-    scanAttr.tabindex = value
-  } else if (name === 'contenteditable') {
-    scanAttr.contenteditable = value
-  } else if (name === 'href') {
-    scanAttr.href = value
-  } else if (name === 'type') {
-    scanAttr.type = value
-  } else if (
-    name === 'disabled' ||
-    (name === 'aria-disabled' && value === 'true')
-  ) {
-    scanAttr.disabled = true
-  } else if (name === 'aria-label') {
-    scanAttr.ariaLabel = value
-  } else if (name === 'placeholder') {
-    scanAttr.placeholder = value
-  } else if (name === 'title') {
-    scanAttr.title = value
-  } else if (name === 'alt') {
-    scanAttr.alt = value
-  }
-}
-
-function recordAttrField(name: string, value: string): boolean {
-  if (name === 'hidden') {
-    scanAttr.hidden = true
-    return true
-  }
-  if (name === 'aria-hidden') {
-    if (value === 'true') {
-      scanAttr.hidden = true
-      return true
-    }
-    return false
-  }
-  if (name === 'style') {
-    if (value && HIDDEN_STYLE_RE.test(value)) {
-      scanAttr.hidden = true
-      return true
-    }
-    return false
-  }
-  recordSemanticAttr(name, value)
-  return false
-}
-
-function scanElementAttrsFast(el: Element): boolean {
-  resetScanAttr()
-  const attrs = el.attributes
-  if (!attrs) {
-    if (isHiddenElement(el)) {
-      scanAttr.hidden = true
-      return true
-    }
-    scanAttr.role = el.getAttribute('role')
-    scanAttr.tabindex = el.getAttribute('tabindex')
-    scanAttr.contenteditable = el.getAttribute('contenteditable')
-    scanAttr.href = el.getAttribute('href')
-    scanAttr.type = el.getAttribute('type')
-    scanAttr.disabled =
-      el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true'
-    scanAttr.ariaLabel = el.getAttribute('aria-label')
-    scanAttr.placeholder = el.getAttribute('placeholder')
-    scanAttr.title = el.getAttribute('title')
-    scanAttr.alt = el.getAttribute('alt')
-    return false
-  }
-  for (let a = 0, len = attrs.length; a < len; a++) {
-    const attr = attrs[a]!
-    if (recordAttrField(attr.name, attr.value)) {
-      return true
-    }
-  }
-  return false
-}
-
 function hasHiddenAncestorAbove(
   nodes: Element[],
   parentIdx: Int32Array,
@@ -158,41 +52,6 @@ function hasHiddenAncestorAbove(
     cur = parentIdx[cur]!
   }
   return false
-}
-
-function resolveScannedLabel(kind: number, tag: string): string | null {
-  if (scanAttr.ariaLabel) {
-    return scanAttr.ariaLabel
-  }
-  if ((kind === 3 || tag === 'textarea') && scanAttr.placeholder) {
-    return scanAttr.placeholder
-  }
-  if (scanAttr.title) {
-    return scanAttr.title
-  }
-  if ((tag === 'img' || tag === 'area' || kind === 3) && scanAttr.alt) {
-    return scanAttr.alt
-  }
-  return null
-}
-
-function isScannedInteractive(kind: number, role: string | null): boolean {
-  if (kind === 1) {
-    return true
-  }
-  if (kind === 2) {
-    return scanAttr.href !== null
-  }
-  if (kind === 3) {
-    return asciiLower(scanAttr.type || '') !== 'hidden'
-  }
-  if (role !== null && INTERACTIVE_ROLES.has(role)) {
-    return true
-  }
-  return (
-    (scanAttr.tabindex !== null && scanAttr.tabindex !== '-1') ||
-    scanAttr.contenteditable === 'true'
-  )
 }
 
 function materializeCachedDistill(
@@ -323,62 +182,87 @@ function tryAppendDistilledNode(ctx: DistillPassCtx, i: number): void {
   }
 }
 
-export function distillFromSnap(
-  engine: EngineState,
+function nextEulerPreorder(
   snap: SoaSnapshot,
-  scope: EngineContext,
-  scopeDense: number,
-  interactiveOnly: boolean,
-  maxElements: number,
-  maxTextLength: number,
-  domHooksActive: boolean,
-  readonlyView = false,
-): DistillResult {
-  const { nodes, subtreeEnd, parentIdx } = snap
-  const cached = snap._distillCache as DistillSkeletonCache | null
-  if (
-    isCachedDistillValid(
-      cached,
-      snap.generation,
-      scopeDense,
-      interactiveOnly,
-      maxElements,
-    )
-  ) {
-    return materializeCachedDistill(
-      cached,
-      nodes,
-      maxTextLength,
-      domHooksActive,
-      readonlyView,
-    )
-  }
-
-  const start = scopeDense >= 0 ? scopeDense : 0
-  const selectorScopeStart = scopeDense >= 0 ? scopeDense + 1 : 0
-  const end = scopeDense >= 0 ? subtreeEnd[scopeDense]! : nodes.length
-  const totalElements = end - start
-  const handles: SkeletonHandle[] = []
-  const elements: DistilledElement[] = []
-
-  if (
-    maxElements > 0 &&
-    (scopeDense < 0 || !hasHiddenAncestorAbove(nodes, parentIdx, scopeDense))
-  ) {
-    const { tagKind, tagNames } = buildTagKindTables(snap)
-    const passCtx: DistillPassCtx = {
-      engine,
-      snap,
-      scope,
-      selectorScopeStart,
-      end,
-      tagKind,
-      tagNames,
-      interactiveOnly,
-      maxTextLength,
-      handles,
-      elements,
+  cur: number,
+  stopSlot: number,
+  descend: boolean,
+): number {
+  if (descend) {
+    const fc = snap.firstChildIdx[cur]!
+    if (fc >= 0) {
+      return fc
     }
+  }
+  if (cur === stopSlot) {
+    return -1
+  }
+  let node = cur
+  let next = snap.nextSiblingIdx[node]!
+  while (next < 0) {
+    const p = snap.parentIdx[node]!
+    if (p < 0 || p === stopSlot) {
+      return -1
+    }
+    node = p
+    next = snap.nextSiblingIdx[node]!
+  }
+  return next
+}
+
+function resolveEulerScopeStart(snap: SoaSnapshot, scopeDense: number): number {
+  return scopeDense >= 0 ? scopeDense : snap.firstRootChild
+}
+
+function resolveEulerStopSlot(
+  snap: SoaSnapshot,
+  scopeDense: number,
+  startSlot: number,
+): number {
+  return scopeDense < 0 && snap.isShadowRoot ? -1 : startSlot
+}
+
+function countEulerSubtree(
+  snap: SoaSnapshot,
+  scopeDense: number,
+  startSlot: number,
+  stopSlot: number,
+): number {
+  if (scopeDense < 0) {
+    return snap.liveCount
+  }
+  let count = 0
+  let cur = startSlot
+  while (cur >= 0) {
+    count++
+    cur = nextEulerPreorder(snap, cur, stopSlot, true)
+  }
+  return count
+}
+
+function copyHandleNodes(
+  handles: SkeletonHandle[],
+  nodes: Element[],
+  outNodes: Element[] | undefined,
+): void {
+  if (outNodes === undefined) {
+    return
+  }
+  for (let i = 0, len = handles.length; i < len; i++) {
+    outNodes[i] = nodes[handles[i]!.denseIdx]!
+  }
+}
+
+function runSnapDistillLoop(
+  passCtx: DistillPassCtx,
+  start: number,
+  end: number,
+  stopSlot: number,
+  maxElements: number,
+): void {
+  const { snap, handles } = passCtx
+  const { nodes, subtreeEnd } = snap
+  if (snap.isDenseOrdered) {
     for (let i = start; i < end;) {
       if (handles.length >= maxElements) {
         break
@@ -390,8 +274,102 @@ export function distillFromSnap(
       tryAppendDistilledNode(passCtx, i)
       i++
     }
+    return
+  }
+  let cur = start
+  while (cur >= 0 && handles.length < maxElements) {
+    if (scanElementAttrsFast(nodes[cur]!)) {
+      cur = nextEulerPreorder(snap, cur, stopSlot, false)
+      continue
+    }
+    tryAppendDistilledNode(passCtx, cur)
+    cur = nextEulerPreorder(snap, cur, stopSlot, true)
+  }
+}
+
+function resolveSnapBounds(snap: SoaSnapshot, scopeDense: number) {
+  const isDense = snap.isDenseOrdered
+  const start = isDense
+    ? Math.max(0, scopeDense)
+    : resolveEulerScopeStart(snap, scopeDense)
+  const stopSlot = isDense ? -1 : resolveEulerStopSlot(snap, scopeDense, start)
+  const end =
+    isDense && scopeDense >= 0
+      ? snap.subtreeEnd[scopeDense]!
+      : snap.nodes.length
+  const totalElements = isDense
+    ? end - start
+    : countEulerSubtree(snap, scopeDense, start, stopSlot)
+  return { start, stopSlot, end, totalElements }
+}
+
+export function distillFromSnap(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  scope: EngineContext,
+  scopeDense: number,
+  interactiveOnly: boolean,
+  maxElements: number,
+  maxTextLength: number,
+  domHooksActive: boolean,
+  readonlyView = false,
+  outNodes?: Element[],
+): DistillResult {
+  const { nodes, parentIdx } = snap
+  const cached = snap._distillCache as DistillSkeletonCache | null
+  if (
+    isCachedDistillValid(
+      cached,
+      snap.generation,
+      scopeDense,
+      interactiveOnly,
+      maxElements,
+    )
+  ) {
+    copyHandleNodes(cached.handles, nodes, outNodes)
+    return materializeCachedDistill(
+      cached,
+      nodes,
+      maxTextLength,
+      domHooksActive,
+      readonlyView,
+    )
   }
 
+  const { start, stopSlot, end, totalElements } = resolveSnapBounds(
+    snap,
+    scopeDense,
+  )
+  const handles: SkeletonHandle[] = []
+  const elements: DistilledElement[] = []
+
+  if (
+    maxElements > 0 &&
+    (scopeDense < 0 || !hasHiddenAncestorAbove(nodes, parentIdx, scopeDense))
+  ) {
+    const { tagKind, tagNames } = buildTagKindTables(snap)
+    runSnapDistillLoop(
+      {
+        engine,
+        snap,
+        scope,
+        selectorScopeStart: scopeDense >= 0 ? scopeDense + 1 : 0,
+        end,
+        tagKind,
+        tagNames,
+        interactiveOnly,
+        maxTextLength,
+        handles,
+        elements,
+      },
+      start,
+      end,
+      stopSlot,
+      maxElements,
+    )
+  }
+
+  copyHandleNodes(handles, nodes, outNodes)
   const result: DistillResult = {
     totalElements,
     distilledCount: elements.length,

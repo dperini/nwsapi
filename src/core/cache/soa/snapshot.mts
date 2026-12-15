@@ -181,6 +181,14 @@ export function applyMutations(
   notifyWatchers(cell, records, summary)
 }
 
+function shouldUseHookRingSync(cell: SoaStateCell): boolean {
+  const watchers = cell.watchers
+  if (!watchers || watchers.length === 0) {
+    return true
+  }
+  return !cell.observerConnected && (cell.hookWatchers ?? 0) === watchers.length
+}
+
 /**
  * Drains pending `MutationObserver` records on `cell`, skipping the C++
  * `takeRecords()` crossing when inside a frozen batch or when opt-in
@@ -195,8 +203,7 @@ export function syncSoaCell(
     return
   }
   if (engine.Config['DOM_HOOKS'] && syncCellDomHooksActive(root, cell)) {
-    const hasWatchers = Boolean(cell.watchers && cell.watchers.length > 0)
-    if (!hasWatchers) {
+    if (shouldUseHookRingSync(cell)) {
       if (cell.observerConnected) {
         const pending = cell.current.observer.takeRecords()
         if (pending.length > 0) {

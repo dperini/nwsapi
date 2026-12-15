@@ -1,14 +1,43 @@
-import { getOrBuildSoaSnapshot, asciiLower } from '../cache/soa/snapshot.mts'
+import {
+  asciiLower,
+  getNodeDense,
+  getOrBuildSoaSnapshot,
+  getTagBucket,
+} from '../cache/soa/snapshot.mts'
 import type { SoaSnapshot } from '../cache/soa/snapshot.mts'
 import { consumeNested } from '../set/specificity.mts'
 import type { ScanState } from '../set/specificity.mts'
 import type { EngineContext, EngineState } from '../state/types.mts'
+import { minimalSelectorOnSnap } from './minimal.mts'
+import { computeStructuralSimHash, hammingDistance64 } from './simhash.mts'
+import type { StructuralFingerprint } from './simhash.mts'
+
+export { computeStructuralSimHash, hammingDistance64 }
+export type { StructuralFingerprint }
 
 export interface RepairSuggestion {
   selector: string
   reason: string
   matchCount: number
   distance: number
+}
+
+export interface RepairSelectorOptions {
+  /**
+   * Optional previously captured 64-bit Structural SimHash fingerprint for
+   * Tier-2 structural self-healing when Tier-1 typo repair finds no match.
+   */
+  fingerprint?: StructuralFingerprint | null
+  /**
+   * Optional reference `Element` whose 64-bit Structural SimHash is computed
+   * on the fly for Tier-2 structural self-healing.
+   */
+  reference?: Element | null
+  /**
+   * Maximum 64-bit Hamming distance (`0..64`) accepted by Tier-2 SimHash
+   * repair (default: `14`).
+   */
+  maxHammingDistance?: number
 }
 
 /**
@@ -268,14 +297,127 @@ function suggestFromSnapshot(
   return sortSuggestions(suggestions)
 }
 
+const DEFAULT_SIMHASH_MAX_DIST = 14
+
+function resolveSimHashBounds(snap: SoaSnapshot, scope: EngineContext) {
+  const scopeDense =
+    scope.nodeType === 1 ? (getNodeDense(snap, scope as Element) ?? -1) : -1
+  const scopeStart = scopeDense >= 0 && snap.isDenseOrdered ? scopeDense + 1 : 0
+  const scopeEnd =
+    scopeDense >= 0 && snap.isDenseOrdered
+      ? snap.subtreeEnd[scopeDense]!
+      : snap.nodes.length
+  return { scopeDense, scopeStart, scopeEnd }
+}
+
+function maybePushSimHashHit(
+  snap: SoaSnapshot,
+  scope: EngineContext,
+  fp: StructuralFingerprint,
+  maxDist: number,
+  d: number,
+  hits: Array<{ denseIdx: number; dist: number }>,
+): void {
+  if (snap.slotAlive !== null && snap.slotAlive[d] === 0) {
+    return
+  }
+  const el = snap.nodes[d]!
+  if (scope.nodeType === 1 && (el === scope || !scope.contains(el))) {
+    return
+  }
+  const cand = computeStructuralSimHash(el)
+  const dist = hammingDistance64(fp.lo, fp.hi, cand.lo, cand.hi)
+  if (dist <= maxDist) {
+    hits[hits.length] = { denseIdx: d, dist }
+  }
+}
+
+function collectSimHashCandidates(
+  snap: SoaSnapshot,
+  scope: EngineContext,
+  fp: StructuralFingerprint,
+  maxDist: number,
+): Array<{ denseIdx: number; dist: number }> {
+  const { scopeStart, scopeEnd } = resolveSimHashBounds(snap, scope)
+  const wantTagId = fp.tag ? (snap.tagIds.get(asciiLower(fp.tag)) ?? 0) : 0
+  const bucket = wantTagId > 0 ? getTagBucket(snap, wantTagId) : undefined
+  const hits: Array<{ denseIdx: number; dist: number }> = []
+
+  if (bucket !== undefined && bucket.length > 0) {
+    for (let i = 0, len = bucket.length; i < len; i++) {
+      const d = bucket[i]!
+      if (!snap.isDenseOrdered || (d >= scopeStart && d < scopeEnd)) {
+        maybePushSimHashHit(snap, scope, fp, maxDist, d, hits)
+      }
+    }
+  }
+  if (hits.length === 0) {
+    for (let d = scopeStart; d < scopeEnd; d++) {
+      maybePushSimHashHit(snap, scope, fp, maxDist, d, hits)
+    }
+  }
+
+  hits.sort((a, b) => a.dist - b.dist || a.denseIdx - b.denseIdx)
+  return hits.slice(0, 5)
+}
+
+function suggestFromSimHash(
+  engine: EngineState,
+  scope: EngineContext,
+  snap: SoaSnapshot,
+  fp: StructuralFingerprint,
+  maxDist: number,
+): RepairSuggestion[] {
+  const hits = collectSimHashCandidates(snap, scope, fp, maxDist)
+  if (hits.length === 0) {
+    return []
+  }
+  const scopeDense =
+    scope.nodeType === 1 ? (getNodeDense(snap, scope as Element) ?? -1) : -1
+  const scopeStart = scopeDense >= 0 ? scopeDense + 1 : 0
+  const scopeEnd =
+    scopeDense >= 0 && snap.isDenseOrdered
+      ? snap.subtreeEnd[scopeDense]!
+      : snap.nodes.length
+  const out: RepairSuggestion[] = []
+  const seen = new Set<string>()
+  for (let i = 0, len = hits.length; i < len; i++) {
+    const hit = hits[i]!
+    const el = snap.nodes[hit.denseIdx]!
+    const selector = minimalSelectorOnSnap(
+      engine,
+      el,
+      scope,
+      snap,
+      scopeStart,
+      scopeEnd,
+      hit.denseIdx,
+      true,
+    )
+    if (seen.has(selector)) {
+      continue
+    }
+    seen.add(selector)
+    out[out.length] = {
+      selector,
+      reason: `Structural SimHash match (Hamming distance ${hit.dist}/64)`,
+      matchCount: 1,
+      distance: hit.dist,
+    }
+  }
+  return out
+}
+
 /**
  * Suggests fuzzy selector repairs against the live SoA document index when a
- * selector returns zero matches due to a typo in a tag, class, or ID token.
+ * selector returns zero matches due to a typo in a tag, class, or ID token,
+ * with opt-in Tier-2 64-bit Structural SimHash self-healing.
  */
 export function repairSelector(
   engine: EngineState,
   selector: string,
   context?: EngineContext | null,
+  options?: RepairSelectorOptions,
 ): RepairSuggestion[] {
   const scope: EngineContext = context || engine.doc
   const doc =
@@ -286,5 +428,16 @@ export function repairSelector(
   if (!snap) {
     return []
   }
-  return suggestFromSnapshot(engine, selector, scope, snap)
+  const tier1 = suggestFromSnapshot(engine, selector, scope, snap)
+  if (tier1.length > 0) {
+    return tier1
+  }
+  const fp =
+    options?.fingerprint ??
+    (options?.reference ? computeStructuralSimHash(options.reference) : null)
+  if (fp === null) {
+    return tier1
+  }
+  const maxDist = options?.maxHammingDistance ?? DEFAULT_SIMHASH_MAX_DIST
+  return suggestFromSimHash(engine, scope, snap, fp, maxDist)
 }

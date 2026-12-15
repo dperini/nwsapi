@@ -8,12 +8,19 @@ import type { LegacyHookFactory } from '../src/core/state/legacy.mts'
 import type { WatchChange, WatchHandle } from '../src/core/cache/soa/watch.mts'
 import type { SelectorSet } from '../src/core/set/index.mts'
 import type { SelectorExplanation } from '../src/core/inspect/explain.mts'
-import type { RepairSuggestion } from '../src/core/inspect/repair.mts'
+import type {
+  RepairSelectorOptions,
+  RepairSuggestion,
+} from '../src/core/inspect/repair.mts'
 import type { MinimalSelectorOptions } from '../src/core/inspect/minimal.mts'
 import type {
   DistillOptions,
   DistillResult,
 } from '../src/core/inspect/distill/distill.mts'
+import type {
+  DistillDiffOptions,
+  DistillDiffResult,
+} from '../src/core/inspect/distill/diff.mts'
 import type { WebMcpToolDescriptor } from '../src/core/inspect/webmcp.mts'
 import type { BatchQuery } from '../src/core/select/batch.mts'
 import type { PreparedQuery } from '../src/core/select/prepare-handle.mts'
@@ -133,6 +140,7 @@ export interface NwsapiEngine {
   repairSelector(
     selector: string,
     context?: NwsapiContext | null,
+    options?: RepairSelectorOptions,
   ): RepairSuggestion[]
   minimalSelector(
     element: Element,
@@ -143,6 +151,15 @@ export interface NwsapiEngine {
     context?: NwsapiContext | null,
     options?: DistillOptions,
   ): DistillResult
+  distillReadonly(
+    context?: NwsapiContext | null,
+    options?: DistillOptions,
+  ): DistillResult
+  distillDiff(
+    cursor?: string | null,
+    context?: NwsapiContext | null,
+    options?: DistillDiffOptions,
+  ): DistillDiffResult
   createWebMcpTools(context?: NwsapiContext | null): WebMcpToolDescriptor[]
   batch<T>(fn: (q: BatchQuery) => T): T
   batch<T>(

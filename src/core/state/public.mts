@@ -6,12 +6,19 @@ import type { RoutePlannerHost } from '../select/has/policy.mts'
 import type { WatchChange, WatchHandle } from '../cache/soa/watch.mts'
 import type { SelectorSet } from '../set/index.mts'
 import type { SelectorExplanation } from '../inspect/explain.mts'
-import type { RepairSuggestion } from '../inspect/repair.mts'
+import type {
+  RepairSelectorOptions,
+  RepairSuggestion,
+} from '../inspect/repair.mts'
 import type { MinimalSelectorOptions } from '../inspect/minimal.mts'
 import type {
   DistillOptions,
   DistillResult,
 } from '../inspect/distill/distill.mts'
+import type {
+  DistillDiffOptions,
+  DistillDiffResult,
+} from '../inspect/distill/diff.mts'
 import type { WebMcpToolDescriptor } from '../inspect/webmcp.mts'
 import type { BatchQuery } from '../select/batch.mts'
 import type { PreparedQuery } from '../select/prepare-handle.mts'
@@ -329,6 +336,7 @@ export interface PublicState {
     repairSelector: (
       selector: string,
       context?: EngineContext | null,
+      options?: RepairSelectorOptions,
     ) => RepairSuggestion[]
     minimalSelector: (
       element: Element,
@@ -343,6 +351,11 @@ export interface PublicState {
       context?: EngineContext | null,
       options?: DistillOptions,
     ) => DistillResult
+    distillDiff: (
+      cursor?: string | null,
+      context?: EngineContext | null,
+      options?: DistillDiffOptions,
+    ) => DistillDiffResult
     createWebMcpTools: (
       context?: EngineContext | null,
     ) => WebMcpToolDescriptor[]

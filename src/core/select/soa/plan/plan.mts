@@ -3,7 +3,12 @@ import * as formFlags from '../../../cache/soa/form.mts'
 import { asciiLower, isSoaRoot } from '../../../cache/soa/snapshot.mts'
 import type { EngineContext, EngineState } from '../../../state/types.mts'
 import { computeArmAncestorBloom, expandSelectorArms } from '../expand.mts'
-import { applyHasChild, applyNotClause, isAlwaysEmptyAttr } from './clauses.mts'
+import {
+  applyHasChild,
+  applyNotClause,
+  isAlwaysEmptyAttr,
+  matchesMissingNullCoercion,
+} from './clauses.mts'
 
 export { resolveActiveArms } from '../resolve.mts'
 
@@ -223,6 +228,9 @@ function applyAttrPred(m: RegExpExecArray, s: ParsedStep): boolean {
   if (name === 'class' && op === '~=' && caseFlag === undefined) {
     s.posClasses[s.posClasses.length] = value
     return true
+  }
+  if (matchesMissingNullCoercion(op, value)) {
+    return false
   }
   ;(s.attrPreds || (s.attrPreds = [])).push({ name, op, value, caseFlag })
   return true

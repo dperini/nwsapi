@@ -126,7 +126,7 @@ function tryUniqueIdSelector(
       return null
     }
     const bucket = getIdBucket(snap, idInt)
-    return isBucketUniqueInRange(bucket, scopeStart, scopeEnd, denseIdx)
+    return isBucketUniqueInRange(bucket, scopeStart, scopeEnd, denseIdx, snap)
       ? '#' + escapeIdent(id)
       : null
   }
@@ -175,7 +175,7 @@ function tryUniqueAttrOnSnap(
     return null
   }
   if (
-    isBucketUniqueInRange(bucket, scopeStart, scopeEnd, denseIdx) ||
+    isBucketUniqueInRange(bucket, scopeStart, scopeEnd, denseIdx, snap) ||
     (wantTagId > 0 &&
       isBucketAndTagUniqueInRange(
         snap,
@@ -281,7 +281,7 @@ function tryUniqueTagSelector(
   if (snap && denseIdx >= 0) {
     const tid = snap.tagId[denseIdx]!
     const tBucket = tid > 0 ? getTagBucket(snap, tid) : undefined
-    return isBucketUniqueInRange(tBucket, scopeStart, scopeEnd, denseIdx)
+    return isBucketUniqueInRange(tBucket, scopeStart, scopeEnd, denseIdx, snap)
       ? tag
       : null
   }
@@ -302,7 +302,9 @@ function trySingleClassItem(
 ): string | null {
   const cSel = '.' + escapeIdent(item.cls)
   if (snap && denseIdx >= 0 && item.bucket) {
-    if (isBucketUniqueInRange(item.bucket, scopeStart, scopeEnd, denseIdx)) {
+    if (
+      isBucketUniqueInRange(item.bucket, scopeStart, scopeEnd, denseIdx, snap)
+    ) {
       return cSel
     }
     if (

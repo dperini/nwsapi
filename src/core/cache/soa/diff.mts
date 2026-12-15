@@ -1,5 +1,5 @@
-import { getNodeDense } from './snapshot.mts'
-import type { SoaSnapshot } from './snapshot.mts'
+import { asciiLower, getNodeDense } from './snapshot.mts'
+import type { SoaMutationSummary, SoaSnapshot, SoaStateCell } from './types.mts'
 
 function diffElementsWithSet(
   prev: readonly Element[],
@@ -169,4 +169,164 @@ export function diffWatchElements(
     }
   }
   return diffElementsWithSet(prev, next)
+}
+
+export function createEmptyHookSummary(): SoaMutationSummary {
+  return {
+    classDiffLo: 0,
+    classDiffHi: 0,
+    classOverflowChanged: false,
+    hasNonClassAttr: false,
+    hasChildList: false,
+    attrNames: new Set<string>(),
+    empty: true,
+  }
+}
+
+export function recordHookAttrSummary(
+  summary: SoaMutationSummary,
+  isClassToken: boolean,
+  arg: Node | string | null,
+  diffLo: number,
+  diffHi: number,
+  overflowChanged: boolean,
+): void {
+  summary.empty = false
+  if (isClassToken) {
+    summary.classDiffLo |= diffLo
+    summary.classDiffHi |= diffHi
+    if (overflowChanged) {
+      summary.classOverflowChanged = true
+    }
+    if (summary.attrNames !== null && summary.attrNames !== undefined) {
+      summary.attrNames.add('class')
+    }
+    return
+  }
+  const attrName =
+    typeof arg === 'string' && arg.length > 0 ? asciiLower(arg) : null
+  if (attrName === 'class') {
+    summary.classDiffLo |= diffLo
+    summary.classDiffHi |= diffHi
+    if (overflowChanged) {
+      summary.classOverflowChanged = true
+    }
+    if (summary.attrNames !== null && summary.attrNames !== undefined) {
+      summary.attrNames.add('class')
+    }
+    return
+  }
+  summary.hasNonClassAttr = true
+  if (attrName === null) {
+    summary.attrNames = null
+  } else if (summary.attrNames !== null && summary.attrNames !== undefined) {
+    summary.attrNames.add(attrName)
+  }
+}
+
+export function mergeHookDrainSummary(
+  cell: SoaStateCell,
+  fromVer: number,
+  toVer: number,
+  summary: SoaMutationSummary | null,
+): void {
+  const prev = cell.lastHookSummary
+  if (prev !== null && prev !== undefined && prev.toVer === fromVer) {
+    if (prev.summary === null || summary === null) {
+      cell.lastHookSummary = {
+        fromVer: prev.fromVer,
+        toVer,
+        summary: null,
+        consumed: 0,
+      }
+      return
+    }
+    const merged = prev.summary
+    if (!summary.empty) {
+      merged.empty = false
+      merged.classDiffLo |= summary.classDiffLo
+      merged.classDiffHi |= summary.classDiffHi
+      if (summary.classOverflowChanged) {
+        merged.classOverflowChanged = true
+      }
+      if (summary.hasChildList) {
+        merged.hasChildList = true
+      }
+      if (summary.hasNonClassAttr) {
+        merged.hasNonClassAttr = true
+      }
+      if (summary.attrNames === null) {
+        merged.attrNames = null
+      } else if (
+        merged.attrNames !== null &&
+        merged.attrNames !== undefined &&
+        summary.attrNames !== undefined
+      ) {
+        summary.attrNames.forEach(a => {
+          merged.attrNames!.add(a)
+        })
+      }
+    }
+    cell.lastHookSummary = {
+      fromVer: prev.fromVer,
+      toVer,
+      summary: merged,
+      consumed: 0,
+    }
+    return
+  }
+  cell.lastHookSummary = { fromVer, toVer, summary, consumed: 0 }
+}
+
+export function attrNamesAffectDeps(
+  attrNames: Set<string> | null | undefined,
+  idsSize: number,
+  attrs: Set<string>,
+  usesFormOrState: boolean,
+  formStateAttrs: Set<string>,
+): boolean {
+  if (attrNames === null || attrNames === undefined) {
+    return true
+  }
+  let matched = false
+  attrNames.forEach(lower => {
+    if (matched) {
+      return
+    }
+    if (lower === 'id') {
+      if (idsSize > 0 || attrs.has('id')) {
+        matched = true
+      }
+    } else if (
+      attrs.has(lower) ||
+      (usesFormOrState && formStateAttrs.has(lower))
+    ) {
+      matched = true
+    }
+  })
+  return matched
+}
+
+export function consumeHookWatchSummary(
+  cell: SoaStateCell,
+  fromVer: number,
+  toVer: number,
+): SoaMutationSummary | null {
+  const cached = cell.lastHookSummary
+  const matched =
+    cached !== null &&
+    cached !== undefined &&
+    cached.fromVer <= fromVer &&
+    cached.toVer === toVer
+  if (matched) {
+    cached.consumed++
+    if (cached.consumed >= (cell.hookWatchers ?? 1)) {
+      cell.lastHookSummary = null
+    }
+    return cached.summary
+  }
+  if (cached && cached.toVer === toVer && (cell.hookWatchers ?? 0) <= 1) {
+    cell.lastHookSummary = null
+  }
+  return null
 }

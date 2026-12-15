@@ -122,6 +122,15 @@ export interface SoaMutationSummary {
   classOverflowChanged: boolean
   hasNonClassAttr: boolean
   hasChildList: boolean
+  attrNames?: Set<string> | null
+  empty?: boolean
+}
+
+export interface HookDrainSummary {
+  fromVer: number
+  toVer: number
+  summary: SoaMutationSummary | null
+  consumed: number
 }
 
 export interface SoaWatcherEntry {
@@ -143,5 +152,7 @@ export interface SoaStateCell {
   domHooksActive: boolean
   observerConnected: boolean
   watchers?: SoaWatcherEntry[]
+  hookWatchers?: number
+  lastHookSummary?: HookDrainSummary | null
   onExternalFlush?: (records: MutationRecord[]) => void
 }

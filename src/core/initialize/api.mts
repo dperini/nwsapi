@@ -5,9 +5,13 @@ import { watchSelector } from '../cache/soa/watch.mts'
 import type { WatchChange } from '../cache/soa/watch.mts'
 import { copyNodes } from '../select/soa/exec.mts'
 import { compileSelectorSet } from '../set/index.mts'
-import type { BatchQuery } from './inspect-api.mts'
-import type { DistillOptions } from './inspect-api.mts'
-import type { MinimalSelectorOptions } from './inspect-api.mts'
+import type {
+  BatchQuery,
+  DistillDiffOptions,
+  DistillOptions,
+  MinimalSelectorOptions,
+  RepairSelectorOptions,
+} from './inspect-api.mts'
 import * as api from './inspect-api.mts'
 import { createFastMatchState, runFastMatch as fm } from './inspect-api.mts'
 import { hasChild } from '../match/child.mts'
@@ -407,22 +411,19 @@ export function initializeApi(engine: EngineState) {
     ) {
       return watchSelector(engine, selector, callback, context)
     },
-
     compileSet: function (selectors: readonly string[]) {
       return compileSelectorSet(engine, selectors)
     },
-
     explain: function (selector: string, context?: EngineContext | null) {
       return api.explainSelector(engine, selector, context)
     },
-
     repairSelector: function (
       selector: string,
       context?: EngineContext | null,
+      options?: RepairSelectorOptions,
     ) {
-      return api.repairSelector(engine, selector, context)
+      return api.repairSelector(engine, selector, context, options)
     },
-
     minimalSelector: function (
       element: Element,
       context?: EngineContext | null,
@@ -430,36 +431,37 @@ export function initializeApi(engine: EngineState) {
     ) {
       return api.minimalSelector(engine, element, context, options)
     },
-
     distill: function (
       context?: EngineContext | null,
       options?: DistillOptions,
     ) {
       return api.distillDom(engine, context, options)
     },
-
     distillReadonly: function (
       context?: EngineContext | null,
       options?: DistillOptions,
     ) {
       return api.distillDom(engine, context, options, true)
     },
-
+    distillDiff: function (
+      cursor?: string | null,
+      context?: EngineContext | null,
+      options?: DistillDiffOptions,
+    ) {
+      return api.distillDiffDom(engine, cursor, context, options)
+    },
     createWebMcpTools: function (context?: EngineContext | null) {
       return api.createWebMcpTools(engine, context)
     },
-
     batch: function <T>(
       contextOrFn: EngineContext | ((q: BatchQuery) => T) | null | undefined,
       fn?: (q: BatchQuery) => T,
     ): T {
       return api.runBatchQuery(engine, contextOrFn, fn)
     },
-
     count: function (selector: string, context?: EngineContext | null) {
       return api.fastCountQuery(engine, selector, context)
     },
-
     forEach: function (
       selector: string,
       callback: (element: Element, index: number) => void,
@@ -467,14 +469,12 @@ export function initializeApi(engine: EngineState) {
     ) {
       api.forEachQuery(engine, selector, callback, context)
     },
-
     selectReadonly: function (
       selector: string,
       context?: EngineContext | null,
     ) {
       return api.fastSelectReadonlyQuery(engine, selector, context)
     },
-
     selectInto: function (
       selector: string,
       out: Element[],
@@ -482,7 +482,6 @@ export function initializeApi(engine: EngineState) {
     ) {
       return api.fastSelectIntoQuery(engine, selector, out, context)
     },
-
     prepare: function (selector: string, context?: EngineContext | null) {
       return api.createPreparedQuery(engine, selector, context)
     },

@@ -54,6 +54,8 @@ export const descriptions: Record<string, string> = {
     'Distills a DOM subtree into a compact list of visible interactive and landmark elements with unique minimal selectors.',
   distillReadonly:
     'Distills a DOM subtree in read-only mode without mutating DOM state or installing prototype hooks.',
+  distillDiff:
+    'Incrementally diffs visible interactive and landmark elements since a previous cursor using persistent element refs.',
   createWebMcpTools:
     'Creates WebMCP-compatible tool descriptors exposing explain, repair, minimal selector, and DOM distillation.',
   CFG: 'Contains the compiler syntax settings.',

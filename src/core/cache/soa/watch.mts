@@ -1,12 +1,15 @@
 import type { EngineContext, EngineState } from '../../state/types.mts'
 import { selectReadonlyQuery } from '../../select/batch.mts'
 import { MAX_CLASS_BITS, MAX_CLASS_BITS_TOTAL } from './buckets.mts'
+import { isDomHooksActive } from './dom-hooks.mts'
 import {
   drainHookRing,
   getDomHookVersion,
+  reconnectObserverAfterHookDisable,
   registerHookWatchFlusher,
   unregisterHookWatchFlusher,
 } from './hook-ring.mts'
+import { disableNodeSlot } from './root.mts'
 import {
   asciiLower,
   ensureObserverConnected,
@@ -15,7 +18,11 @@ import {
   isSoaRoot,
   resolveElementRoot,
 } from './snapshot.mts'
-import { diffWatchElements } from './diff.mts'
+import {
+  attrNamesAffectDeps,
+  consumeHookWatchSummary,
+  diffWatchElements,
+} from './diff.mts'
 import type {
   SoaMutationSummary,
   SoaSnapshot,
@@ -249,6 +256,38 @@ function classOnlySummaryMatches(
   return Boolean(mask.hasOverflow && summary.classOverflowChanged)
 }
 
+function hookSummaryAffectsWatcher(
+  summary: SoaMutationSummary,
+  deps: WatchDeps,
+  cell: SoaStateCell | undefined,
+  maskRef: { current: WatchClassMask | null },
+): boolean {
+  if (summary.empty) {
+    return false
+  }
+  if (summary.hasChildList) {
+    return true
+  }
+  if (!summary.hasNonClassAttr) {
+    return classOnlySummaryMatches(summary, deps, cell, maskRef)
+  }
+  if (
+    (summary.classDiffLo !== 0 ||
+      summary.classDiffHi !== 0 ||
+      summary.classOverflowChanged) &&
+    classOnlySummaryMatches(summary, deps, cell, maskRef)
+  ) {
+    return true
+  }
+  return attrNamesAffectDeps(
+    summary.attrNames,
+    deps.ids.size,
+    deps.attrs,
+    deps.usesFormOrState,
+    FORM_STATE_ATTRS,
+  )
+}
+
 function resolveWatchRoot(engine: EngineState, scope: EngineContext) {
   if (isSoaRoot(scope)) {
     return scope
@@ -257,6 +296,36 @@ function resolveWatchRoot(engine: EngineState, scope: EngineContext) {
     return resolveElementRoot(scope as Element) || engine.doc
   }
   return scope.ownerDocument || engine.doc
+}
+
+function batchAffectsWatcher(
+  records: MutationRecord[] | null,
+  summary: SoaMutationSummary | null,
+  deps: WatchDeps,
+  scope: EngineContext,
+  cell: SoaStateCell | undefined,
+  maskRef: { current: WatchClassMask | null },
+): boolean {
+  if (records === null) {
+    return (
+      summary === null ||
+      hookSummaryAffectsWatcher(summary, deps, cell, maskRef)
+    )
+  }
+  if (
+    summary !== null &&
+    !summary.hasChildList &&
+    !summary.hasNonClassAttr &&
+    !classOnlySummaryMatches(summary, deps, cell, maskRef)
+  ) {
+    return false
+  }
+  for (let i = 0, len = records.length; i < len; i++) {
+    if (recordAffectsWatcher(records[i]!, deps, scope)) {
+      return true
+    }
+  }
+  return false
 }
 
 /**
@@ -290,28 +359,9 @@ export function watchSelector(
     if (!active) {
       return
     }
-    if (records !== null) {
-      if (
-        summary !== null &&
-        !summary.hasChildList &&
-        !summary.hasNonClassAttr
-      ) {
-        if (!classOnlySummaryMatches(summary, deps, cell, maskRef)) {
-          skipped++
-          return
-        }
-      }
-      let relevant = false
-      for (let i = 0, len = records.length; i < len; i++) {
-        if (recordAffectsWatcher(records[i]!, deps, scope)) {
-          relevant = true
-          break
-        }
-      }
-      if (!relevant) {
-        skipped++
-        return
-      }
+    if (!batchAffectsWatcher(records, summary, deps, scope, cell, maskRef)) {
+      skipped++
+      return
     }
     evaluations++
     const nextRo = selectReadonlyQuery(engine, selector, scope)
@@ -325,9 +375,31 @@ export function watchSelector(
   }
 
   let hookFlusher: (() => void) | null = null
-  let watcherHookVer = cell ? cell.lastHookVersion : -1
+  let watcherHookVer = -1
+  const detachHookFlusher = (): void => {
+    if (hookFlusher !== null) {
+      unregisterHookWatchFlusher(hookFlusher)
+      hookFlusher = null
+      if (cell) {
+        const remaining = Math.max(0, (cell.hookWatchers ?? 1) - 1)
+        cell.hookWatchers = remaining
+        if (
+          cell.lastHookSummary &&
+          (remaining === 0 || cell.lastHookSummary.consumed >= remaining)
+        ) {
+          cell.lastHookSummary = null
+        }
+      }
+    }
+  }
   const flushHookDriven = (): void => {
     if (!active || !cell || !root || cell.observerConnected) {
+      return
+    }
+    if (!isDomHooksActive(root)) {
+      disableNodeSlot(cell)
+      reconnectObserverAfterHookDisable(root, cell)
+      detachHookFlusher()
       return
     }
     const ver = getDomHookVersion()
@@ -337,8 +409,9 @@ export function watchSelector(
       drainHookRing(root, cell, prev, ver)
     }
     if (watcherHookVer !== ver) {
+      const summary = consumeHookWatchSummary(cell, watcherHookVer, ver)
       watcherHookVer = ver
-      evaluate(null, null)
+      evaluate(null, summary)
     }
   }
 
@@ -348,18 +421,24 @@ export function watchSelector(
     },
   }
   if (cell) {
-    if (!cell.watchers) {
-      cell.watchers = [entry]
-    } else {
-      cell.watchers[cell.watchers.length] = entry
-    }
-    if (cell.domHooksActive && !cell.observerConnected && root) {
+    cell.watchers = cell.watchers ? [...cell.watchers, entry] : [entry]
+    if (
+      engine.Config['DOM_HOOKS'] &&
+      isDomHooksActive(root) &&
+      !cell.observerConnected &&
+      root
+    ) {
       const ver = getDomHookVersion()
       if (cell.lastHookVersion !== ver) {
         const prev = cell.lastHookVersion
         cell.lastHookVersion = ver
         drainHookRing(root, cell, prev, ver)
       }
+      const prevHookWatchers = cell.hookWatchers ?? 0
+      if (prevHookWatchers === 0) {
+        cell.lastHookSummary = null
+      }
+      cell.hookWatchers = prevHookWatchers + 1
       hookFlusher = flushHookDriven
       registerHookWatchFlusher(hookFlusher)
     } else {
@@ -373,6 +452,7 @@ export function watchSelector(
     }
   }
   current = selectReadonlyQuery(engine, selector, scope).slice()
+  watcherHookVer = getDomHookVersion()
   active = true
 
   return {
@@ -381,10 +461,7 @@ export function watchSelector(
         return
       }
       active = false
-      if (hookFlusher !== null) {
-        unregisterHookWatchFlusher(hookFlusher)
-        hookFlusher = null
-      }
+      detachHookFlusher()
       const list = cell?.watchers
       if (list) {
         const idx = list.indexOf(entry)

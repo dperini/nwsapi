@@ -10,11 +10,17 @@ import {
 } from '../select/batch.mts'
 
 export { explainSelector } from '../inspect/explain.mts'
-export { repairSelector } from '../inspect/repair.mts'
+export { computeStructuralSimHash, repairSelector } from '../inspect/repair.mts'
+export type {
+  RepairSelectorOptions,
+  StructuralFingerprint,
+} from '../inspect/repair.mts'
 export { minimalSelector } from '../inspect/minimal.mts'
 export type { MinimalSelectorOptions } from '../inspect/minimal.mts'
 export { distillDom } from '../inspect/distill/distill.mts'
 export type { DistillOptions } from '../inspect/distill/distill.mts'
+export { distillDiffDom } from '../inspect/distill/diff.mts'
+export type { DistillDiffOptions } from '../inspect/distill/diff.mts'
 export { createWebMcpTools } from '../inspect/webmcp.mts'
 export { forEachQuery, runBatchQuery } from '../select/batch.mts'
 export type { BatchQuery } from '../select/batch.mts'

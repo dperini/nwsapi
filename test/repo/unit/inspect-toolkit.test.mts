@@ -94,7 +94,8 @@ test('distill() and createWebMcpTools() return compact interactive summaries', t
   }
 
   const tools = nw.createWebMcpTools(document)
-  assert.equal(tools.length, 4)
+  assert.equal(tools.length, 5)
+  assert.ok(tools.some(tool => tool.name === 'nwsapi_distill_diff'))
   const repairRes = tools[1]!.execute({ selector: '#main-hedr' }) as Array<{
     selector: string
   }>
