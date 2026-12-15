@@ -1,4 +1,4 @@
-import type { AttrIndex, AttrOp } from '../../../cache/soa/attr.mts'
+import type { AttrIndex, AttrOp } from '../../../cache/soa/attr/attr.mts'
 import * as formFlags from '../../../cache/soa/form.mts'
 import { asciiLower, isSoaRoot } from '../../../cache/soa/snapshot.mts'
 import type { EngineContext, EngineState } from '../../../state/types.mts'

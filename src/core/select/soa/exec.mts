@@ -3,7 +3,7 @@ import {
   countUnionBitsets,
   scanIntersectedBitsets,
   scanUnionBitsets,
-} from '../../cache/soa/bitset.mts'
+} from '../../cache/soa/bitset/bitset.mts'
 import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
 import type { EngineState } from '../../state/types.mts'
 import { pickSmallestBucket, scanHasChildBucket } from './match.mts'

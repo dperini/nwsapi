@@ -1,12 +1,12 @@
-import type { EngineState } from '../../state/types.mts'
-import { bitsetWordCount, setBitsetBit } from './bitset.mts'
-import { patchSortedInt32InPlace } from './bucket-ops.mts'
-import { collectLivePreorder, patchBucketByEnterKey } from './euler/euler.mts'
-import { asciiLower } from './snapshot.mts'
-import type { SoaSnapshot } from './snapshot.mts'
+import type { EngineState } from '../../../state/types.mts'
+import { bitsetWordCount, setBitsetBit } from '../bitset/bitset.mts'
+import { patchSortedInt32InPlace } from '../bucket-ops.mts'
+import { collectLivePreorder, patchBucketByEnterKey } from '../euler/euler.mts'
+import { asciiLower } from '../snapshot.mts'
+import type { SoaSnapshot } from '../snapshot.mts'
 
 export { patchSortedInt32InPlace }
-export { getAttrIndices } from './attr-bulk.mts'
+export { getAttrIndices } from './bulk.mts'
 
 export type AttrOp = '' | '=' | '^=' | '$=' | '*=' | '~=' | '|='
 

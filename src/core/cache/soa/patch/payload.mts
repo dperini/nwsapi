@@ -2,8 +2,8 @@ import {
   patchAttrIndexEntry,
   patchAttrIndexEntryWithVal,
   patchSortedInt32InPlace,
-} from '../attr.mts'
-import { setBitsetBit } from '../bitset.mts'
+} from '../attr/attr.mts'
+import { setBitsetBit } from '../bitset/bitset.mts'
 import {
   internName,
   MAX_CLASS_BITS,
@@ -23,7 +23,7 @@ import {
 } from '../incremental.mts'
 import { asciiLower } from '../snapshot.mts'
 import type { SoaSnapshot } from '../snapshot.mts'
-import { recomputeSubtreeBlooms } from '../splice.mts'
+import { recomputeSubtreeBlooms } from '../splice/splice.mts'
 
 const XHTML_NS = 'http://www.w3.org/1999/xhtml'
 const FORM_ATTR_SET = new Set([

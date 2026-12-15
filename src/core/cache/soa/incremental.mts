@@ -1,5 +1,5 @@
-import { patchAttrIndexEntry, patchSortedInt32InPlace } from './attr.mts'
-import { setBitsetBit } from './bitset.mts'
+import { patchAttrIndexEntry, patchSortedInt32InPlace } from './attr/attr.mts'
+import { setBitsetBit } from './bitset/bitset.mts'
 import {
   internClassTokens,
   internId,
@@ -25,7 +25,7 @@ import {
   spliceInsertElement,
   spliceInsertShadowRootElement,
   spliceRemoveNode,
-} from './splice.mts'
+} from './splice/splice.mts'
 
 export { selectivelyClearPlansForAttr }
 

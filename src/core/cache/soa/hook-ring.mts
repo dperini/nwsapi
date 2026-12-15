@@ -6,7 +6,7 @@ import {
   spliceInsertElement,
   spliceInsertShadowRootElement,
   spliceRemoveNode,
-} from './splice.mts'
+} from './splice/splice.mts'
 import type { SoaRoot, SoaSnapshot, SoaStateCell } from './types.mts'
 
 export const HOOK_OP_ATTR = 1

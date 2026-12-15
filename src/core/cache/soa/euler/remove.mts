@@ -1,4 +1,4 @@
-import { setBitsetBit } from '../bitset.mts'
+import { setBitsetBit } from '../bitset/bitset.mts'
 import {
   MAX_CLASS_BITS,
   OVERFLOW_CLASS_FLAG,

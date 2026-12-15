@@ -1,10 +1,10 @@
-import type { AttrIndex } from '../attr.mts'
+import type { AttrIndex } from '../attr/attr.mts'
 import {
   bitsetWordCount,
   setBitsetBit,
   shiftBitsetInsert,
   shiftBitsetRemove,
-} from '../bitset.mts'
+} from '../bitset/bitset.mts'
 import { evictBitsetPlans } from '../evict/splice.mts'
 import { ensureExactBitsetMapCap, patchExactBitsets } from './euler.mts'
 import type { SoaSnapshot } from '../snapshot.mts'

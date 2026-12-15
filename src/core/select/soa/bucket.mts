@@ -1,4 +1,4 @@
-import { getAttrExactBucket } from '../../cache/soa/attr.mts'
+import { getAttrExactBucket } from '../../cache/soa/attr/attr.mts'
 import { MAX_CLASS_BITS } from '../../cache/soa/buckets.mts'
 import {
   getClassBucket,

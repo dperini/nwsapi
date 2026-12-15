@@ -1,8 +1,8 @@
-import type { EngineState } from '../../state/types.mts'
+import type { EngineState } from '../../../state/types.mts'
 import type { AttrIndex } from './attr.mts'
-import { collectLivePreorder } from './euler/euler.mts'
-import { getNodeDense } from './snapshot.mts'
-import type { SoaSnapshot } from './snapshot.mts'
+import { collectLivePreorder } from '../euler/euler.mts'
+import { getNodeDense } from '../snapshot.mts'
+import type { SoaSnapshot } from '../snapshot.mts'
 
 let inAttrBulkQsa = false
 

@@ -1,8 +1,8 @@
 import {
   getAttrExactBitset,
   getAttrPresenceBitset,
-} from '../../cache/soa/attr.mts'
-import { getClassBitset, getTagBitset } from '../../cache/soa/bitset.mts'
+} from '../../cache/soa/attr/attr.mts'
+import { getClassBitset, getTagBitset } from '../../cache/soa/bitset/bitset.mts'
 import { ensureAncestorBlooms } from '../../cache/soa/bloom.mts'
 import { MAX_CLASS_BITS } from '../../cache/soa/buckets.mts'
 import { getFormFlags } from '../../cache/soa/form.mts'

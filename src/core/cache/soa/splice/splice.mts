@@ -4,7 +4,7 @@ import {
   computeSelfBloomFromParts,
   recomputeSubtreeBlooms,
   writeSelfBloomFromTables,
-} from './bloom.mts'
+} from '../bloom.mts'
 import {
   internClassTokens,
   internName,
@@ -16,34 +16,34 @@ import {
   shiftOverflowNodes,
   updateParentChildrenOnInsert,
   updateParentChildrenOnRemove,
-} from './buckets.mts'
-import type { ClassInternState } from './buckets.mts'
+} from '../buckets.mts'
+import type { ClassInternState } from '../buckets.mts'
 import {
   collectTailSubtreeDirect,
   ensureSnapCapacity,
   lastTailOverflowLists,
-} from './collect.mts'
+} from '../collect.mts'
 import {
   eulerInsertLeaf,
   eulerInsertSubtree,
   eulerRemoveSubtree,
-} from './euler/ops.mts'
-import { stampNodeSlot } from './root.mts'
-import { getNodeDense, lowerNodeName } from './snapshot.mts'
-import { insertShadowRootTail, removeShadowRootTail } from './splice-shadow.mts'
+} from '../euler/ops.mts'
+import { stampNodeSlot } from '../root.mts'
+import { getNodeDense, lowerNodeName } from '../snapshot.mts'
+import { insertShadowRootTail, removeShadowRootTail } from './shadow.mts'
 import {
   copyWithinAll,
   recordMidSplice,
   registerInsertedNodes,
   shiftAllPointerCols,
   shiftSpliceNew,
-} from './shift.mts'
+} from '../shift.mts'
 import {
   patchMidBucketsInsert,
   patchTailBucketsInsert,
   patchTailBucketsRemove,
-} from './tail-buckets.mts'
-import type { SoaSnapshot } from './types.mts'
+} from '../tail-buckets.mts'
+import type { SoaSnapshot } from '../types.mts'
 
 export const MAX_INCREMENTAL_RATIO = 0.25
 const MAX_MID_BUCKET_PATCH = 32

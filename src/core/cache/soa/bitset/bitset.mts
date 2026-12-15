@@ -1,4 +1,4 @@
-import type { SoaSnapshot } from './types.mts'
+import type { SoaSnapshot } from '../types.mts'
 
 export const BITSET_WORD_SHIFT = 5
 
@@ -236,5 +236,5 @@ export {
   countIntersectedBitsets,
   scanIntersectedBitsets,
   selectDenseInto,
-} from './bitset-ops.mts'
-export { countUnionBitsets, scanUnionBitsets } from './bitset-union.mts'
+} from './ops.mts'
+export { countUnionBitsets, scanUnionBitsets } from './union.mts'

@@ -1,4 +1,4 @@
-import type { AttrIndex } from '../../cache/soa/attr.mts'
+import type { AttrIndex } from '../../cache/soa/attr/attr.mts'
 import { getDomHookVersion } from '../../cache/soa/dom-hooks.mts'
 import { clearPlanCaches } from '../../cache/soa/evict/evict.mts'
 import {

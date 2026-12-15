@@ -1,5 +1,5 @@
-import { getAttrIndex, getAttrValues } from '../../cache/soa/attr.mts'
-import type { AttrIndex } from '../../cache/soa/attr.mts'
+import { getAttrIndex, getAttrValues } from '../../cache/soa/attr/attr.mts'
+import type { AttrIndex } from '../../cache/soa/attr/attr.mts'
 import {
   MAX_CLASS_BITS,
   MAX_CLASS_BITS_TOTAL,

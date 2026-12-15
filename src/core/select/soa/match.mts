@@ -1,4 +1,4 @@
-import { matchesResolvedAttrPredicate } from '../../cache/soa/attr.mts'
+import { matchesResolvedAttrPredicate } from '../../cache/soa/attr/attr.mts'
 import { ancestorBloomMayMatch } from '../../cache/soa/bloom.mts'
 import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
 import type { EngineState } from '../../state/types.mts'

@@ -1,4 +1,4 @@
-import type { AttrIndex } from './attr.mts'
+import type { AttrIndex } from './attr/attr.mts'
 
 export type SoaRoot = Document | ShadowRoot
 

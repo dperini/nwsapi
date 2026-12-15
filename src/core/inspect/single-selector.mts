@@ -1,4 +1,4 @@
-import { getAttrExactBucket } from '../cache/soa/attr.mts'
+import { getAttrExactBucket } from '../cache/soa/attr/attr.mts'
 import {
   getClassBucket,
   getIdBucket,

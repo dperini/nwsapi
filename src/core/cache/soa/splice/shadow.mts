@@ -1,7 +1,7 @@
-import { collectTailSubtreeDirect, lastTailOverflowLists } from './collect.mts'
-import { registerInsertedNodes } from './shift.mts'
-import { getNodeDense } from './snapshot.mts'
-import type { SoaSnapshot } from './types.mts'
+import { collectTailSubtreeDirect, lastTailOverflowLists } from '../collect.mts'
+import { registerInsertedNodes } from '../shift.mts'
+import { getNodeDense } from '../snapshot.mts'
+import type { SoaSnapshot } from '../types.mts'
 
 export interface ShadowSpliceHelpers {
   unlinkSiblingPointers: (

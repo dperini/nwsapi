@@ -1,4 +1,4 @@
-import type { AttrOp } from '../../../cache/soa/attr.mts'
+import type { AttrOp } from '../../../cache/soa/attr/attr.mts'
 import * as formFlags from '../../../cache/soa/form.mts'
 import { asciiLower } from '../../../cache/soa/snapshot.mts'
 import type { ParsedHasRel, ParsedStep } from './plan.mts'
