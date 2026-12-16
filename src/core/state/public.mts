@@ -4,7 +4,8 @@ import type {
 } from '../initialize/configuration.mts'
 import type { RoutePlannerHost } from '../select/has/policy.mts'
 import type { WatchChange, WatchHandle } from '../cache/soa/watch.mts'
-import type { SelectorSet } from '../set/index.mts'
+import type { SelectorSet, SelectorSetRecalcResult } from '../set/index.mts'
+import type { WatchSetHandle } from '../set/watch.mts'
 import type { SelectorExplanation } from '../inspect/explain.mts'
 import type {
   RepairSelectorOptions,
@@ -328,6 +329,11 @@ export interface PublicState {
       callback: (change: WatchChange) => void,
       context?: EngineContext | null,
     ) => WatchHandle
+    watchSet: (
+      selectorsOrSet: SelectorSet | readonly string[],
+      callback: (change: SelectorSetRecalcResult) => void,
+      context?: EngineContext | null,
+    ) => WatchSetHandle
     compileSet: (selectors: readonly string[]) => SelectorSet
     explain: (
       selector: string,

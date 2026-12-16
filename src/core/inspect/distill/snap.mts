@@ -259,7 +259,7 @@ function runSnapDistillLoop(
   end: number,
   stopSlot: number,
   maxElements: number,
-): void {
+): { eulerExactTotal: number } {
   const { snap, handles } = passCtx
   const { nodes, subtreeEnd } = snap
   if (snap.isDenseOrdered) {
@@ -274,17 +274,22 @@ function runSnapDistillLoop(
       tryAppendDistilledNode(passCtx, i)
       i++
     }
-    return
+    return { eulerExactTotal: -1 }
   }
   let cur = start
+  let visited = 0
+  let skippedHidden = false
   while (cur >= 0 && handles.length < maxElements) {
+    visited++
     if (scanElementAttrsFast(nodes[cur]!)) {
+      skippedHidden = true
       cur = nextEulerPreorder(snap, cur, stopSlot, false)
       continue
     }
     tryAppendDistilledNode(passCtx, cur)
     cur = nextEulerPreorder(snap, cur, stopSlot, true)
   }
+  return { eulerExactTotal: cur < 0 && !skippedHidden ? visited : -1 }
 }
 
 function resolveSnapBounds(snap: SoaSnapshot, scopeDense: number) {
@@ -299,7 +304,9 @@ function resolveSnapBounds(snap: SoaSnapshot, scopeDense: number) {
       : snap.nodes.length
   const totalElements = isDense
     ? end - start
-    : countEulerSubtree(snap, scopeDense, start, stopSlot)
+    : scopeDense < 0
+      ? snap.liveCount
+      : -1
   return { start, stopSlot, end, totalElements }
 }
 
@@ -336,10 +343,9 @@ export function distillFromSnap(
     )
   }
 
-  const { start, stopSlot, end, totalElements } = resolveSnapBounds(
-    snap,
-    scopeDense,
-  )
+  const bounds = resolveSnapBounds(snap, scopeDense)
+  const { start, stopSlot, end } = bounds
+  let totalElements = bounds.totalElements
   const handles: SkeletonHandle[] = []
   const elements: DistilledElement[] = []
 
@@ -348,7 +354,7 @@ export function distillFromSnap(
     (scopeDense < 0 || !hasHiddenAncestorAbove(nodes, parentIdx, scopeDense))
   ) {
     const { tagKind, tagNames } = buildTagKindTables(snap)
-    runSnapDistillLoop(
+    const loopRes = runSnapDistillLoop(
       {
         engine,
         snap,
@@ -367,6 +373,14 @@ export function distillFromSnap(
       stopSlot,
       maxElements,
     )
+    if (totalElements < 0) {
+      totalElements =
+        loopRes.eulerExactTotal >= 0
+          ? loopRes.eulerExactTotal
+          : countEulerSubtree(snap, scopeDense, start, stopSlot)
+    }
+  } else if (totalElements < 0) {
+    totalElements = countEulerSubtree(snap, scopeDense, start, stopSlot)
   }
 
   copyHandleNodes(handles, nodes, outNodes)

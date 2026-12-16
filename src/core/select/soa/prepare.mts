@@ -103,7 +103,13 @@ function stripSatisfiedExactAttr(
         if (len === 1) {
           lastStep.attrPreds = null
         } else {
-          lastStep.attrPreds = preds.filter((_, idx) => idx !== i)
+          const nextPreds: typeof preds = []
+          for (let j = 0; j < len; j++) {
+            if (j !== i) {
+              nextPreds[nextPreds.length] = preds[j]!
+            }
+          }
+          lastStep.attrPreds = nextPreds
         }
         return true
       }

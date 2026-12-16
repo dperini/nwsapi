@@ -84,6 +84,8 @@ function resolveDistillSnap(
 }
 
 let cachedDistillVer = -1
+let cachedDistillCfgGen = -1
+let cachedDistillEngine: EngineState | null = null
 let cachedDistillScope: EngineContext | null = null
 let cachedDistillInteractive = false
 let cachedDistillMax = 0
@@ -105,6 +107,8 @@ function tryGetCachedDistill(
   if (
     ver !== -1 &&
     ver === cachedDistillVer &&
+    engine === cachedDistillEngine &&
+    engine.configGen === cachedDistillCfgGen &&
     scope === cachedDistillScope &&
     interactiveOnly === cachedDistillInteractive &&
     maxElements === cachedDistillMax &&
@@ -116,6 +120,7 @@ function tryGetCachedDistill(
 }
 
 function saveCachedDistill(
+  engine: EngineState,
   scope: EngineContext,
   interactiveOnly: boolean,
   maxElements: number,
@@ -125,6 +130,8 @@ function saveCachedDistill(
   const ver = getDomHookVersion()
   if (ver !== -1) {
     cachedDistillVer = ver
+    cachedDistillCfgGen = engine.configGen
+    cachedDistillEngine = engine
     cachedDistillScope = scope
     cachedDistillInteractive = interactiveOnly
     cachedDistillMax = maxElements
@@ -194,6 +201,7 @@ export function distillDomWithNodes(
     const root = resolveDistillRoot(engine, scope)
     if (resolved?.domHooksActive || (root && isDomHooksActive(root))) {
       saveCachedDistill(
+        engine,
         scope,
         interactiveOnly,
         maxElements,

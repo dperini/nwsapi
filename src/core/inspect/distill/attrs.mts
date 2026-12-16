@@ -82,6 +82,9 @@ function recordAttrField(name: string, value: string): boolean {
 
 export function scanElementAttrsFast(el: Element): boolean {
   resetScanAttr()
+  if (el.hasAttributes && !el.hasAttributes()) {
+    return false
+  }
   const attrs = el.attributes
   if (!attrs) {
     if (isHiddenElement(el)) {

@@ -148,6 +148,7 @@ export function renderApiMarkdown(
         'compile',
         'compileSet',
         'watch',
+        'watchSet',
         'registerCombinator',
         'registerOperator',
         'registerSelector',

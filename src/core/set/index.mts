@@ -26,6 +26,7 @@ import {
   groupArmsByRule,
   insertSortedCascade,
 } from './fast.mts'
+import { createRecalcRunner } from './recalc.mts'
 import {
   buildResolvedSnapBuckets,
   captureGranularSig,
@@ -64,6 +65,18 @@ export interface SelectorSetFlatResult {
   bloomPruned: number
 }
 
+export interface SelectorSetRecalcResult {
+  matches: Element[][]
+  matchedRuleCount: number
+  recomputedRuleCount: number
+  dirtyRules: number[]
+  addedByRule: Map<number, Element[]>
+  removedByRule: Map<number, Element[]>
+  changed: boolean
+  elementsScanned: number
+  bloomPruned: number
+}
+
 export interface SelectorSet {
   readonly size: number
   readonly selectors: readonly string[]
@@ -76,6 +89,7 @@ export interface SelectorSet {
     out: SelectorSetFlatResult,
     context?: EngineContext | null,
   ) => SelectorSetFlatResult
+  recalc: (context?: EngineContext | null) => SelectorSetRecalcResult
 }
 
 function formatSetResult(
@@ -139,13 +153,17 @@ export function compileSelectorSet(
   const cascadeHitIdxs: number[] = []
   let cascadeStampCur = 0
 
-  // Own per-rule PreparedSoa[] plan array (avoids resolvedPlans 256-entry thrash)
+  // Own per-rule PreparedSoa[] plan array (decoupled from 256-plan cap & full wipes)
   let ownPlansSnap: SoaSnapshot | null = null
-  let ownPlansGen = -1
+  let ownPlansIndexRef: unknown = null
+  let ownPlansCap = -1
+  let ownPlansDense = true
   let ownPlansIsDoc = false
   let ownPlansCfgGen = -1
   const ownPlans: Array<PreparedSoa | null | undefined> = []
-  ownPlans.length = ruleCount
+  for (let i = 0; i < ruleCount; i++) {
+    ownPlans[i] = undefined
+  }
 
   const getOwnPlans = (
     snap: SoaSnapshot,
@@ -155,17 +173,23 @@ export function compileSelectorSet(
       scope === engine.doc || scope.nodeType === 9 || isShadowRoot(scope)
     if (
       ownPlansSnap !== snap ||
-      ownPlansGen !== snap.generation ||
       ownPlansIsDoc !== isDoc ||
-      ownPlansCfgGen !== engine.configGen
+      ownPlansCfgGen !== engine.configGen ||
+      ownPlansCap !== snap.capacity ||
+      ownPlansDense !== snap.isDenseOrdered ||
+      (ownPlansIndexRef !== null && ownPlansIndexRef !== snap._planIndex)
     ) {
       ownPlansSnap = snap
-      ownPlansGen = snap.generation
+      ownPlansIndexRef = snap._planIndex
+      ownPlansCap = snap.capacity
+      ownPlansDense = snap.isDenseOrdered
       ownPlansIsDoc = isDoc
       ownPlansCfgGen = engine.configGen
       for (let i = 0; i < ruleCount; i++) {
         ownPlans[i] = undefined
       }
+    } else if (ownPlansIndexRef === null && snap._planIndex !== null) {
+      ownPlansIndexRef = snap._planIndex
     }
     return ownPlans
   }
@@ -436,6 +460,13 @@ export function compileSelectorSet(
     getOwnPlans,
     scope => computeMatchAll(scope, null),
   )
+  const recalc = createRecalcRunner(
+    engine,
+    buckets,
+    armsByRule,
+    getOwnPlans,
+    computeMatchAll,
+  )
 
   const matchAll = (context?: EngineContext | null): SelectorSetResult =>
     evalMatchAllInternal(context, false)
@@ -458,5 +489,6 @@ export function compileSelectorSet(
     matchAllReadonly,
     matchAllFlat,
     matchAllFlatInto,
+    recalc,
   }
 }

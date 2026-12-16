@@ -15,6 +15,18 @@ import type {
   DistillDiffUpdate,
   DistilledElementRef,
 } from './delta.mts'
+import {
+  isFormTag,
+  MAX_DIRTY_RECORDS,
+  pollActiveFormChanges,
+  saveEpoch,
+  tryDirtySlotUpdate,
+} from './dirty.mts'
+import type {
+  DistillDiffSession,
+  DistillEpochState,
+  StoredRefEntry,
+} from './dirty.mts'
 import { distillDomWithNodes } from './distill.mts'
 import type { DistilledElement, DistillOptions } from './distill.mts'
 
@@ -28,33 +40,6 @@ export interface DistillDiffOptions extends DistillOptions {
   fullResetThreshold?: number
 }
 
-interface StoredRefEntry {
-  el: Element
-  item: DistilledElementRef
-}
-
-interface DistillEpochState {
-  cursor: string
-  epoch: number
-  interactiveOnly: boolean
-  maxElements: number
-  maxTextLength: number
-  hookVer: number
-  obsVer: number
-  totalElements: number
-  entries: Map<string, StoredRefEntry>
-}
-
-interface DistillDiffSession {
-  nextRefId: number
-  lastEpoch: number
-  obsVer: number
-  observer: MutationObserver | null
-  elemToRef: WeakMap<Element, string>
-  epochs: Map<string, DistillEpochState>
-}
-
-const MAX_SAVED_EPOCHS = 8
 const DEFAULT_RESET_THRESHOLD = 0.6
 
 let sessionsByScope: WeakMap<EngineContext, DistillDiffSession> | null = null
@@ -72,11 +57,59 @@ function resolveScopeRoot(
   return null
 }
 
-function attachDiffObserver(
+function recordObserverBatch(
+  session: DistillDiffSession,
+  records: MutationRecord[],
+): void {
+  if (records.length === 0) {
+    return
+  }
+  session.obsVer++
+  if (session.obsDirtyOverflow) {
+    return
+  }
+  if (session.obsDirty.length + records.length > MAX_DIRTY_RECORDS) {
+    session.obsDirtyOverflow = true
+    session.obsDirty.length = 0
+    return
+  }
+  for (let i = 0, len = records.length; i < len; i++) {
+    const rec = records[i]!
+    if (rec.type === 'characterData') {
+      session.obsDirty[session.obsDirty.length] = {
+        kind: 1,
+        target: rec.target,
+        attrName: null,
+      }
+    } else if (rec.type === 'attributes') {
+      session.obsDirty[session.obsDirty.length] = {
+        kind: 2,
+        target: rec.target,
+        attrName: rec.attributeName,
+      }
+    } else {
+      session.obsDirtyOverflow = true
+      session.obsDirty.length = 0
+      return
+    }
+  }
+}
+
+function syncDiffObserver(
   engine: EngineState,
   scope: EngineContext,
   session: DistillDiffSession,
+  hooksActive: boolean,
 ): void {
+  if (hooksActive) {
+    if (session.observer !== null) {
+      session.observer.disconnect()
+      session.observer = null
+      session.obsDirty.length = 0
+      session.obsDirtyOverflow = false
+    }
+    return
+  }
   if (session.observer !== null) {
     return
   }
@@ -87,9 +120,7 @@ function attachDiffObserver(
   }
   try {
     const observer = new ObserverCtor(records => {
-      if (records.length > 0) {
-        session.obsVer++
-      }
+      recordObserverBatch(session, records)
     })
     observer.observe(scope, {
       childList: true,
@@ -106,6 +137,7 @@ function attachDiffObserver(
 function getOrCreateSession(
   engine: EngineState,
   scope: EngineContext,
+  hooksActive: boolean,
 ): DistillDiffSession {
   if (sessionsByScope === null) {
     sessionsByScope = new WeakMap<EngineContext, DistillDiffSession>()
@@ -117,12 +149,14 @@ function getOrCreateSession(
       lastEpoch: 0,
       obsVer: 1,
       observer: null,
+      obsDirtyOverflow: false,
+      obsDirty: [],
       elemToRef: new WeakMap<Element, string>(),
       epochs: new Map<string, DistillEpochState>(),
     }
     sessionsByScope.set(scope, session)
   }
-  attachDiffObserver(engine, scope, session)
+  syncDiffObserver(engine, scope, session, hooksActive)
   return session
 }
 
@@ -164,110 +198,23 @@ function buildRefItem(
   return item
 }
 
-function saveEpoch(
-  session: DistillDiffSession,
-  state: DistillEpochState,
-): void {
-  session.epochs.set(state.cursor, state)
-  if (session.epochs.size > MAX_SAVED_EPOCHS) {
-    const oldest = session.epochs.keys().next().value
-    if (oldest !== undefined) {
-      session.epochs.delete(oldest)
-    }
-  }
-}
-
-function pollActiveFormChanges(
-  session: DistillDiffSession,
-  prev: DistillEpochState,
-  hookVer: number,
-): DistillDiffResult {
-  const updated: DistillDiffUpdate[] = []
-  let nextEntries: Map<string, StoredRefEntry> | null = null
-  prev.entries.forEach((entry, ref) => {
-    const { el, item } = entry
-    const val = readFormValue(el, item.tag)
-    const checked = readFormChecked(el, item.tag, item.type)
-    const valChanged = val !== undefined && val !== item.value
-    const chkChanged = checked !== undefined && checked !== item.checked
-    if (!valChanged && !chkChanged) {
-      return
-    }
-    if (nextEntries === null) {
-      nextEntries = new Map(prev.entries)
-    }
-    const nextItem: DistilledElementRef = { ...item }
-    const patch: DistillDiffUpdate = { ref }
-    if (valChanged) {
-      nextItem.value = val
-      patch.value = val
-    }
-    if (chkChanged) {
-      nextItem.checked = checked
-      patch.checked = checked
-    }
-    nextEntries.set(ref, { el, item: nextItem })
-    updated[updated.length] = patch
-  })
-  if (updated.length === 0 || nextEntries === null) {
-    return {
-      cursor: prev.cursor,
-      epoch: prev.epoch,
-      fullReset: false,
-      totalElements: prev.totalElements,
-      distilledCount: prev.entries.size,
-      added: [],
-      removed: [],
-      updated: [],
-    }
-  }
-  const epoch = ++session.lastEpoch
-  const cursor = `d${epoch}`
-  saveEpoch(session, {
-    ...prev,
-    cursor,
-    epoch,
-    hookVer,
-    obsVer: session.obsVer,
-    entries: nextEntries,
-  })
-  return {
-    cursor,
-    epoch,
-    fullReset: false,
-    totalElements: prev.totalElements,
-    distilledCount: prev.entries.size,
-    added: [],
-    removed: [],
-    updated,
-  }
-}
-
 function isDomUnchanged(
-  engine: EngineState,
-  scope: EngineContext,
   session: DistillDiffSession,
   prev: DistillEpochState,
+  hooksActive: boolean,
   hookVer: number,
 ): boolean {
-  if (session.observer !== null) {
-    if (session.observer.takeRecords().length > 0) {
-      session.obsVer++
-    }
-    if (session.obsVer === prev.obsVer) {
-      const root = resolveScopeRoot(engine, scope)
-      return !engine.Config['DOM_HOOKS'] || !isDomHooksActive(root)
-        ? true
-        : hookVer === prev.hookVer
-    }
-    return false
+  if (hooksActive) {
+    return hookVer === prev.hookVer
   }
-  const root = resolveScopeRoot(engine, scope)
-  return Boolean(
-    engine.Config['DOM_HOOKS'] &&
-    isDomHooksActive(root) &&
-    hookVer === prev.hookVer,
-  )
+  if (session.observer !== null) {
+    const recs = session.observer.takeRecords()
+    if (recs.length > 0) {
+      recordObserverBatch(session, recs)
+    }
+    return session.obsVer === prev.obsVer
+  }
+  return false
 }
 
 function buildIncrementalDiffResult(
@@ -344,28 +291,45 @@ function captureCurrentEntries(
   scope: EngineContext,
   session: DistillDiffSession,
   opts: ReturnType<typeof normalizeDiffOptions>,
+  alreadyDrainedObs: boolean,
 ) {
-  if (session.observer !== null && session.observer.takeRecords().length > 0) {
-    session.obsVer++
+  if (!alreadyDrainedObs && session.observer !== null) {
+    const recs = session.observer.takeRecords()
+    if (recs.length > 0) {
+      recordObserverBatch(session, recs)
+    }
   }
+  session.obsDirty.length = 0
+  session.obsDirtyOverflow = false
   const outNodes: Element[] = []
   const distilled = distillDomWithNodes(engine, scope, opts, false, outNodes)
   const entries = new Map<string, StoredRefEntry>()
+  const formEntries: StoredRefEntry[] = []
   const currentItems: DistilledElementRef[] = []
   for (let i = 0, len = distilled.elements.length; i < len; i++) {
     const el = outNodes[i]!
     const refItem = buildRefItem(session, el, distilled.elements[i]!)
     currentItems[i] = refItem
-    entries.set(refItem.ref, { el, item: refItem })
+    const entry: StoredRefEntry = { el, item: refItem }
+    entries.set(refItem.ref, entry)
+    if (isFormTag(refItem.tag)) {
+      formEntries[formEntries.length] = entry
+    }
   }
-  return { totalElements: distilled.totalElements, entries, currentItems }
+  return {
+    totalElements: distilled.totalElements,
+    entries,
+    formEntries,
+    currentItems,
+  }
 }
 
 /**
  * Incrementally diffs visible interactive and landmark elements against a
  * previous epoch `cursor`, preserving stable `e1`/`e2` element refs, polling
- * live form `.value`/`.checked` state, and falling back to a `fullReset` when
- * churn exceeds `fullResetThreshold` (default 60%).
+ * live form `.value`/`.checked` state, performing O(K) dirty-slot updates on
+ * localized text/attribute edits, and falling back to a `fullReset` when churn
+ * exceeds `fullResetThreshold` (default 60%).
  */
 export function distillDiffDom(
   engine: EngineState,
@@ -375,21 +339,36 @@ export function distillDiffDom(
 ): DistillDiffResult {
   const scope: EngineContext = context || engine.doc
   const opts = normalizeDiffOptions(options)
-  const session = getOrCreateSession(engine, scope)
-  const hookVer = getDomHookVersion()
+  const root = resolveScopeRoot(engine, scope)
+  const hooksActive = Boolean(
+    engine.Config['DOM_HOOKS'] && isDomHooksActive(root),
+  )
+  const session = getOrCreateSession(engine, scope, hooksActive)
+  const hookVer = hooksActive ? getDomHookVersion() : -1
   const prev = cursor ? session.epochs.get(cursor) : undefined
   const sameOptions = matchesEpochOptions(prev, opts)
 
-  if (sameOptions && isDomUnchanged(engine, scope, session, prev, hookVer)) {
-    return pollActiveFormChanges(session, prev, hookVer)
+  let drainedObs = false
+  if (sameOptions) {
+    if (isDomUnchanged(session, prev, hooksActive, hookVer)) {
+      return pollActiveFormChanges(session, prev, hookVer)
+    }
+    drainedObs = !hooksActive && session.observer !== null
+    const dirtyResult = tryDirtySlotUpdate(
+      session,
+      prev,
+      scope,
+      hooksActive,
+      hookVer,
+      opts.resetThreshold,
+    )
+    if (dirtyResult !== null) {
+      return dirtyResult
+    }
   }
 
-  const { totalElements, entries, currentItems } = captureCurrentEntries(
-    engine,
-    scope,
-    session,
-    opts,
-  )
+  const { totalElements, entries, formEntries, currentItems } =
+    captureCurrentEntries(engine, scope, session, opts, drainedObs)
   const epoch = ++session.lastEpoch
   const nextCursor = `d${epoch}`
   saveEpoch(session, {
@@ -398,10 +377,11 @@ export function distillDiffDom(
     interactiveOnly: opts.interactiveOnly,
     maxElements: opts.maxElements,
     maxTextLength: opts.maxTextLength,
-    hookVer: getDomHookVersion(),
+    hookVer: hooksActive ? getDomHookVersion() : -1,
     obsVer: session.obsVer,
     totalElements,
     entries,
+    formEntries,
   })
   if (!sameOptions) {
     return buildFullResetResult(nextCursor, epoch, totalElements, currentItems)

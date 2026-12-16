@@ -133,6 +133,40 @@ export function getDomHookVersion(): number {
 }
 
 /**
+ * Inspects ring buffer records in `(fromVer, toVer]` without draining or
+ * mutating the ring, allowing incremental consumers such as `distillDiff()` to
+ * perform dirty-slot updates. Returns `false` if the ring wrapped or exceeded
+ * `maxCount`.
+ */
+export function inspectHookRingRange(
+  fromVer: number,
+  toVer: number,
+  maxCount: number,
+  outOps: number[],
+  outTargets: Array<Node | null>,
+  outArgs: Array<Node | string | null>,
+): boolean {
+  outOps.length = 0
+  outTargets.length = 0
+  outArgs.length = 0
+  const count = toVer - fromVer
+  if (count <= 0) {
+    return true
+  }
+  if (count > maxCount || count > HOOK_RING_SIZE) {
+    return false
+  }
+  for (let v = fromVer + 1; v <= toVer; v++) {
+    const slot = v & HOOK_RING_MASK
+    const i = outOps.length
+    outOps[i] = hookRingOp[slot]!
+    outTargets[i] = hookRingTarget[slot]!
+    outArgs[i] = hookRingArg[slot]!
+  }
+  return true
+}
+
+/**
  * Appends a mutation record into the fixed-size JS ring buffer and advances
  * `globalHookVersion`.
  */

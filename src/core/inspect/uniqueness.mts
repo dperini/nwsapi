@@ -121,7 +121,10 @@ function bucketRangeWindow(
   scopeEnd: number,
   snap?: SoaSnapshot,
 ): { lo: number; hi: number } {
-  if (scopeStart === 0 && scopeEnd >= 0x7fffffff) {
+  const fullEnd =
+    scopeEnd >= 0x7fffffff ||
+    (snap !== undefined && scopeEnd >= snap.nodes.length)
+  if (scopeStart === 0 && fullEnd) {
     return { lo: 0, hi: bucket.length }
   }
   if (snap && !snap.isDenseOrdered && snap.enterKey && snap.exitKey) {
@@ -144,8 +147,7 @@ function bucketRangeWindow(
     return { lo, hi }
   }
   const lo = scopeStart === 0 ? 0 : lowerBoundInt32(bucket, scopeStart)
-  const hi =
-    scopeEnd >= 0x7fffffff ? bucket.length : lowerBoundInt32(bucket, scopeEnd)
+  const hi = fullEnd ? bucket.length : lowerBoundInt32(bucket, scopeEnd)
   return { lo, hi }
 }
 
@@ -449,20 +451,14 @@ export function verifyAnchoredCandidate(
   el: Element,
   scope: EngineContext,
   snap: SoaSnapshot | undefined,
-  scopeStart: number,
-  scopeEnd: number,
+  _scopeStart: number,
+  _scopeEnd: number,
   elDense: number,
   curDense: number,
   segSpecs: ChainSeg[],
   candidate: string,
 ): boolean {
-  if (
-    snap &&
-    elDense >= 0 &&
-    curDense >= 0 &&
-    scopeStart === 0 &&
-    scopeEnd >= snap.nodes.length
-  ) {
+  if (snap && elDense >= 0 && curDense >= 0) {
     return isAnchoredChainUniqueOnSnap(snap, curDense, segSpecs, elDense)
   }
   return isUniqueMatch(engine, candidate, el, scope)

@@ -40,6 +40,7 @@ const methodNames = [
   'compile',
   'compileSet',
   'watch',
+  'watchSet',
   'registerCombinator',
   'registerOperator',
   'registerSelector',

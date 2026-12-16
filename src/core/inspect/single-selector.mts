@@ -191,29 +191,55 @@ function tryUniqueAttrOnSnap(
   return null
 }
 
-function hasAnyStableAttr(el: Element): boolean {
+const stableAttrVals: Array<string | null> = [
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+]
+
+function collectStableAttrs(el: Element): number {
   const attrs = el.attributes
   if (!attrs) {
-    return true
+    return -1
   }
   const len = attrs.length
   if (len === 0) {
-    return false
+    return 0
   }
+  stableAttrVals[0] = null
+  stableAttrVals[1] = null
+  stableAttrVals[2] = null
+  stableAttrVals[3] = null
+  stableAttrVals[4] = null
+  stableAttrVals[5] = null
+  let found = 0
   for (let i = 0; i < len; i++) {
-    const name = attrs[i]!.name
-    if (
-      name === 'data-testid' ||
-      name === 'data-test' ||
-      name === 'data-cy' ||
-      name === 'aria-label' ||
-      name === 'name' ||
-      name === 'role'
-    ) {
-      return true
+    const attr = attrs[i]!
+    const name = attr.name
+    if (name === 'data-testid') {
+      stableAttrVals[0] = attr.value
+      found++
+    } else if (name === 'data-test') {
+      stableAttrVals[1] = attr.value
+      found++
+    } else if (name === 'data-cy') {
+      stableAttrVals[2] = attr.value
+      found++
+    } else if (name === 'aria-label') {
+      stableAttrVals[3] = attr.value
+      found++
+    } else if (name === 'name') {
+      stableAttrVals[4] = attr.value
+      found++
+    } else if (name === 'role') {
+      stableAttrVals[5] = attr.value
+      found++
     }
   }
-  return false
+  return found
 }
 
 function tryUniqueAttrSelector(
@@ -227,13 +253,20 @@ function tryUniqueAttrSelector(
   denseIdx: number,
 ): string | null {
   const hasSnapDense = snap !== undefined && denseIdx >= 0
-  if ((el.hasAttributes && !el.hasAttributes()) || !hasAnyStableAttr(el)) {
+  if (el.hasAttributes && !el.hasAttributes()) {
+    return null
+  }
+  const collected = collectStableAttrs(el)
+  if (collected === 0) {
     return null
   }
   const wantTagId = hasSnapDense ? snap.tagId[denseIdx]! : 0
   for (let i = 0, len = STABLE_ATTRS.length; i < len; i++) {
     const attr = STABLE_ATTRS[i]!
-    const val = readCandidateAttrVal(el, snap, denseIdx, attr)
+    const val =
+      collected > 0
+        ? stableAttrVals[i]!
+        : readCandidateAttrVal(el, snap, denseIdx, attr)
     if (!val) {
       continue
     }

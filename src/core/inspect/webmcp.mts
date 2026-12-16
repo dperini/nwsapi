@@ -142,7 +142,12 @@ export function createWebMcpTools(
       execute(input) {
         const cursor =
           typeof input['cursor'] === 'string' ? input['cursor'] : null
-        return distillDiffDom(engine, cursor, scope, {
+        const diffOpts: {
+          interactiveOnly: boolean
+          maxElements: number
+          maxTextLength: number
+          fullResetThreshold?: number
+        } = {
           interactiveOnly: input['interactiveOnly'] === true,
           maxElements:
             typeof input['maxElements'] === 'number'
@@ -152,10 +157,11 @@ export function createWebMcpTools(
             typeof input['maxTextLength'] === 'number'
               ? input['maxTextLength']
               : 80,
-          ...(typeof input['fullResetThreshold'] === 'number'
-            ? { fullResetThreshold: input['fullResetThreshold'] }
-            : {}),
-        })
+        }
+        if (typeof input['fullResetThreshold'] === 'number') {
+          diffOpts.fullResetThreshold = input['fullResetThreshold']
+        }
+        return distillDiffDom(engine, cursor, scope, diffOpts)
       },
     },
   ]

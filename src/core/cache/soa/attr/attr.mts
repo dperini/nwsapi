@@ -19,7 +19,7 @@ export interface AttrIndex {
   byExactBitset: Map<string, Uint32Array> | null
 }
 
-function allocInt32WithHeadroom(arr: number[]): Int32Array {
+export function allocInt32WithHeadroom(arr: number[]): Int32Array {
   const len = arr.length
   if (len === 0) {
     return new Int32Array(0)
@@ -251,105 +251,13 @@ export function getAttrPresenceBitset(
   return bits
 }
 
-/**
- * Returns (lazily building) the dense bitset-of-32 for exact `[name="value"]`.
- */
-export function getAttrExactBitset(
-  engine: EngineState,
-  snap: SoaSnapshot,
-  name: string,
-  value: string,
-): Uint32Array | undefined {
-  const bucket = getAttrExactBucket(engine, snap, name, value)
-  if (!bucket || bucket.length === 0) {
-    return undefined
-  }
-  const idx = snap.attrIndex!.get(name)!
-  let map = idx.byExactBitset
-  if (map === null) {
-    map = new snap.MapCtor<string, Uint32Array>()
-    idx.byExactBitset = map
-  }
-  let bits = map.get(value)
-  if (bits === undefined) {
-    bits = new Uint32Array(bitsetWordCount(snap.capacity))
-    for (let i = 0, len = bucket.length; i < len; i++) {
-      const d = bucket[i]!
-      bits[d >>> 5] = (bits[d >>> 5]! | (1 << (d & 31))) >>> 0
-    }
-    map.set(value, bits)
-  }
-  return bits
-}
-
-/**
- * Lazily populates and returns `idx.valuesByDense` for attribute `name` on
- * `snap`.
- */
-export function getAttrValues(
-  engine: EngineState,
-  snap: SoaSnapshot,
-  name: string,
-  idx: AttrIndex,
-): Array<string | null> {
-  let valuesByDense = idx.valuesByDense
-  if (valuesByDense !== null) {
-    return valuesByDense
-  }
-  const { nodes } = snap
-  const len = nodes.length
-  valuesByDense = []
-  valuesByDense.length = len
-  for (let d = 0; d < len; d++) {
-    valuesByDense[d] = null
-  }
-  const attrOf = engine.attrOf
-  const { dense } = idx
-  for (let i = 0, dLen = dense.length; i < dLen; i++) {
-    const d = dense[i]!
-    const el = nodes[d]!
-    valuesByDense[d] = attrOf ? attrOf(el, name) : el.getAttribute(name)
-  }
-  idx.valuesByDense = valuesByDense
-  return valuesByDense
-}
-
-/**
- * Returns the dense-index bucket for exact `[name="value"]` matches.
- */
-export function getAttrExactBucket(
-  engine: EngineState,
-  snap: SoaSnapshot,
-  name: string,
-  value: string,
-): Int32Array | undefined {
-  const idx = getAttrIndex(engine, snap, name)
-  let byExact = idx.byExact
-  if (byExact === null) {
-    const valuesByDense = getAttrValues(engine, snap, name, idx)
-    const lists = new snap.MapCtor<string, number[]>()
-    const { dense } = idx
-    for (let i = 0, len = dense.length; i < len; i++) {
-      const d = dense[i]!
-      const v = valuesByDense[d]
-      if (v === null || v === undefined) {
-        continue
-      }
-      let list = lists.get(v)
-      if (!list) {
-        list = []
-        lists.set(v, list)
-      }
-      list[list.length] = d
-    }
-    byExact = new snap.MapCtor<string, Int32Array>()
-    lists.forEach((arr, key) => {
-      byExact!.set(key, allocInt32WithHeadroom(arr))
-    })
-    idx.byExact = byExact
-  }
-  return byExact.get(value)
-}
+export {
+  getAttrExactBitset,
+  getAttrExactBucket,
+  getAttrIndexWithValues,
+  getAttrValues,
+} from './value.mts'
+import { getAttrIndexWithValues } from './value.mts'
 
 function matchesToken(actual: string, token: string): boolean {
   const tLen = token.length
@@ -449,11 +357,15 @@ export function matchesAttrPredicate(
   expected: string,
   htmlCI: boolean,
 ): boolean {
-  const attrIdx = getAttrIndex(engine, snap, name)
   if (op === '') {
+    const attrIdx = getAttrIndex(engine, snap, name)
     return attrIdx.presence[idx] === 1
   }
-  const values = getAttrValues(engine, snap, name, attrIdx)
+  const { attrIdx, valuesByDense: values } = getAttrIndexWithValues(
+    engine,
+    snap,
+    name,
+  )
   return matchesResolvedAttrPredicate(
     snap,
     idx,

@@ -5,6 +5,8 @@ import { watchSelector } from '../cache/soa/watch.mts'
 import type { WatchChange } from '../cache/soa/watch.mts'
 import { copyNodes } from '../select/soa/exec.mts'
 import { compileSelectorSet } from '../set/index.mts'
+import type { SelectorSet, SelectorSetRecalcResult } from '../set/index.mts'
+import { watchSelectorSet } from '../set/watch.mts'
 import type {
   BatchQuery,
   DistillDiffOptions,
@@ -410,6 +412,13 @@ export function initializeApi(engine: EngineState) {
       context?: EngineContext | null,
     ) {
       return watchSelector(engine, selector, callback, context)
+    },
+    watchSet: function (
+      selectorsOrSet: SelectorSet | readonly string[],
+      callback: (change: SelectorSetRecalcResult) => void,
+      context?: EngineContext | null,
+    ) {
+      return watchSelectorSet(engine, selectorsOrSet, callback, context)
     },
     compileSet: function (selectors: readonly string[]) {
       return compileSelectorSet(engine, selectors)

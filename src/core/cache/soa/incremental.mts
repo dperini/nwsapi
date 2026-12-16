@@ -331,7 +331,7 @@ export function patchAttr(
     if (affectsForm) {
       snap.formFlags = null
       snap.formEditableReady = false
-      clearPlanCaches(snap)
+      selectivelyClearPlansForAttr(snap, lower, true, mutatedDense)
     } else {
       selectivelyClearPlansForAttr(snap, lower, false, mutatedDense)
     }

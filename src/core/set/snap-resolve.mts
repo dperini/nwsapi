@@ -1,4 +1,3 @@
-import { compactEulerToDense } from '../cache/soa/euler/euler.mts'
 import {
   getNodeDense,
   getOrBuildSoaSnapshot,
@@ -8,10 +7,19 @@ import {
 import type { SoaRoot, SoaSnapshot } from '../cache/soa/snapshot.mts'
 import type { EngineContext, EngineState } from '../state/types.mts'
 
+export interface SnapRange {
+  snap: SoaSnapshot
+  start: number
+  end: number
+  scopeDense: number
+  isEuler: boolean
+  scanned: number
+}
+
 export function resolveSnapRange(
   engine: EngineState,
   scope: EngineContext,
-): { snap: SoaSnapshot; start: number; end: number; scanned: number } | null {
+): SnapRange | null {
   const isRoot = scope.nodeType === 9 || isShadowRoot(scope)
   const root: SoaRoot | null = isRoot
     ? (scope as SoaRoot)
@@ -23,14 +31,28 @@ export function resolveSnapRange(
     return null
   }
   if (isRoot) {
-    return { snap, start: 0, end: snap.nodes.length, scanned: snap.liveCount }
-  }
-  if (!snap.isDenseOrdered) {
-    compactEulerToDense(snap)
+    return {
+      snap,
+      start: 0,
+      end: snap.nodes.length,
+      scopeDense: -1,
+      isEuler: !snap.isDenseOrdered,
+      scanned: snap.liveCount,
+    }
   }
   const scopeDense = getNodeDense(snap, scope as Element)
   if (scopeDense === undefined) {
     return null
+  }
+  if (!snap.isDenseOrdered) {
+    return {
+      snap,
+      start: 0,
+      end: snap.nodes.length,
+      scopeDense,
+      isEuler: true,
+      scanned: snap.liveCount,
+    }
   }
   const start = scopeDense + 1
   const end = snap.subtreeEnd[scopeDense]!
@@ -38,6 +60,8 @@ export function resolveSnapRange(
     snap,
     start,
     end,
+    scopeDense,
+    isEuler: false,
     scanned: end - start,
   }
 }

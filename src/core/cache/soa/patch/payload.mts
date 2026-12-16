@@ -11,7 +11,6 @@ import {
 } from '../buckets.mts'
 import { patchBucketByEnterKey } from '../euler/euler.mts'
 import {
-  clearPlanCaches,
   evictPlansForClassDiff,
   selectivelyClearPlansForAttr,
 } from '../evict/evict.mts'
@@ -186,7 +185,7 @@ export function patchAttrWithVal(
     if (affectsForm) {
       snap.formFlags = null
       snap.formEditableReady = false
-      clearPlanCaches(snap)
+      selectivelyClearPlansForAttr(snap, lower, true, d)
     } else {
       selectivelyClearPlansForAttr(snap, lower, false, d)
     }

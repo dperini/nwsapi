@@ -6,8 +6,10 @@ export interface PlanIndexEntry {
   key: string
   plan: EvictablePlan
   isElem: boolean
+  isOwn: boolean
   alive: boolean
   stamp: number
+  hasElemCacheTracked: boolean
 }
 
 export interface PlanDepIndex {
@@ -18,6 +20,8 @@ export interface PlanDepIndex {
   byId: PlanIndexEntry[]
   bySubjTag: Array<PlanIndexEntry[] | undefined>
   bySubjWild: PlanIndexEntry[]
+  byElemCache: PlanIndexEntry[]
+  allOwn: PlanIndexEntry[]
   evictStamp: number
 }
 
@@ -27,7 +31,9 @@ function getOrCreatePlanIndex(snap: SoaSnapshot): PlanDepIndex {
     return idx
   }
   const byClassBit: Array<PlanIndexEntry[] | undefined> = []
-  byClassBit.length = MAX_CLASS_BITS_TOTAL
+  for (let i = 0; i < MAX_CLASS_BITS_TOTAL; i++) {
+    byClassBit[i] = undefined
+  }
   idx = {
     byClassBit,
     byClassWild: [],
@@ -36,6 +42,8 @@ function getOrCreatePlanIndex(snap: SoaSnapshot): PlanDepIndex {
     byId: [],
     bySubjTag: [],
     bySubjWild: [],
+    byElemCache: [],
+    allOwn: [],
     evictStamp: 0,
   }
   snap._planIndex = idx
@@ -98,7 +106,10 @@ function indexPlanAttrs(
 function isSimpleSubjTagPlan(plan: EvictablePlan): boolean {
   return (
     (plan.subjTagId ?? 0) > 0 &&
+    !plan.depPosStart &&
     !plan.depPosEnd &&
+    !plan.depSibComb &&
+    !plan.depHasSib &&
     !plan.subjWildcard &&
     !plan.subjTagUnknown &&
     !plan.depUnknownTag &&
@@ -132,13 +143,25 @@ export function registerPlanIndex(
   key: string,
   plan: EvictablePlan | null,
   isElem: boolean,
+  isOwn = false,
 ): void {
   if (plan === null) {
     return
   }
   const idx = getOrCreatePlanIndex(snap)
-  const entry: PlanIndexEntry = { key, plan, isElem, alive: true, stamp: 0 }
+  const entry: PlanIndexEntry = {
+    key,
+    plan,
+    isElem,
+    isOwn,
+    alive: true,
+    stamp: 0,
+    hasElemCacheTracked: false,
+  }
   plan._idxEntry = entry
+  if (isOwn) {
+    idx.allOwn[idx.allOwn.length] = entry
+  }
   if ((plan.depClassLo ?? 0) !== 0) {
     addClassMaskEntries(idx.byClassBit, plan.depClassLo!, 0, entry)
   }
@@ -201,12 +224,26 @@ export function visitPlanBucket(
   }
 }
 
+export function registerPlanElemCache(
+  snap: SoaSnapshot,
+  plan: EvictablePlan,
+): void {
+  const idx = getPlanIndex(snap)
+  const entry = plan._idxEntry
+  if (idx === null || !entry || !entry.alive || entry.hasElemCacheTracked) {
+    return
+  }
+  entry.hasElemCacheTracked = true
+  idx.byElemCache[idx.byElemCache.length] = entry
+}
+
 export function visitSubjRangeEntries(
   snap: SoaSnapshot,
   idx: PlanDepIndex,
   startIdx: number,
   endIdx: number,
   onEntry: (entry: PlanIndexEntry) => void,
+  includeElemCache = false,
 ): void {
   const stamp = nextPlanEvictStamp(idx)
   const byTag = idx.bySubjTag
@@ -215,5 +252,55 @@ export function visitSubjRangeEntries(
   }
   if (idx.bySubjWild.length > 0) {
     visitPlanBucket(idx.bySubjWild, stamp, onEntry)
+  }
+  if (includeElemCache && idx.byElemCache.length > 0) {
+    visitPlanBucket(idx.byElemCache, stamp, onEntry)
+  }
+}
+
+export function visitSubjSlotsEntries(
+  snap: SoaSnapshot,
+  idx: PlanDepIndex,
+  slots: number[],
+  onEntry: (entry: PlanIndexEntry) => void,
+  includeElemCache = false,
+): void {
+  const stamp = nextPlanEvictStamp(idx)
+  const byTag = idx.bySubjTag
+  for (let i = 0, len = slots.length; i < len; i++) {
+    visitPlanBucket(byTag[snap._tagId[slots[i]!]!], stamp, onEntry)
+  }
+  if (idx.bySubjWild.length > 0) {
+    visitPlanBucket(idx.bySubjWild, stamp, onEntry)
+  }
+  if (includeElemCache && idx.byElemCache.length > 0) {
+    visitPlanBucket(idx.byElemCache, stamp, onEntry)
+  }
+}
+
+export function visitOwnPlanEntries(
+  idx: PlanDepIndex,
+  onEntry: (entry: PlanIndexEntry) => void,
+): void {
+  const list = idx.allOwn
+  let i = 0
+  while (i < list.length) {
+    const entry = list[i]!
+    if (!entry.alive) {
+      const last = list.pop()!
+      if (i < list.length) {
+        list[i] = last
+      }
+      continue
+    }
+    onEntry(entry)
+    if (!entry.alive) {
+      const last = list.pop()!
+      if (i < list.length) {
+        list[i] = last
+      }
+      continue
+    }
+    i++
   }
 }

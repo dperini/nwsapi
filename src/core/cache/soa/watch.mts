@@ -421,7 +421,7 @@ export function watchSelector(
     },
   }
   if (cell) {
-    cell.watchers = cell.watchers ? [...cell.watchers, entry] : [entry]
+    cell.watchers = cell.watchers ? cell.watchers.concat(entry) : [entry]
     if (
       engine.Config['DOM_HOOKS'] &&
       isDomHooksActive(root) &&

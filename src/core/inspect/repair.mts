@@ -2,12 +2,12 @@ import {
   asciiLower,
   getNodeDense,
   getOrBuildSoaSnapshot,
-  getTagBucket,
 } from '../cache/soa/snapshot.mts'
 import type { SoaSnapshot } from '../cache/soa/snapshot.mts'
 import { consumeNested } from '../set/specificity.mts'
 import type { ScanState } from '../set/specificity.mts'
 import type { EngineContext, EngineState } from '../state/types.mts'
+import { collectSimHashCandidates } from './heal.mts'
 import { minimalSelectorOnSnap } from './minimal.mts'
 import { computeStructuralSimHash, hammingDistance64 } from './simhash.mts'
 import type { StructuralFingerprint } from './simhash.mts'
@@ -299,68 +299,6 @@ function suggestFromSnapshot(
 
 const DEFAULT_SIMHASH_MAX_DIST = 14
 
-function resolveSimHashBounds(snap: SoaSnapshot, scope: EngineContext) {
-  const scopeDense =
-    scope.nodeType === 1 ? (getNodeDense(snap, scope as Element) ?? -1) : -1
-  const scopeStart = scopeDense >= 0 && snap.isDenseOrdered ? scopeDense + 1 : 0
-  const scopeEnd =
-    scopeDense >= 0 && snap.isDenseOrdered
-      ? snap.subtreeEnd[scopeDense]!
-      : snap.nodes.length
-  return { scopeDense, scopeStart, scopeEnd }
-}
-
-function maybePushSimHashHit(
-  snap: SoaSnapshot,
-  scope: EngineContext,
-  fp: StructuralFingerprint,
-  maxDist: number,
-  d: number,
-  hits: Array<{ denseIdx: number; dist: number }>,
-): void {
-  if (snap.slotAlive !== null && snap.slotAlive[d] === 0) {
-    return
-  }
-  const el = snap.nodes[d]!
-  if (scope.nodeType === 1 && (el === scope || !scope.contains(el))) {
-    return
-  }
-  const cand = computeStructuralSimHash(el)
-  const dist = hammingDistance64(fp.lo, fp.hi, cand.lo, cand.hi)
-  if (dist <= maxDist) {
-    hits[hits.length] = { denseIdx: d, dist }
-  }
-}
-
-function collectSimHashCandidates(
-  snap: SoaSnapshot,
-  scope: EngineContext,
-  fp: StructuralFingerprint,
-  maxDist: number,
-): Array<{ denseIdx: number; dist: number }> {
-  const { scopeStart, scopeEnd } = resolveSimHashBounds(snap, scope)
-  const wantTagId = fp.tag ? (snap.tagIds.get(asciiLower(fp.tag)) ?? 0) : 0
-  const bucket = wantTagId > 0 ? getTagBucket(snap, wantTagId) : undefined
-  const hits: Array<{ denseIdx: number; dist: number }> = []
-
-  if (bucket !== undefined && bucket.length > 0) {
-    for (let i = 0, len = bucket.length; i < len; i++) {
-      const d = bucket[i]!
-      if (!snap.isDenseOrdered || (d >= scopeStart && d < scopeEnd)) {
-        maybePushSimHashHit(snap, scope, fp, maxDist, d, hits)
-      }
-    }
-  }
-  if (hits.length === 0) {
-    for (let d = scopeStart; d < scopeEnd; d++) {
-      maybePushSimHashHit(snap, scope, fp, maxDist, d, hits)
-    }
-  }
-
-  hits.sort((a, b) => a.dist - b.dist || a.denseIdx - b.denseIdx)
-  return hits.slice(0, 5)
-}
-
 function suggestFromSimHash(
   engine: EngineState,
   scope: EngineContext,
@@ -374,7 +312,7 @@ function suggestFromSimHash(
   }
   const scopeDense =
     scope.nodeType === 1 ? (getNodeDense(snap, scope as Element) ?? -1) : -1
-  const scopeStart = scopeDense >= 0 ? scopeDense + 1 : 0
+  const scopeStart = scopeDense >= 0 && snap.isDenseOrdered ? scopeDense + 1 : 0
   const scopeEnd =
     scopeDense >= 0 && snap.isDenseOrdered
       ? snap.subtreeEnd[scopeDense]!

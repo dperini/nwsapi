@@ -286,9 +286,11 @@ export function buildSoaSnapshot(
   const len = nodes.length
   const capacity = cols.cap
   const classBuckets: Array<Int32Array | undefined> = []
-  classBuckets.length = MAX_CLASS_BITS_TOTAL
   const classBitsets: Array<Uint32Array | undefined> = []
-  classBitsets.length = MAX_CLASS_BITS_TOTAL
+  for (let i = 0; i < MAX_CLASS_BITS_TOTAL; i++) {
+    classBuckets[i] = undefined
+    classBitsets[i] = undefined
+  }
   const overflowClassNodes = buildOverflowClassNodes(
     MapCtor,
     classState.overflowLists,

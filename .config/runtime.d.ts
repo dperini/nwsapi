@@ -6,7 +6,11 @@ import type { RoutePlannerHost } from '../src/core/select/has/policy.mts'
 import type { BulkHasPlanner } from '../src/core/state/types.mts'
 import type { LegacyHookFactory } from '../src/core/state/legacy.mts'
 import type { WatchChange, WatchHandle } from '../src/core/cache/soa/watch.mts'
-import type { SelectorSet } from '../src/core/set/index.mts'
+import type {
+  SelectorSet,
+  SelectorSetRecalcResult,
+} from '../src/core/set/index.mts'
+import type { WatchSetHandle } from '../src/core/set/watch.mts'
 import type { SelectorExplanation } from '../src/core/inspect/explain.mts'
 import type {
   RepairSelectorOptions,
@@ -135,6 +139,11 @@ export interface NwsapiEngine {
     callback: (change: WatchChange) => void,
     context?: NwsapiContext | null,
   ): WatchHandle
+  watchSet(
+    selectorsOrSet: SelectorSet | readonly string[],
+    callback: (change: SelectorSetRecalcResult) => void,
+    context?: NwsapiContext | null,
+  ): WatchSetHandle
   compileSet(selectors: readonly string[]): SelectorSet
   explain(selector: string, context?: NwsapiContext | null): SelectorExplanation
   repairSelector(

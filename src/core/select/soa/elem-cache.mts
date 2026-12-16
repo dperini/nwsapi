@@ -2,6 +2,7 @@ import {
   compactEulerToDense,
   lowerBoundByEnterKey,
 } from '../../cache/soa/euler/euler.mts'
+import { registerPlanElemCache } from '../../cache/soa/evict/plan-index.mts'
 import { getNodeDense } from '../../cache/soa/snapshot.mts'
 import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
 import type { EngineState } from '../../state/types.mts'
@@ -40,13 +41,12 @@ function acquireElemExec(
 }
 
 function releaseElemExec(exec: SoaExecCtx): void {
-  if (exec !== elemExecScratch) {
-    return
+  if (exec === elemExecScratch) {
+    elemExecScratch.engine = null as unknown as EngineState
+    elemExecScratch.snap = null as unknown as SoaSnapshot
+    elemExecScratch.formFlags = null
+    elemExecInUse = false
   }
-  elemExecScratch.engine = null as unknown as EngineState
-  elemExecScratch.snap = null as unknown as SoaSnapshot
-  elemExecScratch.formFlags = null
-  elemExecInUse = false
 }
 
 function readCachedElem(
@@ -54,13 +54,10 @@ function readCachedElem(
   firstOnly: boolean,
   readonlyView: boolean,
 ): Element[] | Element | null {
-  return firstOnly
-    ? nodes.length > 0
-      ? nodes[0]!
-      : null
-    : readonlyView
-      ? nodes
-      : copyNodes(nodes)
+  if (firstOnly) {
+    return nodes.length > 0 ? nodes[0]! : null
+  }
+  return readonlyView ? nodes : copyNodes(nodes)
 }
 
 function cacheElemResult(
@@ -70,9 +67,11 @@ function cacheElemResult(
   ctx: Element,
   rootDense: number,
   results: Element[],
+  readonlyView: boolean,
 ): void {
   const len = results.length
-  const stored = len === 0 ? EMPTY_NODES : results.slice()
+  const stored =
+    len === 0 ? EMPTY_NODES : readonlyView ? results : results.slice()
   const totalBytes = len * 8
   const maxBytes = Math.min(
     engine.Config.CACHE_BYTES || MAX_MATCHED_DENSE_BYTES,
@@ -83,11 +82,9 @@ function cacheElemResult(
   }
   prepared.lastElemCtx = ctx
   prepared.lastElemNodes = stored
-  let cache = prepared.elemCache
-  if (cache === null) {
-    cache = new snap.MapCtor<number, Element[]>()
-    prepared.elemCache = cache
-  }
+  const cache =
+    prepared.elemCache ??
+    (prepared.elemCache = new snap.MapCtor<number, Element[]>())
   const prev = cache.get(rootDense)
   if (prev !== undefined) {
     snap.matchedDenseBytes = Math.max(
@@ -97,6 +94,7 @@ function cacheElemResult(
   }
   snap.matchedDenseBytes += totalBytes
   cache.set(rootDense, stored)
+  registerPlanElemCache(snap, prepared)
 }
 
 function ensureMatchedDense(
@@ -142,6 +140,15 @@ function ensureMatchedDense(
   return dense
 }
 
+type RunModeFn = (
+  exec: SoaExecCtx,
+  mode: PreparedMode,
+  start: number,
+  end: number,
+  fullDoc: boolean,
+  firstOnly: boolean,
+) => Element[] | Element | null
+
 function computeElemResult(
   engine: EngineState,
   snap: SoaSnapshot,
@@ -149,14 +156,7 @@ function computeElemResult(
   start: number,
   end: number,
   firstOnly: boolean,
-  runMode: (
-    exec: SoaExecCtx,
-    mode: PreparedMode,
-    start: number,
-    end: number,
-    fullDoc: boolean,
-    firstOnly: boolean,
-  ) => Element[] | Element | null,
+  runMode: RunModeFn,
 ): Element[] | Element | null {
   const { mode } = prepared
   if (mode.kind === 'exact') {
@@ -201,6 +201,7 @@ function cacheElemFirstResult(
     prepared.elemFirstCache ??
     (prepared.elemFirstCache = new snap.MapCtor<number, Element | null>())
   cache.set(rootDense, hit)
+  registerPlanElemCache(snap, prepared)
 }
 
 /**
@@ -395,14 +396,7 @@ function evalElemUncached(
   prepared: PreparedSoa,
   rootDense: number,
   firstOnly: boolean,
-  runMode: (
-    exec: SoaExecCtx,
-    mode: PreparedMode,
-    start: number,
-    end: number,
-    fullDoc: boolean,
-    firstOnly: boolean,
-  ) => Element[] | Element | null,
+  runMode: RunModeFn,
 ): Element[] | Element | null | undefined {
   if (!snap.isDenseOrdered) {
     if (snap.firstChildIdx[rootDense]! < 0 || prepared.mode.kind === 'empty') {
@@ -447,14 +441,7 @@ export function scanElemSoa(
   prepared: PreparedSoa,
   ctx: Element,
   firstOnly: boolean,
-  runMode: (
-    exec: SoaExecCtx,
-    mode: PreparedMode,
-    start: number,
-    end: number,
-    fullDoc: boolean,
-    firstOnly: boolean,
-  ) => Element[] | Element | null,
+  runMode: RunModeFn,
   readonlyView = false,
 ): Element[] | Element | null | undefined {
   const fastHit = lookupFastElemHit(prepared, ctx, firstOnly, readonlyView)
@@ -492,8 +479,16 @@ export function scanElemSoa(
   }
   if (firstOnly) {
     cacheElemFirstResult(snap, prepared, ctx, rootDense, out as Element | null)
-    return out
+  } else {
+    cacheElemResult(
+      engine,
+      snap,
+      prepared,
+      ctx,
+      rootDense,
+      out as Element[],
+      readonlyView,
+    )
   }
-  cacheElemResult(engine, snap, prepared, ctx, rootDense, out as Element[])
   return out
 }

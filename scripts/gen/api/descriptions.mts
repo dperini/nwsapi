@@ -42,6 +42,8 @@ export const descriptions: Record<string, string> = {
     'Adds a selector pattern and a compiler callback that returns `source` and `status`.',
   watch:
     'Watches a selector on the document or context via the incremental SoA mutation hook and invokes the callback when matches change.',
+  watchSet:
+    'Watches a compiled `SelectorSet` or selector list via incremental rule invalidation and invokes the callback with per-rule diffs when matches change.',
   compileSet:
     'Compiles multiple CSS selectors into a rightmost-key indexed `SelectorSet` for single-pass matching and CSS cascade resolution.',
   explain:

@@ -120,7 +120,6 @@ export function getAttrIndices(
 ): AttrIndex[] {
   const count = names.length
   const out: AttrIndex[] = []
-  out.length = count
   let map = snap.attrIndex
   const missingIdx: number[] = []
   for (let k = 0; k < count; k++) {
@@ -128,6 +127,7 @@ export function getAttrIndices(
     if (existing !== undefined) {
       out[k] = existing
     } else {
+      out[k] = undefined as unknown as AttrIndex
       missingIdx[missingIdx.length] = k
     }
   }

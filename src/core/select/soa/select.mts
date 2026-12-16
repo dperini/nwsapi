@@ -58,7 +58,7 @@ function getReadySnap(
   return root ? getSoaSnapshot(engine, root) : undefined
 }
 
-function isPreparedDirty(prepared: PreparedSoa): boolean {
+export function isPreparedDirty(prepared: PreparedSoa): boolean {
   return (
     prepared.dirtyTailCut >= 0 ||
     prepared.dirtyHi > prepared.dirtyLo ||
@@ -67,7 +67,7 @@ function isPreparedDirty(prepared: PreparedSoa): boolean {
   )
 }
 
-function isPreparedUsable(
+export function isPreparedUsable(
   prepared: PreparedSoa | null,
   snap: SoaSnapshot,
   docRooted: boolean,

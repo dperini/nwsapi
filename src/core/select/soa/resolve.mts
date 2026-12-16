@@ -1,4 +1,7 @@
-import { getAttrIndex, getAttrValues } from '../../cache/soa/attr/attr.mts'
+import {
+  getAttrIndex,
+  getAttrIndexWithValues,
+} from '../../cache/soa/attr/attr.mts'
 import type { AttrIndex } from '../../cache/soa/attr/attr.mts'
 import {
   MAX_CLASS_BITS,
@@ -60,9 +63,16 @@ function resolveAttrPreds(
       p.caseFlag !== 's' &&
       !forceCI &&
       Boolean(htmlTable?.[p.name])
-    const attrIdx = getAttrIndex(engine, snap, p.name)
-    const valuesByDense =
-      p.op !== '' ? getAttrValues(engine, snap, p.name, attrIdx) : null
+    let attrIdx
+    let valuesByDense: Array<string | null> | null
+    if (p.op !== '') {
+      const pair = getAttrIndexWithValues(engine, snap, p.name)
+      attrIdx = pair.attrIdx
+      valuesByDense = pair.valuesByDense
+    } else {
+      attrIdx = getAttrIndex(engine, snap, p.name)
+      valuesByDense = null
+    }
     out[i] = {
       name: p.name,
       op: p.op,

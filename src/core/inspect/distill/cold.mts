@@ -19,24 +19,30 @@ interface ColdStackFrame {
   tag: string
   childIndex: number
   onlyChild: boolean
-  uniqueAnchor: string | null
+  uniqueAnchor: string | null | undefined
 }
 
 function isInteractiveElement(
   el: Element,
   tag: string,
   role: string | null,
+  hasAttrs: boolean,
 ): boolean {
   if (INTERACTIVE_TAGS.has(tag)) {
     if (tag === 'a') {
-      return el.hasAttribute('href')
+      return hasAttrs && el.hasAttribute('href')
     }
     return (
-      tag !== 'input' || asciiLower(el.getAttribute('type') || '') !== 'hidden'
+      tag !== 'input' ||
+      !hasAttrs ||
+      asciiLower(el.getAttribute('type') || '') !== 'hidden'
     )
   }
   if (role && INTERACTIVE_ROLES.has(role)) {
     return true
+  }
+  if (!hasAttrs) {
+    return false
   }
   const tabIndex = el.getAttribute('tabindex')
   return (
@@ -72,6 +78,23 @@ function tryDocUniqueId(
   return null
 }
 
+function tryConnectedElementId(
+  engine: EngineState,
+  el: Element,
+  scope: EngineContext,
+  id: string,
+): string | null {
+  const rootNode =
+    typeof el.getRootNode === 'function'
+      ? el.getRootNode()
+      : scope.ownerDocument
+  if (rootNode && rootNode.nodeType === 9) {
+    return tryDocUniqueId(engine, rootNode as Document, el, id)
+  }
+  const hits = engine.byId(id, scope)
+  return hits.length === 1 && hits[0] === el ? '#' + escapeIdent(id) : null
+}
+
 function tryFastUniqueId(
   engine: EngineState,
   el: Element,
@@ -85,8 +108,7 @@ function tryFastUniqueId(
     return tryDocUniqueId(engine, scope as Document, el, id)
   }
   if (scope.nodeType === 1 && el.isConnected && el !== scope) {
-    const doc = scope.ownerDocument as Document | null
-    return doc ? tryDocUniqueId(engine, doc, el, id) : null
+    return tryConnectedElementId(engine, el, scope, id)
   }
   if (scope.nodeType === 11 || !el.isConnected) {
     const hits = engine.byId(id, scope)
@@ -109,10 +131,11 @@ function synthesizeColdSelector(
   topIdx: number,
 ): string {
   const cur = stack[topIdx]!
-  const fastId = cur.uniqueAnchor ?? tryFastUniqueId(engine, el, scope)
-  if (fastId !== null) {
-    cur.uniqueAnchor = fastId
-    return fastId
+  if (cur.uniqueAnchor === undefined) {
+    cur.uniqueAnchor = tryFastUniqueId(engine, el, scope)
+  }
+  if (cur.uniqueAnchor !== null) {
+    return cur.uniqueAnchor
   }
   if (el === scope) {
     return cur.tag
@@ -123,7 +146,7 @@ function synthesizeColdSelector(
     if (f.el === scope) {
       break
     }
-    if (f.uniqueAnchor === null) {
+    if (f.uniqueAnchor === undefined) {
       f.uniqueAnchor = tryFastUniqueId(engine, f.el, scope)
     }
     if (f.uniqueAnchor !== null) {
@@ -149,6 +172,32 @@ function synthesizeColdSelector(
   return parts.join(' > ') || cur.tag
 }
 
+function readColdAttrFields(
+  el: Element,
+  tag: string,
+  hasAttrs: boolean,
+): {
+  label: string | null
+  disabled: boolean
+  href: string | null
+  type: string | null
+} {
+  if (!hasAttrs) {
+    return { label: null, disabled: false, href: null, type: null }
+  }
+  return {
+    label: readElementLabel(el),
+    disabled:
+      el.hasAttribute('disabled') ||
+      el.getAttribute('aria-disabled') === 'true',
+    href:
+      tag === 'a' || tag === 'area' || tag === 'link'
+        ? el.getAttribute('href')
+        : null,
+    type: tag === 'input' || tag === 'button' ? el.getAttribute('type') : null,
+  }
+}
+
 function distillColdElement(
   engine: EngineState,
   el: Element,
@@ -159,30 +208,27 @@ function distillColdElement(
   interactiveOnly: boolean,
   maxTextLength: number,
 ): DistilledElement | null {
-  const roleAttr = el.getAttribute('role')
+  const hasAttrs = !el.hasAttributes || el.hasAttributes()
+  const roleAttr = hasAttrs ? el.getAttribute('role') : null
   const role = roleAttr ? asciiLower(roleAttr) : null
-  const interactive = isInteractiveElement(el, tag, role)
-  if (interactiveOnly && !interactive) {
+  const interactive = isInteractiveElement(el, tag, role, hasAttrs)
+  if (
+    (interactiveOnly && !interactive) ||
+    (!interactive && !LANDMARK_TAGS.has(tag) && !role)
+  ) {
     return null
   }
-  if (!interactive && !LANDMARK_TAGS.has(tag) && !role) {
-    return null
-  }
+  const fields = readColdAttrFields(el, tag, hasAttrs)
   return {
     selector: synthesizeColdSelector(engine, el, scope, stack, topIdx),
     tag,
     role,
-    label: readElementLabel(el),
+    label: fields.label,
     text: readBoundedText(el, maxTextLength),
     interactive,
-    disabled:
-      el.hasAttribute('disabled') ||
-      el.getAttribute('aria-disabled') === 'true',
-    href:
-      tag === 'a' || tag === 'area' || tag === 'link'
-        ? el.getAttribute('href')
-        : null,
-    type: tag === 'input' || tag === 'button' ? el.getAttribute('type') : null,
+    disabled: fields.disabled,
+    href: fields.href,
+    type: fields.type,
   }
 }
 
@@ -196,13 +242,29 @@ function createColdFrame(el: Element, childIndex: number): ColdStackFrame {
     tag: asciiLower(el.localName || el.nodeName),
     childIndex,
     onlyChild,
-    uniqueAnchor: null,
+    uniqueAnchor: undefined,
   }
+}
+
+function resetColdFrame(
+  frame: ColdStackFrame,
+  el: Element,
+  childIndex: number,
+): void {
+  frame.el = el
+  frame.tag = asciiLower(el.localName || el.nodeName)
+  frame.childIndex = childIndex
+  frame.onlyChild =
+    childIndex === 1 &&
+    el.previousElementSibling === null &&
+    el.nextElementSibling === null
+  frame.uniqueAnchor = undefined
 }
 
 function advanceColdSibling(
   stack: ColdStackFrame[],
   scope: EngineContext,
+  visitedRef: { value: number },
 ): boolean {
   while (stack.length > 0) {
     const top = stack[stack.length - 1]!
@@ -210,9 +272,16 @@ function advanceColdSibling(
       stack.pop()
       return false
     }
-    const next = top.el.nextElementSibling
-    if (next !== null) {
-      stack[stack.length - 1] = createColdFrame(next, top.childIndex + 1)
+    let next = top.el.nextElementSibling
+    let childIndex = top.childIndex + 1
+    while (next !== null) {
+      if (isHiddenElement(next)) {
+        visitedRef.value++
+        next = next.nextElementSibling
+        childIndex++
+        continue
+      }
+      resetColdFrame(top, next, childIndex)
       return true
     }
     stack.pop()
@@ -228,6 +297,43 @@ function resolveColdStart(scope: EngineContext): Element | null {
     return (scope as Document).documentElement
   }
   return scope.firstElementChild
+}
+
+function findFirstVisibleStart(
+  startEl: Element,
+  scope: EngineContext,
+  visitedRef: { value: number },
+): ColdStackFrame | null {
+  let cur: Element | null = startEl
+  let childIdx = 1
+  while (cur !== null && isHiddenElement(cur)) {
+    visitedRef.value++
+    if (cur === scope) {
+      return null
+    }
+    cur = cur.nextElementSibling
+    childIdx++
+  }
+  return cur !== null ? createColdFrame(cur, childIdx) : null
+}
+
+function pushFirstVisibleChild(
+  el: Element,
+  stack: ColdStackFrame[],
+  visitedRef: { value: number },
+): boolean {
+  let child = el.firstElementChild
+  let childIdx = 1
+  while (child !== null && isHiddenElement(child)) {
+    visitedRef.value++
+    child = child.nextElementSibling
+    childIdx++
+  }
+  if (child === null) {
+    return false
+  }
+  stack[stack.length] = createColdFrame(child, childIdx)
+  return true
 }
 
 /**
@@ -255,22 +361,20 @@ export function distillFromDom(
     return { totalElements: 0, distilledCount: 0, elements }
   }
 
-  const stack: ColdStackFrame[] = [createColdFrame(startEl, 1)]
-  let visited = 0
+  const visitedRef = { value: 0 }
+  const firstFrame = findFirstVisibleStart(startEl, scope, visitedRef)
+  if (firstFrame === null) {
+    return { totalElements: visitedRef.value, distilledCount: 0, elements }
+  }
+
+  const stack: ColdStackFrame[] = [firstFrame]
   let count = 0
 
   while (stack.length > 0) {
     const topIdx = stack.length - 1
     const frame = stack[topIdx]!
     const el = frame.el
-    visited++
-
-    if (isHiddenElement(el)) {
-      if (!advanceColdSibling(stack, scope)) {
-        break
-      }
-      continue
-    }
+    visitedRef.value++
 
     const item = distillColdElement(
       engine,
@@ -292,16 +396,16 @@ export function distillFromDom(
       }
     }
 
-    const firstChild = el.firstElementChild
-    if (firstChild !== null) {
-      stack[stack.length] = createColdFrame(firstChild, 1)
-    } else if (!advanceColdSibling(stack, scope)) {
+    if (
+      !pushFirstVisibleChild(el, stack, visitedRef) &&
+      !advanceColdSibling(stack, scope, visitedRef)
+    ) {
       break
     }
   }
 
   return {
-    totalElements: visited,
+    totalElements: visitedRef.value,
     distilledCount: count,
     elements,
   }

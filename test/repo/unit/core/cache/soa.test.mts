@@ -331,7 +331,11 @@ test('Pass C: PreparedSoa cache, overflow tables, attr existence, and 3/4-step f
   doc.getElementById('in1')!.setAttribute('disabled', '')
   assert.equal(getSoaSnapshot(engine, doc), snap)
   assert.equal(snap.formFlags, null)
-  assert.equal(snap.resolvedPlans, null)
+  assert.equal(snap.resolvedPlans?.has('input:enabled') ?? false, false)
+  assert.equal(
+    snap.resolvedPlans?.has('#u2 > li:nth-child(2n+1) > span') ?? false,
+    true,
+  )
   assert.equal(snap.lastPlanSel, null)
   assert.equal(snap.lastPlanVal, null)
   eqIds(engine, 'input:enabled', doc, [])
@@ -396,11 +400,13 @@ test('Pass D: matchedDense caching returns fresh arrays and invalidates on attri
   eqIds(engine, '[data-foo="on"]', doc, ['b1', 's1'])
   assert.equal(firstSoa(engine, '[data-foo="on"]', doc)?.id, 'b1')
 
-  // Form attribute mutation (disabled) immediately invalidates matchedDense.
+  // Form attribute mutation (disabled) selectively invalidates form-dependent plans
+  // while preserving unrelated cached plans.
   eqIds(engine, 'button:enabled', doc, ['b1', 'b2'])
   doc.getElementById('b1')!.setAttribute('disabled', '')
   assert.equal(getSoaSnapshot(engine, doc), snap)
-  assert.equal(snap.resolvedPlans, null)
+  assert.equal(snap.resolvedPlans?.has('button:enabled') ?? false, false)
+  assert.equal(snap.resolvedPlans?.has('[data-foo="on"]') ?? false, true)
   eqIds(engine, 'button:enabled', doc, ['b2'])
   assert.equal(firstSoa(engine, 'button:enabled', doc)?.id, 'b2')
 
