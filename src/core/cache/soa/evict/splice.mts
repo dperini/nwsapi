@@ -4,15 +4,16 @@ import {
   planByteCost,
 } from './evict.mts'
 import type { EvictablePlan } from './evict.mts'
+import { clearPlanElemCaches, hasPlanElemCaches } from './euler.mts'
 import {
-  clearPlanElemCaches,
-  hasPlanElemCaches,
-  tryEulerSingleInsertDelta,
-  tryEulerSingleRemoveDelta,
-} from './euler.mts'
+  getPlanIndex,
+  tombstonePlanEntry,
+  visitOwnPlanEntries,
+  visitSubjRangeEntries,
+} from './plan-index.mts'
+import type { PlanIndexEntry } from './plan-index.mts'
 import type { SoaSnapshot } from '../types.mts'
 
-const MAX_DELTA_RANGE = 64
 const MIN_DELTA_SNAP_NODES = 32
 
 function planHasStructuralEvictDep(
@@ -73,12 +74,14 @@ function hasTailAncestorsMatch(
   p: EvictablePlan,
   rootIdx: number,
 ): boolean {
-  let anc = snap._parentIdx[rootIdx]!
-  while (anc >= 0) {
+  for (
+    let anc = snap._parentIdx[rootIdx]!;
+    anc >= 0;
+    anc = snap._parentIdx[anc]!
+  ) {
     if (nodeMatchesSubjectFilter(snap, p, anc)) {
       return true
     }
-    anc = snap._parentIdx[anc]!
   }
   return false
 }
@@ -88,16 +91,14 @@ function canHasTailDelta(
   p: EvictablePlan,
   rootIdx: number,
 ): boolean {
-  if (
-    p.mode?.kind !== 'hasChild' ||
-    p.depHasSib ||
-    p.subjWildcard ||
-    p.subjTagUnknown ||
-    p.subjClassUnknown
-  ) {
-    return false
-  }
-  return !hasTailAncestorsMatch(snap, p, rootIdx)
+  return (
+    p.mode?.kind === 'hasChild' &&
+    !p.depHasSib &&
+    !p.subjWildcard &&
+    !p.subjTagUnknown &&
+    !p.subjClassUnknown &&
+    !hasTailAncestorsMatch(snap, p, rootIdx)
+  )
 }
 
 function tailRangeCouldMatchPlan(
@@ -132,7 +133,7 @@ function tailRangeCouldMatchPlan(
   return false
 }
 
-function eulerSlotsCouldMatchPlan(
+export function eulerSlotsCouldMatchPlan(
   snap: SoaSnapshot,
   p: EvictablePlan,
   slots: number[],
@@ -177,7 +178,7 @@ function markRangeDirtyOrEvict(
   const nextLo = prevHi > prevLo ? Math.min(prevLo, lo) : lo
   const nextHi = prevHi > prevLo ? Math.max(prevHi, hi) : hi
   const span = nextHi - nextLo
-  if (span <= 0 || span > MAX_DELTA_RANGE || span > snap.nodes.length >>> 1) {
+  if (span <= 0 || span > snap.nodes.length >>> 1) {
     return true
   }
   p.dirtyLo = nextLo
@@ -249,13 +250,14 @@ function canDeltaMarkTailRemove(
   return true
 }
 
-function deletePlanEntry(
+export function deletePlanEntry(
   snap: SoaSnapshot,
   plans: Map<string, unknown>,
   key: string,
   val: unknown,
   isElem: boolean,
 ): void {
+  tombstonePlanEntry(val)
   snap.matchedDenseBytes = Math.max(
     0,
     snap.matchedDenseBytes - planByteCost(val),
@@ -311,6 +313,53 @@ export function evictPlansForTailSplice(
   newTagInterned: boolean,
   newClassInterned: boolean,
 ): void {
+  const idx = getPlanIndex(snap)
+  if (
+    idx !== null &&
+    !newTagInterned &&
+    !newClassInterned &&
+    endIdx - startIdx <= 8
+  ) {
+    visitSubjRangeEntries(
+      snap,
+      idx,
+      startIdx,
+      endIdx,
+      (entry: PlanIndexEntry) => {
+        if (!isInsert && entry.isElem) {
+          return
+        }
+        const p = entry.plan
+        if (!tailRangeCouldMatchPlan(snap, p, startIdx, endIdx, false, false)) {
+          if (!isInsert && hasPlanElemCaches(p)) {
+            clearPlanElemCaches(snap, p)
+          }
+          return
+        }
+        if (
+          !entry.isElem &&
+          (isInsert
+            ? canDeltaMarkTailInsert(snap, p, startIdx, endIdx, false, false)
+            : canDeltaMarkTailRemove(snap, p, startIdx))
+        ) {
+          return
+        }
+        if (entry.isOwn) {
+          tombstonePlanEntry(p)
+          return
+        }
+        const plans = entry.isElem ? snap.elemPlans : snap.resolvedPlans
+        if (plans) {
+          deletePlanEntry(snap, plans, entry.key, p, entry.isElem)
+        }
+      },
+      !isInsert,
+    )
+    if (!isInsert) {
+      evictTailElemPlans(snap, startIdx, endIdx, false, false, false)
+    }
+    return
+  }
   const resPlans = snap.resolvedPlans
   if (resPlans && resPlans.size > 0) {
     resPlans.forEach((val, key) => {
@@ -350,117 +399,15 @@ export function evictPlansForTailSplice(
       deletePlanEntry(snap, resPlans, key, val, false)
     })
   }
-  evictTailElemPlans(
-    snap,
-    startIdx,
-    endIdx,
-    isInsert,
-    newTagInterned,
-    newClassInterned,
-  )
-}
-
-function evictUnsafeMap(
-  snap: SoaSnapshot,
-  plans: Map<string, unknown> | null,
-  isElem: boolean,
-  includeSpanned: boolean,
-  includeBitset: boolean,
-): void {
-  if (!plans || plans.size === 0) {
-    return
-  }
-  plans.forEach((val, key) => {
-    if (!val || typeof val !== 'object') {
-      return
-    }
-    const kind = (val as EvictablePlan).mode?.kind
-    if (
-      (includeSpanned && kind === 'spanned') ||
-      (includeBitset && (kind === 'bitset' || kind === 'bitsetUnion'))
-    ) {
-      deletePlanEntry(snap, plans, key, val, isElem)
-    }
-  })
-}
-
-/**
- * Evicts plans whose execution mode assumes dense preorder (`spanned` on
- * entering Euler mode, `bitset`/`bitsetUnion` once out-of-order slots exist).
- */
-export function evictUnsafeEulerModes(
-  snap: SoaSnapshot,
-  includeBitset: boolean,
-): void {
-  evictUnsafeMap(snap, snap.resolvedPlans, false, true, includeBitset)
-  evictUnsafeMap(snap, snap.elemPlans, true, true, includeBitset)
-}
-
-/**
- * Evicts `bitset` and `bitsetUnion` plans whose cached `Uint32Array` slices
- * were replaced when backing bitset buffers grew.
- */
-export function evictBitsetPlans(snap: SoaSnapshot): void {
-  evictUnsafeMap(snap, snap.resolvedPlans, false, false, true)
-  evictUnsafeMap(snap, snap.elemPlans, true, false, true)
-}
-
-function evictEulerElemPlans(
-  snap: SoaSnapshot,
-  slots: number[],
-  isInsert: boolean,
-  newTagInterned: boolean,
-  newClassInterned: boolean,
-): void {
-  const elemPlans = snap.elemPlans
-  if (!elemPlans || elemPlans.size === 0) {
-    return
-  }
-  elemPlans.forEach((val, key) => {
-    if (!val || typeof val !== 'object') {
-      return
-    }
-    if (
-      isInsert &&
-      !eulerSlotsCouldMatchPlan(
-        snap,
-        val as EvictablePlan,
-        slots,
-        newTagInterned,
-        newClassInterned,
-      )
-    ) {
-      return
-    }
-    deletePlanEntry(snap, elemPlans, key, val, true)
-  })
-}
-
-/**
- * Selectively evicts (or delta-patches single-slot leaf edits) ONLY cached
- * plans that can be affected by an Euler-mode mid-tree insert or remove of
- * `slots`.
- */
-export function evictPlansForEulerEdit(
-  snap: SoaSnapshot,
-  slots: number[],
-  isInsert: boolean,
-  newTagInterned: boolean,
-  newClassInterned: boolean,
-): void {
-  const resPlans = snap.resolvedPlans
-  const singleSlot = slots.length === 1 ? slots[0]! : -1
-  if (resPlans && resPlans.size > 0) {
-    resPlans.forEach((val, key) => {
-      if (!val || typeof val !== 'object') {
-        return
-      }
-      const p = val as EvictablePlan
+  if (idx !== null && idx.allOwn.length > 0) {
+    visitOwnPlanEntries(idx, entry => {
+      const p = entry.plan
       if (
-        !eulerSlotsCouldMatchPlan(
+        !tailRangeCouldMatchPlan(
           snap,
           p,
-          slots,
+          startIdx,
+          endIdx,
           newTagInterned,
           newClassInterned,
         )
@@ -471,21 +418,32 @@ export function evictPlansForEulerEdit(
         return
       }
       if (
-        singleSlot >= 0 &&
+        !entry.isElem &&
         (isInsert
-          ? tryEulerSingleInsertDelta(
+          ? canDeltaMarkTailInsert(
               snap,
               p,
-              singleSlot,
+              startIdx,
+              endIdx,
               newTagInterned,
               newClassInterned,
             )
-          : tryEulerSingleRemoveDelta(snap, p, singleSlot))
+          : canDeltaMarkTailRemove(snap, p, startIdx))
       ) {
         return
       }
-      deletePlanEntry(snap, resPlans, key, val, false)
+      tombstonePlanEntry(p)
     })
   }
-  evictEulerElemPlans(snap, slots, isInsert, newTagInterned, newClassInterned)
+  evictTailElemPlans(
+    snap,
+    startIdx,
+    endIdx,
+    isInsert,
+    newTagInterned,
+    newClassInterned,
+  )
 }
+
+export { evictBitsetPlans, evictUnsafeEulerModes } from './evict.mts'
+export { evictPlansForEulerEdit } from './slot-edit.mts'

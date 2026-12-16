@@ -361,7 +361,7 @@ test('nested :is()/:where()/:matches() plan expansion and fallbacks', () => {
   }
 
   for (const bad of [
-    ':is(a, b, c):is(.d, .e, .f)',
+    ':is(a, b, c, d, e):is(.f, .g, .h, .i)',
     'div:is(p:nth-child(2))',
     'div:is(button)',
     '.card > :is(.example pre)',

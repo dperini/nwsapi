@@ -1,21 +1,14 @@
 import { isDomHooksActive } from '../../cache/soa/dom-hooks.mts'
-import { compactEulerToDense } from '../../cache/soa/euler/euler.mts'
+import { getDomHookVersion } from '../../cache/soa/hook-ring.mts'
 import {
-  asciiLower,
   getNodeDense,
-  getOrBuildSoaSnapshot,
+  getReadySoaSnapshotIfReady,
+  isShadowRoot,
 } from '../../cache/soa/snapshot.mts'
-import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
+import type { SoaRoot, SoaSnapshot } from '../../cache/soa/snapshot.mts'
 import type { EngineContext, EngineState } from '../../state/types.mts'
-import { distillFromSnap, isHiddenElement } from './snap.mts'
-import { minimalSelectorOnSnap } from '../minimal.mts'
-import {
-  INTERACTIVE_ROLES,
-  INTERACTIVE_TAGS,
-  LANDMARK_TAGS,
-  readBoundedText,
-  readElementLabel,
-} from '../text.mts'
+import { distillFromDom } from './cold.mts'
+import { distillFromSnap } from './snap.mts'
 
 export interface DistilledElement {
   selector: string
@@ -55,151 +48,135 @@ export interface DistillResult {
   elements: DistilledElement[]
 }
 
-function isInteractiveElement(
-  el: Element,
-  tag: string,
-  role: string | null,
-): boolean {
-  if (INTERACTIVE_TAGS.has(tag)) {
-    if (tag === 'a') {
-      return el.hasAttribute('href')
-    }
-    return (
-      tag !== 'input' || asciiLower(el.getAttribute('type') || '') !== 'hidden'
-    )
-  }
-  if (role && INTERACTIVE_ROLES.has(role)) {
-    return true
-  }
-  const tabIndex = el.getAttribute('tabindex')
-  return (
-    (tabIndex !== null && tabIndex !== '-1') ||
-    el.getAttribute('contenteditable') === 'true'
-  )
-}
-
-function distillSingleElement(
-  engine: EngineState,
-  el: Element,
-  scope: EngineContext,
-  interactiveOnly: boolean,
-  maxTextLength: number,
-): DistilledElement | null {
-  const tag = asciiLower(el.localName)
-  const roleAttr = el.getAttribute('role')
-  const role = roleAttr ? asciiLower(roleAttr) : null
-  const interactive = isInteractiveElement(el, tag, role)
-  if (interactiveOnly && !interactive) {
-    return null
-  }
-  if (!interactive && !LANDMARK_TAGS.has(tag) && !role) {
-    return null
-  }
-  return {
-    selector: minimalSelectorOnSnap(
-      engine,
-      el,
-      scope,
-      undefined,
-      0,
-      0x7fffffff,
-      -1,
-      true,
-    ),
-    tag,
-    role,
-    label: readElementLabel(el),
-    text: readBoundedText(el, maxTextLength),
-    interactive,
-    disabled:
-      el.hasAttribute('disabled') ||
-      el.getAttribute('aria-disabled') === 'true',
-    href: el.getAttribute('href'),
-    type: el.getAttribute('type'),
-  }
-}
-
-function distillFromDom(
+function resolveDistillRoot(
   engine: EngineState,
   scope: EngineContext,
-  interactiveOnly: boolean,
-  maxElements: number,
-  maxTextLength: number,
-): DistillResult {
-  const elements: DistilledElement[] = []
-  const nodes = Array.from(engine.byTag('*', scope))
-  let count = 0
-  for (let i = 0, len = nodes.length; i < len; i++) {
-    if (count >= maxElements) {
-      break
-    }
-    const el = nodes[i]!
-    if (isHiddenElement(el)) {
-      continue
-    }
-    const item = distillSingleElement(
-      engine,
-      el,
-      scope,
-      interactiveOnly,
-      maxTextLength,
-    )
-    if (item) {
-      elements[count++] = item
-    }
+): SoaRoot | null {
+  if (scope.nodeType === 9 || isShadowRoot(scope)) {
+    return scope as SoaRoot
   }
-  return {
-    totalElements: nodes.length,
-    distilledCount: elements.length,
-    elements,
+  if (scope.nodeType === 1) {
+    return (scope.ownerDocument || engine.doc) as SoaRoot
   }
+  return null
 }
 
 function resolveDistillSnap(
   engine: EngineState,
   scope: EngineContext,
 ): { snap: SoaSnapshot; scopeDense: number; domHooksActive: boolean } | null {
-  if (scope.nodeType !== 9 && scope.nodeType !== 1) {
+  const root = resolveDistillRoot(engine, scope)
+  if (!root) {
     return null
   }
-  const doc =
-    scope.nodeType === 9
-      ? (scope as Document)
-      : scope.ownerDocument || engine.doc
-  const snap = doc ? getOrBuildSoaSnapshot(engine, doc) : undefined
+  const snap = getReadySoaSnapshotIfReady(engine, root)
   if (!snap) {
     return null
   }
-  if (!snap.isDenseOrdered) {
-    compactEulerToDense(snap)
-  }
   const domHooksActive = Boolean(
-    engine.Config['DOM_HOOKS'] && isDomHooksActive(doc),
+    engine.Config['DOM_HOOKS'] && isDomHooksActive(root),
   )
-  if (scope.nodeType === 9) {
+  if (scope.nodeType === 9 || isShadowRoot(scope)) {
     return { snap, scopeDense: -1, domHooksActive }
   }
   const sd = getNodeDense(snap, scope as Element)
   return sd !== undefined ? { snap, scopeDense: sd, domHooksActive } : null
 }
 
-/**
- * Distills a DOM subtree into a compact, token-efficient list of visible
- * interactive and landmark elements with synthesized unique `minimalSelector()`
- * handles for AI agents and WebMCP tools.
- */
-export function distillDom(
+let cachedDistillVer = -1
+let cachedDistillCfgGen = -1
+let cachedDistillEngine: EngineState | null = null
+let cachedDistillScope: EngineContext | null = null
+let cachedDistillInteractive = false
+let cachedDistillMax = 0
+let cachedDistillMaxText = 0
+let cachedDistillResult: DistillResult | null = null
+
+function tryGetCachedDistill(
+  engine: EngineState,
+  scope: EngineContext,
+  interactiveOnly: boolean,
+  maxElements: number,
+  maxTextLength: number,
+  readonlyView: boolean,
+): DistillResult | null {
+  if (!readonlyView || !engine.Config['DOM_HOOKS']) {
+    return null
+  }
+  const ver = getDomHookVersion()
+  if (
+    ver !== -1 &&
+    ver === cachedDistillVer &&
+    engine === cachedDistillEngine &&
+    engine.configGen === cachedDistillCfgGen &&
+    scope === cachedDistillScope &&
+    interactiveOnly === cachedDistillInteractive &&
+    maxElements === cachedDistillMax &&
+    maxTextLength === cachedDistillMaxText
+  ) {
+    return cachedDistillResult
+  }
+  return null
+}
+
+function saveCachedDistill(
+  engine: EngineState,
+  scope: EngineContext,
+  interactiveOnly: boolean,
+  maxElements: number,
+  maxTextLength: number,
+  result: DistillResult,
+): void {
+  const ver = getDomHookVersion()
+  if (ver !== -1) {
+    cachedDistillVer = ver
+    cachedDistillCfgGen = engine.configGen
+    cachedDistillEngine = engine
+    cachedDistillScope = scope
+    cachedDistillInteractive = interactiveOnly
+    cachedDistillMax = maxElements
+    cachedDistillMaxText = maxTextLength
+    cachedDistillResult = result
+  }
+}
+
+function normalizeDistillParams(
+  options: DistillOptions | undefined,
+  forceReadonly: boolean | undefined,
+  hasOutNodes: boolean,
+) {
+  return {
+    interactiveOnly: options?.interactiveOnly === true,
+    maxElements: options?.maxElements ?? 200,
+    maxTextLength: options?.maxTextLength ?? 80,
+    readonlyView:
+      !hasOutNodes && (forceReadonly === true || options?.readonly === true),
+  }
+}
+
+export function distillDomWithNodes(
   engine: EngineState,
   context?: EngineContext | null,
   options?: DistillOptions,
+  forceReadonly?: boolean,
+  outNodes?: Element[],
 ): DistillResult {
   const scope: EngineContext = context || engine.doc
-  const interactiveOnly = options?.interactiveOnly ?? false
-  const maxElements = options?.maxElements ?? 200
-  const maxTextLength = options?.maxTextLength ?? 80
-  const readonlyView = options?.readonly ?? false
+  const { interactiveOnly, maxElements, maxTextLength, readonlyView } =
+    normalizeDistillParams(options, forceReadonly, outNodes !== undefined)
+  const cached = tryGetCachedDistill(
+    engine,
+    scope,
+    interactiveOnly,
+    maxElements,
+    maxTextLength,
+    readonlyView,
+  )
+  if (cached !== null) {
+    return cached
+  }
   const resolved = resolveDistillSnap(engine, scope)
-  return resolved
+  const result = resolved
     ? distillFromSnap(
         engine,
         resolved.snap,
@@ -210,6 +187,42 @@ export function distillDom(
         maxTextLength,
         resolved.domHooksActive,
         readonlyView,
+        outNodes,
       )
-    : distillFromDom(engine, scope, interactiveOnly, maxElements, maxTextLength)
+    : distillFromDom(
+        engine,
+        scope,
+        interactiveOnly,
+        maxElements,
+        maxTextLength,
+        outNodes,
+      )
+  if (readonlyView && engine.Config['DOM_HOOKS']) {
+    const root = resolveDistillRoot(engine, scope)
+    if (resolved?.domHooksActive || (root && isDomHooksActive(root))) {
+      saveCachedDistill(
+        engine,
+        scope,
+        interactiveOnly,
+        maxElements,
+        maxTextLength,
+        result,
+      )
+    }
+  }
+  return result
+}
+
+/**
+ * Distills a DOM subtree into a compact, token-efficient list of visible
+ * interactive and landmark elements with synthesized unique selectors for AI
+ * agents and WebMCP tools.
+ */
+export function distillDom(
+  engine: EngineState,
+  context?: EngineContext | null,
+  options?: DistillOptions,
+  forceReadonly?: boolean,
+): DistillResult {
+  return distillDomWithNodes(engine, context, options, forceReadonly)
 }

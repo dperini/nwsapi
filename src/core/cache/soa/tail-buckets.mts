@@ -8,7 +8,7 @@ import {
   setBitsetBit,
   shiftBitsetInsert,
   shiftBitsetRemove,
-} from './bitset.mts'
+} from './bitset/bitset.mts'
 import { MAX_CLASS_BITS, OVERFLOW_CLASS_FLAG } from './buckets.mts'
 import { clearPlanCaches } from './evict/evict.mts'
 import { evictBitsetPlans, evictPlansForTailSplice } from './evict/splice.mts'

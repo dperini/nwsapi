@@ -129,3 +129,37 @@ test('SelectorSet reflects text-node :empty edits and live JS :checked property 
   ;(doc.getElementById('cb') as HTMLInputElement).checked = true
   assert.equal(checkedSet.matchAll(doc).matches[0]!.length, 1)
 })
+
+test('SelectorSet.matchAllFlat returns flat typed-offset/count view matching matchAll', () => {
+  const { window } = new JSDOM(
+    '<main><p class="a">1</p><p class="a b">2</p><span class="b">3</span></main>',
+  )
+  const doc = window.document
+  const nw = factory({ document: doc })
+  const set = nw.compileSet(['p.a', '.b', 'div.missing'])
+  const all = set.matchAll(doc)
+  const flat = set.matchAllFlat(doc)
+
+  assert.equal(flat.matchedRuleCount, all.matchedRuleCount)
+  assert.equal(flat.offsets.length, 3)
+  assert.equal(flat.counts.length, 3)
+  assert.deepEqual(Array.from(flat.counts), [2, 2, 0])
+  assert.deepEqual(
+    flat.elements
+      .slice(
+        flat.offsets[0] ?? 0,
+        (flat.offsets[0] ?? 0) + (flat.counts[0] ?? 0),
+      )
+      .map(el => el.textContent),
+    ['1', '2'],
+  )
+  assert.deepEqual(
+    flat.elements
+      .slice(
+        flat.offsets[1] ?? 0,
+        (flat.offsets[1] ?? 0) + (flat.counts[1] ?? 0),
+      )
+      .map(el => el.textContent),
+    ['2', '3'],
+  )
+})

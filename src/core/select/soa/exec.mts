@@ -3,7 +3,7 @@ import {
   countUnionBitsets,
   scanIntersectedBitsets,
   scanUnionBitsets,
-} from '../../cache/soa/bitset.mts'
+} from '../../cache/soa/bitset/bitset.mts'
 import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
 import type { EngineState } from '../../state/types.mts'
 import { pickSmallestBucket, scanHasChildBucket } from './match.mts'
@@ -25,6 +25,12 @@ import type { PreparedMode, PreparedSoa } from './select.mts'
 
 const MAX_MATCHED_DENSE_BYTES = 524288
 const EMPTY_NODES: Element[] = []
+const docExecScratch: SoaExecCtx = {
+  engine: null as unknown as EngineState,
+  snap: null as unknown as SoaSnapshot,
+  formFlags: null,
+}
+let docExecInUse = false
 
 export function copyNodes(nodes: readonly Element[]): Element[] {
   const len = nodes.length
@@ -311,8 +317,27 @@ function evalDocSoaFresh(
   if (end === 0) {
     return firstOnly ? null : []
   }
-  const exec: SoaExecCtx = { engine, snap, formFlags: prepared.formFlags }
-  return runSoaMode(exec, mode, 0, end, false, firstOnly)
+  const useScratch = !docExecInUse
+  let exec: SoaExecCtx
+  if (useScratch) {
+    docExecInUse = true
+    docExecScratch.engine = engine
+    docExecScratch.snap = snap
+    docExecScratch.formFlags = prepared.formFlags
+    exec = docExecScratch
+  } else {
+    exec = { engine, snap, formFlags: prepared.formFlags }
+  }
+  try {
+    return runSoaMode(exec, mode, 0, end, false, firstOnly)
+  } finally {
+    if (useScratch) {
+      docExecScratch.engine = null as unknown as EngineState
+      docExecScratch.snap = null as unknown as SoaSnapshot
+      docExecScratch.formFlags = null
+      docExecInUse = false
+    }
+  }
 }
 
 /**
@@ -331,7 +356,11 @@ export function scanDocSoa(
     if (firstOnly) {
       return matchedNodes.length > 0 ? matchedNodes[0]! : null
     }
-    return readonlyView ? matchedNodes : copyNodes(matchedNodes)
+    if (readonlyView) {
+      prepared.matchedNodesShared = true
+      return matchedNodes
+    }
+    return copyNodes(matchedNodes)
   }
   if (firstOnly && prepared.firstNode !== undefined) {
     return prepared.firstNode
@@ -349,7 +378,11 @@ export function scanDocSoa(
   const arr = out as Element[]
   const cached = cacheMatchedResult(engine, snap, prepared, arr)
   if (readonlyView) {
-    return prepared.matchedNodes !== null ? prepared.matchedNodes : arr
+    if (prepared.matchedNodes !== null) {
+      prepared.matchedNodesShared = true
+      return prepared.matchedNodes
+    }
+    return arr
   }
   return cached ? copyNodes(arr) : arr
 }

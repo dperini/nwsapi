@@ -85,6 +85,7 @@ function resolveInlinePrepared(
   if (
     (prepared.dirtyTailCut >= 0 ||
       prepared.dirtyHi > prepared.dirtyLo ||
+      prepared.dirtyEulerSlots !== null ||
       prepared.bucketDirty) &&
     !flushPreparedDirty(engine, snap, prepared)
   ) {
@@ -148,18 +149,23 @@ export function getInlineCachedNodes(
   engine: EngineState,
   selector: string,
   context: EngineContext,
+  readonly?: boolean,
 ): Element[] | null {
   const p = inlinePrepared
   if (p === undefined) {
     return null
   }
-  const nodes = inlineIsDoc
-    ? p.matchedNodes
-    : p.lastElemCtx === context
-      ? p.lastElemNodes
-      : null
+  let nodes: Element[] | null
+  if (inlineIsDoc) {
+    nodes = p.matchedNodes
+    if (nodes !== null && readonly) {
+      p.matchedNodesShared = true
+    }
+  } else {
+    nodes = p.lastElemCtx === context ? p.lastElemNodes : null
+  }
   if (nodes !== null && p.formFlags === null) {
-    recordFastHookHit(engine, selector, context, nodes)
+    recordFastHookHit(engine, selector, context, nodes, inlineIsDoc ? p : null)
   }
   return nodes
 }

@@ -1,5 +1,5 @@
-import type { AttrIndex } from '../attr.mts'
-import { bitsetWordCount, setBitsetBit } from '../bitset.mts'
+import type { AttrIndex } from '../attr/attr.mts'
+import { bitsetWordCount, setBitsetBit } from '../bitset/bitset.mts'
 import { patchBucketByEnterKey } from '../euler/euler.mts'
 import type { SoaSnapshot } from '../snapshot.mts'
 

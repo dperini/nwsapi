@@ -1,4 +1,5 @@
 import type { SubtreeCollectResult } from './collect.mts'
+import { stampNodeSlot } from './root.mts'
 import type { SoaSnapshot } from './types.mts'
 
 const MAX_SPLICE_LOG = 8
@@ -134,6 +135,9 @@ export function recordMidSplice(
   pos: number,
   delta: number,
 ): void {
+  // Mid-tree dense array shifts invalidate packed NODE_SLOT_SYM indices on
+  // shifted nodes; fall back to lazy WeakMap + splice-log replay.
+  snap.useNodeSlot = false
   if (snap.nodeToDense === null) {
     return
   }
@@ -178,11 +182,16 @@ export function registerInsertedNodes(
   k: number,
   _isTail: boolean,
 ): void {
+  const { nodes } = snap
+  if (snap.useNodeSlot) {
+    for (let j = 0; j < k; j++) {
+      stampNodeSlot(snap, nodes[insertPos + j]!, insertPos + j)
+    }
+  }
   const nodeMap = snap.nodeToDense
   if (nodeMap === null) {
     return
   }
-  const { nodes } = snap
   if (snap._spliceCount === 0) {
     for (let j = 0; j < k; j++) {
       nodeMap.set(nodes[insertPos + j]!, insertPos + j)

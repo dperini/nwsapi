@@ -2,8 +2,8 @@ import {
   patchAttrIndexEntry,
   patchAttrIndexEntryWithVal,
   patchSortedInt32InPlace,
-} from '../attr.mts'
-import { setBitsetBit } from '../bitset.mts'
+} from '../attr/attr.mts'
+import { setBitsetBit } from '../bitset/bitset.mts'
 import {
   internName,
   MAX_CLASS_BITS,
@@ -11,7 +11,6 @@ import {
 } from '../buckets.mts'
 import { patchBucketByEnterKey } from '../euler/euler.mts'
 import {
-  clearPlanCaches,
   evictPlansForClassDiff,
   selectivelyClearPlansForAttr,
 } from '../evict/evict.mts'
@@ -23,7 +22,7 @@ import {
 } from '../incremental.mts'
 import { asciiLower } from '../snapshot.mts'
 import type { SoaSnapshot } from '../snapshot.mts'
-import { recomputeSubtreeBlooms } from '../splice.mts'
+import { recomputeSubtreeBlooms } from '../splice/splice.mts'
 
 const XHTML_NS = 'http://www.w3.org/1999/xhtml'
 const FORM_ATTR_SET = new Set([
@@ -186,7 +185,7 @@ export function patchAttrWithVal(
     if (affectsForm) {
       snap.formFlags = null
       snap.formEditableReady = false
-      clearPlanCaches(snap)
+      selectivelyClearPlansForAttr(snap, lower, true, d)
     } else {
       selectivelyClearPlansForAttr(snap, lower, false, d)
     }

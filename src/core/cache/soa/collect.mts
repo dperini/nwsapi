@@ -12,7 +12,8 @@ import {
   readClassString,
 } from './buckets.mts'
 import type { ClassInternState } from './buckets.mts'
-import { lowerNodeName } from './snapshot.mts'
+import { stampNodeSlot } from './root.mts'
+import { asciiLower, lowerNodeName } from './snapshot.mts'
 import { ensureBitsetCapacity } from './tail-buckets.mts'
 import type { SoaSnapshot } from './types.mts'
 
@@ -36,33 +37,31 @@ export interface SubtreeCollectResult {
   overflowLists: Map<number, number[]> | null
 }
 
-function growInt32(
+function copyColInto(
+  dst: Int32Array,
   src: Int32Array,
   curLen: number,
-  nextCap: number,
 ): Int32Array {
-  const next = new Int32Array(nextCap)
   if (curLen > 0) {
-    next.set(src.subarray(0, curLen), 0)
+    dst.set(src.subarray(0, curLen), 0)
   }
-  return next
+  return dst
 }
 
-function growUint32(
+function copyU32Into(
+  dst: Uint32Array,
   src: Uint32Array,
   curLen: number,
-  nextCap: number,
 ): Uint32Array {
-  const next = new Uint32Array(nextCap)
   if (curLen > 0) {
-    next.set(src.subarray(0, curLen), 0)
+    dst.set(src.subarray(0, curLen), 0)
   }
-  return next
+  return dst
 }
 
 /**
  * Ensures the geometric backing TypedArrays of `snap` hold at least `needed`
- * elements, growing by 2× when reallocation is required.
+ * elements, growing by 2× into a single contiguous `ArrayBuffer`.
  */
 export function ensureSnapCapacity(snap: SoaSnapshot, needed: number): void {
   if (needed <= snap.capacity) {
@@ -70,33 +69,96 @@ export function ensureSnapCapacity(snap: SoaSnapshot, needed: number): void {
   }
   const nextCap = Math.max(needed, snap.capacity * 2, 64)
   const curLen = snap.nodes.length
-  snap._parentIdx = growInt32(snap._parentIdx, curLen, nextCap)
+  const stride = nextCap * 4
+  const buf = new ArrayBuffer(stride * 11)
+  snap._parentIdx = copyColInto(
+    new Int32Array(buf, 0, nextCap),
+    snap._parentIdx,
+    curLen,
+  )
   snap.parentIdx = snap._parentIdx
-  snap._prevSiblingIdx = growInt32(snap._prevSiblingIdx, curLen, nextCap)
+  snap._prevSiblingIdx = copyColInto(
+    new Int32Array(buf, stride, nextCap),
+    snap._prevSiblingIdx,
+    curLen,
+  )
   snap.prevSiblingIdx = snap._prevSiblingIdx
-  snap._firstChildIdx = growInt32(snap._firstChildIdx, curLen, nextCap)
+  snap._firstChildIdx = copyColInto(
+    new Int32Array(buf, stride * 2, nextCap),
+    snap._firstChildIdx,
+    curLen,
+  )
   snap.firstChildIdx = snap._firstChildIdx
-  snap._nextSiblingIdx = growInt32(snap._nextSiblingIdx, curLen, nextCap)
+  snap._nextSiblingIdx = copyColInto(
+    new Int32Array(buf, stride * 3, nextCap),
+    snap._nextSiblingIdx,
+    curLen,
+  )
   snap.nextSiblingIdx = snap._nextSiblingIdx
-  snap._subtreeEnd = growInt32(snap._subtreeEnd, curLen, nextCap)
+  snap._subtreeEnd = copyColInto(
+    new Int32Array(buf, stride * 4, nextCap),
+    snap._subtreeEnd,
+    curLen,
+  )
   snap.subtreeEnd = snap._subtreeEnd
-  snap._tagId = growInt32(snap._tagId, curLen, nextCap)
+  snap._tagId = copyColInto(
+    new Int32Array(buf, stride * 5, nextCap),
+    snap._tagId,
+    curLen,
+  )
   snap.tagId = snap._tagId
-  snap._idId = growInt32(snap._idId, curLen, nextCap)
+  snap._idId = copyColInto(
+    new Int32Array(buf, stride * 6, nextCap),
+    snap._idId,
+    curLen,
+  )
   snap.idId = snap._idId
-  snap._classBits = growInt32(snap._classBits, curLen, nextCap)
+  snap._classBits = copyColInto(
+    new Int32Array(buf, stride * 7, nextCap),
+    snap._classBits,
+    curLen,
+  )
   snap.classBits = snap._classBits
-  snap._classBitsHi = growInt32(snap._classBitsHi, curLen, nextCap)
+  snap._classBitsHi = copyColInto(
+    new Int32Array(buf, stride * 8, nextCap),
+    snap._classBitsHi,
+    curLen,
+  )
   snap.classBitsHi = snap._classBitsHi
-  snap._childIndex = growInt32(snap._childIndex, curLen, nextCap)
+  snap._childIndex = copyColInto(
+    new Int32Array(buf, stride * 9, nextCap),
+    snap._childIndex,
+    curLen,
+  )
   snap.childIndex = snap._childIndex
-  snap._childCount = growInt32(snap._childCount, curLen, nextCap)
+  snap._childCount = copyColInto(
+    new Int32Array(buf, stride * 10, nextCap),
+    snap._childCount,
+    curLen,
+  )
   snap.childCount = snap._childCount
   if (snap.ancestorBloomReady) {
-    snap._bloomLo = growUint32(snap._bloomLo, curLen, nextCap)
-    snap._bloomHi = growUint32(snap._bloomHi, curLen, nextCap)
-    snap._selfBloomLo = growUint32(snap._selfBloomLo, curLen, nextCap)
-    snap._selfBloomHi = growUint32(snap._selfBloomHi, curLen, nextCap)
+    const bloomBuf = new ArrayBuffer(stride * 4)
+    snap._bloomLo = copyU32Into(
+      new Uint32Array(bloomBuf, 0, nextCap),
+      snap._bloomLo,
+      curLen,
+    )
+    snap._bloomHi = copyU32Into(
+      new Uint32Array(bloomBuf, stride, nextCap),
+      snap._bloomHi,
+      curLen,
+    )
+    snap._selfBloomLo = copyU32Into(
+      new Uint32Array(bloomBuf, stride * 2, nextCap),
+      snap._selfBloomLo,
+      curLen,
+    )
+    snap._selfBloomHi = copyU32Into(
+      new Uint32Array(bloomBuf, stride * 3, nextCap),
+      snap._selfBloomHi,
+      curLen,
+    )
     snap.ancestorBloomLo = snap._bloomLo
     snap.ancestorBloomHi = snap._bloomHi
   }
@@ -144,9 +206,9 @@ function ensureTailDepthStacks(depth: number): void {
 }
 
 function internTagFast(ids: Map<string, number>, el: Element): number {
-  const tag = lowerNodeName(el.nodeName)
-  const hit = ids.get(tag)
-  return hit !== undefined ? hit : internName(ids, tag)
+  const raw = el.localName
+  const hit = ids.get(raw)
+  return hit !== undefined ? hit : internName(ids, asciiLower(raw))
 }
 
 export let lastTailOverflowLists: Map<number, number[]> | null = null
@@ -240,6 +302,7 @@ export function collectTailSubtreeDirect(
     }
     count++
     snap.nodes[d] = cur
+    stampNodeSlot(snap, cur, d)
     const pAbs = openTop > 0 ? tailOpenStack[openTop - 1]! : parentIdx
     snap._parentIdx[d] = pAbs
     snap._firstChildIdx[d] = -1

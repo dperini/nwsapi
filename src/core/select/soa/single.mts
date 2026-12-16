@@ -1,10 +1,12 @@
+import { getDomHookVersion } from '../../cache/soa/hook-ring.mts'
 import {
   getNodeDense,
   getReadySoaSnapshotIfReady,
   resolveElementRoot,
 } from '../../cache/soa/snapshot.mts'
-import type { SoaRoot, SoaSnapshot } from '../../cache/soa/snapshot.mts'
+import type { SoaSnapshot, SoaStateCell } from '../../cache/soa/snapshot.mts'
 import type { EngineState } from '../../state/types.mts'
+import { lookupCachedPlan } from './cache.mts'
 import { matchesPreparedAt } from './delta/delta.mts'
 import type { SoaExecCtx } from './match.mts'
 import { isKnownIneligiblePlan } from './plan/plan.mts'
@@ -24,6 +26,95 @@ const matchExecScratch: SoaExecCtx = {
 }
 
 /**
+ * Evaluates a pre-resolved `PreparedSoa` against dense index `d` in `snap`
+ * with zero wrapper allocations.
+ */
+export function evalPreparedMatchAt(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  prepared: PreparedSoa,
+  d: number,
+): boolean {
+  matchExecScratch.engine = engine
+  matchExecScratch.snap = snap
+  matchExecScratch.formFlags = prepared.formFlags
+  const ok = matchesPreparedAt(matchExecScratch, prepared.mode, d)
+  matchExecScratch.engine = null as unknown as EngineState
+  matchExecScratch.snap = null as unknown as SoaSnapshot
+  matchExecScratch.formFlags = null
+  return ok
+}
+
+function tryFastDomHooksMatch(
+  engine: EngineState,
+  selector: string,
+  element: Element,
+): boolean | undefined {
+  if (!engine.Config['DOM_HOOKS']) {
+    return undefined
+  }
+  const cell = engine.soaLastState as SoaStateCell | undefined
+  if (
+    !cell ||
+    !cell.domHooksActive ||
+    cell.current.kind !== 'ready' ||
+    cell.lastHookVersion !== getDomHookVersion()
+  ) {
+    return undefined
+  }
+  const snap = cell.current.snapshot
+  const d = getNodeDense(snap, element)
+  if (d === undefined) {
+    return undefined
+  }
+  const prepared = lookupCachedPlan(snap, selector, false)
+  if (
+    !prepared ||
+    prepared.usesScope ||
+    prepared.formFlags !== null ||
+    prepared.dirtyTailCut >= 0 ||
+    prepared.dirtyHi > prepared.dirtyLo ||
+    prepared.dirtyEulerSlots !== null ||
+    prepared.bucketDirty
+  ) {
+    return undefined
+  }
+  return evalPreparedMatchAt(engine, snap, prepared, d)
+}
+
+function matchSoaOtherRoot(
+  engine: EngineState,
+  selector: string,
+  element: Element,
+  skipRoot: Document | null,
+): boolean | undefined {
+  const elRoot = resolveElementRoot(element)
+  if (!elRoot || elRoot === skipRoot) {
+    return undefined
+  }
+  let snap: SoaSnapshot | undefined
+  let prepared: PreparedSoa | undefined
+  if (probeInlineCache(engine, selector, elRoot)) {
+    snap = getInlineSnap()!
+    prepared = getInlinePrepared()
+  } else {
+    snap = getReadySoaSnapshotIfReady(engine, elRoot)
+    if (!snap) {
+      return undefined
+    }
+  }
+  const d = getNodeDense(snap, element)
+  if (d === undefined) {
+    return undefined
+  }
+  const activePrepared =
+    prepared ?? getPreparedForSnap(engine, snap, selector, true, elRoot)
+  return activePrepared && !activePrepared.usesScope
+    ? evalPreparedMatchAt(engine, snap, activePrepared, d)
+    : undefined
+}
+
+/**
  * Evaluates `nw.match(selector, element)` directly against an ALREADY-READY
  * `SoaSnapshot` in O(1) without compiling or running JS lambdas. Returns
  * `undefined` when no ready snapshot exists, `element` is detached, or
@@ -37,54 +128,24 @@ export function matchSoa(
   if (isKnownIneligiblePlan(selector) || !isSoaEnabled(engine)) {
     return undefined
   }
+  const fast = tryFastDomHooksMatch(engine, selector, element)
+  if (fast !== undefined) {
+    return fast
+  }
   const doc = element.ownerDocument
-  let root: SoaRoot | null = null
-  let snap: SoaSnapshot | undefined
-  let prepared: PreparedSoa | undefined
-  let d: number | undefined
-  let triedDoc = false
+  let triedDoc: Document | null = null
   if (doc && probeInlineCache(engine, selector, doc)) {
-    triedDoc = true
-    const candidate = getInlineSnap()!
-    d = getNodeDense(candidate, element)
+    triedDoc = doc
+    const snap = getInlineSnap()!
+    const d = getNodeDense(snap, element)
     if (d !== undefined) {
-      root = doc
-      snap = candidate
-      prepared = getInlinePrepared()
+      const activePrepared =
+        getInlinePrepared() ??
+        getPreparedForSnap(engine, snap, selector, true, doc)
+      return activePrepared && !activePrepared.usesScope
+        ? evalPreparedMatchAt(engine, snap, activePrepared, d)
+        : undefined
     }
   }
-  if (d === undefined) {
-    const elRoot = resolveElementRoot(element)
-    if (!elRoot || (triedDoc && elRoot === doc)) {
-      return undefined
-    }
-    if (probeInlineCache(engine, selector, elRoot)) {
-      root = elRoot
-      snap = getInlineSnap()!
-      prepared = getInlinePrepared()
-    } else {
-      snap = getReadySoaSnapshotIfReady(engine, elRoot)
-      if (!snap) {
-        return undefined
-      }
-      root = elRoot
-    }
-    d = getNodeDense(snap, element)
-    if (d === undefined) {
-      return undefined
-    }
-  }
-  const activePrepared =
-    prepared ?? getPreparedForSnap(engine, snap!, selector, true, root!)
-  if (!activePrepared) {
-    return undefined
-  }
-  matchExecScratch.engine = engine
-  matchExecScratch.snap = snap!
-  matchExecScratch.formFlags = activePrepared.formFlags
-  const ok = matchesPreparedAt(matchExecScratch, activePrepared.mode, d)
-  matchExecScratch.engine = null as unknown as EngineState
-  matchExecScratch.snap = null as unknown as SoaSnapshot
-  matchExecScratch.formFlags = null
-  return ok
+  return matchSoaOtherRoot(engine, selector, element, triedDoc)
 }

@@ -45,7 +45,8 @@ function canDeltaEulerSingle(
     p.combScope !== 0 ||
     newTagInterned ||
     newClassInterned ||
-    p.mode?.kind === 'empty'
+    p.mode?.kind === 'empty' ||
+    p.dirtyEulerSlots != null
   ) {
     return false
   }
@@ -122,7 +123,14 @@ function removeMatchedAtPos(
   const oldLen = matchedNodes.length
   if (oldLen === 1) {
     p.matchedNodes = EMPTY_NODES
+    p.matchedNodesShared = false
     p.firstNode = null
+  } else if (!p.matchedNodesShared) {
+    for (let i = pos + 1; i < oldLen; i++) {
+      matchedNodes[i - 1] = matchedNodes[i]!
+    }
+    matchedNodes.length = oldLen - 1
+    p.firstNode = matchedNodes[0]!
   } else {
     const next: Element[] = []
     for (let i = 0; i < pos; i++) {
@@ -132,6 +140,7 @@ function removeMatchedAtPos(
       next[i - 1] = matchedNodes[i]!
     }
     p.matchedNodes = next
+    p.matchedNodesShared = false
     p.firstNode = next[0]!
   }
   snap.matchedDenseBytes = Math.max(0, snap.matchedDenseBytes - 8)

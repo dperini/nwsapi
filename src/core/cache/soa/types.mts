@@ -1,11 +1,15 @@
-import type { AttrIndex } from './attr.mts'
+import type { AttrIndex } from './attr/attr.mts'
 
 export type SoaRoot = Document | ShadowRoot
 
 export interface SoaSnapshot {
+  root: SoaRoot
+  snapIdShift: number
+  useNodeSlot: boolean
   nodes: Element[]
   capacity: number
   isShadowRoot: boolean
+  firstRootChild: number
   rootChildCount: number
   /**
    * Backing geometric buffers (views below are `.subarray(0, nodes.length)`).
@@ -68,6 +72,7 @@ export interface SoaSnapshot {
   WeakMapCtor: WeakMapConstructor
   resolvedPlans: Map<string, unknown> | null
   elemPlans: Map<string, unknown> | null
+  _planIndex: unknown
   bitsetPlanCount: number
   matchedDenseBytes: number
   lastPlanSel: string | null
@@ -117,6 +122,15 @@ export interface SoaMutationSummary {
   classOverflowChanged: boolean
   hasNonClassAttr: boolean
   hasChildList: boolean
+  attrNames?: Set<string> | null
+  empty?: boolean
+}
+
+export interface HookDrainSummary {
+  fromVer: number
+  toVer: number
+  summary: SoaMutationSummary | null
+  consumed: number
 }
 
 export interface SoaWatcherEntry {
@@ -138,5 +152,7 @@ export interface SoaStateCell {
   domHooksActive: boolean
   observerConnected: boolean
   watchers?: SoaWatcherEntry[]
+  hookWatchers?: number
+  lastHookSummary?: HookDrainSummary | null
   onExternalFlush?: (records: MutationRecord[]) => void
 }

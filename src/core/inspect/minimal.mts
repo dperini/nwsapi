@@ -1,4 +1,3 @@
-import { compactEulerToDense } from '../cache/soa/euler/euler.mts'
 import { getNodeDense, getOrBuildSoaSnapshot } from '../cache/soa/snapshot.mts'
 import type { SoaSnapshot } from '../cache/soa/snapshot.mts'
 import type { EngineContext, EngineState } from '../state/types.mts'
@@ -93,10 +92,91 @@ function stepSelectorSegment(
   return isUniqueMatch(engine, nthCand, el, scope) ? nthCand : null
 }
 
+let anchorMemoBySnap: WeakMap<
+  SoaSnapshot,
+  {
+    generation: number
+    scopeStart: number
+    scopeEnd: number
+    stable: boolean
+    map: Map<number, string | null>
+  }
+> | null = null
+
+function getAnchorMemo(
+  snap: SoaSnapshot,
+  scopeStart: number,
+  scopeEnd: number,
+  stable: boolean,
+): Map<number, string | null> | null {
+  if (typeof WeakMap !== 'function' || typeof Map !== 'function') {
+    return null
+  }
+  if (!anchorMemoBySnap) {
+    anchorMemoBySnap = new WeakMap()
+  }
+  let entry = anchorMemoBySnap.get(snap)
+  if (
+    !entry ||
+    entry.generation !== snap.generation ||
+    entry.scopeStart !== scopeStart ||
+    entry.scopeEnd !== scopeEnd ||
+    entry.stable !== stable
+  ) {
+    entry = {
+      generation: snap.generation,
+      scopeStart,
+      scopeEnd,
+      stable,
+      map: new Map(),
+    }
+    anchorMemoBySnap.set(snap, entry)
+  }
+  return entry.map
+}
+
 /**
  * Fast internal entry point reusing an already-validated `SoaSnapshot` and
  * known `[scopeStart, scopeEnd)` + `elDense`.
  */
+function resolveMemoizedAnchor(
+  engine: EngineState,
+  cur: Element,
+  curTag: string,
+  scope: EngineContext,
+  snap: SoaSnapshot | undefined,
+  scopeStart: number,
+  scopeEnd: number,
+  curDense: number,
+  stable: boolean,
+  scoredOut: { classes: ScoredClass[] | null },
+): string | null {
+  scoredOut.classes = null
+  const memo =
+    snap && curDense >= 0
+      ? getAnchorMemo(snap, scopeStart, scopeEnd, stable)
+      : null
+  if (memo && memo.has(curDense)) {
+    return memo.get(curDense)!
+  }
+  const anchor = trySingleElementSelector(
+    engine,
+    cur,
+    curTag,
+    scope,
+    snap,
+    scopeStart,
+    scopeEnd,
+    curDense,
+    stable,
+    scoredOut,
+  )
+  if (memo) {
+    memo.set(curDense, anchor)
+  }
+  return anchor
+}
+
 export function minimalSelectorOnSnap(
   engine: EngineState,
   el: Element,
@@ -134,8 +214,7 @@ export function minimalSelectorOnSnap(
       cur === el ? elTag : resolveTagName(cur, snap, curDense, tagNames)
     let curScored: ScoredClass[] | null = cur === el ? scoredOut.classes : null
     if (cur !== el) {
-      scoredOut.classes = null
-      const anchor = trySingleElementSelector(
+      const anchor = resolveMemoizedAnchor(
         engine,
         cur,
         curTag,
@@ -217,9 +296,6 @@ export function minimalSelector(
       ? (scope as Document)
       : scope.ownerDocument || engine.doc
   const snap = doc ? getOrBuildSoaSnapshot(engine, doc) : undefined
-  if (snap && !snap.isDenseOrdered) {
-    compactEulerToDense(snap)
-  }
   let scopeStart = 0
   let scopeEnd = snap ? snap.nodes.length : 0x7fffffff
   let elDense = -1
@@ -228,7 +304,9 @@ export function minimalSelector(
       const sd = getNodeDense(snap, scope as Element)
       if (sd !== undefined) {
         scopeStart = sd + 1
-        scopeEnd = snap.subtreeEnd[sd]!
+        scopeEnd = snap.isDenseOrdered
+          ? snap.subtreeEnd[sd]!
+          : snap.nodes.length
       }
     }
     elDense = getNodeDense(snap, el) ?? -1

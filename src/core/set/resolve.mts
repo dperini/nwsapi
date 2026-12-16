@@ -219,7 +219,9 @@ export function buildResolvedSnapBuckets(
   })
 
   const byClassBit: Array<ResolvedSimpleArm[] | undefined> = []
-  byClassBit.length = MAX_CLASS_BITS_TOTAL
+  for (let i = 0; i < MAX_CLASS_BITS_TOTAL; i++) {
+    byClassBit[i] = undefined
+  }
   let activeClassMask = 0
   let activeClassMaskHi = 0
   const overflowClassArms: Array<{

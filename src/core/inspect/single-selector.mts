@@ -1,4 +1,4 @@
-import { getAttrExactBucket } from '../cache/soa/attr.mts'
+import { getAttrExactBucket } from '../cache/soa/attr/attr.mts'
 import {
   getClassBucket,
   getIdBucket,
@@ -126,7 +126,7 @@ function tryUniqueIdSelector(
       return null
     }
     const bucket = getIdBucket(snap, idInt)
-    return isBucketUniqueInRange(bucket, scopeStart, scopeEnd, denseIdx)
+    return isBucketUniqueInRange(bucket, scopeStart, scopeEnd, denseIdx, snap)
       ? '#' + escapeIdent(id)
       : null
   }
@@ -175,7 +175,7 @@ function tryUniqueAttrOnSnap(
     return null
   }
   if (
-    isBucketUniqueInRange(bucket, scopeStart, scopeEnd, denseIdx) ||
+    isBucketUniqueInRange(bucket, scopeStart, scopeEnd, denseIdx, snap) ||
     (wantTagId > 0 &&
       isBucketAndTagUniqueInRange(
         snap,
@@ -191,6 +191,57 @@ function tryUniqueAttrOnSnap(
   return null
 }
 
+const stableAttrVals: Array<string | null> = [
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+]
+
+function collectStableAttrs(el: Element): number {
+  const attrs = el.attributes
+  if (!attrs) {
+    return -1
+  }
+  const len = attrs.length
+  if (len === 0) {
+    return 0
+  }
+  stableAttrVals[0] = null
+  stableAttrVals[1] = null
+  stableAttrVals[2] = null
+  stableAttrVals[3] = null
+  stableAttrVals[4] = null
+  stableAttrVals[5] = null
+  let found = 0
+  for (let i = 0; i < len; i++) {
+    const attr = attrs[i]!
+    const name = attr.name
+    if (name === 'data-testid') {
+      stableAttrVals[0] = attr.value
+      found++
+    } else if (name === 'data-test') {
+      stableAttrVals[1] = attr.value
+      found++
+    } else if (name === 'data-cy') {
+      stableAttrVals[2] = attr.value
+      found++
+    } else if (name === 'aria-label') {
+      stableAttrVals[3] = attr.value
+      found++
+    } else if (name === 'name') {
+      stableAttrVals[4] = attr.value
+      found++
+    } else if (name === 'role') {
+      stableAttrVals[5] = attr.value
+      found++
+    }
+  }
+  return found
+}
+
 function tryUniqueAttrSelector(
   engine: EngineState,
   el: Element,
@@ -202,10 +253,20 @@ function tryUniqueAttrSelector(
   denseIdx: number,
 ): string | null {
   const hasSnapDense = snap !== undefined && denseIdx >= 0
+  if (el.hasAttributes && !el.hasAttributes()) {
+    return null
+  }
+  const collected = collectStableAttrs(el)
+  if (collected === 0) {
+    return null
+  }
   const wantTagId = hasSnapDense ? snap.tagId[denseIdx]! : 0
   for (let i = 0, len = STABLE_ATTRS.length; i < len; i++) {
     const attr = STABLE_ATTRS[i]!
-    const val = readCandidateAttrVal(el, snap, denseIdx, attr)
+    const val =
+      collected > 0
+        ? stableAttrVals[i]!
+        : readCandidateAttrVal(el, snap, denseIdx, attr)
     if (!val) {
       continue
     }
@@ -253,7 +314,7 @@ function tryUniqueTagSelector(
   if (snap && denseIdx >= 0) {
     const tid = snap.tagId[denseIdx]!
     const tBucket = tid > 0 ? getTagBucket(snap, tid) : undefined
-    return isBucketUniqueInRange(tBucket, scopeStart, scopeEnd, denseIdx)
+    return isBucketUniqueInRange(tBucket, scopeStart, scopeEnd, denseIdx, snap)
       ? tag
       : null
   }
@@ -274,7 +335,9 @@ function trySingleClassItem(
 ): string | null {
   const cSel = '.' + escapeIdent(item.cls)
   if (snap && denseIdx >= 0 && item.bucket) {
-    if (isBucketUniqueInRange(item.bucket, scopeStart, scopeEnd, denseIdx)) {
+    if (
+      isBucketUniqueInRange(item.bucket, scopeStart, scopeEnd, denseIdx, snap)
+    ) {
       return cSel
     }
     if (

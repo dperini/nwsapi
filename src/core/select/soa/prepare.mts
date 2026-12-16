@@ -1,8 +1,8 @@
 import {
   getAttrExactBitset,
   getAttrPresenceBitset,
-} from '../../cache/soa/attr.mts'
-import { getClassBitset, getTagBitset } from '../../cache/soa/bitset.mts'
+} from '../../cache/soa/attr/attr.mts'
+import { getClassBitset, getTagBitset } from '../../cache/soa/bitset/bitset.mts'
 import { ensureAncestorBlooms } from '../../cache/soa/bloom.mts'
 import { MAX_CLASS_BITS } from '../../cache/soa/buckets.mts'
 import { getFormFlags } from '../../cache/soa/form.mts'
@@ -103,7 +103,13 @@ function stripSatisfiedExactAttr(
         if (len === 1) {
           lastStep.attrPreds = null
         } else {
-          lastStep.attrPreds = preds.filter((_, idx) => idx !== i)
+          const nextPreds: typeof preds = []
+          for (let j = 0; j < len; j++) {
+            if (j !== i) {
+              nextPreds[nextPreds.length] = preds[j]!
+            }
+          }
+          lastStep.attrPreds = nextPreds
         }
         return true
       }
@@ -192,13 +198,16 @@ function isBitsetEligibleStep(step: ResolvedStep): boolean {
   return (
     step.idId === 0 &&
     step.negTagIds === null &&
+    step.negIdIds === null &&
     step.extraPosTables === null &&
     step.extraNegTables === null &&
     step.negAttrPreds === null &&
     step.pos === null &&
     step.hasChild === null &&
     step.formMask === 0 &&
-    !step.isRoot
+    step.negFormMask === 0 &&
+    !step.isRoot &&
+    !step.isLink
   )
 }
 
@@ -303,6 +312,7 @@ function isUnionBitsetStep(step: ResolvedStep): boolean {
     step.negMask === 0 &&
     step.negMaskHi === 0 &&
     step.negTagIds === null &&
+    step.negIdIds === null &&
     step.extraPosTables === null &&
     step.extraNegTables === null &&
     step.pos === null &&
@@ -310,7 +320,9 @@ function isUnionBitsetStep(step: ResolvedStep): boolean {
     step.negAttrIdxs === null &&
     step.negAttrPreds === null &&
     step.formMask === 0 &&
-    !step.isRoot
+    step.negFormMask === 0 &&
+    !step.isRoot &&
+    !step.isLink
   )
 }
 
@@ -407,8 +419,10 @@ export function buildPreparedSoa(
   return {
     mode,
     formFlags,
+    usesScope: plan.usesScope,
     matchedDense: null,
     matchedNodes: null,
+    matchedNodesShared: false,
     firstNode: undefined,
     lastElemCtx: null,
     lastElemNodes: null,
@@ -447,6 +461,7 @@ export function buildPreparedSoa(
     dirtyLo: 0,
     dirtyHi: 0,
     dirtyTailCut: -1,
+    dirtyEulerSlots: null,
     bucketDirty: false,
     spansNeedRefresh: false,
   }

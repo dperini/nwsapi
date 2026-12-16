@@ -5,13 +5,17 @@ import { watchSelector } from '../cache/soa/watch.mts'
 import type { WatchChange } from '../cache/soa/watch.mts'
 import { copyNodes } from '../select/soa/exec.mts'
 import { compileSelectorSet } from '../set/index.mts'
-import { explainSelector } from '../inspect/explain.mts'
-import { repairSelector } from '../inspect/repair.mts'
-import { minimalSelector } from '../inspect/minimal.mts'
-import type { MinimalSelectorOptions } from '../inspect/minimal.mts'
-import { distillDom } from '../inspect/distill/distill.mts'
-import type { DistillOptions } from '../inspect/distill/distill.mts'
-import { createWebMcpTools } from '../inspect/webmcp.mts'
+import type { SelectorSet, SelectorSetRecalcResult } from '../set/index.mts'
+import { watchSelectorSet } from '../set/watch.mts'
+import type {
+  BatchQuery,
+  DistillDiffOptions,
+  DistillOptions,
+  MinimalSelectorOptions,
+  RepairSelectorOptions,
+} from './inspect-api.mts'
+import * as api from './inspect-api.mts'
+import { createFastMatchState, runFastMatch as fm } from './inspect-api.mts'
 import { hasChild } from '../match/child.mts'
 import {
   forgivingWeight,
@@ -36,18 +40,7 @@ import {
 } from '../select/chain/chain.mts'
 import { optimize } from '../compile/optimize.mts'
 import { select } from '../select/all.mts'
-import {
-  copyIntoBuffer,
-  countQuery,
-  fastHookHitCount,
-  fastHookHitNodes,
-  forEachQuery,
-  runBatchQuery,
-  selectIntoQuery,
-  selectReadonlyQuery,
-} from '../select/batch.mts'
-import type { BatchQuery } from '../select/batch.mts'
-import { createPreparedQuery } from '../select/prepare-handle.mts'
+import { fastHookHitNodes } from '../select/batch.mts'
 import { first, firstCompiled, selectChildren } from '../first/select.mts'
 import { firstClass } from '../first/class.mts'
 import { firstMatch, has, hasCandidates } from '../match/relative.mts'
@@ -62,11 +55,24 @@ import type {
 
 export function initializeApi(engine: EngineState) {
   engine.parse = parse.bind(null, engine) as EngineState['parse']
-  engine.match = match.bind(null, engine) as EngineState['match']
-  engine.matchPublic = matchPublic.bind(
-    null,
-    engine,
-  ) as EngineState['matchPublic']
+  const m0 = createFastMatchState()
+  const m1 = createFastMatchState()
+  // Direct fast-match dispatch without double closure forwarding.
+  const runMatch = fm
+  engine.match = function (selectors, element, callback) {
+    if (arguments.length === 0) {
+      engine.emit(engine.qsNotArgs, TypeError)
+      return false
+    }
+    return runMatch(engine, m0, match, selectors, element, callback)
+  } as EngineState['match']
+  engine.matchPublic = function (selectors, element, callback) {
+    if (arguments.length === 0) {
+      engine.emit(engine.qsNotArgs, TypeError)
+      return false
+    }
+    return runMatch(engine, m1, matchPublic, selectors, element, callback)
+  } as EngineState['matchPublic']
   engine.matchForgiving = matchForgiving.bind(
     null,
     engine,
@@ -407,91 +413,86 @@ export function initializeApi(engine: EngineState) {
     ) {
       return watchSelector(engine, selector, callback, context)
     },
-
+    watchSet: function (
+      selectorsOrSet: SelectorSet | readonly string[],
+      callback: (change: SelectorSetRecalcResult) => void,
+      context?: EngineContext | null,
+    ) {
+      return watchSelectorSet(engine, selectorsOrSet, callback, context)
+    },
     compileSet: function (selectors: readonly string[]) {
       return compileSelectorSet(engine, selectors)
     },
-
     explain: function (selector: string, context?: EngineContext | null) {
-      return explainSelector(engine, selector, context)
+      return api.explainSelector(engine, selector, context)
     },
-
     repairSelector: function (
       selector: string,
       context?: EngineContext | null,
+      options?: RepairSelectorOptions,
     ) {
-      return repairSelector(engine, selector, context)
+      return api.repairSelector(engine, selector, context, options)
     },
-
     minimalSelector: function (
       element: Element,
       context?: EngineContext | null,
       options?: MinimalSelectorOptions,
     ) {
-      return minimalSelector(engine, element, context, options)
+      return api.minimalSelector(engine, element, context, options)
     },
-
     distill: function (
       context?: EngineContext | null,
       options?: DistillOptions,
     ) {
-      return distillDom(engine, context, options)
+      return api.distillDom(engine, context, options)
     },
-
+    distillReadonly: function (
+      context?: EngineContext | null,
+      options?: DistillOptions,
+    ) {
+      return api.distillDom(engine, context, options, true)
+    },
+    distillDiff: function (
+      cursor?: string | null,
+      context?: EngineContext | null,
+      options?: DistillDiffOptions,
+    ) {
+      return api.distillDiffDom(engine, cursor, context, options)
+    },
     createWebMcpTools: function (context?: EngineContext | null) {
-      return createWebMcpTools(engine, context)
+      return api.createWebMcpTools(engine, context)
     },
-
     batch: function <T>(
       contextOrFn: EngineContext | ((q: BatchQuery) => T) | null | undefined,
       fn?: (q: BatchQuery) => T,
     ): T {
-      return runBatchQuery(engine, contextOrFn, fn)
+      return api.runBatchQuery(engine, contextOrFn, fn)
     },
-
     count: function (selector: string, context?: EngineContext | null) {
-      const scope = context || engine.doc
-      const fastCount = fastHookHitCount(engine, selector, scope)
-      if (fastCount >= 0) {
-        return fastCount
-      }
-      const hit = fastHookHitNodes(engine, selector, scope)
-      return hit !== null ? hit.length : countQuery(engine, selector, scope)
+      return api.fastCountQuery(engine, selector, context)
     },
-
     forEach: function (
       selector: string,
       callback: (element: Element, index: number) => void,
       context?: EngineContext | null,
     ) {
-      forEachQuery(engine, selector, callback, context)
+      api.forEachQuery(engine, selector, callback, context)
     },
-
     selectReadonly: function (
       selector: string,
       context?: EngineContext | null,
     ) {
-      const scope = context || engine.doc
-      return (
-        fastHookHitNodes(engine, selector, scope) ??
-        selectReadonlyQuery(engine, selector, scope)
-      )
+      return api.fastSelectReadonlyQuery(engine, selector, context)
     },
-
     selectInto: function (
       selector: string,
       out: Element[],
       context?: EngineContext | null,
     ) {
-      const scope = context || engine.doc
-      const hit = fastHookHitNodes(engine, selector, scope)
-      return hit !== null
-        ? copyIntoBuffer(hit, out)
-        : selectIntoQuery(engine, selector, out, scope)
+      return api.fastSelectIntoQuery(engine, selector, out, context)
     },
-
     prepare: function (selector: string, context?: EngineContext | null) {
-      return createPreparedQuery(engine, selector, context)
+      return api.createPreparedQuery(engine, selector, context)
     },
   }
 }

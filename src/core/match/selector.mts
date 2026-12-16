@@ -46,9 +46,6 @@ export function match(
     engine.emit(engine.qsNotArgs, TypeError)
     return false
   }
-  if (element && element.ownerDocument !== engine.doc) {
-    engine.switchContext(element)
-  }
 
   if (
     !callback &&
@@ -62,6 +59,10 @@ export function match(
     if (soaMatch !== undefined) {
       return soaMatch
     }
+  }
+
+  if (element && element.ownerDocument !== engine.doc) {
+    engine.switchContext(element)
   }
 
   var resolver,
@@ -89,6 +90,19 @@ export function matchPublic(
   if (arguments.length - 1 === 0) {
     engine.emit(engine.qsNotArgs, TypeError)
     return false
+  }
+  if (
+    !callback &&
+    element &&
+    element.nodeType === 1 &&
+    typeof selectors === 'string' &&
+    selectors &&
+    !engine.Config.LEGACY
+  ) {
+    const soaMatch = matchSoa(engine, selectors, element)
+    if (soaMatch !== undefined) {
+      return soaMatch
+    }
   }
   if (element && element.ownerDocument !== engine.doc) {
     engine.switchContext(element)

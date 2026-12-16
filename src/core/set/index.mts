@@ -1,29 +1,32 @@
+import { ensureAncestorBlooms } from '../cache/soa/bloom.mts'
+import { getDomHookVersion } from '../cache/soa/hook-ring.mts'
 import {
-  ancestorBloomMayMatch,
-  ensureAncestorBlooms,
-} from '../cache/soa/bloom.mts'
-import { readClassString } from '../cache/soa/buckets.mts'
-import { compactEulerToDense } from '../cache/soa/euler/euler.mts'
-import {
-  asciiLower,
-  getNodeDense,
-  getOrBuildSoaSnapshot,
-  isShadowRoot,
-  resolveElementRoot,
-} from '../cache/soa/snapshot.mts'
-import type { SoaRoot, SoaSnapshot } from '../cache/soa/snapshot.mts'
+  getLastResolvedSnap,
+  resolveSnapAndDense,
+  resolveSnapRange,
+  sortNumberArray,
+} from './snap-resolve.mts'
+import { isShadowRoot } from '../cache/soa/snapshot.mts'
+import type { SoaSnapshot } from '../cache/soa/snapshot.mts'
+import type { PreparedSoa } from '../select/soa/select.mts'
 import type { EngineContext, EngineState } from '../state/types.mts'
 import { buildRuleBuckets } from './compile.mts'
-import type { CompiledRuleArm, CompiledRuleBuckets } from './compile.mts'
+import {
+  collectCandidateArmsDom,
+  evalArmDom,
+  matchAllDomFallback,
+} from './dom-fallback.mts'
+import { createFlatEvaluator } from './flat.mts'
+import type { CompiledRuleArm } from './compile.mts'
 import {
   cloneMatchGroups,
   countNonEmpty,
   emptyMatchGroups,
   evalSnapRulesFast,
-  forEachClassToken,
   groupArmsByRule,
   insertSortedCascade,
 } from './fast.mts'
+import { createRecalcRunner } from './recalc.mts'
 import {
   buildResolvedSnapBuckets,
   captureGranularSig,
@@ -53,6 +56,27 @@ export interface SelectorSetResult {
   bloomPruned: number
 }
 
+export interface SelectorSetFlatResult {
+  elements: Element[]
+  offsets: Uint32Array
+  counts: Uint32Array
+  matchedRuleCount: number
+  elementsScanned: number
+  bloomPruned: number
+}
+
+export interface SelectorSetRecalcResult {
+  matches: Element[][]
+  matchedRuleCount: number
+  recomputedRuleCount: number
+  dirtyRules: number[]
+  addedByRule: Map<number, Element[]>
+  removedByRule: Map<number, Element[]>
+  changed: boolean
+  elementsScanned: number
+  bloomPruned: number
+}
+
 export interface SelectorSet {
   readonly size: number
   readonly selectors: readonly string[]
@@ -60,6 +84,12 @@ export interface SelectorSet {
   cascade: (element: Element) => CascadeMatch[]
   matchAll: (context?: EngineContext | null) => SelectorSetResult
   matchAllReadonly: (context?: EngineContext | null) => SelectorSetResult
+  matchAllFlat: (context?: EngineContext | null) => SelectorSetFlatResult
+  matchAllFlatInto: (
+    out: SelectorSetFlatResult,
+    context?: EngineContext | null,
+  ) => SelectorSetFlatResult
+  recalc: (context?: EngineContext | null) => SelectorSetRecalcResult
 }
 
 function formatSetResult(
@@ -84,140 +114,6 @@ function emptySetResult(): SelectorSetResult {
     elementsScanned: 0,
     bloomPruned: 0,
   }
-}
-
-function appendRuleArms(
-  out: CompiledRuleArm[],
-  list: CompiledRuleArm[] | undefined,
-): void {
-  if (!list) {
-    return
-  }
-  for (let i = 0, len = list.length; i < len; i++) {
-    out[out.length] = list[i]!
-  }
-}
-
-function collectCandidateArmsDom(
-  el: Element,
-  buckets: CompiledRuleBuckets,
-  out: CompiledRuleArm[],
-): void {
-  out.length = 0
-  if (buckets.byId.size > 0) {
-    const id = typeof el.id === 'string' ? el.id : el.getAttribute('id') || ''
-    if (id) {
-      appendRuleArms(out, buckets.byId.get(id))
-    }
-  }
-  if (buckets.byClass.size > 0) {
-    const rawClass = readClassString(el)
-    if (rawClass) {
-      forEachClassToken(rawClass, tok => {
-        appendRuleArms(out, buckets.byClass.get(tok))
-      })
-    }
-  }
-  if (buckets.byTag.size > 0) {
-    appendRuleArms(out, buckets.byTag.get(asciiLower(el.localName)))
-  }
-  appendRuleArms(out, buckets.universal)
-}
-
-function evalArmDom(
-  engine: EngineState,
-  arm: CompiledRuleArm,
-  el: Element,
-  snap: SoaSnapshot | undefined,
-  denseIdx: number,
-): -1 | 0 | 1 {
-  if (
-    snap !== undefined &&
-    denseIdx >= 0 &&
-    (arm.ancestorBloomLo !== 0 || arm.ancestorBloomHi !== 0)
-  ) {
-    ensureAncestorBlooms(snap)
-    if (
-      !ancestorBloomMayMatch(
-        snap.ancestorBloomLo,
-        snap.ancestorBloomHi,
-        denseIdx,
-        arm.ancestorBloomLo,
-        arm.ancestorBloomHi,
-      )
-    ) {
-      return -1
-    }
-  }
-  return engine.matchPublic(arm.branch, el) ? 1 : 0
-}
-
-function resolveSnapRange(
-  engine: EngineState,
-  scope: EngineContext,
-): { snap: SoaSnapshot; start: number; end: number; scanned: number } | null {
-  const isRoot = scope.nodeType === 9 || isShadowRoot(scope)
-  const root: SoaRoot | null = isRoot
-    ? (scope as SoaRoot)
-    : scope.nodeType === 1
-      ? resolveElementRoot(scope as Element) || engine.doc
-      : null
-  const snap = root ? getOrBuildSoaSnapshot(engine, root) : undefined
-  if (!snap) {
-    return null
-  }
-  if (isRoot) {
-    return { snap, start: 0, end: snap.nodes.length, scanned: snap.liveCount }
-  }
-  if (!snap.isDenseOrdered) {
-    compactEulerToDense(snap)
-  }
-  const scopeDense = getNodeDense(snap, scope as Element)
-  if (scopeDense === undefined) {
-    return null
-  }
-  const start = scopeDense + 1
-  const end = snap.subtreeEnd[scopeDense]!
-  return {
-    snap,
-    start,
-    end,
-    scanned: end - start,
-  }
-}
-
-function matchAllDomFallback(
-  engine: EngineState,
-  scope: EngineContext,
-  buckets: CompiledRuleBuckets,
-  scratchArms: CompiledRuleArm[],
-  seenStamp: Uint32Array,
-  stampRef: { value: number },
-  matches: Element[][],
-): number {
-  const nodes = Array.from(engine.byTag('*', scope))
-  const total = nodes.length
-  for (let d = 0; d < total; d++) {
-    const el = nodes[d]!
-    collectCandidateArmsDom(el, buckets, scratchArms)
-    if (scratchArms.length === 0) {
-      continue
-    }
-    const stamp = nextStamp(seenStamp, stampRef.value)
-    stampRef.value = stamp
-    for (let i = 0, len = scratchArms.length; i < len; i++) {
-      const arm = scratchArms[i]!
-      if (seenStamp[arm.index] === stamp) {
-        continue
-      }
-      if (evalArmDom(engine, arm, el, undefined, -1) === 1) {
-        seenStamp[arm.index] = stamp
-        const bucket = matches[arm.index]!
-        bucket[bucket.length] = el
-      }
-    }
-  }
-  return total
 }
 
 /**
@@ -257,9 +153,51 @@ export function compileSelectorSet(
   const cascadeHitIdxs: number[] = []
   let cascadeStampCur = 0
 
+  // Own per-rule PreparedSoa[] plan array (decoupled from 256-plan cap & full wipes)
+  let ownPlansSnap: SoaSnapshot | null = null
+  let ownPlansIndexRef: unknown = null
+  let ownPlansCap = -1
+  let ownPlansDense = true
+  let ownPlansIsDoc = false
+  let ownPlansCfgGen = -1
+  const ownPlans: Array<PreparedSoa | null | undefined> = []
+  for (let i = 0; i < ruleCount; i++) {
+    ownPlans[i] = undefined
+  }
+
+  const getOwnPlans = (
+    snap: SoaSnapshot,
+    scope: EngineContext,
+  ): Array<PreparedSoa | null | undefined> => {
+    const isDoc =
+      scope === engine.doc || scope.nodeType === 9 || isShadowRoot(scope)
+    if (
+      ownPlansSnap !== snap ||
+      ownPlansIsDoc !== isDoc ||
+      ownPlansCfgGen !== engine.configGen ||
+      ownPlansCap !== snap.capacity ||
+      ownPlansDense !== snap.isDenseOrdered ||
+      (ownPlansIndexRef !== null && ownPlansIndexRef !== snap._planIndex)
+    ) {
+      ownPlansSnap = snap
+      ownPlansIndexRef = snap._planIndex
+      ownPlansCap = snap.capacity
+      ownPlansDense = snap.isDenseOrdered
+      ownPlansIsDoc = isDoc
+      ownPlansCfgGen = engine.configGen
+      for (let i = 0; i < ruleCount; i++) {
+        ownPlans[i] = undefined
+      }
+    } else if (ownPlansIndexRef === null && snap._planIndex !== null) {
+      ownPlansIndexRef = snap._planIndex
+    }
+    return ownPlans
+  }
+
   // Cached matchAll result with granular generation signature
   let cachedResSnap: SoaSnapshot | null = null
   let cachedResScope: EngineContext | null = null
+  let cachedResCfgGen = -1
   let cachedResSig: GranularGenSig | null = null
   let cachedRes: SelectorSetResult | null = null
 
@@ -348,23 +286,13 @@ export function compileSelectorSet(
     if (!element || element.nodeType !== 1 || ruleCount === 0) {
       return []
     }
-    const root = resolveElementRoot(element) || engine.doc
-    const snap = root ? getOrBuildSoaSnapshot(engine, root) : undefined
-    const denseIdx =
-      snap !== undefined ? (getNodeDense(snap, element) ?? -1) : -1
+    const denseIdx = resolveSnapAndDense(engine, element)
+    const snap = getLastResolvedSnap()
     const stamp = nextStamp(seenStamp, stampRef.value)
     stampRef.value = stamp
     const matched: number[] = []
     collectMatchesForElement(element, snap, denseIdx, stamp, matched)
-    for (let i = 1, len = matched.length; i < len; i++) {
-      const val = matched[i]!
-      let j = i - 1
-      while (j >= 0 && matched[j]! > val) {
-        matched[j + 1] = matched[j]!
-        j--
-      }
-      matched[j + 1] = val
-    }
+    sortNumberArray(matched)
     return matched
   }
 
@@ -372,10 +300,8 @@ export function compileSelectorSet(
     if (!element || element.nodeType !== 1 || ruleCount === 0) {
       return []
     }
-    const root = resolveElementRoot(element) || engine.doc
-    const snap = root ? getOrBuildSoaSnapshot(engine, root) : undefined
-    const denseIdx =
-      snap !== undefined ? (getNodeDense(snap, element) ?? -1) : -1
+    const denseIdx = resolveSnapAndDense(engine, element)
+    const snap = getLastResolvedSnap()
     cascadeStampCur = nextStamp(cascadeStamp, cascadeStampCur)
     const stamp = cascadeStampCur
     cascadeHitIdxs.length = 0
@@ -409,25 +335,15 @@ export function compileSelectorSet(
     return ordered
   }
 
-  const evalMatchAllInternal = (
-    context: EngineContext | null | undefined,
-    readonlyView: boolean,
+  let cachedHookVer = -1
+  let cachedHookCfgGen = -1
+  let cachedHookScope: EngineContext | null = null
+  let cachedHookRes: SelectorSetResult | null = null
+
+  const computeMatchAll = (
+    scope: EngineContext,
+    range: ReturnType<typeof resolveSnapRange>,
   ): SelectorSetResult => {
-    const scope: EngineContext = context || engine.doc
-    if (ruleCount === 0) {
-      return emptySetResult()
-    }
-    const range = resolveSnapRange(engine, scope)
-    if (
-      range &&
-      cachedRes !== null &&
-      cachedResSnap === range.snap &&
-      cachedResScope === scope &&
-      cachedResSig !== null &&
-      matchesGranularSig(range.snap, deps, cachedResSig)
-    ) {
-      return formatSetResult(cachedRes, readonlyView)
-    }
     const matches = emptyMatchGroups(ruleCount)
     const bloomPruned = range
       ? evalSnapRulesFast(
@@ -437,6 +353,7 @@ export function compileSelectorSet(
           buckets,
           armsByRule,
           matches,
+          getOwnPlans(range.snap, scope),
           true,
         )
       : 0
@@ -451,28 +368,118 @@ export function compileSelectorSet(
           stampRef,
           matches,
         )
-    const res: SelectorSetResult = {
+    return {
       matches,
       matchedRuleCount: countNonEmpty(matches),
       elementsScanned,
       bloomPruned,
     }
-    if (range && !deps.usesDynamicPseudo) {
+  }
+
+  const tryGetCachedMatchAll = (
+    scope: EngineContext,
+    readonlyView: boolean,
+    hookVer: number,
+    range: ReturnType<typeof resolveSnapRange>,
+  ): SelectorSetResult | null => {
+    if (
+      !range ||
+      engine.hasExtensions ||
+      cachedRes === null ||
+      cachedResSnap !== range.snap ||
+      cachedResScope !== scope ||
+      cachedResCfgGen !== engine.configGen ||
+      cachedResSig === null ||
+      !matchesGranularSig(range.snap, deps, cachedResSig)
+    ) {
+      return null
+    }
+    const out = formatSetResult(cachedRes, readonlyView)
+    if (hookVer !== -1 && readonlyView) {
+      cachedHookVer = hookVer
+      cachedHookCfgGen = engine.configGen
+      cachedHookScope = scope
+      cachedHookRes = out
+    }
+    return out
+  }
+
+  const isHookCacheable = (readonlyView: boolean): number =>
+    readonlyView &&
+    engine.Config['DOM_HOOKS'] &&
+    !engine.Config.LEGACY &&
+    !engine.hasExtensions &&
+    !deps.usesDynamicPseudo
+      ? getDomHookVersion()
+      : -1
+
+  const evalMatchAllInternal = (
+    context: EngineContext | null | undefined,
+    readonlyView: boolean,
+  ): SelectorSetResult => {
+    const scope: EngineContext = context || engine.doc
+    if (ruleCount === 0) {
+      return emptySetResult()
+    }
+    const hookVer = isHookCacheable(readonlyView)
+    if (
+      hookVer !== -1 &&
+      hookVer === cachedHookVer &&
+      engine.configGen === cachedHookCfgGen &&
+      scope === cachedHookScope &&
+      cachedHookRes !== null
+    ) {
+      return cachedHookRes
+    }
+    const range = resolveSnapRange(engine, scope)
+    const cached = tryGetCachedMatchAll(scope, readonlyView, hookVer, range)
+    if (cached !== null) {
+      return cached
+    }
+    const res = computeMatchAll(scope, range)
+    if (range && !deps.usesDynamicPseudo && !engine.hasExtensions) {
       cachedResSnap = range.snap
       cachedResScope = scope
+      cachedResCfgGen = engine.configGen
       cachedResSig = captureGranularSig(range.snap, deps)
       cachedRes = res
+      if (hookVer !== -1) {
+        cachedHookVer = hookVer
+        cachedHookCfgGen = engine.configGen
+        cachedHookScope = scope
+        cachedHookRes = res
+      }
     }
     return formatSetResult(res, readonlyView)
   }
 
+  const evalFlat = createFlatEvaluator(
+    engine,
+    buckets,
+    armsByRule,
+    getOwnPlans,
+    scope => computeMatchAll(scope, null),
+  )
+  const recalc = createRecalcRunner(
+    engine,
+    buckets,
+    armsByRule,
+    getOwnPlans,
+    computeMatchAll,
+  )
+
   const matchAll = (context?: EngineContext | null): SelectorSetResult =>
     evalMatchAllInternal(context, false)
-
   const matchAllReadonly = (
     context?: EngineContext | null,
   ): SelectorSetResult => evalMatchAllInternal(context, true)
-
+  const matchAllFlat = (
+    context?: EngineContext | null,
+  ): SelectorSetFlatResult => evalFlat(context, null)
+  const matchAllFlatInto = (
+    out: SelectorSetFlatResult,
+    context?: EngineContext | null,
+  ): SelectorSetFlatResult => evalFlat(context, out)
   return {
     size: ruleCount,
     selectors: buckets.selectors,
@@ -480,5 +487,8 @@ export function compileSelectorSet(
     cascade,
     matchAll,
     matchAllReadonly,
+    matchAllFlat,
+    matchAllFlatInto,
+    recalc,
   }
 }

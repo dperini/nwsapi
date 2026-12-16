@@ -5,6 +5,7 @@ import {
   MAX_CLASS_BITS,
   MAX_CLASS_BITS_TOTAL,
 } from '../cache/soa/buckets.mts'
+import { lowerBoundByEnterKey } from '../cache/soa/euler/euler.mts'
 import type { SoaSnapshot } from '../cache/soa/snapshot.mts'
 
 import type { EngineContext, EngineState } from '../state/types.mts'
@@ -114,28 +115,59 @@ function lowerBoundInt32(arr: Int32Array, target: number): number {
   return lo
 }
 
+function bucketRangeWindow(
+  bucket: Int32Array,
+  scopeStart: number,
+  scopeEnd: number,
+  snap?: SoaSnapshot,
+): { lo: number; hi: number } {
+  const fullEnd =
+    scopeEnd >= 0x7fffffff ||
+    (snap !== undefined && scopeEnd >= snap.nodes.length)
+  if (scopeStart === 0 && fullEnd) {
+    return { lo: 0, hi: bucket.length }
+  }
+  if (snap && !snap.isDenseOrdered && snap.enterKey && snap.exitKey) {
+    if (scopeStart === 0) {
+      return { lo: 0, hi: bucket.length }
+    }
+    const sd = scopeStart - 1
+    const lo = lowerBoundByEnterKey(
+      bucket,
+      snap.enterKey,
+      snap.enterKey[sd]!,
+      true,
+    )
+    const hi = lowerBoundByEnterKey(
+      bucket,
+      snap.enterKey,
+      snap.exitKey[sd]!,
+      false,
+    )
+    return { lo, hi }
+  }
+  const lo = scopeStart === 0 ? 0 : lowerBoundInt32(bucket, scopeStart)
+  const hi = fullEnd ? bucket.length : lowerBoundInt32(bucket, scopeEnd)
+  return { lo, hi }
+}
+
 /**
  * O(log B) uniqueness check for a sorted SoA posting-list bucket within
- * `[scopeStart, scopeEnd)`. Returns `true` iff `targetDense` is the sole entry
- * in `[scopeStart, scopeEnd)`.
+ * `[scopeStart, scopeEnd)` (or Euler interval when `!snap.isDenseOrdered`).
+ * Returns `true` iff `targetDense` is the sole entry in scope.
  */
 export function isBucketUniqueInRange(
   bucket: Int32Array | undefined,
   scopeStart: number,
   scopeEnd: number,
   targetDense: number,
+  snap?: SoaSnapshot,
 ): boolean {
   if (!bucket || bucket.length === 0) {
     return false
   }
-  if (scopeStart === 0 && scopeEnd >= 0x7fffffff) {
-    return bucket.length === 1 && bucket[0] === targetDense
-  }
-  const lo = scopeStart === 0 ? 0 : lowerBoundInt32(bucket, scopeStart)
-  if (lo >= bucket.length || bucket[lo] !== targetDense) {
-    return false
-  }
-  return lo + 1 >= bucket.length || bucket[lo + 1]! >= scopeEnd
+  const { lo, hi } = bucketRangeWindow(bucket, scopeStart, scopeEnd, snap)
+  return hi - lo === 1 && bucket[lo] === targetDense
 }
 
 /**
@@ -151,13 +183,10 @@ export function isBucketAndTagUniqueInRange(
   targetDense: number,
 ): boolean {
   const { tagId } = snap
-  const lo = scopeStart === 0 ? 0 : lowerBoundInt32(bucket, scopeStart)
+  const { lo, hi } = bucketRangeWindow(bucket, scopeStart, scopeEnd, snap)
   let foundTarget = false
-  for (let i = lo, len = bucket.length; i < len; i++) {
+  for (let i = lo; i < hi; i++) {
     const d = bucket[i]!
-    if (d >= scopeEnd) {
-      break
-    }
     if (tagId[d] === wantTagId) {
       if (d === targetDense) {
         foundTarget = true
@@ -181,7 +210,7 @@ export function isClassPairUniqueInRange(
   scopeEnd: number,
   targetDense: number,
 ): boolean {
-  const lo = scopeStart === 0 ? 0 : lowerBoundInt32(bucket, scopeStart)
+  const { lo, hi } = bucketRangeWindow(bucket, scopeStart, scopeEnd, snap)
   const isLo = otherClassId < MAX_CLASS_BITS
   const isHi = !isLo && otherClassId < MAX_CLASS_BITS_TOTAL
   const mask = isLo
@@ -191,11 +220,8 @@ export function isClassPairUniqueInRange(
       : 0
   const col = isLo ? snap.classBits : snap.classBitsHi
   let foundTarget = false
-  for (let i = lo, len = bucket.length; i < len; i++) {
+  for (let i = lo; i < hi; i++) {
     const d = bucket[i]!
-    if (d >= scopeEnd) {
-      break
-    }
     const matches =
       isLo || isHi
         ? (col[d]! & mask) !== 0
@@ -356,13 +382,10 @@ export function isUnanchoredChainUniqueOnSnap(
   if (!bucket || bucket.length === 0) {
     return false
   }
-  const lo = scopeStart === 0 ? 0 : lowerBoundInt32(bucket, scopeStart)
+  const { lo, hi } = bucketRangeWindow(bucket, scopeStart, scopeEnd, snap)
   let foundTarget = false
-  for (let i = lo, len = bucket.length; i < len; i++) {
+  for (let i = lo; i < hi; i++) {
     const d = bucket[i]!
-    if (d >= scopeEnd) {
-      break
-    }
     if (!matchesChainSeg(snap, d, leaf) || !matchesParentChain(snap, d, segs)) {
       continue
     }
@@ -428,20 +451,14 @@ export function verifyAnchoredCandidate(
   el: Element,
   scope: EngineContext,
   snap: SoaSnapshot | undefined,
-  scopeStart: number,
-  scopeEnd: number,
+  _scopeStart: number,
+  _scopeEnd: number,
   elDense: number,
   curDense: number,
   segSpecs: ChainSeg[],
   candidate: string,
 ): boolean {
-  if (
-    snap &&
-    elDense >= 0 &&
-    curDense >= 0 &&
-    scopeStart === 0 &&
-    scopeEnd >= snap.nodes.length
-  ) {
+  if (snap && elDense >= 0 && curDense >= 0) {
     return isAnchoredChainUniqueOnSnap(snap, curDense, segSpecs, elDense)
   }
   return isUniqueMatch(engine, candidate, el, scope)

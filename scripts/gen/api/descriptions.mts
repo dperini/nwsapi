@@ -42,6 +42,8 @@ export const descriptions: Record<string, string> = {
     'Adds a selector pattern and a compiler callback that returns `source` and `status`.',
   watch:
     'Watches a selector on the document or context via the incremental SoA mutation hook and invokes the callback when matches change.',
+  watchSet:
+    'Watches a compiled `SelectorSet` or selector list via incremental rule invalidation and invokes the callback with per-rule diffs when matches change.',
   compileSet:
     'Compiles multiple CSS selectors into a rightmost-key indexed `SelectorSet` for single-pass matching and CSS cascade resolution.',
   explain:
@@ -52,6 +54,10 @@ export const descriptions: Record<string, string> = {
     'Synthesizes the shortest stable unique CSS4 selector for an element using SoA posting-list cardinalities.',
   distill:
     'Distills a DOM subtree into a compact list of visible interactive and landmark elements with unique minimal selectors.',
+  distillReadonly:
+    'Distills a DOM subtree in read-only mode without mutating DOM state or installing prototype hooks.',
+  distillDiff:
+    'Incrementally diffs visible interactive and landmark elements since a previous cursor using persistent element refs.',
   createWebMcpTools:
     'Creates WebMCP-compatible tool descriptors exposing explain, repair, minimal selector, and DOM distillation.',
   CFG: 'Contains the compiler syntax settings.',

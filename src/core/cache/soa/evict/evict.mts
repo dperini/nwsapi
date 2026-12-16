@@ -1,8 +1,19 @@
 import type { SoaSnapshot } from '../types.mts'
+import {
+  getPlanIndex,
+  tombstonePlanEntry,
+  visitOwnPlanEntries,
+} from './plan-index.mts'
+import type { PlanIndexEntry } from './plan-index.mts'
+export {
+  evictPlansForClassDiff,
+  selectivelyClearPlansForAttr,
+} from './index-evict.mts'
 
 export interface EvictablePlan {
-  mode?: { kind: string; spansDirty?: boolean }
+  mode?: { kind: string; spansDirty?: boolean | undefined }
   matchedNodes?: Element[] | null
+  matchedNodesShared?: boolean
   matchedDense?: Int32Array | null
   firstNode?: Element | null | undefined
   elemCache?: Map<number, Element[]> | null
@@ -42,11 +53,13 @@ export interface EvictablePlan {
   dirtyLo?: number
   dirtyHi?: number
   dirtyTailCut?: number
+  dirtyEulerSlots?: number[] | null
   bucketDirty?: boolean
   spansNeedRefresh?: boolean
+  _idxEntry?: PlanIndexEntry | null
 }
 
-const MAX_DELTA_RANGE = 64
+const MAX_EULER_DIRTY_SLOTS = 8
 const MIN_DELTA_SNAP_NODES = 32
 
 export function decrementBitsetCountIfMatch(
@@ -68,8 +81,25 @@ export function decrementBitsetCountIfMatch(
 function markEulerSingleDirty(p: EvictablePlan, lo: number): boolean {
   const prevLo = p.dirtyLo ?? 0
   const prevHi = p.dirtyHi ?? 0
-  if (prevHi > prevLo && prevLo !== lo) {
-    return true
+  const slots = p.dirtyEulerSlots
+  if (slots !== null && slots !== undefined) {
+    if (slots.indexOf(lo) !== -1) {
+      return false
+    }
+    if (slots.length >= MAX_EULER_DIRTY_SLOTS) {
+      return true
+    }
+    slots[slots.length] = lo
+    return false
+  }
+  if (prevHi > prevLo) {
+    if (prevLo === lo) {
+      return false
+    }
+    p.dirtyEulerSlots = [prevLo, lo]
+    p.dirtyLo = 0
+    p.dirtyHi = 0
+    return false
   }
   p.dirtyLo = lo
   p.dirtyHi = lo + 1
@@ -88,7 +118,7 @@ function mergeDenseDirtyRange(
   const nextLo = hasPrev && prevLo < lo ? prevLo : lo
   const nextHi = hasPrev && prevHi > hi ? prevHi : hi
   const span = nextHi - nextLo
-  if (span <= 0 || span > MAX_DELTA_RANGE || span > snap.nodes.length >>> 1) {
+  if (span <= 0 || span > snap.nodes.length >>> 1) {
     return true
   }
   p.dirtyLo = nextLo
@@ -151,21 +181,17 @@ export function clearInlineSlotIfMatch(
 ): void {
   if (isElem) {
     if (snap.lastElemPlanSel === key) {
-      snap.lastElemPlanSel = null
-      snap.lastElemPlanVal = null
+      snap.lastElemPlanSel = snap.lastElemPlanVal = null
     }
     if (snap.prevElemPlanSel === key) {
-      snap.prevElemPlanSel = null
-      snap.prevElemPlanVal = null
+      snap.prevElemPlanSel = snap.prevElemPlanVal = null
     }
   } else {
     if (snap.lastPlanSel === key) {
-      snap.lastPlanSel = null
-      snap.lastPlanVal = null
+      snap.lastPlanSel = snap.lastPlanVal = null
     }
     if (snap.prevPlanSel === key) {
-      snap.prevPlanSel = null
-      snap.prevPlanVal = null
+      snap.prevPlanSel = snap.prevPlanVal = null
     }
   }
 }
@@ -205,98 +231,74 @@ function ancDependsOnAttr(p: EvictablePlan, attrLower: string): boolean {
   return false
 }
 
-function evictClassPlansMap(
+function evictEntryFromSnapshot(
   snap: SoaSnapshot,
-  plans: Map<string, unknown> | null,
-  isElem: boolean,
+  entry: PlanIndexEntry,
+): void {
+  const { key, plan, isElem, isOwn } = entry
+  tombstonePlanEntry(plan)
+  if (isOwn) {
+    return
+  }
+  snap.matchedDenseBytes = Math.max(
+    0,
+    snap.matchedDenseBytes - planByteCost(plan),
+  )
+  decrementBitsetCountIfMatch(snap, plan)
+  const plans = isElem ? snap.elemPlans : snap.resolvedPlans
+  plans?.delete(key)
+  clearInlineSlotIfMatch(snap, key, isElem)
+}
+
+export function handleClassPlanEntry(
+  snap: SoaSnapshot,
+  entry: PlanIndexEntry,
   diffLo: number,
   diffHi: number,
   overflowChanged: boolean,
   newClassInterned: boolean,
-  mutatedDense: number,
+  deltaDense: number,
 ): void {
-  if (!plans || plans.size === 0) {
+  const p = entry.plan
+  if (
+    !planDependsOnClass(p, diffLo, diffHi, overflowChanged, newClassInterned)
+  ) {
     return
   }
-  plans.forEach((val, key) => {
-    if (
-      !planDependsOnClass(
-        val,
-        diffLo,
-        diffHi,
-        overflowChanged,
-        newClassInterned,
-      )
-    ) {
-      return
-    }
-    if (
-      !isElem &&
-      mutatedDense >= 0 &&
-      val &&
-      typeof val === 'object' &&
-      !markPlanDirtyOrEvict(
-        snap,
-        val as EvictablePlan,
-        mutatedDense,
-        ancDependsOnClass(
-          val as EvictablePlan,
-          diffLo,
-          diffHi,
-          overflowChanged,
-          newClassInterned,
-        ),
-      )
-    ) {
-      return
-    }
-    snap.matchedDenseBytes = Math.max(
-      0,
-      snap.matchedDenseBytes - planByteCost(val),
+  if (
+    !entry.isElem &&
+    deltaDense >= 0 &&
+    !markPlanDirtyOrEvict(
+      snap,
+      p,
+      deltaDense,
+      ancDependsOnClass(p, diffLo, diffHi, overflowChanged, newClassInterned),
     )
-    decrementBitsetCountIfMatch(snap, val)
-    plans.delete(key)
-    clearInlineSlotIfMatch(snap, key, isElem)
-  })
+  ) {
+    return
+  }
+  evictEntryFromSnapshot(snap, entry)
 }
 
-function evictAttrPlansMap(
+export function handleAttrPlanEntry(
   snap: SoaSnapshot,
-  plans: Map<string, unknown> | null,
-  isElem: boolean,
+  entry: PlanIndexEntry,
   attrLower: string,
   affectsForm: boolean,
-  mutatedDense: number,
+  deltaDense: number,
 ): void {
-  if (!plans || plans.size === 0) {
+  const p = entry.plan
+  if (!planDependsOnAttr(p, entry.key, attrLower, affectsForm)) {
     return
   }
-  plans.forEach((val, key) => {
-    if (!planDependsOnAttr(val, key, attrLower, affectsForm)) {
-      return
-    }
-    if (
-      !isElem &&
-      mutatedDense >= 0 &&
-      val &&
-      typeof val === 'object' &&
-      !markPlanDirtyOrEvict(
-        snap,
-        val as EvictablePlan,
-        mutatedDense,
-        ancDependsOnAttr(val as EvictablePlan, attrLower),
-      )
-    ) {
-      return
-    }
-    snap.matchedDenseBytes = Math.max(
-      0,
-      snap.matchedDenseBytes - planByteCost(val),
-    )
-    decrementBitsetCountIfMatch(snap, val)
-    plans.delete(key)
-    clearInlineSlotIfMatch(snap, key, isElem)
-  })
+  if (
+    !entry.isElem &&
+    deltaDense >= 0 &&
+    !markPlanDirtyOrEvict(snap, p, deltaDense, ancDependsOnAttr(p, attrLower))
+  ) {
+    return
+  }
+  evictEntryFromSnapshot(snap, entry)
 }
 
 function planDependsOnClass(
@@ -359,9 +361,74 @@ function planDependsOnAttr(
 /**
  * Clears cached query plans on `snap` while preserving posting-list buckets.
  */
+export function evictUnsafeMap(
+  snap: SoaSnapshot,
+  plans: Map<string, unknown> | null,
+  isElem: boolean,
+  includeSpanned: boolean,
+  includeBitset: boolean,
+): void {
+  if (!plans || plans.size === 0) {
+    return
+  }
+  plans.forEach((val, key) => {
+    const kind =
+      val && typeof val === 'object' ? (val as EvictablePlan).mode?.kind : null
+    if (
+      (includeSpanned && kind === 'spanned') ||
+      (includeBitset && (kind === 'bitset' || kind === 'bitsetUnion'))
+    ) {
+      tombstonePlanEntry(val)
+      snap.matchedDenseBytes = Math.max(
+        0,
+        snap.matchedDenseBytes - planByteCost(val),
+      )
+      decrementBitsetCountIfMatch(snap, val)
+      plans.delete(key)
+      clearInlineSlotIfMatch(snap, key, isElem)
+    }
+  })
+}
+
+function evictUnsafeOwnPlans(
+  snap: SoaSnapshot,
+  includeSpanned: boolean,
+  includeBitset: boolean,
+): void {
+  const idx = getPlanIndex(snap)
+  if (idx === null || idx.allOwn.length === 0) {
+    return
+  }
+  visitOwnPlanEntries(idx, entry => {
+    const kind = entry.plan.mode?.kind
+    if (
+      (includeSpanned && kind === 'spanned') ||
+      (includeBitset && (kind === 'bitset' || kind === 'bitsetUnion'))
+    ) {
+      tombstonePlanEntry(entry.plan)
+    }
+  })
+}
+
+export function evictUnsafeEulerModes(
+  snap: SoaSnapshot,
+  includeBitset: boolean,
+): void {
+  evictUnsafeMap(snap, snap.resolvedPlans, false, true, includeBitset)
+  evictUnsafeMap(snap, snap.elemPlans, true, true, includeBitset)
+  evictUnsafeOwnPlans(snap, true, includeBitset)
+}
+
+export function evictBitsetPlans(snap: SoaSnapshot): void {
+  evictUnsafeMap(snap, snap.resolvedPlans, false, false, true)
+  evictUnsafeMap(snap, snap.elemPlans, true, false, true)
+  evictUnsafeOwnPlans(snap, false, true)
+}
+
 export function clearPlanCaches(snap: SoaSnapshot): void {
   snap.resolvedPlans = null
   snap.elemPlans = null
+  snap._planIndex = null
   snap.bitsetPlanCount = 0
   snap.lastPlanSel = null
   snap.lastPlanVal = null
@@ -372,63 +439,4 @@ export function clearPlanCaches(snap: SoaSnapshot): void {
   snap.prevElemPlanSel = null
   snap.prevElemPlanVal = null
   snap.matchedDenseBytes = 0
-}
-
-/**
- * Selectively evicts (or marks dirty for subtree delta-patching) cached plans
- * whose class dependency bitmasks intersect `(diffLo, diffHi)` or
- * overflow/new-class flags.
- */
-export function evictPlansForClassDiff(
-  snap: SoaSnapshot,
-  diffLo: number,
-  diffHi: number,
-  overflowChanged: boolean,
-  newClassInterned: boolean,
-  mutatedDense = -1,
-): void {
-  const deltaDense = overflowChanged || newClassInterned ? -1 : mutatedDense
-  evictClassPlansMap(
-    snap,
-    snap.resolvedPlans,
-    false,
-    diffLo,
-    diffHi,
-    overflowChanged,
-    newClassInterned,
-    deltaDense,
-  )
-  evictClassPlansMap(
-    snap,
-    snap.elemPlans,
-    true,
-    diffLo,
-    diffHi,
-    overflowChanged,
-    newClassInterned,
-    -1,
-  )
-}
-
-/**
- * Selectively evicts (or marks dirty for subtree delta-patching) cached
- * `resolvedPlans`/`elemPlans` entries that depend on `attrLower` (or form
- * state when `affectsForm` is true).
- */
-export function selectivelyClearPlansForAttr(
-  snap: SoaSnapshot,
-  attrLower: string,
-  affectsForm: boolean,
-  mutatedDense = -1,
-): void {
-  const deltaDense = affectsForm || attrLower === 'id' ? -1 : mutatedDense
-  evictAttrPlansMap(
-    snap,
-    snap.resolvedPlans,
-    false,
-    attrLower,
-    affectsForm,
-    deltaDense,
-  )
-  evictAttrPlansMap(snap, snap.elemPlans, true, attrLower, affectsForm, -1)
 }

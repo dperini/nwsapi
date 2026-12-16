@@ -1,5 +1,5 @@
-import { patchAttrIndexEntry, patchSortedInt32InPlace } from './attr.mts'
-import { setBitsetBit } from './bitset.mts'
+import { patchAttrIndexEntry, patchSortedInt32InPlace } from './attr/attr.mts'
+import { setBitsetBit } from './bitset/bitset.mts'
 import {
   internClassTokens,
   internId,
@@ -23,8 +23,9 @@ import {
   MAX_INCREMENTAL_RATIO,
   recomputeSubtreeBlooms,
   spliceInsertElement,
+  spliceInsertShadowRootElement,
   spliceRemoveNode,
-} from './splice.mts'
+} from './splice/splice.mts'
 
 export { selectivelyClearPlansForAttr }
 
@@ -330,7 +331,7 @@ export function patchAttr(
     if (affectsForm) {
       snap.formFlags = null
       snap.formEditableReady = false
-      clearPlanCaches(snap)
+      selectivelyClearPlansForAttr(snap, lower, true, mutatedDense)
     } else {
       selectivelyClearPlansForAttr(snap, lower, false, mutatedDense)
     }
@@ -381,6 +382,7 @@ function applyAddedNodes(
   addedNodes: NodeList,
   maxBatch: number,
   touched: number,
+  isShadowRootTarget = false,
 ): number {
   let count = touched
   let parentIdx: number | undefined
@@ -391,6 +393,19 @@ function applyAddedNodes(
     }
     const el = node as Element
     if (el.parentNode !== target) {
+      continue
+    }
+    if (isShadowRootTarget) {
+      const added = spliceInsertShadowRootElement(
+        snap,
+        el,
+        maxBatch - count,
+        false,
+      )
+      if (added < 0) {
+        return -1
+      }
+      count += added
       continue
     }
     if (parentIdx === undefined) {
@@ -424,7 +439,9 @@ export function patchChildListRecord(
   rec: MutationRecord,
 ): boolean {
   const target = rec.target
-  if (target.nodeType !== 1) {
+  const isShadowRootTarget =
+    target.nodeType === 11 && snap.isShadowRoot && target === snap.root
+  if (target.nodeType !== 1 && !isShadowRootTarget) {
     return !hasElementNode(rec.addedNodes) && !hasElementNode(rec.removedNodes)
   }
   if (!hasElementNode(rec.removedNodes) && !hasElementNode(rec.addedNodes)) {
@@ -446,7 +463,14 @@ export function patchChildListRecord(
   if (touched < 0) {
     return false
   }
-  touched = applyAddedNodes(snap, target, rec.addedNodes, maxBatch, touched)
+  touched = applyAddedNodes(
+    snap,
+    target,
+    rec.addedNodes,
+    maxBatch,
+    touched,
+    isShadowRootTarget,
+  )
   if (touched < 0) {
     return false
   }

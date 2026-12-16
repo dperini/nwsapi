@@ -43,6 +43,96 @@ export function lowerBoundFrom(
   return lo
 }
 
+function scanSimple1TagOrAll(
+  nodes: Element[],
+  tagId: Uint16Array | Int32Array,
+  t: number,
+  bucket: Int32Array,
+  lo: number,
+  hi: number,
+  firstOnly: boolean,
+  results: Element[] | null,
+): Element | null {
+  if (t === 0) {
+    if (firstOnly) {
+      return lo < hi ? nodes[bucket[lo]!]! : null
+    }
+    const out = results!
+    for (let i = lo; i < hi; i++) {
+      out[out.length] = nodes[bucket[i]!]!
+    }
+    return null
+  }
+  if (firstOnly) {
+    for (let i = lo; i < hi; i++) {
+      const d = bucket[i]!
+      if (tagId[d] === t) {
+        return nodes[d]!
+      }
+    }
+    return null
+  }
+  const out = results!
+  for (let i = lo; i < hi; i++) {
+    const d = bucket[i]!
+    if (tagId[d] === t) {
+      out[out.length] = nodes[d]!
+    }
+  }
+  return null
+}
+
+function scanSimple1Class(
+  nodes: Element[],
+  tagId: Uint16Array | Int32Array,
+  classBits: Int32Array,
+  t: number,
+  m: number,
+  pm: number,
+  bucket: Int32Array,
+  lo: number,
+  hi: number,
+  firstOnly: boolean,
+  results: Element[] | null,
+): Element | null {
+  if (t === 0) {
+    if (firstOnly) {
+      for (let i = lo; i < hi; i++) {
+        const d = bucket[i]!
+        if ((classBits[d]! & m) === pm) {
+          return nodes[d]!
+        }
+      }
+      return null
+    }
+    const out = results!
+    for (let i = lo; i < hi; i++) {
+      const d = bucket[i]!
+      if ((classBits[d]! & m) === pm) {
+        out[out.length] = nodes[d]!
+      }
+    }
+    return null
+  }
+  if (firstOnly) {
+    for (let i = lo; i < hi; i++) {
+      const d = bucket[i]!
+      if (tagId[d] === t && (classBits[d]! & m) === pm) {
+        return nodes[d]!
+      }
+    }
+    return null
+  }
+  const out = results!
+  for (let i = lo; i < hi; i++) {
+    const d = bucket[i]!
+    if (tagId[d] === t && (classBits[d]! & m) === pm) {
+      out[out.length] = nodes[d]!
+    }
+  }
+  return null
+}
+
 /**
  * Scans `bucket[lo..hi)` for a simple 1-step selector.
  */
@@ -63,6 +153,23 @@ export function scanSimple1(
   const pmH = s.posMaskHi
   const mH = pmH | s.negMaskHi
   const fm = s.formMask
+  if (mH === 0 && fm === 0) {
+    return m === 0
+      ? scanSimple1TagOrAll(nodes, tagId, t, bucket, lo, hi, firstOnly, results)
+      : scanSimple1Class(
+          nodes,
+          tagId,
+          classBits,
+          t,
+          m,
+          pm,
+          bucket,
+          lo,
+          hi,
+          firstOnly,
+          results,
+        )
+  }
   for (let i = lo; i < hi; i++) {
     const d = bucket[i]!
     if (

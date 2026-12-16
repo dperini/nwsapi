@@ -27,6 +27,7 @@ import {
 } from '../evict/splice.mts'
 import { patchFormFlagsOnEulerSlots } from '../form.mts'
 import { patchAttrIndexEulerInsert } from '../patch/euler.mts'
+import { stampNodeSlot } from '../root.mts'
 import { lowerNodeName } from '../snapshot.mts'
 import type { SoaSnapshot } from '../types.mts'
 export { eulerRemoveSubtree } from './remove.mts'
@@ -130,6 +131,7 @@ export function eulerInsertLeaf(
   }
 
   snap.nodes[slot] = el
+  stampNodeSlot(snap, el, slot)
   snap.slotAlive![slot] = 1
   snap.liveCount++
   enterKey[slot] = enter
@@ -180,100 +182,137 @@ export function eulerInsertLeaf(
   return 1
 }
 
-interface CollectedEulerSubtree {
-  elems: Element[]
-  localParent: number[]
-  localPrev: number[]
-  localFirst: number[]
-  localNext: number[]
-  localChildIdx: number[]
-  localChildCnt: number[]
-  enterOrder: number[]
-  exitOrder: number[]
-  eventTick: number
+let eulerOpenStack = new Int32Array(64)
+let eulerPrevSibStack = new Int32Array(64)
+let eulerChildIdxStack = new Int32Array(64)
+
+let eulerWalkCap = 64
+let eulerLocalParent = new Int32Array(eulerWalkCap)
+let eulerLocalPrev = new Int32Array(eulerWalkCap)
+let eulerLocalFirst = new Int32Array(eulerWalkCap)
+let eulerLocalNext = new Int32Array(eulerWalkCap)
+let eulerLocalChildIdx = new Int32Array(eulerWalkCap)
+let eulerLocalChildCnt = new Int32Array(eulerWalkCap)
+let eulerEnterOrder = new Int32Array(eulerWalkCap)
+let eulerExitOrder = new Int32Array(eulerWalkCap)
+const eulerWalkElems: Element[] = []
+let eulerWalkCount = 0
+let eulerWalkEventTick = 0
+
+function growEulerBuf(
+  buf: ArrayBuffer,
+  offset: number,
+  cap: number,
+  src: Int32Array,
+): Int32Array<ArrayBuffer> {
+  const next = new Int32Array(buf, offset, cap)
+  next.set(src)
+  return next
 }
 
-function walkEulerSubtree(
-  root: Element,
-  budget: number,
-): CollectedEulerSubtree | null {
-  const elems: Element[] = []
-  const localParent: number[] = []
-  const localPrev: number[] = []
-  const localFirst: number[] = []
-  const localNext: number[] = []
-  const localChildIdx: number[] = []
-  const localChildCnt: number[] = []
-  const openStack: number[] = []
-  const sibsAtDepth: number[][] = [[]]
-  const enterOrder: number[] = []
-  const exitOrder: number[] = []
+function ensureEulerWalkCap(needed: number): void {
+  if (needed <= eulerWalkCap) {
+    return
+  }
+  const nextCap = Math.max(needed, eulerWalkCap * 2)
+  const s = nextCap * 4
+  const buf = new ArrayBuffer(s * 8)
+  eulerLocalParent = growEulerBuf(buf, 0, nextCap, eulerLocalParent)
+  eulerLocalPrev = growEulerBuf(buf, s, nextCap, eulerLocalPrev)
+  eulerLocalFirst = growEulerBuf(buf, s * 2, nextCap, eulerLocalFirst)
+  eulerLocalNext = growEulerBuf(buf, s * 3, nextCap, eulerLocalNext)
+  eulerLocalChildIdx = growEulerBuf(buf, s * 4, nextCap, eulerLocalChildIdx)
+  eulerLocalChildCnt = growEulerBuf(buf, s * 5, nextCap, eulerLocalChildCnt)
+  eulerEnterOrder = growEulerBuf(buf, s * 6, nextCap, eulerEnterOrder)
+  eulerExitOrder = growEulerBuf(buf, s * 7, nextCap, eulerExitOrder)
+  eulerWalkCap = nextCap
+}
+
+function ensureEulerDepth(depth: number): void {
+  if (depth < eulerOpenStack.length) {
+    return
+  }
+  const nextLen = Math.max(depth + 16, eulerOpenStack.length * 2)
+  const nextOpen = new Int32Array(nextLen)
+  nextOpen.set(eulerOpenStack)
+  eulerOpenStack = nextOpen
+  const nextPrev = new Int32Array(nextLen)
+  nextPrev.set(eulerPrevSibStack)
+  eulerPrevSibStack = nextPrev
+  const nextCnt = new Int32Array(nextLen)
+  nextCnt.set(eulerChildIdxStack)
+  eulerChildIdxStack = nextCnt
+}
+
+function walkEulerSubtree(root: Element, budget: number): boolean {
+  let count = 0
+  let openLen = 0
   let depth = 0
+  eulerPrevSibStack[0] = -1
+  eulerChildIdxStack[0] = 0
   let cur: Element | null = root
   let eventTick = 0
 
   while (cur) {
-    if (elems.length >= budget) {
-      return null
+    if (count >= budget) {
+      eulerWalkElems.length = 0
+      eulerWalkCount = 0
+      return false
     }
-    const idx = elems.length
-    elems[idx] = cur
-    const pLocal = openStack.length > 0 ? openStack[openStack.length - 1]! : -1
-    localParent[idx] = pLocal
-    localFirst[idx] = -1
-    localNext[idx] = -1
-    localChildCnt[idx] = 0
+    if (count >= eulerWalkCap) {
+      ensureEulerWalkCap(count + 1)
+    }
+    const idx = count++
+    eulerWalkElems[idx] = cur
+    const pLocal = openLen > 0 ? eulerOpenStack[openLen - 1]! : -1
+    eulerLocalParent[idx] = pLocal
+    eulerLocalFirst[idx] = -1
+    eulerLocalNext[idx] = -1
+    eulerLocalChildCnt[idx] = 0
     if (pLocal >= 0) {
-      localChildCnt[pLocal] = localChildCnt[pLocal]! + 1
+      eulerLocalChildCnt[pLocal] = eulerLocalChildCnt[pLocal]! + 1
     }
-    const sibs = sibsAtDepth[depth] || (sibsAtDepth[depth] = [])
-    const pv = sibs.length > 0 ? sibs[sibs.length - 1]! : -1
-    localPrev[idx] = pv
+    const pv = eulerPrevSibStack[depth]!
+    eulerLocalPrev[idx] = pv
     if (pv >= 0) {
-      localNext[pv] = idx
+      eulerLocalNext[pv] = idx
     } else if (pLocal >= 0) {
-      localFirst[pLocal] = idx
+      eulerLocalFirst[pLocal] = idx
     }
-    sibs[sibs.length] = idx
-    localChildIdx[idx] = sibs.length
-    enterOrder[idx] = ++eventTick
+    eulerPrevSibStack[depth] = idx
+    const cIdx = (eulerChildIdxStack[depth] = eulerChildIdxStack[depth]! + 1)
+    eulerLocalChildIdx[idx] = cIdx
+    eulerEnterOrder[idx] = ++eventTick
 
     const fc: Element | null = cur.firstElementChild
     if (fc) {
-      openStack[openStack.length] = idx
+      ensureEulerDepth(depth + 1)
+      eulerOpenStack[openLen++] = idx
       depth++
+      eulerPrevSibStack[depth] = -1
+      eulerChildIdxStack[depth] = 0
       cur = fc
       continue
     }
-    exitOrder[idx] = ++eventTick
+    eulerExitOrder[idx] = ++eventTick
     let next: Element | null = null
-    while (openStack.length > 0) {
+    while (openLen > 0) {
       const sibling: Element | null = cur.nextElementSibling
       if (sibling) {
         next = sibling
         break
       }
-      sibsAtDepth[depth]!.length = 0
-      const fin = openStack.pop()!
+      const fin = eulerOpenStack[--openLen]!
       depth--
-      exitOrder[fin] = ++eventTick
-      cur = elems[fin]!
+      eulerExitOrder[fin] = ++eventTick
+      cur = eulerWalkElems[fin]!
     }
     cur = next
   }
 
-  return {
-    elems,
-    localParent,
-    localPrev,
-    localFirst,
-    localNext,
-    localChildIdx,
-    localChildCnt,
-    enterOrder,
-    exitOrder,
-    eventTick,
-  }
+  eulerWalkCount = count
+  eulerWalkEventTick = eventTick
+  return true
 }
 
 function hasValidEulerStep(
@@ -318,7 +357,7 @@ function writeEulerSlotBloom(
 
 function populateEulerSubtreeSlots(
   snap: SoaSnapshot,
-  sub: CollectedEulerSubtree,
+  k: number,
   slots: number[],
   parentIdx: number,
   prevSib: number,
@@ -333,25 +372,26 @@ function populateEulerSubtreeSlots(
   const exitKey = snap.exitKey!
   const slotAlive = snap.slotAlive!
   const trackBloom = snap.ancestorBloomReady
-  for (let i = 0, k = sub.elems.length; i < k; i++) {
+  for (let i = 0; i < k; i++) {
     const slot = slots[i]!
-    const el = sub.elems[i]!
-    const pLocal = sub.localParent[i]!
+    const el = eulerWalkElems[i]!
+    const pLocal = eulerLocalParent[i]!
     const tag = lowerNodeName(el.nodeName)
     const rawId =
       typeof el.id === 'string' ? el.id : el.getAttribute('id') || ''
     const rawClass = readClassString(el)
 
     snap.nodes[slot] = el
+    stampNodeSlot(snap, el, slot)
     slotAlive[slot] = 1
     snap.liveCount++
-    enterKey[slot] = loKey + sub.enterOrder[i]! * step
-    exitKey[slot] = loKey + sub.exitOrder[i]! * step
+    enterKey[slot] = loKey + eulerEnterOrder[i]! * step
+    exitKey[slot] = loKey + eulerExitOrder[i]! * step
     const pSlot = pLocal >= 0 ? slots[pLocal]! : -1
     snap._parentIdx[slot] = pSlot >= 0 ? pSlot : parentIdx
-    const lp = sub.localPrev[i]!
-    const lf = sub.localFirst[i]!
-    const ln = sub.localNext[i]!
+    const lp = eulerLocalPrev[i]!
+    const lf = eulerLocalFirst[i]!
+    const ln = eulerLocalNext[i]!
     snap._prevSiblingIdx[slot] = i === 0 ? prevSib : lp >= 0 ? slots[lp]! : -1
     snap._firstChildIdx[slot] = lf >= 0 ? slots[lf]! : -1
     snap._nextSiblingIdx[slot] = i === 0 ? nextSib : ln >= 0 ? slots[ln]! : -1
@@ -360,8 +400,8 @@ function populateEulerSubtreeSlots(
     snap._idId[slot] = rawId ? internName(snap.idIds, rawId) : 0
     snap._classBits[slot] = internClassTokens(classState, rawClass, slot)
     snap._classBitsHi[slot] = lastInternClassHi
-    snap._childIndex[slot] = sub.localChildIdx[i]!
-    snap._childCount[slot] = sub.localChildCnt[i]!
+    snap._childIndex[slot] = eulerLocalChildIdx[i]!
+    snap._childCount[slot] = eulerLocalChildCnt[i]!
     if (trackBloom) {
       writeEulerSlotBloom(
         snap,
@@ -376,6 +416,7 @@ function populateEulerSubtreeSlots(
     }
     snap.nodeToDense?.set(el, slot)
   }
+  eulerWalkElems.length = 0
 }
 
 /**
@@ -394,17 +435,18 @@ export function eulerInsertSubtree(
   if (snap.isDenseOrdered) {
     enterEulerMode(snap)
   }
-  const sub = walkEulerSubtree(root, budget)
-  if (!sub) {
+  if (!walkEulerSubtree(root, budget)) {
     return -1
   }
-  const k = sub.elems.length
+  const k = eulerWalkCount
+  const eventTick = eulerWalkEventTick
   const loKey =
     prevSib >= 0 ? snap.exitKey![prevSib]! : snap.enterKey![parentIdx]!
   const hiKey =
     nextSib >= 0 ? snap.enterKey![nextSib]! : snap.exitKey![parentIdx]!
-  const step = (hiKey - loKey) / (sub.eventTick + 1)
-  if (!hasValidEulerStep(loKey, hiKey, sub.eventTick, step)) {
+  const step = (hiKey - loKey) / (eventTick + 1)
+  if (!hasValidEulerStep(loKey, hiKey, eventTick, step)) {
+    eulerWalkElems.length = 0
     compactEulerToDense(snap)
     return -2
   }
@@ -422,7 +464,7 @@ export function eulerInsertSubtree(
   }
   populateEulerSubtreeSlots(
     snap,
-    sub,
+    k,
     slots,
     parentIdx,
     prevSib,

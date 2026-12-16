@@ -1,5 +1,6 @@
 import { invalidateDerivedCaches } from '../buckets.mts'
 import { evictUnsafeEulerModes } from '../evict/splice.mts'
+import { allocSnapIdShift, stampNodeSlot } from '../root.mts'
 import type { SoaSnapshot } from '../types.mts'
 
 export const EULER_STRIDE = 1048576 // 2^20
@@ -90,12 +91,13 @@ export function patchBucketByEnterKey(
 
 function resolvePreorderStop(
   snap: SoaSnapshot,
-  rootSlot: number,
+  origRootSlot: number,
+  startSlot: number,
   strictDescendants: boolean,
 ): number {
-  return !strictDescendants && rootSlot === 0 && snap.isShadowRoot
+  return !strictDescendants && origRootSlot === 0 && snap.isShadowRoot
     ? -1
-    : rootSlot
+    : startSlot
 }
 
 /**
@@ -110,8 +112,15 @@ export function collectLivePreorder(
   const { firstChildIdx, nextSiblingIdx, parentIdx } = snap
   const out = new Int32Array(snap.liveCount)
   let count = 0
-  const stopAtRoot = resolvePreorderStop(snap, rootSlot, strictDescendants)
-  let cur = strictDescendants ? firstChildIdx[rootSlot]! : rootSlot
+  const startSlot =
+    !strictDescendants && rootSlot === 0 ? snap.firstRootChild : rootSlot
+  const stopAtRoot = resolvePreorderStop(
+    snap,
+    rootSlot,
+    startSlot,
+    strictDescendants,
+  )
+  let cur = strictDescendants ? firstChildIdx[startSlot]! : startSlot
   while (cur >= 0) {
     out[count++] = cur
     const fc = firstChildIdx[cur]!
@@ -311,8 +320,15 @@ export function compactEulerToDense(snap: SoaSnapshot): void {
   copyCompactBloomCols(snap, order, nextCap)
 
   snap.nodes = nextNodes
+  snap.snapIdShift = allocSnapIdShift()
+  if (snap.useNodeSlot) {
+    for (let i = 0; i < newLen; i++) {
+      stampNodeSlot(snap, nextNodes[i]!, i)
+    }
+  }
   snap.capacity = nextCap
   snap.liveCount = newLen
+  snap.firstRootChild = 0
   snap._parentIdx = snap.parentIdx = nextParent
   snap._prevSiblingIdx = snap.prevSiblingIdx = nextPrev
   snap._firstChildIdx = snap.firstChildIdx = nextFirst

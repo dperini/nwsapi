@@ -74,13 +74,18 @@ function selectCompiled(
   // selector stayed in the cache. What is kept here is context-free,
   // which also lets a plan be reused across contexts instead of only for
   // the one it was built against.
-  engine.selectResolvers.set(selectors, {
+  const plan: {
+    factory: typeof resolver.factory
+    nodeset: typeof resolver.nodeset
+    bulkHasSelector?: string
+  } = {
     factory: resolver.factory,
     nodeset: resolver.nodeset,
-    ...(typeof selectors == 'string' && engine.includes(selectors, ':has(')
-      ? { bulkHasSelector: selectors }
-      : {}),
-  })
+  }
+  if (typeof selectors == 'string' && engine.includes(selectors, ':has(')) {
+    plan.bulkHasSelector = selectors
+  }
+  engine.selectResolvers.set(selectors, plan)
 
   if (typeof callback == 'function') {
     nodes = engine.concatCall(nodes, callback)

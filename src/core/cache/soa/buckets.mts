@@ -167,13 +167,14 @@ function buildBucketsFromDense(
       counts[id] = counts[id]! + 1
     }
   }
-  const buckets: Array<Int32Array | undefined> = []
-  buckets.length = maxId + 1
+  const buckets: Array<Int32Array | undefined> = [undefined]
   for (let id = 1; id <= maxId; id++) {
     const c = counts[id]!
     if (c > 0) {
       const cap = c + Math.max(8, c >>> 2)
       buckets[id] = new Int32Array(new ArrayBuffer(cap * 4), 0, c)
+    } else {
+      buckets[id] = undefined
     }
   }
   counts.fill(0)

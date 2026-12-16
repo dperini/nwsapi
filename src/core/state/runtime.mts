@@ -128,9 +128,11 @@ export interface RuntimeState {
   soaFastSel1: string | null
   soaFastCtx1: EngineContext | null
   soaFastNodes1: Element[] | null
+  soaFastPlan1: unknown
   soaFastSel2: string | null
   soaFastCtx2: EngineContext | null
   soaFastNodes2: Element[] | null
+  soaFastPlan2: unknown
   soaFastCountVer: number
   soaFastCountSel1: string | null
   soaFastCountCtx1: EngineContext | null

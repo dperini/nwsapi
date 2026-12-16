@@ -7,13 +7,19 @@ import {
   getIdBucket,
   getTagBucket,
 } from '../cache/soa/buckets.mts'
+import { lowerBoundByEnterKey } from '../cache/soa/euler/euler.mts'
 import { isShadowRoot } from '../cache/soa/snapshot.mts'
 import type { SoaSnapshot } from '../cache/soa/snapshot.mts'
 import { lowerBound } from '../select/soa/scan.mts'
-import { scanSoaOnSnap } from '../select/soa/select.mts'
+import { scanElemSoa } from '../select/soa/elem-cache.mts'
+import { runSoaMode, scanDocSoa } from '../select/soa/exec.mts'
+import { refreshOrCompileOwnPlan } from '../select/soa/own-plan.mts'
+import { isSoaEnabled } from '../select/soa/select.mts'
+import type { PreparedSoa } from '../select/soa/select.mts'
 import type { EngineContext, EngineState } from '../state/types.mts'
 import type { CompiledRuleArm, CompiledRuleBuckets } from './compile.mts'
 import type { CascadeMatch } from './index.mts'
+import type { SnapRange } from './snap-resolve.mts'
 import { compareSpecificity } from './specificity.mts'
 
 const EMPTY_BUCKET = new Int32Array(0)
@@ -45,13 +51,79 @@ function armKeyBucket(
 
 let lastPrefilterPruned = 0
 
+function bucketRangeForArm(
+  snap: SoaSnapshot,
+  bucket: Int32Array,
+  start: number,
+  scopeDense: number,
+  isEuler: boolean,
+): { lo: number; hi: number } {
+  if (isEuler) {
+    if (scopeDense >= 0 && snap.enterKey !== null && snap.exitKey !== null) {
+      return {
+        lo: lowerBoundByEnterKey(
+          bucket,
+          snap.enterKey,
+          snap.enterKey[scopeDense]!,
+          true,
+        ),
+        hi: lowerBoundByEnterKey(
+          bucket,
+          snap.enterKey,
+          snap.exitKey[scopeDense]!,
+          false,
+        ),
+      }
+    }
+    return { lo: 0, hi: bucket.length }
+  }
+  return { lo: start === 0 ? 0 : lowerBound(bucket, start), hi: bucket.length }
+}
+
+function armHasCandidate(
+  snap: SoaSnapshot,
+  arm: CompiledRuleArm,
+  bucket: Int32Array,
+  start: number,
+  end: number,
+  scopeDense: number,
+  isEuler: boolean,
+  prunedRef: { value: number },
+): boolean {
+  const checkBloom = arm.ancestorBloomLo !== 0 || arm.ancestorBloomHi !== 0
+  const { lo, hi } = bucketRangeForArm(snap, bucket, start, scopeDense, isEuler)
+  for (let j = lo; j < hi; j++) {
+    const d = bucket[j]!
+    if (!isEuler && d >= end) {
+      break
+    }
+    if (
+      checkBloom &&
+      !ancestorBloomMayMatch(
+        snap.ancestorBloomLo,
+        snap.ancestorBloomHi,
+        d,
+        arm.ancestorBloomLo,
+        arm.ancestorBloomHi,
+      )
+    ) {
+      prunedRef.value++
+      continue
+    }
+    return true
+  }
+  return false
+}
+
 function prefilterRuleWithBloom(
   snap: SoaSnapshot,
   arms: CompiledRuleArm[],
   start: number,
   end: number,
+  scopeDense = -1,
+  isEuler = false,
 ): boolean {
-  let pruned = 0
+  const prunedRef = { value: 0 }
   let anyPossible = false
   for (let i = 0, len = arms.length; i < len; i++) {
     const arm = arms[i]!
@@ -60,41 +132,27 @@ function prefilterRuleWithBloom(
       anyPossible = true
       continue
     }
-    const bLen = bucket.length
-    if (bLen === 0) {
-      pruned++
+    if (bucket.length === 0) {
+      prunedRef.value++
       continue
     }
-    const checkBloom = arm.ancestorBloomLo !== 0 || arm.ancestorBloomHi !== 0
-    const lo = start === 0 ? 0 : lowerBound(bucket, start)
-    let branchHasCandidate = false
-    for (let j = lo; j < bLen; j++) {
-      const d = bucket[j]!
-      if (d >= end) {
-        break
-      }
-      if (
-        checkBloom &&
-        !ancestorBloomMayMatch(
-          snap.ancestorBloomLo,
-          snap.ancestorBloomHi,
-          d,
-          arm.ancestorBloomLo,
-          arm.ancestorBloomHi,
-        )
-      ) {
-        pruned++
-        continue
-      }
-      branchHasCandidate = true
-      break
-    }
-    if (branchHasCandidate) {
+    if (
+      armHasCandidate(
+        snap,
+        arm,
+        bucket,
+        start,
+        end,
+        scopeDense,
+        isEuler,
+        prunedRef,
+      )
+    ) {
       anyPossible = true
       break
     }
   }
-  lastPrefilterPruned = pruned
+  lastPrefilterPruned = prunedRef.value
   return anyPossible
 }
 
@@ -130,18 +188,115 @@ export function groupArmsByRule(
   return byRule
 }
 
+function evalRuleWithOwnPlan(
+  engine: EngineState,
+  snap: SoaSnapshot,
+  sel: string,
+  scope: EngineContext,
+  isDoc: boolean,
+  ownPlans: Array<PreparedSoa | null | undefined>,
+  ruleIdx: number,
+  readonlyView: boolean,
+): Element[] | undefined {
+  const prepared =
+    refreshOrCompileOwnPlan(
+      engine,
+      snap,
+      sel,
+      isDoc,
+      scope,
+      ownPlans[ruleIdx],
+    ) ?? null
+  ownPlans[ruleIdx] = prepared
+  if (prepared === null) {
+    return undefined
+  }
+  return (
+    isDoc
+      ? scanDocSoa(engine, snap, prepared, false, readonlyView)
+      : scanElemSoa(
+          engine,
+          snap,
+          prepared,
+          scope as Element,
+          false,
+          runSoaMode,
+          readonlyView,
+        )
+  ) as Element[] | undefined
+}
+
+/**
+ * Evaluates a subset of rule indices in a `SelectorSet` against a validated
+ * SoA snapshot range, updating `matches[r]` in place and returning the count of
+ * Bloom-pruned branches.
+ */
+export function evalSnapRuleSubsetFast(
+  engine: EngineState,
+  scope: EngineContext,
+  range: SnapRange,
+  buckets: CompiledRuleBuckets,
+  armsByRule: CompiledRuleArm[][],
+  matches: Element[][],
+  ownPlans: Array<PreparedSoa | null | undefined>,
+  ruleIndices: readonly number[],
+  readonlyView = false,
+): number {
+  if (buckets.deps.usesAncestorBloom) {
+    ensureAncestorBlooms(range.snap)
+  }
+  let bloomPruned = 0
+  const isDoc =
+    scope === engine.doc || scope.nodeType === 9 || isShadowRoot(scope)
+  const soaOk = isSoaEnabled(engine) && (isDoc || scope.nodeType === 1)
+  for (let i = 0, len = ruleIndices.length; i < len; i++) {
+    const r = ruleIndices[i]!
+    const possible = prefilterRuleWithBloom(
+      range.snap,
+      armsByRule[r]!,
+      range.start,
+      range.end,
+      range.scopeDense,
+      range.isEuler,
+    )
+    bloomPruned += lastPrefilterPruned
+    if (!possible) {
+      matches[r] = []
+      continue
+    }
+    const sel = buckets.selectors[r]!
+    const soaOut = soaOk
+      ? evalRuleWithOwnPlan(
+          engine,
+          range.snap,
+          sel,
+          scope,
+          isDoc,
+          ownPlans,
+          r,
+          readonlyView,
+        )
+      : undefined
+    matches[r] =
+      soaOut !== undefined ? soaOut : Array.from(engine.select(sel, scope))
+  }
+  return bloomPruned
+}
+
 /**
  * Evaluates all rules in a `SelectorSet` against an already-validated SoA
  * snapshot range, skipping dead keys and ancestor-Bloom-pruned rules in O(1)
- * and calling `scanSoaOnSnap` directly (ZERO per-rule `takeRecords()` calls!).
+ * and using the set's own `PreparedSoa[]` array (ZERO per-rule `takeRecords()`
+ * and ZERO `resolvedPlans` Map thrashing).
  */
 export function evalSnapRulesFast(
   engine: EngineState,
   scope: EngineContext,
-  range: { snap: SoaSnapshot; start: number; end: number },
+  range: SnapRange,
   buckets: CompiledRuleBuckets,
   armsByRule: CompiledRuleArm[][],
   matches: Element[][],
+  ownPlans: Array<PreparedSoa | null | undefined>,
   readonlyView = false,
 ): number {
   if (buckets.deps.usesAncestorBloom) {
@@ -151,30 +306,106 @@ export function evalSnapRulesFast(
   const ruleCount = buckets.selectors.length
   const isDoc =
     scope === engine.doc || scope.nodeType === 9 || isShadowRoot(scope)
+  const soaOk = isSoaEnabled(engine) && (isDoc || scope.nodeType === 1)
   for (let r = 0; r < ruleCount; r++) {
     const possible = prefilterRuleWithBloom(
       range.snap,
       armsByRule[r]!,
       range.start,
       range.end,
+      range.scopeDense,
+      range.isEuler,
     )
     bloomPruned += lastPrefilterPruned
     if (!possible) {
       continue
     }
     const sel = buckets.selectors[r]!
-    const soaOut = scanSoaOnSnap(
-      engine,
-      range.snap,
-      sel,
-      scope,
-      isDoc,
-      false,
-      readonlyView,
-    ) as Element[] | undefined
+    const soaOut = soaOk
+      ? evalRuleWithOwnPlan(
+          engine,
+          range.snap,
+          sel,
+          scope,
+          isDoc,
+          ownPlans,
+          r,
+          readonlyView,
+        )
+      : undefined
     matches[r] =
       soaOut !== undefined ? soaOut : Array.from(engine.select(sel, scope))
   }
+  return bloomPruned
+}
+
+export let lastFlatMatchedRules = 0
+
+/**
+ * Evaluates all rules directly into flat CSR buffers (`elements`, `offsets`,
+ * `counts`) with ZERO `Element[][]` group allocations.
+ */
+export function evalSnapRulesFlat(
+  engine: EngineState,
+  scope: EngineContext,
+  range: SnapRange,
+  buckets: CompiledRuleBuckets,
+  armsByRule: CompiledRuleArm[][],
+  ownPlans: Array<PreparedSoa | null | undefined>,
+  elements: Element[],
+  offsets: Uint32Array,
+  counts: Uint32Array,
+): number {
+  if (buckets.deps.usesAncestorBloom) {
+    ensureAncestorBlooms(range.snap)
+  }
+  let bloomPruned = 0
+  let matchedRules = 0
+  let cursor = 0
+  const ruleCount = buckets.selectors.length
+  const isDoc =
+    scope === engine.doc || scope.nodeType === 9 || isShadowRoot(scope)
+  const soaOk = isSoaEnabled(engine) && (isDoc || scope.nodeType === 1)
+  for (let r = 0; r < ruleCount; r++) {
+    offsets[r] = cursor
+    const possible = prefilterRuleWithBloom(
+      range.snap,
+      armsByRule[r]!,
+      range.start,
+      range.end,
+      range.scopeDense,
+      range.isEuler,
+    )
+    bloomPruned += lastPrefilterPruned
+    if (!possible) {
+      counts[r] = 0
+      continue
+    }
+    const sel = buckets.selectors[r]!
+    const list: ArrayLike<Element> =
+      (soaOk
+        ? evalRuleWithOwnPlan(
+            engine,
+            range.snap,
+            sel,
+            scope,
+            isDoc,
+            ownPlans,
+            r,
+            true,
+          )
+        : undefined) ?? engine.select(sel, scope)
+    const len = list.length
+    counts[r] = len
+    if (len > 0) {
+      matchedRules++
+      for (let i = 0; i < len; i++) {
+        elements[cursor++] = list[i]!
+      }
+    }
+  }
+  elements.length = cursor
+  lastFlatMatchedRules = matchedRules
   return bloomPruned
 }
 
