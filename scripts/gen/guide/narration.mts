@@ -300,5 +300,9 @@ export async function generateGuideNarration(options: NarrationOptions = {}) {
 }
 
 if (isMainModule(import.meta.url)) {
-  await generateGuideNarration()
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: pnpm run gen:guide:narration')
+  } else {
+    await generateGuideNarration()
+  }
 }

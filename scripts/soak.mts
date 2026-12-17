@@ -213,5 +213,9 @@ export async function main() {
 }
 
 if (isMainModule(import.meta.url)) {
-  await main()
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: pnpm run soak:bypass [--bypass] [spec]')
+  } else {
+    await main()
+  }
 }

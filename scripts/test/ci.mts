@@ -294,5 +294,11 @@ export async function runRelatedTests(files: string[]) {
 }
 
 if (isMainModule(import.meta.url)) {
-  await main()
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log(
+      'Usage: pnpm run test:ci [--github-output] [--integration-only]',
+    )
+  } else {
+    await main()
+  }
 }

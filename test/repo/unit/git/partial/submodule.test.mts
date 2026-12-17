@@ -2,6 +2,11 @@ import path from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createHash } from 'node:crypto'
 import type { Entry } from '../../../../../scripts/git/partial/submodule.mts'
+import type * as RunNode from '../../../../../scripts/lib/run-node.mts'
+vi.mock('../../../../../scripts/lib/run-node.mts', async importOriginal => ({
+  ...(await importOriginal<typeof RunNode>()),
+  isMainModule: () => true,
+}))
 const state = vi.hoisted(() => ({
   exists: vi.fn(),
   execute: vi.fn(),

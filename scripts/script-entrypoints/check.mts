@@ -316,6 +316,7 @@ export function checkScriptEntrypoints(
 }
 
 if (isMainModule(import.meta.url)) {
+  const rawArgs = process.argv.slice(2)
   const values = runCli(
     object({
       check: withDefault(flag('--check'), false),
@@ -323,7 +324,7 @@ if (isMainModule(import.meta.url)) {
       json: withDefault(flag('--json'), false),
     }),
     'script-entrypoints:check',
-    process.argv.slice(2),
+    rawArgs[0] === '--' ? rawArgs.slice(1) : rawArgs,
     {
       brief: optiqueMessage`Inspect repository script entrypoints and their help behavior.`,
     },

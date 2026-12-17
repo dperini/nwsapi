@@ -61,5 +61,11 @@ export async function writeTypeUnionRouteDecision(
 }
 
 if (isMainModule(import.meta.url)) {
-  await writeTypeUnionRouteDecision({ check: process.argv.includes('--check') })
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: pnpm run gen:type-union-route-decision [--check]')
+  } else {
+    await writeTypeUnionRouteDecision({
+      check: process.argv.includes('--check'),
+    })
+  }
 }

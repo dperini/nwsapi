@@ -39,7 +39,7 @@ const FORBIDDEN_WORKFLOW_COMMANDS = [
   {
     name: 'raw-git-bootstrap',
     pattern: /(?:^|[\s;&|])git\s+init\b/m,
-    hint: 'Use ./.github/actions/repo/bootstrap-checkout instead of duplicating inline git bootstrap bash.',
+    hint: 'Use pinned actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd with persist-credentials: false instead of duplicating inline git bootstrap bash.',
   },
   {
     name: 'raw-playwright-deps',
@@ -110,6 +110,55 @@ export function checkReusableWorkflow(
   return true
 }
 
+export function checkJobCheckoutSteps(
+  source: string,
+  jobId: string,
+  steps: unknown[],
+  pinnedCheckout: string,
+) {
+  let checkedOut = false
+  for (const step of steps) {
+    if (!step || typeof step !== 'object') {
+      continue
+    }
+    const uses = (step as { uses?: unknown }).uses
+    if (typeof uses !== 'string') {
+      continue
+    }
+    if (uses === pinnedCheckout) {
+      const withMap = (step as { with?: Record<string, unknown> }).with
+      if (withMap?.['persist-credentials'] !== false) {
+        throw new Error(
+          `${source} (job "${jobId}"): ${pinnedCheckout} must set persist-credentials: false.`,
+        )
+      }
+      checkedOut = true
+      continue
+    }
+    if (uses.startsWith('./.github/actions/') && !checkedOut) {
+      throw new Error(
+        `${source} (job "${jobId}"): local action "${uses}" runs before ${pinnedCheckout}. Run actions/checkout before invoking any local ./.github/actions/* action.`,
+      )
+    }
+  }
+}
+
+export function checkCheckoutBeforeLocalActions(source: string, data: unknown) {
+  if (!source.startsWith('.github/workflows/')) {
+    return
+  }
+  const jobs = (data as { jobs?: Record<string, { steps?: unknown[] }> })?.jobs
+  if (!jobs || typeof jobs !== 'object') {
+    return
+  }
+  const pinnedCheckout = `actions/checkout@${PINNED_EXTERNAL_ACTIONS.get('actions/checkout')}`
+  for (const [jobId, job] of Object.entries(jobs)) {
+    if (job && Array.isArray(job.steps)) {
+      checkJobCheckoutSteps(source, jobId, job.steps, pinnedCheckout)
+    }
+  }
+}
+
 export function checkInlineWorkflows(root = REPO_ROOT) {
   const files = globSync('.github/{workflows,actions}/**/*.{yml,yaml}', {
     cwd: root,
@@ -119,6 +168,7 @@ export function checkInlineWorkflows(root = REPO_ROOT) {
   for (const file of files) {
     const data = parse(readFileSync(path.join(root, file), 'utf8'))
     checkForbiddenInlineCommands(file, data)
+    checkCheckoutBeforeLocalActions(file, data)
     for (const reference of actionReferences(data)) {
       if (checkReusableWorkflow(root, file, reference, workflows)) {
         continue

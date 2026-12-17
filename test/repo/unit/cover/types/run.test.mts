@@ -1,4 +1,9 @@
 import { expect, test, vi } from 'vitest'
+import type * as RunNode from '../../../../../scripts/lib/run-node.mts'
+vi.mock('../../../../../scripts/lib/run-node.mts', async importOriginal => ({
+  ...(await importOriginal<typeof RunNode>()),
+  isMainModule: () => true,
+}))
 const state = vi.hoisted(() => ({
   write: vi.fn(),
   persist: vi.fn(),

@@ -9,27 +9,13 @@ import { escapeText, unitText, packageText } from '../bench/charts.mts'
 import { kib } from '../bench/footprint/shared.mts'
 import { optimiseSvg } from './svg-optimize.mts'
 import { refreshChartReferences } from './chart-references.mts'
+import { isMainModule } from '../lib/run-node.mts'
 
 const root = new URL('../../assets/repo/bench/', import.meta.url)
 interface Summary {
   median: number
   min: number
   max: number
-}
-const memory: {
-  metadata: { runtime: string; count: number; queries: number; rounds: number }
-  rows: Array<{
-    engine: string
-    initialized: Summary
-    queried: Summary
-    cacheGrowth: Summary
-  }>
-} = JSON.parse(readFileSync(new URL('memory-footprint.json', root), 'utf8'))
-const sizes: {
-  rows: Array<{ engine: string; bytes: number; gzip: number; brotli: number }>
-} = JSON.parse(readFileSync(new URL('file-size.json', root), 'utf8'))
-if (!memory.metadata.runtime?.startsWith('Chromium')) {
-  throw new Error('Memory marketing requires standalone browser measurements.')
 }
 
 export function render(
@@ -63,50 +49,78 @@ export function render(
   )
 }
 
-writeFileSync(
-  new URL('memory-footprint.svg', root),
-  render(
-    'Memory footprint',
-    memory.rows.map(row => row.engine.toLowerCase()),
-    [
-      {
-        label: 'Initialized engine',
-        values: memory.rows.map(row => row.initialized.median),
-      },
-      {
-        label: `Engine after ${memory.metadata.queries} distinct queries`,
-        values: memory.rows.map(row => row.queried.median),
-      },
-      {
-        label: 'Additional retained heap from queries',
-        values: memory.rows.map(row => row.cacheGrowth.median),
-      },
-    ],
-    [
-      'Retained JavaScript heap per engine after garbage collection. Native DOM allocation is excluded.',
-      `${memory.metadata.runtime} · ${memory.metadata.count} engines per sample · Median of ${memory.metadata.rounds} rounds · No jsdom`,
-      'Both libraries are loaded before the baseline. Raw samples and methodology: docs/repo/perf/benchmarks.md.',
-    ],
-  ),
-)
-writeFileSync(
-  new URL('file-size.svg', root),
-  render(
-    'File size',
-    sizes.rows.map(row => row.engine.toLowerCase()),
-    [
-      {
-        label: 'Readable JavaScript',
-        values: sizes.rows.map(row => row.bytes),
-      },
-      { label: 'Gzip', values: sizes.rows.map(row => row.gzip) },
-      { label: 'Brotli', values: sizes.rows.map(row => row.brotli) },
-    ],
-    [
-      'NWSAPI core browser file versus the full comparison library bundle, including its runtime dependencies.',
-      'Readable browser builds · Gzip level 9 · Brotli quality 11 · No minification',
-      'Excludes the NWSAPI CLI, adapter, legacy module and optional css-tree peer. This is a file size report, not timing.',
-    ],
-  ),
-)
-refreshChartReferences()
+if (isMainModule(import.meta.url)) {
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: pnpm run gen:bench (footprint charts)')
+    process.exit(0)
+  }
+  const memory: {
+    metadata: {
+      runtime: string
+      count: number
+      queries: number
+      rounds: number
+    }
+    rows: Array<{
+      engine: string
+      initialized: Summary
+      queried: Summary
+      cacheGrowth: Summary
+    }>
+  } = JSON.parse(readFileSync(new URL('memory-footprint.json', root), 'utf8'))
+  const sizes: {
+    rows: Array<{ engine: string; bytes: number; gzip: number; brotli: number }>
+  } = JSON.parse(readFileSync(new URL('file-size.json', root), 'utf8'))
+  if (!memory.metadata.runtime?.startsWith('Chromium')) {
+    throw new Error(
+      'Memory marketing requires standalone browser measurements.',
+    )
+  }
+  writeFileSync(
+    new URL('memory-footprint.svg', root),
+    render(
+      'Memory footprint',
+      memory.rows.map(row => row.engine.toLowerCase()),
+      [
+        {
+          label: 'Initialized engine',
+          values: memory.rows.map(row => row.initialized.median),
+        },
+        {
+          label: `Engine after ${memory.metadata.queries} distinct queries`,
+          values: memory.rows.map(row => row.queried.median),
+        },
+        {
+          label: 'Additional retained heap from queries',
+          values: memory.rows.map(row => row.cacheGrowth.median),
+        },
+      ],
+      [
+        'Retained JavaScript heap per engine after garbage collection. Native DOM allocation is excluded.',
+        `${memory.metadata.runtime} · ${memory.metadata.count} engines per sample · Median of ${memory.metadata.rounds} rounds · No jsdom`,
+        'Both libraries are loaded before the baseline. Raw samples and methodology: docs/repo/perf/benchmarks.md.',
+      ],
+    ),
+  )
+  writeFileSync(
+    new URL('file-size.svg', root),
+    render(
+      'File size',
+      sizes.rows.map(row => row.engine.toLowerCase()),
+      [
+        {
+          label: 'Readable JavaScript',
+          values: sizes.rows.map(row => row.bytes),
+        },
+        { label: 'Gzip', values: sizes.rows.map(row => row.gzip) },
+        { label: 'Brotli', values: sizes.rows.map(row => row.brotli) },
+      ],
+      [
+        'NWSAPI core browser file versus the full comparison library bundle, including its runtime dependencies.',
+        'Readable browser builds · Gzip level 9 · Brotli quality 11 · No minification',
+        'Excludes the NWSAPI CLI, adapter, legacy module and optional css-tree peer. This is a file size report, not timing.',
+      ],
+    ),
+  )
+  refreshChartReferences()
+}

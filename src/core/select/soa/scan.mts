@@ -3,6 +3,7 @@ import { isSimpleStep, matchesArm } from './match.mts'
 import type { SoaExecCtx } from './match.mts'
 import type { Arm, ResolvedStep } from './plan/plan.mts'
 import { scanFastChain, scanSimple2Chain, scanSimple2Direct } from './chain.mts'
+import { tryNativeSoaScanRange } from './native-scan.mts'
 
 /**
  * Returns the first index in sorted `arr` whose value is `>= target`.
@@ -381,6 +382,18 @@ export function scanDenseRange(
       }
     }
     return firstOnly ? null : results!
+  }
+  if (armCount === 1) {
+    const nativeHit = tryNativeSoaScanRange(
+      ctx,
+      arms[0]!,
+      start,
+      end,
+      firstOnly,
+    )
+    if (nativeHit !== undefined) {
+      return nativeHit
+    }
   }
   for (let i = start; i < end; i++) {
     for (let a = 0; a < armCount; a++) {

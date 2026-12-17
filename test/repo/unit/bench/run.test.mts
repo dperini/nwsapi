@@ -7,6 +7,7 @@ import {
 } from '../../../../scripts/lib/paths.mts'
 const state = vi.hoisted(() => ({ run: vi.fn() }))
 vi.mock('../../../../scripts/lib/run-node.mts', () => ({
+  isMainModule: () => true,
   runNode: state.run,
 }))
 

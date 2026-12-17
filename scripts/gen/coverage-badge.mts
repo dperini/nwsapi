@@ -12,8 +12,6 @@ import { withDefault } from '@optique/core/modifiers'
 import { flag } from '@optique/core/primitives'
 import { HELP_SHOWN, runCli } from '../lib/cli/parser.mts'
 
-import { fileURLToPath } from 'node:url'
-
 import {
   badgeAssetPath,
   coverageBadgeSvg,
@@ -22,6 +20,7 @@ import {
   readmeBadgeForm,
 } from '../lib/coverage/badge.mts'
 import { REPO_ROOT } from '../lib/paths.mts'
+import { isMainModule } from '../lib/run-node.mts'
 import {
   isPublishedPackage,
   missingGitHubSlugMessage,
@@ -137,10 +136,7 @@ export function parseCoverageBadgeArgs(args: string[]) {
   )
 }
 
-if (
-  process.argv[1] &&
-  fileURLToPath(import.meta.url) === path.resolve(process.argv[1])
-) {
+if (isMainModule(import.meta.url, process.argv[1])) {
   let options:
     | ReturnType<typeof parseCoverageBadgeArgs>
     | typeof HELP_SHOWN

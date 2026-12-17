@@ -180,14 +180,18 @@ export async function packPackage(destination: string, root = REPO_ROOT) {
 }
 
 if (isMainModule(import.meta.url)) {
-  const { values } = parseArgs({
-    options: { 'pack-destination': { type: 'string', default: 'dist' } },
-  })
-  console.log(
-    JSON.stringify(
-      await packPackage(path.resolve(values['pack-destination'])),
-      null,
-      2,
-    ),
-  )
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: pnpm run package [--pack-destination dir]')
+  } else {
+    const { values } = parseArgs({
+      options: { 'pack-destination': { type: 'string', default: 'dist' } },
+    })
+    console.log(
+      JSON.stringify(
+        await packPackage(path.resolve(values['pack-destination'])),
+        null,
+        2,
+      ),
+    )
+  }
 }

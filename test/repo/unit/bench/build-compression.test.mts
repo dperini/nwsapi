@@ -3,6 +3,11 @@ import os from 'node:os'
 import path from 'node:path'
 import type * as NodeFs from 'node:fs'
 import { toForwardSlashes } from '../../../../scripts/lib/paths.mts'
+import type * as RunNode from '../../../../scripts/lib/run-node.mts'
+vi.mock('../../../../scripts/lib/run-node.mts', async importOriginal => ({
+  ...(await importOriginal<typeof RunNode>()),
+  isMainModule: (url: string) => url.endsWith('/bench/build-compression.mts'),
+}))
 const { mkdtempSync, mkdirSync, writeFileSync, rmSync } =
   await vi.importActual<typeof NodeFs>('node:fs')
 const state = vi.hoisted(() => ({

@@ -49,5 +49,9 @@ export async function main(args = process.argv.slice(2)) {
 }
 
 if (isMainModule(import.meta.url)) {
-  await main()
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: pnpm run bench:tak [run|record|push|history]')
+  } else {
+    await main()
+  }
 }

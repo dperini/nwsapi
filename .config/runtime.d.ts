@@ -28,6 +28,7 @@ import type {
 import type { WebMcpToolDescriptor } from '../src/core/inspect/webmcp.mts'
 import type { BatchQuery } from '../src/core/select/batch.mts'
 import type { PreparedQuery } from '../src/core/select/prepare-handle.mts'
+import type { Locator, LocatorTarget } from '../src/core/inspect/locator.mts'
 export type NwsapiCollection = Element[] | NodeListOf<Element>
 export type NwsapiContext = Document | DocumentFragment | Element
 
@@ -191,6 +192,17 @@ export interface NwsapiEngine {
     context?: NwsapiContext | null,
   ): Element[]
   prepare(selector: string, context?: NwsapiContext | null): PreparedQuery
+  selectDeep(
+    selector: string,
+    context?: NwsapiContext | null,
+    callback?: (element: Element) => unknown,
+  ): Element[]
+  firstDeep(
+    selector: string,
+    context?: NwsapiContext | null,
+    callback?: (element: Element) => unknown,
+  ): Element | null
+  locator(target: LocatorTarget, context?: NwsapiContext | null): Locator
 }
 declare global {
   const NW: { Dom: NwsapiEngine }

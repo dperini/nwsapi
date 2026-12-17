@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generator": "scripts/codify/catalog/update.mts",
   "commandCount": 195,
-  "entrypointCount": 209,
+  "entrypointCount": 213,
   "commands": [
     {
       "name": "agents:check",
@@ -61,8 +61,8 @@
       "keywords": ["bench", "report", "run"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
-      "help": false
+      "guarded": true,
+      "help": true
     },
     {
       "name": "bench:accessors",
@@ -75,8 +75,8 @@
       "keywords": ["accessors", "accessors.bench", "bench"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
-      "help": false
+      "guarded": true,
+      "help": true
     },
     {
       "name": "bench:allocation-profile",
@@ -89,7 +89,7 @@
       "keywords": ["allocation", "bench", "profile"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
+      "guarded": true,
       "help": true
     },
     {
@@ -131,8 +131,8 @@
       "keywords": ["bench", "cache", "run"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
-      "help": false
+      "guarded": true,
+      "help": true
     },
     {
       "name": "bench:compare",
@@ -159,7 +159,7 @@
       "keywords": ["bench", "jsdom", "override"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
+      "guarded": true,
       "help": true
     },
     {
@@ -187,8 +187,8 @@
       "keywords": ["bench", "memory", "run"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
-      "help": false
+      "guarded": true,
+      "help": true
     },
     {
       "name": "bench:memory-browser-profile",
@@ -209,7 +209,7 @@
       ],
       "intents": [],
       "replaces": [],
-      "guarded": false,
+      "guarded": true,
       "help": true
     },
     {
@@ -223,7 +223,7 @@
       "keywords": ["bench", "heap", "memory", "profile", "snapshot"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
+      "guarded": true,
       "help": true
     },
     {
@@ -237,8 +237,8 @@
       "keywords": ["bench", "node", "run"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
-      "help": false
+      "guarded": true,
+      "help": true
     },
     {
       "name": "bench:planner:dispatch:collect",
@@ -280,7 +280,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "bench:planner:neural",
@@ -334,7 +334,7 @@
       "keywords": ["bench", "profile"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
+      "guarded": true,
       "help": true
     },
     {
@@ -361,8 +361,8 @@
       "keywords": ["bench", "run", "selectors"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
-      "help": false
+      "guarded": true,
+      "help": true
     },
     {
       "name": "bench:selectors:expanded",
@@ -375,8 +375,8 @@
       "keywords": ["bench", "expanded", "run", "selectors", "survey"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
-      "help": false
+      "guarded": true,
+      "help": true
     },
     {
       "name": "bench:tak",
@@ -390,7 +390,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "browser:agent",
@@ -421,8 +421,8 @@
         "build js bundles"
       ],
       "replaces": [],
-      "guarded": false,
-      "help": false
+      "guarded": true,
+      "help": true
     },
     {
       "name": "catalog:check",
@@ -876,8 +876,8 @@
       "keywords": ["bench", "compare", "memory", "native"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
-      "help": false
+      "guarded": true,
+      "help": true
     },
     {
       "name": "compare:memory:jsdom",
@@ -890,8 +890,8 @@
       "keywords": ["bench", "compare", "footprint", "jsdom", "memory", "run"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
-      "help": false
+      "guarded": true,
+      "help": true
     },
     {
       "name": "compile",
@@ -917,7 +917,7 @@
       "keywords": ["browser", "cover", "setup", "test", "tests"],
       "intents": ["run coverage", "code coverage", "test coverage"],
       "replaces": [],
-      "guarded": false,
+      "guarded": true,
       "help": true
     },
     {
@@ -945,8 +945,8 @@
       "keywords": ["cover", "run", "test", "types"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
-      "help": false
+      "guarded": true,
+      "help": true
     },
     {
       "name": "coverage:check",
@@ -1050,7 +1050,7 @@
       "keywords": ["docs", "document", "run", "translate", "translation"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
+      "guarded": true,
       "help": true
     },
     {
@@ -1065,7 +1065,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "docs:translate:it",
@@ -1078,7 +1078,7 @@
       "keywords": ["docs", "it", "run", "translate", "translation"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
+      "guarded": true,
       "help": true
     },
     {
@@ -1092,7 +1092,7 @@
       "keywords": ["docs", "prepare", "translate", "translation"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
+      "guarded": true,
       "help": true
     },
     {
@@ -1106,7 +1106,7 @@
       "keywords": ["docs", "run", "setup", "translate", "translation"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
+      "guarded": true,
       "help": true
     },
     {
@@ -1234,7 +1234,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "format",
@@ -1247,8 +1247,8 @@
       "keywords": ["format", "lint", "oxfmt", "code", "style"],
       "intents": ["format code", "format files", "autoformat code"],
       "replaces": [],
-      "guarded": false,
-      "help": false
+      "guarded": true,
+      "help": true
     },
     {
       "name": "format:check",
@@ -1303,8 +1303,8 @@
       "keywords": ["bench", "benchmark", "charts", "gen"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
-      "help": false
+      "guarded": true,
+      "help": true
     },
     {
       "name": "gen:compliance",
@@ -1318,7 +1318,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "gen:coverage",
@@ -1331,7 +1331,7 @@
       "keywords": ["badge", "coverage", "gen"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
+      "guarded": true,
       "help": true
     },
     {
@@ -1346,7 +1346,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "gen:guide:narration:it",
@@ -1359,8 +1359,8 @@
       "keywords": ["gen", "guide", "it", "italian", "narration"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
-      "help": false
+      "guarded": true,
+      "help": true
     },
     {
       "name": "gen:has-route-decision",
@@ -1374,7 +1374,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "gen:memory",
@@ -1387,7 +1387,7 @@
       "keywords": ["gen", "memory", "performance"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
+      "guarded": true,
       "help": true
     },
     {
@@ -1429,7 +1429,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "get-green",
@@ -1555,8 +1555,8 @@
       "keywords": ["lint"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
-      "help": false
+      "guarded": true,
+      "help": true
     },
     {
       "name": "lint:check",
@@ -1598,7 +1598,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "package",
@@ -1612,7 +1612,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "package:check",
@@ -1665,7 +1665,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "prepack",
@@ -1678,8 +1678,8 @@
       "keywords": ["build", "dev", "prepack", "require", "staging"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
-      "help": false
+      "guarded": true,
+      "help": true
     },
     {
       "name": "prepare",
@@ -1706,8 +1706,8 @@
       "keywords": ["build", "dev", "prepublishOnly", "require", "staging"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
-      "help": false
+      "guarded": true,
+      "help": true
     },
     {
       "name": "release",
@@ -1860,7 +1860,7 @@
       "keywords": ["bench", "build", "compression", "report"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
+      "guarded": true,
       "help": true
     },
     {
@@ -1901,7 +1901,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "reset:dependencies",
@@ -1998,8 +1998,8 @@
       "keywords": ["docs", "serve"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
-      "help": false
+      "guarded": true,
+      "help": true
     },
     {
       "name": "setup:agents",
@@ -2176,7 +2176,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "setup:voiceover",
@@ -2268,7 +2268,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "soak:check",
@@ -2296,7 +2296,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "test",
@@ -2309,7 +2309,7 @@
       "keywords": ["test"],
       "intents": ["run tests", "run unit tests", "vitest"],
       "replaces": ["vitest", "pnpm exec vitest"],
-      "guarded": false,
+      "guarded": true,
       "help": true
     },
     {
@@ -2357,7 +2357,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "test:docs:a11y",
@@ -2425,7 +2425,7 @@
       "keywords": ["integration", "test"],
       "intents": ["run integration tests", "integration tests"],
       "replaces": [],
-      "guarded": false,
+      "guarded": true,
       "help": true
     },
     {
@@ -2453,7 +2453,7 @@
       "keywords": ["node", "test"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
+      "guarded": true,
       "help": true
     },
     {
@@ -2471,8 +2471,8 @@
         "jsdom adapter package"
       ],
       "replaces": [],
-      "guarded": false,
-      "help": false
+      "guarded": true,
+      "help": true
     },
     {
       "name": "test:unit",
@@ -2485,7 +2485,7 @@
       "keywords": ["test", "unit"],
       "intents": ["run unit tests", "unit tests"],
       "replaces": [],
-      "guarded": false,
+      "guarded": true,
       "help": true
     },
     {
@@ -2524,14 +2524,14 @@
         "upstream wpt"
       ],
       "replaces": [],
-      "guarded": false,
+      "guarded": true,
       "help": true
     },
     {
       "name": "test:wpt:native",
       "category": "test",
       "description": "Run native WPT selector conformance tests against pinned Chromium.",
-      "entry": "scripts/check/wpt/native/run.mts",
+      "entry": "scripts/wpt/native/run.mts",
       "dryRun": false,
       "json": "runner",
       "featured": false,
@@ -2539,13 +2539,13 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "test:wpt:native:status",
       "category": "test",
       "description": "Report native WPT selector conformance pass/fail inventory.",
-      "entry": "scripts/check/wpt/native/status.mts",
+      "entry": "scripts/wpt/native/status.mts",
       "dryRun": false,
       "json": "runner",
       "featured": false,
@@ -2553,7 +2553,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "type:check",
@@ -2581,7 +2581,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "update",
@@ -2608,8 +2608,8 @@
       "keywords": ["clone", "git", "partial", "submodule", "upstream", "wpt"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
-      "help": false
+      "guarded": true,
+      "help": true
     },
     {
       "name": "upstream:verify",
@@ -2622,8 +2622,8 @@
       "keywords": ["git", "partial", "submodule", "upstream", "verify", "wpt"],
       "intents": [],
       "replaces": [],
-      "guarded": false,
-      "help": false
+      "guarded": true,
+      "help": true
     },
     {
       "name": "video",
@@ -2637,7 +2637,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "video:player",
@@ -2651,7 +2651,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "video:preview",
@@ -2679,7 +2679,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "voiceover",
@@ -2693,7 +2693,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "voiceover:start",
@@ -2707,7 +2707,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "voiceover:status",
@@ -2721,7 +2721,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "voiceover:stop",
@@ -2735,7 +2735,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "voiceover:test",
@@ -2749,7 +2749,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "wiz",
@@ -2763,7 +2763,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "workflows:check",
@@ -2895,7 +2895,7 @@
       "name": "wpt-native-pool:generate",
       "category": "wpt",
       "description": "Regenerate native WPT test shard pool definitions.",
-      "entry": "scripts/check/wpt/native/pool.mts",
+      "entry": "scripts/wpt/native/pool.mts",
       "dryRun": false,
       "json": "runner",
       "featured": false,
@@ -2903,13 +2903,13 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "wpt-native-scope:generate",
       "category": "wpt",
       "description": "Regenerate native WPT test scope manifest.",
-      "entry": "scripts/check/wpt/native/scope.mts",
+      "entry": "scripts/wpt/native/scope.mts",
       "dryRun": false,
       "json": "runner",
       "featured": false,
@@ -2917,7 +2917,7 @@
       "intents": [],
       "replaces": [],
       "guarded": true,
-      "help": false
+      "help": true
     },
     {
       "name": "wpt-native:update",

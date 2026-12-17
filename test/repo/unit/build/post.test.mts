@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   main: false,
 }))
 vi.mock('node:fs/promises', () => ({
+  mkdir: vi.fn(),
   readFile: async (file: string) => state.files[file] ?? 'var fixture=1;',
   writeFile: state.write,
   copyFile: state.copy,
@@ -24,6 +25,7 @@ vi.mock('../../../../.config/build.config.mts', () => ({
     './dist/non-js.txt',
   ],
   browserOutputs: new Set(['./dist/nwsapi.js']),
+  declarationFiles: [],
   obsoleteOutputs: ['./dist/old.js'],
 }))
 vi.mock('../../../../scripts/lib/run-node.mts', () => ({

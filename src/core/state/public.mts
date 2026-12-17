@@ -23,6 +23,7 @@ import type {
 import type { WebMcpToolDescriptor } from '../inspect/webmcp.mts'
 import type { BatchQuery } from '../select/batch.mts'
 import type { PreparedQuery } from '../select/prepare-handle.mts'
+import type { Locator, LocatorTarget } from '../inspect/locator.mts'
 import type {
   BulkHasPlanner,
   LegacyHookFactory,
@@ -385,5 +386,16 @@ export interface PublicState {
       context?: EngineContext | null,
     ) => Element[]
     prepare: (selector: string, context?: EngineContext | null) => PreparedQuery
+    selectDeep: (
+      selector: string,
+      context?: EngineContext | null,
+      callback?: (element: Element) => unknown,
+    ) => Element[]
+    firstDeep: (
+      selector: string,
+      context?: EngineContext | null,
+      callback?: (element: Element) => unknown,
+    ) => Element | null
+    locator: (target: LocatorTarget, context?: EngineContext | null) => Locator
   }
 }

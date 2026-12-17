@@ -20,17 +20,11 @@ import process from 'node:process'
 import { stripTypeScriptTypes } from 'node:module'
 import { readFile } from 'node:fs/promises'
 import { REPO_ROOT as repoRoot } from './lib/paths.mts'
+import { isMainModule } from './lib/run-node.mts'
 const docRoot = path.join(repoRoot, 'upstream', 'wpt')
 
-if (!existsSync(docRoot)) {
-  console.error('upstream/wpt missing — run: pnpm run upstream:clone')
-  process.exit(1)
-}
-
-// Real (symlink-free) mount points, so containment checks below compare
-// like with like even when the repo path itself goes through a symlink.
 const realRepoRoot = realpathSync(repoRoot)
-const realDocRoot = realpathSync(docRoot)
+let realDocRoot = existsSync(docRoot) ? realpathSync(docRoot) : docRoot
 
 export function resolvePort(raw: string | undefined) {
   // Env *presence* decides: PORT=0 is a valid request for an ephemeral port.
@@ -46,8 +40,6 @@ export function resolvePort(raw: string | undefined) {
   }
   return parsed
 }
-
-const port = resolvePort(process.env['PORT'])
 
 const CONTENT_TYPES: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
@@ -78,10 +70,6 @@ export function send(
   })
   res.end(body)
 }
-
-const server = createServer((req, res) => {
-  serve(req, res).catch(error => res.destroy(error))
-})
 
 // oxlint-disable-next-line eslint/complexity -- Keep request validation and response handling together.
 export async function serve(req: IncomingMessage, res: ServerResponse) {
@@ -163,22 +151,36 @@ export async function serve(req: IncomingMessage, res: ServerResponse) {
   }
 }
 
-server.on('error', (err: NodeJS.ErrnoException) => {
-  if (err.code === 'EADDRINUSE') {
-    console.error(
-      `Port ${port} is already in use — another scripts/serve.mts (or some other server) ` +
-        'is likely running.\nStop it, or pick a different port: PORT=<port> node scripts/serve.mts',
-    )
-  } else {
-    console.error(err)
+if (isMainModule(import.meta.url)) {
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: PORT=8000 pnpm run serve')
+    process.exit(0)
   }
-  process.exit(1)
-})
-
-server.listen(port, '127.0.0.1', () => {
-  console.log(
-    `WPT static server listening at http://localhost:${(server.address() as AddressInfo).port}/`,
-  )
-  console.log(`  document root: ${docRoot}`)
-  console.log(`  /_repo/       -> ${repoRoot}`)
-})
+  if (!existsSync(docRoot)) {
+    console.error('upstream/wpt missing — run: pnpm run upstream:clone')
+    process.exit(1)
+  }
+  realDocRoot = realpathSync(docRoot)
+  const port = resolvePort(process.env['PORT'])
+  const server = createServer((req, res) => {
+    serve(req, res).catch(error => res.destroy(error))
+  })
+  server.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(
+        `Port ${port} is already in use — another scripts/serve.mts (or some other server) ` +
+          'is likely running.\nStop it, or pick a different port: PORT=<port> node scripts/serve.mts',
+      )
+    } else {
+      console.error(err)
+    }
+    process.exit(1)
+  })
+  server.listen(port, '127.0.0.1', () => {
+    console.log(
+      `WPT static server listening at http://localhost:${(server.address() as AddressInfo).port}/`,
+    )
+    console.log(`  document root: ${docRoot}`)
+    console.log(`  /_repo/       -> ${repoRoot}`)
+  })
+}

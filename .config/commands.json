@@ -1702,16 +1702,16 @@
       "name": "test:wpt:native",
       "category": "test",
       "description": "Run native WPT selector conformance tests against pinned Chromium.",
-      "command": "node scripts/run.mts scripts/check/wpt/native/run.mts",
-      "entry": "scripts/check/wpt/native/run.mts",
+      "command": "node scripts/run.mts scripts/wpt/native/run.mts",
+      "entry": "scripts/wpt/native/run.mts",
       "keywords": ["check", "native", "run", "test", "wpt"]
     },
     {
       "name": "test:wpt:native:status",
       "category": "test",
       "description": "Report native WPT selector conformance pass/fail inventory.",
-      "command": "node scripts/run.mts scripts/check/wpt/native/status.mts",
-      "entry": "scripts/check/wpt/native/status.mts",
+      "command": "node scripts/run.mts scripts/wpt/native/status.mts",
+      "entry": "scripts/wpt/native/status.mts",
       "keywords": ["check", "native", "status", "test", "wpt"]
     },
     {
@@ -1945,16 +1945,16 @@
       "name": "wpt-native-pool:generate",
       "category": "wpt",
       "description": "Regenerate native WPT test shard pool definitions.",
-      "command": "node scripts/run.mts scripts/check/wpt/native/pool.mts",
-      "entry": "scripts/check/wpt/native/pool.mts",
+      "command": "node scripts/run.mts scripts/wpt/native/pool.mts",
+      "entry": "scripts/wpt/native/pool.mts",
       "keywords": ["check", "generate", "native", "pool", "wpt"]
     },
     {
       "name": "wpt-native-scope:generate",
       "category": "wpt",
       "description": "Regenerate native WPT test scope manifest.",
-      "command": "node scripts/run.mts scripts/check/wpt/native/scope.mts",
-      "entry": "scripts/check/wpt/native/scope.mts",
+      "command": "node scripts/run.mts scripts/wpt/native/scope.mts",
+      "entry": "scripts/wpt/native/scope.mts",
       "keywords": ["check", "generate", "native", "scope", "wpt"]
     },
     {

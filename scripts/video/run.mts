@@ -132,5 +132,9 @@ export function formatVideoPlan(plan: ReturnType<typeof videoPlan>) {
 }
 
 if (isMainModule(import.meta.url)) {
-  await main()
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: pnpm run video [preview|render|--setup] [options]')
+  } else {
+    await main()
+  }
 }

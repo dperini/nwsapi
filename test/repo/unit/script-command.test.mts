@@ -105,6 +105,7 @@ test('the updater handles ordinary runs, check mode, help, and invalid arguments
 })
 
 test('format forwards discovered inputs and command options to the pinned formatter', async () => {
+  state.target = new URL('../../../scripts/format.mts', import.meta.url).href
   argv(['--check'])
   await import('../../../scripts/format.mts')
   expect(state.tool).toHaveBeenCalledWith([

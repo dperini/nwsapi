@@ -20,16 +20,9 @@ import type { FormatConfig } from 'oxfmt'
 import { outputFormat, outputs } from '../../.config/build.config.mts'
 import { packPackage } from '../build/package.mts'
 import { REPO_ROOT } from '../lib/paths.mts'
+import { isMainModule } from '../lib/run-node.mts'
 import { fileSizes } from './filesize.mts'
 import { provenance, require, sha256, summarize } from './footprint/shared.mts'
-
-if (process.argv.includes('--help') || process.argv.includes('-h')) {
-  console.log(`Usage: pnpm run report:build --baseline <revision> [options]
---baseline <revision>  Commit to compare with the current build.
---output <file>        JSON report path (default: assets/repo/bench/build-compression.json).
--h, --help  Show this help without creating a checkout or building either revision.`)
-  process.exit(0)
-}
 
 export async function measureFormatting(file: string) {
   const source = readFileSync(file, 'utf8')
@@ -160,170 +153,179 @@ export function normalizeBundleComments(file: string) {
   }
 }
 
-const { values } = parseArgs({
-  options: {
-    baseline: { type: 'string' },
-    output: {
-      type: 'string',
-      default: 'assets/repo/bench/build-compression.json',
+if (isMainModule(import.meta.url)) {
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log(`Usage: pnpm run report:build --baseline <revision> [options]
+--baseline <revision>  Commit to compare with the current build.
+--output <file>        JSON report path (default: assets/repo/bench/build-compression.json).
+-h, --help  Show this help without creating a checkout or building either revision.`)
+    process.exit(0)
+  }
+  const { values } = parseArgs({
+    options: {
+      baseline: { type: 'string' },
+      output: {
+        type: 'string',
+        default: 'assets/repo/bench/build-compression.json',
+      },
     },
-  },
-})
-if (!values.baseline) {
-  throw new Error('Pass --baseline with the commit before the build changes')
-}
-if (!global.gc) {
-  execFileSync(
-    process.execPath,
-    ['--expose-gc', fileURLToPath(import.meta.url), ...process.argv.slice(2)],
-    { cwd: REPO_ROOT, stdio: 'inherit' },
-  )
-} else {
-  const temporary = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-build-size-'))
-  try {
-    const baselineRoot = path.join(temporary, 'baseline')
-    mkdirSync(baselineRoot)
-    const baseline = execFileSync(
-      'git',
-      [
-        'rev-parse',
-        '--verify',
-        '--end-of-options',
-        `${values.baseline}^{commit}`,
-      ],
-      { cwd: REPO_ROOT, encoding: 'utf8' },
-    ).trim()
-    const archive = execFileSync(
-      'git',
-      [
-        'archive',
-        baseline,
-        '--',
-        '.config',
-        'bin',
-        'src',
-        'scripts',
-        'package.json',
-        'pnpm-workspace.yaml',
-        'pnpm-lock.yaml',
-        'README.md',
-        'LICENSE',
-      ],
-      { cwd: REPO_ROOT, maxBuffer: 16 * 1024 * 1024 },
+  })
+  if (!values.baseline) {
+    throw new Error('Pass --baseline with the commit before the build changes')
+  }
+  if (!global.gc) {
+    execFileSync(
+      process.execPath,
+      ['--expose-gc', fileURLToPath(import.meta.url), ...process.argv.slice(2)],
+      { cwd: REPO_ROOT, stdio: 'inherit' },
     )
-    execFileSync('tar', ['-xf', '-', '-C', baselineRoot], { input: archive })
-    symlinkSync(
-      path.join(REPO_ROOT, 'node_modules'),
-      path.join(baselineRoot, 'node_modules'),
-      'dir',
-    )
-    const buildEntry = existsSync(
-      path.join(baselineRoot, 'scripts/build/run.mts'),
-    )
-      ? 'scripts/build/run.mts'
-      : 'scripts/build.mts'
-    execFileSync(process.execPath, [buildEntry], {
-      cwd: baselineRoot,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
-    const baselineConfig = (await import(
-      pathToFileURL(path.join(baselineRoot, '.config/build.config.mts')).href
-    )) as { outputs: string[] }
-    for (const file of baselineConfig.outputs) {
-      if (file.endsWith('.js')) {
-        normalizeBundleComments(path.join(baselineRoot, file))
-      }
-    }
-    const files = [...new Set([...baselineConfig.outputs, ...outputs])]
-      .toSorted()
-      .map(file => {
-        const before = path.join(baselineRoot, file)
-        const after = path.join(REPO_ROOT, file)
-        return {
-          file,
-          before: existsSync(before) ? fileSizes(readFileSync(before)) : null,
-          after: existsSync(after) ? fileSizes(readFileSync(after)) : null,
-        }
+  } else {
+    const temporary = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-build-size-'))
+    try {
+      const baselineRoot = path.join(temporary, 'baseline')
+      mkdirSync(baselineRoot)
+      const baseline = execFileSync(
+        'git',
+        [
+          'rev-parse',
+          '--verify',
+          '--end-of-options',
+          `${values.baseline}^{commit}`,
+        ],
+        { cwd: REPO_ROOT, encoding: 'utf8' },
+      ).trim()
+      const archive = execFileSync(
+        'git',
+        [
+          'archive',
+          baseline,
+          '--',
+          '.config',
+          'bin',
+          'src',
+          'scripts',
+          'package.json',
+          'pnpm-workspace.yaml',
+          'pnpm-lock.yaml',
+          'README.md',
+          'LICENSE',
+        ],
+        { cwd: REPO_ROOT, maxBuffer: 16 * 1024 * 1024 },
+      )
+      execFileSync('tar', ['-xf', '-', '-C', baselineRoot], { input: archive })
+      symlinkSync(
+        path.join(REPO_ROOT, 'node_modules'),
+        path.join(baselineRoot, 'node_modules'),
+        'dir',
+      )
+      const buildEntry = existsSync(
+        path.join(baselineRoot, 'scripts/build/run.mts'),
+      )
+        ? 'scripts/build/run.mts'
+        : 'scripts/build.mts'
+      execFileSync(process.execPath, [buildEntry], {
+        cwd: baselineRoot,
+        stdio: ['ignore', 'pipe', 'pipe'],
       })
-    const coreFiles = [
-      path.join(
-        baselineRoot,
-        baselineConfig.outputs.includes('dist/nwsapi.js')
-          ? 'dist/nwsapi.js'
-          : 'src/nwsapi.js',
-      ),
-      path.join(REPO_ROOT, 'dist/nwsapi.js'),
-    ]
-    const scripts = coreFiles.map(
-      file => new vm.Script(readFileSync(file, 'utf8')),
-    )
-    for (const script of scripts) {
-      measureInitialization(script, 8)
-    }
-    const count = 32
-    const rounds = 7
-    const samples: Array<Array<ReturnType<typeof measureInitialization>>> = [
-      [],
-      [],
-    ]
-    for (let round = 0; round < rounds; round++) {
-      for (let turn = 0; turn < scripts.length; turn++) {
-        const rotation = round + turn
-        const index = rotation % scripts.length
-        samples[index]!.push(measureInitialization(scripts[index]!, count))
+      const baselineConfig = (await import(
+        pathToFileURL(path.join(baselineRoot, '.config/build.config.mts')).href
+      )) as { outputs: string[] }
+      for (const file of baselineConfig.outputs) {
+        if (file.endsWith('.js')) {
+          normalizeBundleComments(path.join(baselineRoot, file))
+        }
       }
-    }
-    const candidate = await packPackage(path.join(temporary, 'after-pack'))
-    const tarball = readFileSync(candidate.filename)
-    const report = {
-      metadata: {
-        ...provenance(),
-        baseline,
-        v8: process.versions.v8,
-        method:
-          'Build both revisions with the same installed dependencies. Normalize generated dependency region comments in the temporary checkout. Measure readable files with gzip level 9 and Brotli quality 11. Stage packages in os.tmpdir() when the revision uses package staging. Package totals include every published file and its current layout.',
-      },
-      core: {
-        before: fileSizes(readFileSync(coreFiles[0]!)),
-        after: fileSizes(readFileSync(coreFiles[1]!)),
-        legacyModule: fileSizes(
-          readFileSync(path.join(REPO_ROOT, 'dist/modules/nwsapi-legacy.js')),
-        ),
-      },
-      files,
-      formatting: await measureFormatting(coreFiles[1]!),
-      packages: {
-        before: await measurePackage(
+      const files = [...new Set([...baselineConfig.outputs, ...outputs])]
+        .toSorted()
+        .map(file => {
+          const before = path.join(baselineRoot, file)
+          const after = path.join(REPO_ROOT, file)
+          return {
+            file,
+            before: existsSync(before) ? fileSizes(readFileSync(before)) : null,
+            after: existsSync(after) ? fileSizes(readFileSync(after)) : null,
+          }
+        })
+      const coreFiles = [
+        path.join(
           baselineRoot,
-          path.join(temporary, 'before-pack'),
+          baselineConfig.outputs.includes('dist/nwsapi.js')
+            ? 'dist/nwsapi.js'
+            : 'src/nwsapi.js',
         ),
-        after: {
-          packedBytes: tarball.length,
-          files: candidate.files.length,
-          sha256: sha256(tarball),
+        path.join(REPO_ROOT, 'dist/nwsapi.js'),
+      ]
+      const scripts = coreFiles.map(
+        file => new vm.Script(readFileSync(file, 'utf8')),
+      )
+      for (const script of scripts) {
+        measureInitialization(script, 8)
+      }
+      const count = 32
+      const rounds = 7
+      const samples: Array<Array<ReturnType<typeof measureInitialization>>> = [
+        [],
+        [],
+      ]
+      for (let round = 0; round < rounds; round++) {
+        for (let turn = 0; turn < scripts.length; turn++) {
+          const rotation = round + turn
+          const index = rotation % scripts.length
+          samples[index]!.push(measureInitialization(scripts[index]!, count))
+        }
+      }
+      const candidate = await packPackage(path.join(temporary, 'after-pack'))
+      const tarball = readFileSync(candidate.filename)
+      const report = {
+        metadata: {
+          ...provenance(),
+          baseline,
+          v8: process.versions.v8,
+          method:
+            'Build both revisions with the same installed dependencies. Normalize generated dependency region comments in the temporary checkout. Measure readable files with gzip level 9 and Brotli quality 11. Stage packages in os.tmpdir() when the revision uses package staging. Package totals include every published file and its current layout.',
         },
-      },
-      initialization: {
-        method:
-          'Alternate revisions over fresh VM contexts. Compile scripts and create contexts before timing. Collect garbage outside timers. Retain contexts through the heap reading. Measure the module factory and shared data without creating DOMs or engine instances. Exclude process startup and JavaScript compilation.',
-        contextsPerRound: count,
-        rounds,
-        rows: samples.map((observations, index) => ({
-          revision: index === 0 ? 'before' : 'after',
-          milliseconds: summarize(
-            observations.map(value => value.milliseconds),
+        core: {
+          before: fileSizes(readFileSync(coreFiles[0]!)),
+          after: fileSizes(readFileSync(coreFiles[1]!)),
+          legacyModule: fileSizes(
+            readFileSync(path.join(REPO_ROOT, 'dist/modules/nwsapi-legacy.js')),
           ),
-          retainedBytes: summarize(
-            observations.map(value => value.retainedBytes),
+        },
+        files,
+        formatting: await measureFormatting(coreFiles[1]!),
+        packages: {
+          before: await measurePackage(
+            baselineRoot,
+            path.join(temporary, 'before-pack'),
           ),
-        })),
-      },
+          after: {
+            packedBytes: tarball.length,
+            files: candidate.files.length,
+            sha256: sha256(tarball),
+          },
+        },
+        initialization: {
+          method:
+            'Alternate revisions over fresh VM contexts. Compile scripts and create contexts before timing. Collect garbage outside timers. Retain contexts through the heap reading. Measure the module factory and shared data without creating DOMs or engine instances. Exclude process startup and JavaScript compilation.',
+          contextsPerRound: count,
+          rounds,
+          rows: samples.map((observations, index) => ({
+            revision: index === 0 ? 'before' : 'after',
+            milliseconds: summarize(
+              observations.map(value => value.milliseconds),
+            ),
+            retainedBytes: summarize(
+              observations.map(value => value.retainedBytes),
+            ),
+          })),
+        },
+      }
+      const output = path.resolve(REPO_ROOT, values.output)
+      mkdirSync(path.dirname(output), { recursive: true })
+      writeFileSync(output, JSON.stringify(report, null, 2) + '\n')
+      console.log(`Wrote ${path.relative(REPO_ROOT, output)}`)
+    } finally {
+      rmSync(temporary, { recursive: true, force: true })
     }
-    const output = path.resolve(REPO_ROOT, values.output)
-    mkdirSync(path.dirname(output), { recursive: true })
-    writeFileSync(output, JSON.stringify(report, null, 2) + '\n')
-    console.log(`Wrote ${path.relative(REPO_ROOT, output)}`)
-  } finally {
-    rmSync(temporary, { recursive: true, force: true })
   }
 }
