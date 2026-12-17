@@ -15,8 +15,8 @@ import { isMainModule } from '../../lib/run-node.mts'
 import { parse as parseTomlLines } from '../../lib/toml-lite.mts'
 
 const NODE_SCRIPT_RE =
-  /\bnode\s+(?:--[^\s]+\s+)*([A-Za-z0-9_./-]+\.(?:mts|mjs|cjs|ts|js))\b/g
-const PNPM_RUN_RE = /\bpnpm(?:\s+--silent)?\s+run\s+([A-Za-z0-9:_-]+)/g
+  /\bnode\s+(?:--[^\s]+\s+)*([A-Za-z0-9_./-]+\.(?:mts|mjs|cjs|ts|js))(?:\s+(?:--[^\s]+\s+)*([A-Za-z0-9_./-]+\.(?:mts|mjs|cjs|ts|js)))?/g
+const PNPM_RUN_RE = /\bpnpm(?:\s+(?:--silent|-s))?\s+run\s+([A-Za-z0-9:_-]+)/g
 const LOCAL_ACTION_RE = /uses:\s*(\.\/\.github\/actions\/[A-Za-z0-9_./-]+)/g
 
 export interface WiringRef {
@@ -40,6 +40,14 @@ export function extractNodeScriptRefs(text: string): string[] {
     const candidate = match[1]
     if (candidate && !shouldSkipFileTarget(candidate)) {
       refs.add(candidate)
+    }
+    const delegated = match[2]
+    if (
+      candidate === 'scripts/run.mts' &&
+      delegated &&
+      !shouldSkipFileTarget(delegated)
+    ) {
+      refs.add(delegated)
     }
   }
   return [...refs]
@@ -108,6 +116,9 @@ export function collectHookWiringRefs(root: string): WiringRef[] {
     for (const file of extractNodeScriptRefs(raw)) {
       refs.push({ source: rel, target: file, kind: 'file' })
     }
+    for (const scriptName of extractPnpmRunRefs(raw)) {
+      refs.push({ source: rel, target: scriptName, kind: 'script' })
+    }
   }
   return refs
 }
@@ -119,6 +130,13 @@ export function collectMiseWiringRefs(root: string): WiringRef[] {
   }
   const refs: WiringRef[] = []
   for (const task of parseTomlLines(readFileSync(misePath, 'utf8'))) {
+    for (const scriptFile of extractNodeScriptRefs(task.run)) {
+      refs.push({
+        source: `mise.toml#tasks.${task.name}`,
+        target: scriptFile,
+        kind: 'file',
+      })
+    }
     for (const scriptName of extractPnpmRunRefs(task.run)) {
       refs.push({
         source: `mise.toml#tasks.${task.name}`,
@@ -138,6 +156,9 @@ export function collectWorkflowWiringRefs(root: string): WiringRef[] {
     const raw = readFileSync(path.join(root, normalized), 'utf8')
     for (const scriptFile of extractNodeScriptRefs(raw)) {
       refs.push({ source: normalized, target: scriptFile, kind: 'file' })
+    }
+    for (const scriptName of extractPnpmRunRefs(raw)) {
+      refs.push({ source: normalized, target: scriptName, kind: 'script' })
     }
     for (const match of raw.matchAll(LOCAL_ACTION_RE)) {
       const actionPath = match[1]

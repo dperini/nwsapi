@@ -25,24 +25,6 @@ export function planCodifyFixes(
   } = {},
 ): CodifyFixStep[] {
   const steps: CodifyFixStep[] = []
-  if (existsSync(path.join(root, 'scripts/commands/check.mts'))) {
-    steps.push({
-      name: 'commands:update',
-      entry: 'scripts/commands/check.mts',
-      args: ['--update'],
-      description:
-        'Synchronize AGENTS.md command routing table from .config/commands.json.',
-    })
-  }
-  if (existsSync(path.join(root, 'scripts/setup/agents.mts'))) {
-    steps.push({
-      name: 'setup:agents',
-      entry: 'scripts/setup/agents.mts',
-      args: [],
-      description:
-        'Refresh generated CLAUDE.md and .agents/skills/* aliases from shared guidance.',
-    })
-  }
   const pkgPath = path.join(root, 'package.json')
   const pkg = existsSync(pkgPath)
     ? (JSON.parse(readFileSync(pkgPath, 'utf8')) as {
@@ -63,6 +45,24 @@ export function planCodifyFixes(
         'Sync shared codify files declared in rust/sync-manifest.json from prerelease/3-ts.',
     })
   }
+  if (existsSync(path.join(root, 'scripts/commands/check.mts'))) {
+    steps.push({
+      name: 'commands:update',
+      entry: 'scripts/commands/check.mts',
+      args: ['--update'],
+      description:
+        'Synchronize AGENTS.md command routing table from .config/commands.json.',
+    })
+  }
+  if (existsSync(path.join(root, 'scripts/setup/agents.mts'))) {
+    steps.push({
+      name: 'setup:agents',
+      entry: 'scripts/setup/agents.mts',
+      args: [],
+      description:
+        'Refresh generated CLAUDE.md and .agents/skills/* aliases from shared guidance.',
+    })
+  }
   if (
     options.verify !== false &&
     existsSync(path.join(root, 'scripts/codify/run.mts'))
@@ -81,7 +81,7 @@ export function defaultRunFixStep(
   step: CodifyFixStep,
   cwd: string,
   quiet: boolean,
-): { status: number | null; stderr: string } {
+): { status: number | null; stdout?: string | undefined; stderr: string } {
   const result = spawnSync(
     process.execPath,
     [path.join(cwd, 'scripts/run.mts'), step.entry, ...step.args],
@@ -92,7 +92,11 @@ export function defaultRunFixStep(
       stdio: quiet ? ['ignore', 'pipe', 'pipe'] : 'inherit',
     },
   )
-  return { status: result.status, stderr: result.stderr ?? '' }
+  return {
+    status: result.status,
+    stdout: result.stdout ?? '',
+    stderr: result.stderr ?? '',
+  }
 }
 
 export function runCodifyFixes(
@@ -136,7 +140,11 @@ export function runCodifyFixes(
       exitCode: code,
     })
     if (code !== 0) {
-      const detail = outcome.stderr.trim().split('\n')[0]
+      const detail = (
+        outcome.stderr.trim() ||
+        outcome.stdout?.trim() ||
+        ''
+      ).split('\n')[0]
       findings.push({
         severity: 'error',
         code: 'CODIFY_FIX_FAILED',

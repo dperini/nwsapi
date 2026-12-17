@@ -266,26 +266,115 @@ export function routeCommandIntent(
   })
 }
 
+const ROUTE_FLAGS = new Set(['--exec', '--json', '--limit', '-h', '--help'])
+
+export function isRouteFlag(arg: string | undefined): boolean {
+  if (!arg) {
+    return false
+  }
+  return ROUTE_FLAGS.has(arg) || arg.startsWith('--limit=')
+}
+
+export function splitRouteArgs(args: readonly string[]): {
+  routerArgs: string[]
+  execArgs: string[]
+} {
+  const trimmed = args[0] === '--' ? args.slice(1) : [...args]
+  const routerArgs: string[] = []
+  for (let index = 0; index < trimmed.length; index++) {
+    const arg = trimmed[index]!
+    if (arg === '--') {
+      if (!routerArgs.includes('--exec') && isRouteFlag(trimmed[index + 1])) {
+        continue
+      }
+      return { routerArgs, execArgs: trimmed.slice(index + 1) }
+    }
+    routerArgs.push(arg)
+  }
+  return { routerArgs, execArgs: [] }
+}
+
 export function executeTopMatch(
   match: RoutedCommand,
   root: string,
+  extraArgs: readonly string[] = [],
   spawn = spawnSync,
 ): number {
   const runner = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
-  const result = spawn(runner, ['run', match.name], {
+  const runArgs =
+    extraArgs.length > 0
+      ? ['run', match.name, '--', ...extraArgs]
+      : ['run', match.name]
+  const result = spawn(runner, runArgs, {
     cwd: root,
     env: process.env,
     stdio: 'inherit',
   })
+  if (result.error) {
+    return 1
+  }
   return result.status ?? 1
+}
+
+export function executeRoutedIntent(
+  intentText: string,
+  matches: readonly RoutedCommand[],
+  root: string,
+  extraArgs: readonly string[],
+  json: boolean,
+  log: (line: string) => void,
+  exec: typeof executeTopMatch,
+): number {
+  if (!intentText) {
+    return emitResult(
+      createResult({
+        command: 'do',
+        status: 'failed',
+        findings: [
+          {
+            severity: 'error',
+            code: 'EMPTY_INTENT_EXEC',
+            message: 'Cannot run --exec without a non-empty intent.',
+          },
+        ],
+        nextAction: 'pnpm run do "<intent>" -- --exec',
+      }),
+      json,
+      log,
+    )
+  }
+  const top = matches[0]
+  if (!top) {
+    return emitResult(routeCommandIntent(intentText, { root }), json, log)
+  }
+  if (top.name === 'do') {
+    return emitResult(
+      createResult({
+        command: 'do',
+        status: 'failed',
+        findings: [
+          {
+            severity: 'error',
+            code: 'SELF_EXEC_BLOCKED',
+            message: 'Refusing to recursively execute "do" via --exec.',
+          },
+        ],
+        nextAction: 'Specify a more specific command intent.',
+      }),
+      json,
+      log,
+    )
+  }
+  return exec(top, root, extraArgs)
 }
 
 export function main(
   args = process.argv.slice(2),
   root = REPO_ROOT,
   log: (line: string) => void = console.log,
+  exec: typeof executeTopMatch = executeTopMatch,
 ): number {
-  const normalized = args[0] === '--' ? args.slice(1) : args
+  const { routerArgs, execArgs } = splitRouteArgs(args)
   const values = runCli(
     object({
       intent: multiple(argument(string())),
@@ -294,7 +383,7 @@ export function main(
       json: withDefault(flag('--json'), false),
     }),
     'do',
-    normalized,
+    routerArgs,
     {
       brief: message`Route a natural-language intent to canonical repository commands from .config/commands.json.`,
     },
@@ -308,8 +397,16 @@ export function main(
     limit: values.limit,
   })
   const data = result.data as { matches: RoutedCommand[] }
-  if (values.exec && data.matches[0]) {
-    return executeTopMatch(data.matches[0], root)
+  if (values.exec) {
+    return executeRoutedIntent(
+      intentText,
+      data.matches,
+      root,
+      execArgs,
+      values.json,
+      log,
+      exec,
+    )
   }
   if (!values.json && data.matches.length > 0) {
     for (const match of data.matches) {

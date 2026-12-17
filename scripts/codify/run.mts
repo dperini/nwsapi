@@ -119,7 +119,7 @@ export function defaultRunCodifyStep(
   step: CodifyGateStep,
   cwd: string,
   quiet: boolean,
-): { status: number | null; stderr: string } {
+): { status: number | null; stdout?: string | undefined; stderr: string } {
   const result = spawnSync(
     process.execPath,
     [path.join(cwd, 'scripts/run.mts'), step.entry, ...step.args],
@@ -130,7 +130,11 @@ export function defaultRunCodifyStep(
       stdio: quiet ? ['ignore', 'pipe', 'pipe'] : 'inherit',
     },
   )
-  return { status: result.status, stderr: result.stderr ?? '' }
+  return {
+    status: result.status,
+    stdout: result.stdout ?? '',
+    stderr: result.stderr ?? '',
+  }
 }
 
 export function runCodifyChecks(
@@ -174,7 +178,11 @@ export function runCodifyChecks(
       exitCode: code,
     })
     if (code !== 0) {
-      const detail = outcome.stderr.trim().split('\n')[0]
+      const detail = (
+        outcome.stderr.trim() ||
+        outcome.stdout?.trim() ||
+        ''
+      ).split('\n')[0]
       findings.push({
         severity: 'error',
         code: 'CODIFY_GATE_FAILED',
