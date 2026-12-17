@@ -6,7 +6,7 @@ import { isMainModule } from '../lib/run-node.mts'
 if (isMainModule(import.meta.url)) {
   if (
     !runHelpOnlyCli(
-      'build:check',
+      'package:check',
       process.argv.slice(2),
       message`Check package build metadata.`,
     )

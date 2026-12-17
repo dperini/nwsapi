@@ -49,6 +49,9 @@ ${menuHelp(TASKS.length)}
 --dry-run  Preview the setup task without changing this checkout.
 --version v2|v3  Select the 2.x or 3.x product checkout.
 --sweep [--apply]  Preview or perform conservative helper-owned cleanup.
+lookup <intent> [--json]  Search .config/commands.json by intent.
+doctor [--json]  Run read-only checkout, hooks, skills, and worktree diagnostics.
+verify [--scope staged|changed|all] [--json]  Run scoped verification (alias: get-green).
 -h, --help  Show this help.
 
 For machine output: pnpm --silent run wiz --list --json. JSON without --task lists tasks.
@@ -283,10 +286,37 @@ export function saveTaskState(
   }
 }
 
+export async function dispatchSubcommand(
+  args: string[],
+  repository: string,
+): Promise<boolean> {
+  const normalized = args[0] === '--' ? args.slice(1) : args
+  const [subcommand, ...rest] = normalized
+  if (subcommand === 'lookup') {
+    const { main: runLookup } = await import('./lookup/run.mts')
+    process.exitCode = runLookup(rest, repository)
+    return true
+  }
+  if (subcommand === 'doctor') {
+    const { main: runDoctorCli } = await import('./doctor/run.mts')
+    process.exitCode = await runDoctorCli(rest, repository)
+    return true
+  }
+  if (subcommand === 'verify') {
+    const { main: runVerifyCli } = await import('./verify/run.mts')
+    process.exitCode = runVerifyCli(rest, repository)
+    return true
+  }
+  return false
+}
+
 export async function main(
   args = process.argv.slice(2),
   repository = REPO_ROOT,
 ) {
+  if (await dispatchSubcommand(args, repository)) {
+    return
+  }
   let options
   try {
     options = parseOptions(args)

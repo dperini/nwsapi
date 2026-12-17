@@ -8,6 +8,10 @@ import noSpawnsyncCodeProperty from './rules/no-spawnsync-code-property/index.mt
 import noProcessChdir from './rules/no-process-chdir/index.mts'
 import noSlowNullPrototype from './rules/no-slow-null-prototype/index.mts'
 import preferCachedLoopLength from './rules/prefer-cached-loop-length/index.mts'
+import noDynamicImport from './rules/no-dynamic-import/index.mts'
+import noFsPromisesImport from './rules/no-fs-promises-import/index.mts'
+import noTodoComments from './rules/no-todo-comments/index.mts'
+import noBurnDownLists from './rules/no-burn-down-lists/index.mts'
 
 export const noForOf = {
   meta: {
@@ -42,5 +46,9 @@ export default {
     'no-spawnsync-code-property': noSpawnsyncCodeProperty,
     'no-minified-bundler-output': noMinifiedBundlerOutput,
     'prefer-cached-loop-length': preferCachedLoopLength,
+    'no-dynamic-import': noDynamicImport,
+    'no-fs-promises-import': noFsPromisesImport,
+    'no-todo-comments': noTodoComments,
+    'no-burn-down-lists': noBurnDownLists,
   },
 }

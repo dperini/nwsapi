@@ -1,0 +1,16 @@
+name: 'Install Chrome system dependencies'
+description: 'Disable stale system Chrome APT sources and install Chromium system deps and pinned Chrome.'
+runs:
+  using: 'composite'
+  steps:
+    - name: Prepare Chrome system dependencies
+      shell: bash
+      run: |
+        set -euo pipefail
+        for source in /etc/apt/sources.list.d/google-chrome.list /etc/apt/sources.list.d/google-chrome.sources; do
+          if [ -f "$source" ]; then
+            sudo mv "$source" "$source.disabled"
+          fi
+        done
+        pnpm exec playwright install-deps chromium
+        pnpm run setup:browser

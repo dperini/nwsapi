@@ -1,0 +1,51 @@
+name: 'ci: sweep old runs'
+run-name: 'ci: sweep old runs'
+
+on:
+  schedule:
+    - cron: '0 6 * * 0'
+  workflow_dispatch:
+    inputs:
+      keep:
+        description: 'Number of recent completed runs to keep per workflow and branch'
+        required: false
+        default: '10'
+        type: string
+      apply:
+        description: 'Delete runs instead of previewing'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    name: 'ci: prune runs'
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/repo/cache-tools
+      - name: Install integrity-verified contributor tools
+        run: node scripts/setup/tools.mts --github-path
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+      - name: Prune completed workflow runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP_COUNT: ${{ inputs.keep || '10' }}
+          APPLY_PRUNE: ${{ inputs.apply == true || github.event_name == 'schedule' }}
+        run: |
+          if [ "$APPLY_PRUNE" = "true" ]; then
+            pnpm run ci:prune -- --keep "$KEEP_COUNT" --apply
+          else
+            pnpm run ci:prune -- --keep "$KEEP_COUNT"
+          fi

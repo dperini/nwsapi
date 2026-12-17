@@ -89,18 +89,19 @@ test('installs immutable hooks and leaves exact managed shims unchanged on repea
   const second = installGitHooks(harness.dependencies)
   expect(first).toMatchObject({
     status: 'installed',
-    hooks: ['pre-commit', 'post-commit', 'pre-push'],
+    hooks: ['pre-commit', 'commit-msg', 'post-commit', 'pre-push'],
   })
   expect(second).toMatchObject({
     status: 'installed',
-    hooks: ['pre-commit', 'post-commit', 'pre-push'],
+    hooks: ['pre-commit', 'commit-msg', 'post-commit', 'pre-push'],
   })
   expect([...written.values()].map(entry => entry.body)).toEqual([
     hookBody('linux'),
     hookBody('linux'),
     hookBody('linux'),
+    hookBody('linux'),
   ])
-  expect(harness.dependencies.files.openSync).toHaveBeenCalledTimes(3)
+  expect(harness.dependencies.files.openSync).toHaveBeenCalledTimes(4)
 })
 
 test('dry-run reports missing hooks without creating the hooks directory or files', () => {
@@ -109,7 +110,7 @@ test('dry-run reports missing hooks without creating the hooks directory or file
   expect(result).toMatchObject({
     status: 'preview',
     directory: '/checkout/.git/hooks',
-    hooks: ['pre-commit', 'post-commit', 'pre-push'],
+    hooks: ['pre-commit', 'commit-msg', 'post-commit', 'pre-push'],
   })
   expect(harness.dependencies.files.mkdirSync).not.toHaveBeenCalled()
   expect(harness.dependencies.files.openSync).not.toHaveBeenCalled()
@@ -134,6 +135,11 @@ test('accepts exact managed shims on Windows without POSIX execute bits', () => 
       },
     ],
   ])
+  existing.set(hookPath('commit-msg', 'win32'), {
+    body: hookBody('win32'),
+    regular: true,
+    symlink: false,
+  })
   existing.set(hookPath('post-commit', 'win32'), {
     body: hookBody('win32'),
     regular: true,
@@ -187,3 +193,30 @@ test.each(['linux', 'win32'] as const)(
     expect(harness.dependencies.files.openSync).not.toHaveBeenCalled()
   },
 )
+
+test('treats the tracked .githooks/commit-msg script as current and installs remaining hooks', () => {
+  const existing = new Map<string, FileEntry>([
+    [
+      path.resolve('/checkout', '.githooks', 'commit-msg'),
+      {
+        body: '#!/bin/sh\nCommit subject must follow Conventional Commits:\n',
+        regular: true,
+        symlink: false,
+      },
+    ],
+  ])
+  const harness = setupHarness({ customPath: '.githooks', existing })
+  const preview = installGitHooks(harness.dependencies, true)
+  expect(preview).toEqual({
+    status: 'preview',
+    directory: '/checkout/.githooks',
+    hooks: ['pre-commit', 'post-commit', 'pre-push'],
+  })
+  const installed = installGitHooks(harness.dependencies)
+  expect(installed).toEqual({
+    status: 'installed',
+    directory: '/checkout/.githooks',
+    hooks: ['pre-commit', 'commit-msg', 'post-commit', 'pre-push'],
+  })
+  expect(harness.dependencies.files.openSync).toHaveBeenCalledTimes(3)
+})

@@ -1,0 +1,50 @@
+name: 'Bootstrap checkout'
+description: 'Initialize and fetch the triggered commit or ref without external checkout actions.'
+inputs:
+  token:
+    description: 'GitHub token used to authenticate origin fetches.'
+    required: false
+    default: ''
+  server-url:
+    description: 'GitHub server URL.'
+    required: true
+  repository:
+    description: 'Repository owner/name.'
+    required: true
+  ref:
+    description: 'Trigger SHA or ref to fetch.'
+    required: true
+  shallow:
+    description: 'When true, fetch only depth 1 for the trigger ref.'
+    required: false
+    default: 'false'
+runs:
+  using: 'composite'
+  steps:
+    - name: Fetch and detach checkout
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+        SERVER_URL: ${{ inputs.server-url }}
+        REPOSITORY: ${{ inputs.repository }}
+        TRIGGER_TARGET: ${{ inputs.ref }}
+        SHALLOW_MODE: ${{ inputs.shallow }}
+      run: |
+        set -euo pipefail
+        git init -q
+        git config --local advice.detachedHead false
+        git remote remove origin 2>/dev/null || true
+        git remote add origin "${SERVER_URL}/${REPOSITORY}"
+        if [ -n "${GITHUB_TOKEN}" ]; then
+          AUTH_B64="$(printf 'x-access-token:%s' "${GITHUB_TOKEN}" | base64 | tr -d '\n')"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.${SERVER_URL}/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${AUTH_B64}"
+        fi
+        if [ "${SHALLOW_MODE}" = "true" ]; then
+          git fetch --no-tags --depth=1 origin "+${TRIGGER_TARGET}:refs/remotes/origin/ci-trigger"
+          git checkout -q --detach refs/remotes/origin/ci-trigger
+        else
+          git fetch --no-tags --prune origin "+refs/heads/*:refs/remotes/origin/*" "${TRIGGER_TARGET}"
+          git checkout -q --detach "${TRIGGER_TARGET}"
+        fi

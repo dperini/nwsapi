@@ -34,21 +34,28 @@ export type HookSetupResult =
   | { status: 'preview'; directory: string; hooks: string[] }
   | { status: 'skipped'; reason: string }
 
-const hookNames = ['pre-commit', 'post-commit', 'pre-push'] as const
+const hookNames = [
+  'pre-commit',
+  'commit-msg',
+  'post-commit',
+  'pre-push',
+] as const
 
 export function hookBody(platform: NodeJS.Platform) {
   const nodeName = platform === 'win32' ? 'node.exe' : 'node'
   return `#!/bin/sh\nset -eu\nroot=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0\nrunner="$root/scripts/git/hooks/run.mts"\nif ! git -C "$root" cat-file -e HEAD:scripts/git/hooks/run.mts 2>/dev/null; then\n  printf '%s\\n' '[hooks] Skipping: this commit does not contain the hook runner.' >&2\n  exit 0\nfi\nif [ ! -f "$runner" ]; then\n  printf '%s\\n' '[hooks] Hook runner is missing from this checkout.' >&2\n  exit 1\nfi\nnode="$root/.cache/bin/${nodeName}"\nif [ ! -x "$node" ]; then\n  printf '%s\\n' '[hooks] Managed Node is missing. Run node scripts/setup/tools.mts, then retry.' >&2\n  exit 1\nfi\nexec "$node" "$runner" \${0##*/} "$@"\n`
 }
 
-export function defaultDependencies(): HookSetupDependencies {
+export function defaultDependencies(
+  cwd = process.cwd(),
+): HookSetupDependencies {
   return {
     runGit(args) {
       try {
         return {
           status: 0,
           stdout: execFileSync('git', args, {
-            cwd: process.cwd(),
+            cwd,
             encoding: 'utf8',
             stdio: ['ignore', 'pipe', 'ignore'],
           }),
@@ -152,6 +159,10 @@ export function resolveHooksDirectory(
   ])
   if (customPath.status === 0) {
     const value = customPath.stdout.trim()
+    const resolvedCustom = value ? paths.resolve(root, value) : ''
+    if (resolvedCustom && resolvedCustom === paths.resolve(root, '.githooks')) {
+      return resolvedCustom
+    }
     const detail = value ? ` (${value})` : ''
     return skipHooks(
       dependencies,
@@ -192,7 +203,7 @@ export function describeGitHooks() {
     type: 'command',
     name: 'setup/hooks',
     description:
-      'Install the repository pre-commit, post-commit, and pre-push hooks.',
+      'Install the repository pre-commit, commit-msg, post-commit, and pre-push hooks.',
     options: ['--json', '--describe', '--dry-run'],
     mutates: true,
   }
@@ -205,7 +216,7 @@ export function main(
   const values = runSetupCli(
     'setup:hooks',
     args[0] === '--' ? args.slice(1) : args,
-    optiqueMessage`Install the repository pre-commit, post-commit, and pre-push hooks.`,
+    optiqueMessage`Install the repository pre-commit, commit-msg, post-commit, and pre-push hooks.`,
   )
   if (values === HELP_SHOWN) {
     return
@@ -230,6 +241,17 @@ export function main(
   }
 }
 
+export function isTrackedCommitMsgHook(
+  destination: string,
+  content: string,
+): boolean {
+  const normalized = destination.replaceAll('\\', '/')
+  return (
+    normalized.endsWith('/.githooks/commit-msg') &&
+    content.includes('Commit subject must follow Conventional Commits:')
+  )
+}
+
 export function inspectHook(
   destination: string,
   body: string,
@@ -238,10 +260,15 @@ export function inspectHook(
 ): 'missing' | 'current' | 'conflict' {
   try {
     const metadata = files.lstatSync(destination)
-    return metadata.isFile() &&
-      !metadata.isSymbolicLink() &&
-      (platform === 'win32' || (metadata.mode & 0o111) !== 0) &&
-      files.readFileSync(destination, 'utf8') === body
+    if (
+      !metadata.isFile() ||
+      metadata.isSymbolicLink() ||
+      (platform !== 'win32' && (metadata.mode & 0o111) === 0)
+    ) {
+      return 'conflict'
+    }
+    const content = files.readFileSync(destination, 'utf8')
+    return content === body || isTrackedCommitMsgHook(destination, content)
       ? 'current'
       : 'conflict'
   } catch (error) {

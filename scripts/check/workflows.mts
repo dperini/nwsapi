@@ -9,6 +9,56 @@ const PINNED_EXTERNAL_ACTIONS = new Map([
   ['actions/setup-node', '249970729cb0ef3589644e2896645e5dc5ba9c38'],
 ])
 
+const FORBIDDEN_WORKFLOW_COMMANDS = [
+  {
+    name: 'cargo',
+    pattern: /(?:^|[\s;&|])(?:rustup\s+run\s+\S+\s+)?cargo\s+/m,
+    hint: 'Invoke pnpm run rust:build, pnpm run rust:check, or pnpm run setup:rust instead of raw cargo in workflows.',
+  },
+  {
+    name: 'wasm-bindgen',
+    pattern: /(?:^|[\s;&|])wasm-bindgen\s+/m,
+    hint: 'Invoke pnpm run rust:build instead of raw wasm-bindgen in workflows.',
+  },
+  {
+    name: 'wasm-opt',
+    pattern: /(?:^|[\s;&|])wasm-opt\s+/m,
+    hint: 'Invoke pnpm run rust:build instead of raw wasm-opt in workflows.',
+  },
+  {
+    name: 'vitest',
+    pattern:
+      /(?:^|[\s;&|])(?:npx\s+|pnpm\s+exec\s+|node\s+scripts\/run\.mts\s+node_modules\/vitest\/)?vitest(?:\.mjs)?\s+/m,
+    hint: 'Invoke pnpm run test, pnpm run test:ci, or pnpm run test:native instead of raw vitest in workflows.',
+  },
+] as const
+
+export function runStepScripts(value: unknown): string[] {
+  if (!value || typeof value !== 'object') {
+    return []
+  }
+  return Object.entries(value).flatMap(([key, child]) =>
+    key === 'run' && typeof child === 'string'
+      ? [child]
+      : runStepScripts(child),
+  )
+}
+
+export function checkForbiddenInlineCommands(source: string, data: unknown) {
+  if (!source.startsWith('.github/workflows/')) {
+    return
+  }
+  for (const script of runStepScripts(data)) {
+    for (const rule of FORBIDDEN_WORKFLOW_COMMANDS) {
+      if (rule.pattern.test(script)) {
+        throw new Error(
+          `${source}: raw inline \`${rule.name}\` invocation is forbidden in workflow steps. ${rule.hint}`,
+        )
+      }
+    }
+  }
+}
+
 export function actionReferences(value: unknown): string[] {
   if (!value || typeof value !== 'object') {
     return []
@@ -53,6 +103,7 @@ export function checkInlineWorkflows(root = REPO_ROOT) {
   const workflows = path.join(root, '.github', 'workflows') + path.sep
   for (const file of files) {
     const data = parse(readFileSync(path.join(root, file), 'utf8'))
+    checkForbiddenInlineCommands(file, data)
     for (const reference of actionReferences(data)) {
       if (checkReusableWorkflow(root, file, reference, workflows)) {
         continue

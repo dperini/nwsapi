@@ -1,0 +1,17 @@
+name: 'Verify Mold linker'
+description: 'Verify the pinned Mold linker is functional and export MOLD_LIBDIR.'
+runs:
+  using: 'composite'
+  steps:
+    - name: Verify the pinned Mold linker
+      shell: bash
+      run: |
+        set -euo pipefail
+        mold_path="$(realpath "$(command -v mold)")"
+        mold_root="$(dirname "$(dirname "${mold_path}")")"
+        export MOLD_LIBDIR="${mold_root}/lib/mold"
+        echo "MOLD_LIBDIR=${MOLD_LIBDIR}" >> "${GITHUB_ENV}"
+        mold --version
+        printf 'int main(void) { return 0; }\n' > "${RUNNER_TEMP}/mold-smoke.c"
+        mold -run cc "${RUNNER_TEMP}/mold-smoke.c" -o "${RUNNER_TEMP}/mold-smoke"
+        readelf -p .comment "${RUNNER_TEMP}/mold-smoke" | grep -F mold

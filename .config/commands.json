@@ -1,0 +1,1411 @@
+{
+  "schemaVersion": 1,
+  "commands": [
+    {
+      "name": "agents:check",
+      "category": "check",
+      "description": "Verify generated agent aliases, skill references, and AGENTS.md links.",
+      "command": "node scripts/run.mts scripts/agents/check.mts",
+      "entry": "scripts/agents/check.mts",
+      "keywords": ["agents", "check"],
+      "featured": true
+    },
+    {
+      "name": "ai:favicon:check",
+      "category": "check",
+      "description": "Run ai:favicon:check (check workflow).",
+      "command": "node scripts/run.mts scripts/ai/favicon/check.mts",
+      "entry": "scripts/ai/favicon/check.mts",
+      "keywords": ["ai", "check", "favicon"]
+    },
+    {
+      "name": "api:check",
+      "category": "check",
+      "description": "Verify generated API documentation matches public TypeScript exports.",
+      "command": "node scripts/run.mts scripts/api/check.mts",
+      "entry": "scripts/api/check.mts",
+      "keywords": ["api", "check"]
+    },
+    {
+      "name": "bench",
+      "category": "bench",
+      "description": "Build and run the full selector benchmark suite.",
+      "command": "pnpm run build && node scripts/run.mts scripts/bench/report/run.mts",
+      "entry": "scripts/bench/report/run.mts",
+      "keywords": ["bench", "report", "run"]
+    },
+    {
+      "name": "bench:accessors",
+      "category": "bench",
+      "description": "Run bench:accessors (bench workflow).",
+      "command": "node scripts/run.mts scripts/bench/accessors.bench.mts",
+      "entry": "scripts/bench/accessors.bench.mts",
+      "keywords": ["accessors", "accessors.bench", "bench"]
+    },
+    {
+      "name": "bench:allocation-profile",
+      "category": "bench",
+      "description": "Run bench:allocation-profile (bench workflow).",
+      "command": "node scripts/run.mts scripts/bench/allocation-profile.mts",
+      "entry": "scripts/bench/allocation-profile.mts",
+      "keywords": ["allocation", "bench", "profile"]
+    },
+    {
+      "name": "bench:browser",
+      "category": "bench",
+      "description": "Run bench:browser (bench workflow).",
+      "command": "pnpm run build && node scripts/run.mts scripts/bench/browser/run.mts",
+      "entry": "scripts/bench/browser/run.mts",
+      "keywords": ["bench", "browser", "run"]
+    },
+    {
+      "name": "bench:cache",
+      "category": "bench",
+      "description": "Run bench:cache (bench workflow).",
+      "command": "node scripts/run.mts scripts/bench/run.mts cache",
+      "entry": "scripts/bench/run.mts",
+      "keywords": ["bench", "cache", "run"]
+    },
+    {
+      "name": "bench:compare",
+      "category": "bench",
+      "description": "Archive a baseline git ref, build both, and compare benchmarks.",
+      "command": "node scripts/run.mts scripts/bench/compare/run.mts",
+      "entry": "scripts/bench/compare/run.mts",
+      "keywords": ["bench", "compare", "run"],
+      "dryRun": true,
+      "featured": true
+    },
+    {
+      "name": "bench:jsdom",
+      "category": "bench",
+      "description": "Run bench:jsdom (bench workflow).",
+      "command": "pnpm run build && node scripts/run.mts scripts/bench/jsdom/override.mts",
+      "entry": "scripts/bench/jsdom/override.mts",
+      "keywords": ["bench", "jsdom", "override"]
+    },
+    {
+      "name": "bench:jsdom:workload",
+      "category": "bench",
+      "description": "Run bench:jsdom:workload (bench workflow).",
+      "command": "pnpm run build && node scripts/run.mts scripts/bench/jsdom/live-workload.mts",
+      "entry": "scripts/bench/jsdom/live-workload.mts",
+      "keywords": ["bench", "jsdom", "live", "workload"]
+    },
+    {
+      "name": "bench:memory",
+      "category": "bench",
+      "description": "Run bench:memory (bench workflow).",
+      "command": "node scripts/run.mts scripts/bench/run.mts memory",
+      "entry": "scripts/bench/run.mts",
+      "keywords": ["bench", "memory", "run"]
+    },
+    {
+      "name": "bench:memory-browser-profile",
+      "category": "bench",
+      "description": "Run bench:memory-browser-profile (bench workflow).",
+      "command": "node scripts/run.mts scripts/bench/native/heap-snapshot.mts",
+      "entry": "scripts/bench/native/heap-snapshot.mts",
+      "keywords": [
+        "bench",
+        "browser",
+        "heap",
+        "memory",
+        "native",
+        "profile",
+        "snapshot"
+      ]
+    },
+    {
+      "name": "bench:memory-profile",
+      "category": "bench",
+      "description": "Run bench:memory-profile (bench workflow).",
+      "command": "node scripts/run.mts scripts/bench/heap-snapshot.mts",
+      "entry": "scripts/bench/heap-snapshot.mts",
+      "keywords": ["bench", "heap", "memory", "profile", "snapshot"]
+    },
+    {
+      "name": "bench:node",
+      "category": "bench",
+      "description": "Run bench:node (bench workflow).",
+      "command": "node scripts/run.mts scripts/bench/run.mts selectors",
+      "entry": "scripts/bench/run.mts",
+      "keywords": ["bench", "node", "run"]
+    },
+    {
+      "name": "bench:planner:dispatch:collect",
+      "category": "bench",
+      "description": "Run bench:planner:dispatch:collect (bench workflow).",
+      "command": "pnpm run build && node scripts/run.mts scripts/bench/planner/dispatch/collect.mts",
+      "entry": "scripts/bench/planner/dispatch/collect.mts",
+      "keywords": ["bench", "collect", "dispatch", "planner"]
+    },
+    {
+      "name": "bench:planner:dispatch:confirm",
+      "category": "bench",
+      "description": "Run bench:planner:dispatch:confirm (bench workflow).",
+      "command": "node scripts/run.mts scripts/bench/planner/dispatch/confirm.mts",
+      "entry": "scripts/bench/planner/dispatch/confirm.mts",
+      "keywords": ["bench", "confirm", "dispatch", "planner"]
+    },
+    {
+      "name": "bench:planner:dispatch:train",
+      "category": "bench",
+      "description": "Run bench:planner:dispatch:train (bench workflow).",
+      "command": "pnpm run setup:model-training && node scripts/run.mts scripts/pytorch/dispatch-train.mts",
+      "entry": "scripts/pytorch/dispatch-train.mts",
+      "keywords": ["bench", "dispatch", "planner", "pytorch", "train"]
+    },
+    {
+      "name": "bench:planner:neural",
+      "category": "bench",
+      "description": "Run bench:planner:neural (bench workflow).",
+      "command": "pnpm run setup:model-training && .cache/bin/uv run --project .config/model-training --locked python scripts/pytorch/adaptive_train.py",
+      "keywords": ["bench", "neural", "planner"]
+    },
+    {
+      "name": "bench:planner:neural:collect",
+      "category": "bench",
+      "description": "Run bench:planner:neural:collect (bench workflow).",
+      "command": "pnpm run build && node scripts/run.mts scripts/bench/planner/adaptive/collect.mts",
+      "entry": "scripts/bench/planner/adaptive/collect.mts",
+      "keywords": ["adaptive", "bench", "collect", "neural", "planner"]
+    },
+    {
+      "name": "bench:planner:neural:confirm",
+      "category": "bench",
+      "description": "Run bench:planner:neural:confirm (bench workflow).",
+      "command": "node scripts/run.mts scripts/bench/planner/adaptive/confirm.mts",
+      "entry": "scripts/bench/planner/adaptive/confirm.mts",
+      "keywords": ["adaptive", "bench", "confirm", "neural", "planner"]
+    },
+    {
+      "name": "bench:profile",
+      "category": "bench",
+      "description": "Run bench:profile (bench workflow).",
+      "command": "node scripts/run.mts scripts/bench/profile.mts",
+      "entry": "scripts/bench/profile.mts",
+      "keywords": ["bench", "profile"]
+    },
+    {
+      "name": "bench:readme",
+      "category": "bench",
+      "description": "Run bench:readme (bench workflow).",
+      "command": "pnpm run bench && pnpm run gen:bench",
+      "keywords": ["bench", "readme"]
+    },
+    {
+      "name": "bench:selectors",
+      "category": "bench",
+      "description": "Run bench:selectors (bench workflow).",
+      "command": "node scripts/run.mts scripts/bench/run.mts selectors",
+      "entry": "scripts/bench/run.mts",
+      "keywords": ["bench", "run", "selectors"]
+    },
+    {
+      "name": "bench:selectors:expanded",
+      "category": "bench",
+      "description": "Run bench:selectors:expanded (bench workflow).",
+      "command": "pnpm run build && node scripts/run.mts scripts/bench/survey/run.mts --expanded --rounds 5",
+      "entry": "scripts/bench/survey/run.mts",
+      "keywords": ["bench", "expanded", "run", "selectors", "survey"]
+    },
+    {
+      "name": "bench:tak",
+      "category": "bench",
+      "description": "Run Tak regression benchmarks.",
+      "command": "node scripts/run.mts scripts/bench/tak.mts",
+      "entry": "scripts/bench/tak.mts",
+      "keywords": ["bench", "tak"]
+    },
+    {
+      "name": "browser:agent",
+      "category": "dev",
+      "description": "Run browser:agent (dev workflow).",
+      "command": "node scripts/run.mts scripts/agent-browser.mts",
+      "entry": "scripts/agent-browser.mts",
+      "keywords": ["agent", "browser", "dev"]
+    },
+    {
+      "name": "build",
+      "category": "build",
+      "description": "Build all browser, legacy, adapter, external, and CLI bundles.",
+      "command": "node scripts/run.mts scripts/build/run.mts",
+      "entry": "scripts/build/run.mts",
+      "keywords": ["build", "run"],
+      "featured": true
+    },
+    {
+      "name": "catalog:check",
+      "category": "check",
+      "description": "Verify package.json dependencies, overrides, and pnpm-workspace catalog parity.",
+      "command": "node scripts/run.mts scripts/catalog/check.mts",
+      "entry": "scripts/catalog/check.mts",
+      "keywords": ["catalog", "check"]
+    },
+    {
+      "name": "check",
+      "category": "check",
+      "description": "Run all auto-discovered repository verification gates.",
+      "command": "node scripts/run.mts scripts/setup/browser-tests.mts && node scripts/run.mts scripts/check/run.mts",
+      "entry": "scripts/setup/browser-tests.mts",
+      "keywords": ["browser", "check", "setup", "tests"],
+      "dryRun": true,
+      "featured": true
+    },
+    {
+      "name": "chrome:update",
+      "category": "update",
+      "description": "Run chrome:update (update workflow).",
+      "command": "node scripts/run.mts scripts/chrome/update.mts",
+      "entry": "scripts/chrome/update.mts",
+      "keywords": ["chrome", "update"]
+    },
+    {
+      "name": "ci:local",
+      "category": "ci",
+      "description": "Run GitHub Actions locally via run-local-ci.",
+      "command": "node scripts/run.mts scripts/ci/local/run.mts",
+      "entry": "scripts/ci/local/run.mts",
+      "keywords": ["ci", "local", "run"],
+      "dryRun": true
+    },
+    {
+      "name": "ci:prune",
+      "category": "ci",
+      "description": "Preview or prune old completed GitHub Actions workflow runs.",
+      "command": "node scripts/run.mts scripts/ci/prune/run.mts",
+      "entry": "scripts/ci/prune/run.mts",
+      "keywords": ["ci", "prune", "run"],
+      "dryRun": true,
+      "featured": true
+    },
+    {
+      "name": "ci:status",
+      "category": "ci",
+      "description": "Inspect recent GitHub Actions workflow runs for the active branch.",
+      "command": "node scripts/run.mts scripts/ci/status/run.mts",
+      "entry": "scripts/ci/status/run.mts",
+      "keywords": ["ci", "run", "status"],
+      "dryRun": true,
+      "featured": true
+    },
+    {
+      "name": "clean",
+      "category": "build",
+      "description": "Run clean (build workflow).",
+      "command": "node scripts/clean.mts",
+      "entry": "scripts/clean.mts",
+      "keywords": ["build", "clean"],
+      "dryRun": true
+    },
+    {
+      "name": "commands:check",
+      "category": "check",
+      "description": "Validate .config/commands.json parity with package.json, mise.toml, DRY_RUN_ENTRIES, and AGENTS.md.",
+      "command": "node scripts/run.mts scripts/commands/check.mts",
+      "entry": "scripts/commands/check.mts",
+      "keywords": ["check", "commands"],
+      "featured": true
+    },
+    {
+      "name": "commit:check",
+      "category": "check",
+      "description": "Run isolated lint, format, and translation checks on staged files.",
+      "command": "node scripts/run.mts scripts/git/staged-check.mts",
+      "entry": "scripts/git/staged-check.mts",
+      "keywords": ["check", "commit", "git", "staged"]
+    },
+    {
+      "name": "commit:followup",
+      "category": "git",
+      "description": "Run commit:followup (git workflow).",
+      "command": "node scripts/git/followup/run.mts",
+      "entry": "scripts/git/followup/run.mts",
+      "keywords": ["commit", "followup", "git", "run"]
+    },
+    {
+      "name": "compare:memory",
+      "category": "bench",
+      "description": "Run compare:memory (bench workflow).",
+      "command": "pnpm run build && node scripts/run.mts scripts/bench/native/memory.mts",
+      "entry": "scripts/bench/native/memory.mts",
+      "keywords": ["bench", "compare", "memory", "native"]
+    },
+    {
+      "name": "compare:memory:jsdom",
+      "category": "bench",
+      "description": "Run compare:memory:jsdom (bench workflow).",
+      "command": "pnpm run build && node scripts/run.mts scripts/bench/footprint/run.mts",
+      "entry": "scripts/bench/footprint/run.mts",
+      "keywords": ["bench", "compare", "footprint", "jsdom", "memory", "run"]
+    },
+    {
+      "name": "compile",
+      "category": "build",
+      "description": "Run compile (build workflow).",
+      "command": "node dist/bin/nwsapi.js compile",
+      "keywords": ["build", "compile"]
+    },
+    {
+      "name": "cover",
+      "category": "test",
+      "description": "Collect merged unit and integration test coverage.",
+      "command": "node scripts/run.mts scripts/setup/browser-tests.mts && node scripts/run.mts scripts/cover.mts",
+      "entry": "scripts/setup/browser-tests.mts",
+      "keywords": ["browser", "cover", "setup", "test", "tests"],
+      "dryRun": true
+    },
+    {
+      "name": "cover:scripts",
+      "category": "test",
+      "description": "Run cover:scripts (test workflow).",
+      "command": "node scripts/run.mts scripts/cover/scripts/run.mts",
+      "entry": "scripts/cover/scripts/run.mts",
+      "keywords": ["cover", "run", "scripts", "test"]
+    },
+    {
+      "name": "cover:types",
+      "category": "test",
+      "description": "Run cover:types (test workflow).",
+      "command": "node scripts/run.mts scripts/cover/types/run.mts",
+      "entry": "scripts/cover/types/run.mts",
+      "keywords": ["cover", "run", "test", "types"]
+    },
+    {
+      "name": "coverage:check",
+      "category": "check",
+      "description": "Verify generated coverage badge (--strict fails when coverage data is absent).",
+      "command": "node scripts/run.mts scripts/coverage/check.mts",
+      "entry": "scripts/coverage/check.mts",
+      "keywords": ["check", "coverage"]
+    },
+    {
+      "name": "dependency:update",
+      "category": "update",
+      "description": "Run dependency:update (update workflow).",
+      "command": "node scripts/run.mts scripts/dependency/update.mts",
+      "entry": "scripts/dependency/update.mts",
+      "keywords": ["dependency", "update"]
+    },
+    {
+      "name": "docs:fleet-enforcers:check",
+      "category": "check",
+      "description": "Audit fleet doc enforcer references against member repo scripts and policies.",
+      "command": "node scripts/run.mts scripts/docs/fleet-enforcers/check.mts",
+      "entry": "scripts/docs/fleet-enforcers/check.mts",
+      "keywords": ["check", "docs", "enforcers", "fleet"]
+    },
+    {
+      "name": "docs:links:check",
+      "category": "check",
+      "description": "Verify relative Markdown links across AGENTS.md, README.md, docs/repo/, and skills.",
+      "command": "node scripts/run.mts scripts/docs/links/check.mts",
+      "entry": "scripts/docs/links/check.mts",
+      "keywords": ["check", "docs", "links"],
+      "featured": true
+    },
+    {
+      "name": "docs:translate",
+      "category": "docs",
+      "description": "Run docs:translate (docs workflow).",
+      "command": "node scripts/run.mts scripts/translation/document/run.mts",
+      "entry": "scripts/translation/document/run.mts",
+      "keywords": ["docs", "document", "run", "translate", "translation"]
+    },
+    {
+      "name": "docs:translate:check",
+      "category": "check",
+      "description": "Verify Italian documentation and UI string translation catalogs are current.",
+      "command": "node scripts/run.mts scripts/translation/check.mts",
+      "entry": "scripts/translation/check.mts",
+      "keywords": ["check", "docs", "translate", "translation"]
+    },
+    {
+      "name": "docs:translate:it",
+      "category": "docs",
+      "description": "Run docs:translate:it (docs workflow).",
+      "command": "pnpm run docs:translate:prepare && node scripts/run.mts scripts/translation/run.mts && node scripts/run.mts scripts/translation/publish.mts && pnpm run docs:translate:check",
+      "entry": "scripts/translation/run.mts",
+      "keywords": ["docs", "it", "run", "translate", "translation"]
+    },
+    {
+      "name": "docs:translate:prepare",
+      "category": "docs",
+      "description": "Run docs:translate:prepare (docs workflow).",
+      "command": "node scripts/run.mts scripts/translation/prepare.mts",
+      "entry": "scripts/translation/prepare.mts",
+      "keywords": ["docs", "prepare", "translate", "translation"]
+    },
+    {
+      "name": "docs:translate:setup",
+      "category": "docs",
+      "description": "Run docs:translate:setup (docs workflow).",
+      "command": "node scripts/run.mts scripts/translation/run.mts setup",
+      "entry": "scripts/translation/run.mts",
+      "keywords": ["docs", "run", "setup", "translate", "translation"]
+    },
+    {
+      "name": "es5-helpers:check",
+      "category": "check",
+      "description": "Verify built browser bundles emit zero SWC ES5 runtime helpers.",
+      "command": "node scripts/run.mts scripts/es5-helpers/check.mts",
+      "entry": "scripts/es5-helpers/check.mts",
+      "keywords": ["check", "es5", "helpers"],
+      "featured": true
+    },
+    {
+      "name": "external-tools:check",
+      "category": "check",
+      "description": "Run external-tools:check (check workflow).",
+      "command": "node scripts/run.mts scripts/external-tools/check.mts",
+      "entry": "scripts/external-tools/check.mts",
+      "keywords": ["check", "external", "tools"]
+    },
+    {
+      "name": "fix",
+      "category": "lint",
+      "description": "Apply automated formatting and lint fixes across repository files.",
+      "command": "node scripts/run.mts scripts/fix.mts",
+      "entry": "scripts/fix.mts",
+      "keywords": ["fix", "lint"]
+    },
+    {
+      "name": "fix:svg",
+      "category": "lint",
+      "description": "Run fix:svg (lint workflow).",
+      "command": "node scripts/run.mts scripts/svg/check.mts --fix",
+      "entry": "scripts/svg/check.mts",
+      "keywords": ["check", "fix", "lint", "svg"]
+    },
+    {
+      "name": "format",
+      "category": "lint",
+      "description": "Run format (lint workflow).",
+      "command": "node scripts/run.mts scripts/format.mts",
+      "entry": "scripts/format.mts",
+      "keywords": ["format", "lint"]
+    },
+    {
+      "name": "format:check",
+      "category": "check",
+      "description": "Check repository code formatting without modifying files.",
+      "command": "node scripts/run.mts scripts/format/check.mts",
+      "entry": "scripts/format/check.mts",
+      "keywords": ["check", "format"],
+      "featured": true
+    },
+    {
+      "name": "gen:ai:favicon",
+      "category": "gen",
+      "description": "Run gen:ai:favicon (gen workflow).",
+      "command": "node scripts/run.mts scripts/gen/ai/favicon.mts",
+      "entry": "scripts/gen/ai/favicon.mts",
+      "keywords": ["ai", "favicon", "gen"]
+    },
+    {
+      "name": "gen:api",
+      "category": "gen",
+      "description": "Run gen:api (gen workflow).",
+      "command": "node scripts/run.mts scripts/gen/api/markdown.mts",
+      "entry": "scripts/gen/api/markdown.mts",
+      "keywords": ["api", "gen", "markdown"]
+    },
+    {
+      "name": "gen:bench",
+      "category": "gen",
+      "description": "Run gen:bench (gen workflow).",
+      "command": "node scripts/run.mts scripts/gen/benchmark-charts.mts && node scripts/run.mts scripts/gen/readme-performance.mts && node scripts/run.mts scripts/gen/footprint-charts.mts",
+      "entry": "scripts/gen/benchmark-charts.mts",
+      "keywords": ["bench", "benchmark", "charts", "gen"]
+    },
+    {
+      "name": "gen:compliance",
+      "category": "gen",
+      "description": "Run gen:compliance (gen workflow).",
+      "command": "node scripts/run.mts scripts/gen/compliance-charts.mts",
+      "entry": "scripts/gen/compliance-charts.mts",
+      "keywords": ["charts", "compliance", "gen"]
+    },
+    {
+      "name": "gen:coverage",
+      "category": "gen",
+      "description": "Run gen:coverage (gen workflow).",
+      "command": "node scripts/run.mts scripts/gen/coverage-badge.mts",
+      "entry": "scripts/gen/coverage-badge.mts",
+      "keywords": ["badge", "coverage", "gen"]
+    },
+    {
+      "name": "gen:guide:narration",
+      "category": "gen",
+      "description": "Run gen:guide:narration (gen workflow).",
+      "command": "node scripts/run.mts scripts/gen/guide/narration.mts",
+      "entry": "scripts/gen/guide/narration.mts",
+      "keywords": ["gen", "guide", "narration"]
+    },
+    {
+      "name": "gen:guide:narration:it",
+      "category": "gen",
+      "description": "Run gen:guide:narration:it (gen workflow).",
+      "command": "node scripts/run.mts scripts/gen/guide/italian.mts",
+      "entry": "scripts/gen/guide/italian.mts",
+      "keywords": ["gen", "guide", "it", "italian", "narration"]
+    },
+    {
+      "name": "gen:has-route-decision",
+      "category": "gen",
+      "description": "Run gen:has-route-decision (gen workflow).",
+      "command": "node scripts/run.mts scripts/gen/has-route-decision.mts",
+      "entry": "scripts/gen/has-route-decision.mts",
+      "keywords": ["decision", "gen", "has", "route"]
+    },
+    {
+      "name": "gen:memory",
+      "category": "gen",
+      "description": "Run gen:memory (gen workflow).",
+      "command": "node scripts/run.mts scripts/gen/memory-performance.mts",
+      "entry": "scripts/gen/memory-performance.mts",
+      "keywords": ["gen", "memory", "performance"]
+    },
+    {
+      "name": "gen:pytorch:routes",
+      "category": "gen",
+      "description": "Run gen:pytorch:routes (gen workflow).",
+      "command": "pnpm run gen:has-route-decision && pnpm run gen:type-union-route-decision",
+      "keywords": ["gen", "pytorch", "routes"]
+    },
+    {
+      "name": "gen:schemas",
+      "category": "gen",
+      "description": "Run gen:schemas (gen workflow).",
+      "command": "node scripts/run.mts scripts/schema/run.mts",
+      "entry": "scripts/schema/run.mts",
+      "keywords": ["gen", "run", "schema", "schemas"]
+    },
+    {
+      "name": "gen:type-union-route-decision",
+      "category": "gen",
+      "description": "Run gen:type-union-route-decision (gen workflow).",
+      "command": "node scripts/run.mts scripts/gen/type-union-route-decision.mts",
+      "entry": "scripts/gen/type-union-route-decision.mts",
+      "keywords": ["decision", "gen", "route", "type", "union"]
+    },
+    {
+      "name": "get-green",
+      "category": "check",
+      "description": "Run scoped repository verification (staged, changed, or all).",
+      "command": "node scripts/run.mts scripts/develop/verify/run.mts",
+      "entry": "scripts/develop/verify/run.mts",
+      "keywords": ["check", "develop", "get", "green", "run", "verify"],
+      "dryRun": true,
+      "featured": true
+    },
+    {
+      "name": "git:hygiene",
+      "category": "git",
+      "description": "Inspect branch, dirty files, worktree count, and node_modules symlink hygiene.",
+      "command": "node scripts/run.mts scripts/git/hygiene/run.mts",
+      "entry": "scripts/git/hygiene/run.mts",
+      "keywords": ["git", "hygiene", "run"],
+      "featured": true
+    },
+    {
+      "name": "go",
+      "category": "setup",
+      "description": "Bootstrap checkout tools, dependencies, editor config, and initial build.",
+      "command": "node scripts/setup/bootstrap.mts",
+      "entry": "scripts/setup/bootstrap.mts",
+      "keywords": ["bootstrap", "go", "setup"],
+      "dryRun": true
+    },
+    {
+      "name": "guide",
+      "category": "docs",
+      "description": "Run guide (docs workflow).",
+      "command": "node scripts/run.mts scripts/develop/guide.mts",
+      "entry": "scripts/develop/guide.mts",
+      "keywords": ["develop", "docs", "guide"]
+    },
+    {
+      "name": "guide:build",
+      "category": "docs",
+      "description": "Run guide:build (docs workflow).",
+      "command": "node scripts/run.mts node_modules/vite/bin/vite.js build --config .config/model-guide.mts",
+      "entry": "scripts/run.mts",
+      "keywords": ["build", "docs", "guide", "run"]
+    },
+    {
+      "name": "lint",
+      "category": "lint",
+      "description": "Run lint (lint workflow).",
+      "command": "node scripts/run.mts scripts/lint.mts",
+      "entry": "scripts/lint.mts",
+      "keywords": ["lint"]
+    },
+    {
+      "name": "lint:check",
+      "category": "check",
+      "description": "Run type-aware oxlint checks across repository source and scripts.",
+      "command": "node scripts/run.mts scripts/lint/check.mts",
+      "entry": "scripts/lint/check.mts",
+      "keywords": ["check", "lint"],
+      "featured": true
+    },
+    {
+      "name": "memory:check",
+      "category": "check",
+      "description": "Run memory:check (check workflow).",
+      "command": "node scripts/run.mts scripts/memory/check.mts",
+      "entry": "scripts/memory/check.mts",
+      "keywords": ["check", "memory"]
+    },
+    {
+      "name": "naming:check",
+      "category": "check",
+      "description": "Verify source and script filename prefix grouping and layout rules.",
+      "command": "node scripts/run.mts scripts/naming/check.mts",
+      "entry": "scripts/naming/check.mts",
+      "keywords": ["check", "naming"]
+    },
+    {
+      "name": "package",
+      "category": "build",
+      "description": "Run package (build workflow).",
+      "command": "pnpm run build && node scripts/run.mts scripts/build/package.mts",
+      "entry": "scripts/build/package.mts",
+      "keywords": ["build", "package"]
+    },
+    {
+      "name": "package:check",
+      "category": "check",
+      "description": "Verify package.json exports, files, and build manifest metadata.",
+      "command": "node scripts/run.mts scripts/build/check.mts",
+      "entry": "scripts/build/check.mts",
+      "keywords": ["build", "check", "package"]
+    },
+    {
+      "name": "preinstall",
+      "category": "setup",
+      "description": "Run preinstall (setup workflow).",
+      "command": "node scripts/setup/node-preflight.mts",
+      "entry": "scripts/setup/node-preflight.mts",
+      "keywords": ["node", "preflight", "preinstall", "setup"]
+    },
+    {
+      "name": "prepack",
+      "category": "dev",
+      "description": "Run prepack (dev workflow).",
+      "command": "node scripts/build/require-staging.mts",
+      "entry": "scripts/build/require-staging.mts",
+      "keywords": ["build", "dev", "prepack", "require", "staging"]
+    },
+    {
+      "name": "prepare",
+      "category": "setup",
+      "description": "Run prepare (setup workflow).",
+      "command": "node scripts/setup/prepare.mts",
+      "entry": "scripts/setup/prepare.mts",
+      "keywords": ["prepare", "setup"],
+      "dryRun": true
+    },
+    {
+      "name": "prepublishOnly",
+      "category": "dev",
+      "description": "Run prepublishOnly (dev workflow).",
+      "command": "node scripts/build/require-staging.mts",
+      "entry": "scripts/build/require-staging.mts",
+      "keywords": ["build", "dev", "prepublishOnly", "require", "staging"]
+    },
+    {
+      "name": "release",
+      "category": "release",
+      "description": "Run release (release workflow).",
+      "command": "node scripts/run.mts scripts/release/run.mts",
+      "entry": "scripts/release/run.mts",
+      "keywords": ["release", "run"]
+    },
+    {
+      "name": "release:approve",
+      "category": "release",
+      "description": "Run release:approve (release workflow).",
+      "command": "node scripts/run.mts scripts/release/run.mts approve",
+      "entry": "scripts/release/run.mts",
+      "keywords": ["approve", "release", "run"]
+    },
+    {
+      "name": "release:burn",
+      "category": "release",
+      "description": "Run release:burn (release workflow).",
+      "command": "node scripts/run.mts scripts/release/run.mts burn",
+      "entry": "scripts/release/run.mts",
+      "keywords": ["burn", "release", "run"]
+    },
+    {
+      "name": "release:login",
+      "category": "release",
+      "description": "Run release:login (release workflow).",
+      "command": "node scripts/run.mts scripts/release/run.mts login",
+      "entry": "scripts/release/run.mts",
+      "keywords": ["login", "release", "run"]
+    },
+    {
+      "name": "release:prepare",
+      "category": "release",
+      "description": "Run release:prepare (release workflow).",
+      "command": "node scripts/run.mts scripts/release/run.mts prepare",
+      "entry": "scripts/release/run.mts",
+      "keywords": ["prepare", "release", "run"]
+    },
+    {
+      "name": "release:qualify",
+      "category": "release",
+      "description": "Run full pre-release qualification suite and emit a structured JSON receipt.",
+      "command": "node scripts/run.mts scripts/release/qualify.mts",
+      "entry": "scripts/release/qualify.mts",
+      "keywords": ["qualify", "release"],
+      "dryRun": true,
+      "featured": true
+    },
+    {
+      "name": "release:stage",
+      "category": "release",
+      "description": "Run release:stage (release workflow).",
+      "command": "node scripts/run.mts scripts/release/run.mts stage",
+      "entry": "scripts/release/run.mts",
+      "keywords": ["release", "run", "stage"]
+    },
+    {
+      "name": "release:status",
+      "category": "release",
+      "description": "Run release:status (release workflow).",
+      "command": "node scripts/run.mts scripts/release/run.mts status",
+      "entry": "scripts/release/run.mts",
+      "keywords": ["release", "run", "status"]
+    },
+    {
+      "name": "release:trust",
+      "category": "release",
+      "description": "Run release:trust (release workflow).",
+      "command": "node scripts/run.mts scripts/release/run.mts trust",
+      "entry": "scripts/release/run.mts",
+      "keywords": ["release", "run", "trust"]
+    },
+    {
+      "name": "release:verify",
+      "category": "release",
+      "description": "Run release:verify (release workflow).",
+      "command": "node scripts/run.mts scripts/release/run.mts verify",
+      "entry": "scripts/release/run.mts",
+      "keywords": ["release", "run", "verify"]
+    },
+    {
+      "name": "report:build",
+      "category": "bench",
+      "description": "Run report:build (bench workflow).",
+      "command": "pnpm run build && node scripts/run.mts scripts/bench/build-compression.mts",
+      "entry": "scripts/bench/build-compression.mts",
+      "keywords": ["bench", "build", "compression", "report"]
+    },
+    {
+      "name": "report:size",
+      "category": "bench",
+      "description": "Run report:size (bench workflow).",
+      "command": "pnpm run build && node scripts/run.mts scripts/bench/filesize.mts",
+      "entry": "scripts/bench/filesize.mts",
+      "keywords": ["bench", "filesize", "report", "size"]
+    },
+    {
+      "name": "reset:dependencies",
+      "category": "setup",
+      "description": "Run reset:dependencies (setup workflow).",
+      "command": "node scripts/clean.mts --scope dependencies",
+      "entry": "scripts/clean.mts",
+      "keywords": ["clean", "dependencies", "reset", "setup"],
+      "dryRun": true
+    },
+    {
+      "name": "reset:tools",
+      "category": "setup",
+      "description": "Run reset:tools (setup workflow).",
+      "command": "node scripts/clean.mts --scope tools",
+      "entry": "scripts/clean.mts",
+      "keywords": ["clean", "reset", "setup", "tools"],
+      "dryRun": true
+    },
+    {
+      "name": "review",
+      "category": "check",
+      "description": "Run lint, formatting, type checks, and unit tests before opening a PR.",
+      "command": "node scripts/run.mts scripts/review/run.mts",
+      "entry": "scripts/review/run.mts",
+      "keywords": ["check", "review", "run"]
+    },
+    {
+      "name": "schemas:check",
+      "category": "check",
+      "description": "Run schemas:check (check workflow).",
+      "command": "node scripts/run.mts scripts/schema/check.mts",
+      "entry": "scripts/schema/check.mts",
+      "keywords": ["check", "schema", "schemas"]
+    },
+    {
+      "name": "script-entrypoints:check",
+      "category": "check",
+      "description": "Verify script entrypoint targets, exports, guards, and CLI help.",
+      "command": "node scripts/run.mts scripts/script-entrypoints/check.mts",
+      "entry": "scripts/script-entrypoints/check.mts",
+      "keywords": ["check", "entrypoints", "script"]
+    },
+    {
+      "name": "security",
+      "category": "security",
+      "description": "Run zizmor, actionlint, AgentShield, and Skill Scanner audits.",
+      "command": "node scripts/run.mts scripts/setup/security.mts && node scripts/run.mts scripts/security/run.mts",
+      "entry": "scripts/setup/security.mts",
+      "keywords": ["security", "setup"],
+      "dryRun": true,
+      "featured": true
+    },
+    {
+      "name": "serve",
+      "category": "docs",
+      "description": "Run serve (docs workflow).",
+      "command": "node scripts/run.mts scripts/serve.mts",
+      "entry": "scripts/serve.mts",
+      "keywords": ["docs", "serve"]
+    },
+    {
+      "name": "setup:agents",
+      "category": "setup",
+      "description": "Generate local CLAUDE.md and .agents/skills aliases including references.",
+      "command": "node scripts/run.mts scripts/setup/agents.mts",
+      "entry": "scripts/setup/agents.mts",
+      "keywords": ["agents", "setup"],
+      "dryRun": true
+    },
+    {
+      "name": "setup:browser",
+      "category": "setup",
+      "description": "Run setup:browser (setup workflow).",
+      "command": "node scripts/run.mts scripts/browser.mts",
+      "entry": "scripts/browser.mts",
+      "keywords": ["browser", "setup"],
+      "dryRun": true
+    },
+    {
+      "name": "setup:check",
+      "category": "check",
+      "description": "Run setup:check (check workflow).",
+      "command": "node scripts/run.mts scripts/setup/doctor.mts",
+      "entry": "scripts/setup/doctor.mts",
+      "keywords": ["check", "doctor", "setup"]
+    },
+    {
+      "name": "setup:editor",
+      "category": "setup",
+      "description": "Run setup:editor (setup workflow).",
+      "command": "node scripts/run.mts scripts/setup/editor.mts",
+      "entry": "scripts/setup/editor.mts",
+      "keywords": ["editor", "setup"]
+    },
+    {
+      "name": "setup:full",
+      "category": "setup",
+      "description": "Run setup:full (setup workflow).",
+      "command": "node scripts/run.mts scripts/setup/run.mts",
+      "entry": "scripts/setup/run.mts",
+      "keywords": ["full", "run", "setup"],
+      "dryRun": true
+    },
+    {
+      "name": "setup:hooks",
+      "category": "setup",
+      "description": "Install pre-commit, commit-msg, post-commit, and pre-push git hooks.",
+      "command": "node scripts/run.mts scripts/setup/hooks.mts",
+      "entry": "scripts/setup/hooks.mts",
+      "keywords": ["hooks", "setup"],
+      "dryRun": true
+    },
+    {
+      "name": "setup:model-training",
+      "category": "setup",
+      "description": "Run setup:model-training (setup workflow).",
+      "command": "node scripts/run.mts scripts/setup/model-training.mts",
+      "entry": "scripts/setup/model-training.mts",
+      "keywords": ["model", "setup", "training"],
+      "dryRun": true
+    },
+    {
+      "name": "setup:node",
+      "category": "setup",
+      "description": "Run setup:node (setup workflow).",
+      "command": "node scripts/run.mts scripts/node.mts",
+      "entry": "scripts/node.mts",
+      "keywords": ["node", "setup"],
+      "dryRun": true
+    },
+    {
+      "name": "setup:security",
+      "category": "setup",
+      "description": "Run setup:security (setup workflow).",
+      "command": "node scripts/run.mts scripts/setup/security.mts",
+      "entry": "scripts/setup/security.mts",
+      "keywords": ["security", "setup"],
+      "dryRun": true
+    },
+    {
+      "name": "setup:tak",
+      "category": "setup",
+      "description": "Run setup:tak (setup workflow).",
+      "command": "node scripts/run.mts scripts/setup/tak.mts",
+      "entry": "scripts/setup/tak.mts",
+      "keywords": ["setup", "tak"],
+      "dryRun": true
+    },
+    {
+      "name": "setup:tools",
+      "category": "setup",
+      "description": "Run setup:tools (setup workflow).",
+      "command": "node scripts/setup/tools.mts",
+      "entry": "scripts/setup/tools.mts",
+      "keywords": ["setup", "tools"],
+      "dryRun": true
+    },
+    {
+      "name": "setup:video",
+      "category": "setup",
+      "description": "Run setup:video (setup workflow).",
+      "command": "node scripts/run.mts scripts/video/run.mts --setup",
+      "entry": "scripts/video/run.mts",
+      "keywords": ["run", "setup", "video"],
+      "dryRun": true
+    },
+    {
+      "name": "setup:voiceover",
+      "category": "setup",
+      "description": "Run setup:voiceover (setup workflow).",
+      "command": "node scripts/run.mts scripts/setup/voiceover/run.mts",
+      "entry": "scripts/setup/voiceover/run.mts",
+      "keywords": ["run", "setup", "voiceover"],
+      "dryRun": true
+    },
+    {
+      "name": "setup:wpt",
+      "category": "setup",
+      "description": "Run setup:wpt (setup workflow).",
+      "command": "node scripts/run.mts scripts/setup/browser-tests.mts",
+      "entry": "scripts/setup/browser-tests.mts",
+      "keywords": ["browser", "setup", "tests", "wpt"],
+      "dryRun": true
+    },
+    {
+      "name": "size:check",
+      "category": "check",
+      "description": "Enforce raw, gzip, and brotli byte ceilings from .config/size-budget.json.",
+      "command": "node scripts/run.mts scripts/size/check.mts",
+      "entry": "scripts/size/check.mts",
+      "keywords": ["check", "size"],
+      "featured": true
+    },
+    {
+      "name": "snapshot:update",
+      "category": "update",
+      "description": "Update or verify saved terminal UI snapshots.",
+      "command": "node scripts/run.mts scripts/snapshot/update.mts",
+      "entry": "scripts/snapshot/update.mts",
+      "keywords": ["snapshot", "update"]
+    },
+    {
+      "name": "soak:bypass",
+      "category": "test",
+      "description": "Run soak:bypass (test workflow).",
+      "command": "node scripts/run.mts scripts/soak.mts --bypass",
+      "entry": "scripts/soak.mts",
+      "keywords": ["bypass", "soak", "test"]
+    },
+    {
+      "name": "soak:check",
+      "category": "check",
+      "description": "Run soak:check (check workflow).",
+      "command": "node scripts/run.mts scripts/soak/check.mts",
+      "entry": "scripts/soak/check.mts",
+      "keywords": ["check", "soak"]
+    },
+    {
+      "name": "svg:check",
+      "category": "check",
+      "description": "Run svg:check (check workflow).",
+      "command": "node scripts/run.mts scripts/svg/check.mts",
+      "entry": "scripts/svg/check.mts",
+      "keywords": ["check", "svg"]
+    },
+    {
+      "name": "test",
+      "category": "test",
+      "description": "Run unit tests with standard lane budgets.",
+      "command": "node scripts/run.mts scripts/test.mts unit",
+      "entry": "scripts/test.mts",
+      "keywords": ["test"],
+      "featured": true
+    },
+    {
+      "name": "test:attributes:browser",
+      "category": "test",
+      "description": "Run test:attributes:browser (test workflow).",
+      "command": "node scripts/run.mts scripts/test/browser/run.mts --attributes",
+      "entry": "scripts/test/browser/run.mts",
+      "keywords": ["attributes", "browser", "run", "test"]
+    },
+    {
+      "name": "test:browser",
+      "category": "test",
+      "description": "Run browser e2e and Playwright state-pseudo tests cross-platform.",
+      "command": "node scripts/run.mts scripts/test/browser/run.mts",
+      "entry": "scripts/test/browser/run.mts",
+      "keywords": ["browser", "run", "test"]
+    },
+    {
+      "name": "test:ci",
+      "category": "test",
+      "description": "Plan and execute affected Node tests for the current change set.",
+      "command": "node scripts/run.mts scripts/test/ci.mts",
+      "entry": "scripts/test/ci.mts",
+      "keywords": ["ci", "test"],
+      "featured": true
+    },
+    {
+      "name": "test:docs:a11y",
+      "category": "test",
+      "description": "Run test:docs:a11y (test workflow).",
+      "command": "node scripts/run.mts scripts/browser.mts && node scripts/run.mts scripts/test/docs-accessibility.mts",
+      "entry": "scripts/browser.mts",
+      "keywords": ["a11y", "browser", "docs", "test"],
+      "dryRun": true
+    },
+    {
+      "name": "test:e2e",
+      "category": "test",
+      "description": "Run test:e2e (test workflow).",
+      "command": "pnpm run test:browser && pnpm run test:package && pnpm run test:wpt",
+      "keywords": ["e2e", "test"]
+    },
+    {
+      "name": "test:fuzz",
+      "category": "test",
+      "description": "Run test:fuzz (test workflow).",
+      "command": "node scripts/run.mts scripts/build/run.mts && node scripts/run.mts scripts/fuzz.mts",
+      "entry": "scripts/build/run.mts",
+      "keywords": ["build", "fuzz", "run", "test"]
+    },
+    {
+      "name": "test:fuzz:replay",
+      "category": "test",
+      "description": "Run test:fuzz:replay (test workflow).",
+      "command": "node scripts/run.mts scripts/build/run.mts && node scripts/run.mts scripts/fuzz.mts --replay",
+      "entry": "scripts/build/run.mts",
+      "keywords": ["build", "fuzz", "replay", "run", "test"]
+    },
+    {
+      "name": "test:integration",
+      "category": "test",
+      "description": "Run integration tests with standard lane budgets.",
+      "command": "node scripts/run.mts scripts/test.mts integration",
+      "entry": "scripts/test.mts",
+      "keywords": ["integration", "test"],
+      "featured": true
+    },
+    {
+      "name": "test:media",
+      "category": "test",
+      "description": "Run test:media (test workflow).",
+      "command": "node scripts/run.mts scripts/browser.mts && node scripts/run.mts scripts/build/run.mts && node scripts/run.mts node_modules/@playwright/test/cli.js test --config .config/state-pseudos.config.mts",
+      "entry": "scripts/browser.mts",
+      "keywords": ["browser", "media", "test"],
+      "dryRun": true
+    },
+    {
+      "name": "test:node",
+      "category": "test",
+      "description": "Run all Node unit and integration tests.",
+      "command": "node scripts/run.mts scripts/test.mts all",
+      "entry": "scripts/test.mts",
+      "keywords": ["node", "test"]
+    },
+    {
+      "name": "test:package",
+      "category": "test",
+      "description": "Run test:package (test workflow).",
+      "command": "node scripts/run.mts scripts/build/run.mts && node scripts/run.mts test/repo/e2e/jsdom-adapter-package.mts",
+      "entry": "scripts/build/run.mts",
+      "keywords": ["build", "package", "run", "test"]
+    },
+    {
+      "name": "test:unit",
+      "category": "test",
+      "description": "Run test:unit (test workflow).",
+      "command": "node scripts/run.mts scripts/test.mts unit",
+      "entry": "scripts/test.mts",
+      "keywords": ["test", "unit"]
+    },
+    {
+      "name": "test:watch",
+      "category": "test",
+      "description": "Run test:watch (test workflow).",
+      "command": "node scripts/run.mts node_modules/vitest/vitest.mjs --watch --config .config/repo/vitest.config.mts",
+      "entry": "scripts/run.mts",
+      "keywords": ["run", "test", "watch"]
+    },
+    {
+      "name": "test:wpt",
+      "category": "test",
+      "description": "Run test:wpt (test workflow).",
+      "command": "node scripts/run.mts scripts/setup/browser-tests.mts && node scripts/run.mts scripts/build/run.mts && node scripts/run.mts scripts/test.mts upstream",
+      "entry": "scripts/setup/browser-tests.mts",
+      "keywords": ["browser", "setup", "test", "tests", "wpt"],
+      "dryRun": true
+    },
+    {
+      "name": "test:wpt:native",
+      "category": "test",
+      "description": "Run test:wpt:native (test workflow).",
+      "command": "node scripts/run.mts scripts/check/wpt/native/run.mts",
+      "entry": "scripts/check/wpt/native/run.mts",
+      "keywords": ["check", "native", "run", "test", "wpt"]
+    },
+    {
+      "name": "test:wpt:native:status",
+      "category": "test",
+      "description": "Run test:wpt:native:status (test workflow).",
+      "command": "node scripts/run.mts scripts/check/wpt/native/status.mts",
+      "entry": "scripts/check/wpt/native/status.mts",
+      "keywords": ["check", "native", "status", "test", "wpt"]
+    },
+    {
+      "name": "type:check",
+      "category": "check",
+      "description": "Run TypeScript type-checking across source, scripts, and tests.",
+      "command": "node scripts/run.mts scripts/type/check.mts",
+      "entry": "scripts/type/check.mts",
+      "keywords": ["check", "type"],
+      "featured": true
+    },
+    {
+      "name": "unicode-es5:check",
+      "category": "check",
+      "description": "Run unicode-es5:check (check workflow).",
+      "command": "node scripts/run.mts scripts/unicode-es5/check.mts",
+      "entry": "scripts/unicode-es5/check.mts",
+      "keywords": ["check", "es5", "unicode"]
+    },
+    {
+      "name": "update",
+      "category": "update",
+      "description": "Run all subject update scripts (pass -- --check for read-only verification).",
+      "command": "node scripts/run.mts scripts/update/run.mts",
+      "entry": "scripts/update/run.mts",
+      "keywords": ["run", "update"],
+      "featured": true
+    },
+    {
+      "name": "upstream:clone",
+      "category": "wpt",
+      "description": "Run upstream:clone (wpt workflow).",
+      "command": "node scripts/run.mts scripts/git/partial/submodule.mts clone",
+      "entry": "scripts/git/partial/submodule.mts",
+      "keywords": ["clone", "git", "partial", "submodule", "upstream", "wpt"]
+    },
+    {
+      "name": "upstream:verify",
+      "category": "wpt",
+      "description": "Run upstream:verify (wpt workflow).",
+      "command": "node scripts/run.mts scripts/git/partial/submodule.mts verify && pnpm run wpt-candidates:check",
+      "entry": "scripts/git/partial/submodule.mts",
+      "keywords": ["git", "partial", "submodule", "upstream", "verify", "wpt"]
+    },
+    {
+      "name": "video",
+      "category": "docs",
+      "description": "Run video (docs workflow).",
+      "command": "node scripts/run.mts scripts/video/run.mts",
+      "entry": "scripts/video/run.mts",
+      "keywords": ["docs", "run", "video"],
+      "dryRun": true
+    },
+    {
+      "name": "video:player",
+      "category": "docs",
+      "description": "Run video:player (docs workflow).",
+      "command": "node scripts/run.mts scripts/video/run.mts preview",
+      "entry": "scripts/video/run.mts",
+      "keywords": ["docs", "player", "run", "video"],
+      "dryRun": true
+    },
+    {
+      "name": "video:preview",
+      "category": "docs",
+      "description": "Run video:preview (docs workflow).",
+      "command": "portless nwsapi-video node scripts/run.mts node_modules/vite/bin/vite.js --config .config/video.mts",
+      "entry": "scripts/run.mts",
+      "keywords": ["docs", "preview", "run", "video"]
+    },
+    {
+      "name": "video:render",
+      "category": "docs",
+      "description": "Run video:render (docs workflow).",
+      "command": "node scripts/run.mts scripts/video/run.mts render -o assets/repo/video/v3-walkthrough.mp4",
+      "entry": "scripts/video/run.mts",
+      "keywords": ["docs", "render", "run", "video"],
+      "dryRun": true
+    },
+    {
+      "name": "voiceover",
+      "category": "docs",
+      "description": "Run voiceover (docs workflow).",
+      "command": "node scripts/run.mts scripts/develop/voiceover.mts",
+      "entry": "scripts/develop/voiceover.mts",
+      "keywords": ["develop", "docs", "voiceover"]
+    },
+    {
+      "name": "voiceover:start",
+      "category": "docs",
+      "description": "Run voiceover:start (docs workflow).",
+      "command": "node scripts/run.mts scripts/develop/voiceover.mts --start",
+      "entry": "scripts/develop/voiceover.mts",
+      "keywords": ["develop", "docs", "start", "voiceover"]
+    },
+    {
+      "name": "voiceover:status",
+      "category": "docs",
+      "description": "Run voiceover:status (docs workflow).",
+      "command": "node scripts/run.mts scripts/test/voiceover/run.mts",
+      "entry": "scripts/test/voiceover/run.mts",
+      "keywords": ["docs", "run", "status", "test", "voiceover"]
+    },
+    {
+      "name": "voiceover:stop",
+      "category": "docs",
+      "description": "Run voiceover:stop (docs workflow).",
+      "command": "node scripts/run.mts scripts/develop/voiceover.mts --stop",
+      "entry": "scripts/develop/voiceover.mts",
+      "keywords": ["develop", "docs", "stop", "voiceover"]
+    },
+    {
+      "name": "voiceover:test",
+      "category": "docs",
+      "description": "Run voiceover:test (docs workflow).",
+      "command": "node scripts/run.mts scripts/test/voiceover/run.mts --start-session",
+      "entry": "scripts/test/voiceover/run.mts",
+      "keywords": ["docs", "run", "test", "voiceover"]
+    },
+    {
+      "name": "wiz",
+      "category": "dev",
+      "description": "Agent and contributor router (lookup, doctor, verify, --list, --task, --sweep).",
+      "command": "node scripts/develop/run.mts",
+      "entry": "scripts/develop/run.mts",
+      "keywords": ["dev", "develop", "run", "wiz"],
+      "featured": true
+    },
+    {
+      "name": "workflows:check",
+      "category": "check",
+      "description": "Verify pinned actions, reusable workflows, and zero raw inline tool invocations.",
+      "command": "node scripts/run.mts scripts/workflows/check.mts",
+      "entry": "scripts/workflows/check.mts",
+      "keywords": ["check", "workflows"]
+    },
+    {
+      "name": "worktree:create",
+      "category": "git",
+      "description": "Create an isolated git worktree under os.tmpdir() for a branch.",
+      "command": "node scripts/run.mts scripts/worktree/create/run.mts",
+      "entry": "scripts/worktree/create/run.mts",
+      "keywords": ["create", "git", "run", "worktree"],
+      "dryRun": true,
+      "featured": true
+    },
+    {
+      "name": "worktree:ensure-deps",
+      "category": "git",
+      "description": "Inspect, clean, or transiently link worktree node_modules with guaranteed cleanup.",
+      "command": "node scripts/run.mts scripts/worktree/ensure-deps/run.mts",
+      "entry": "scripts/worktree/ensure-deps/run.mts",
+      "keywords": ["deps", "ensure", "git", "run", "worktree"],
+      "dryRun": true,
+      "featured": true
+    },
+    {
+      "name": "wpt-candidates:check",
+      "category": "check",
+      "description": "Run wpt-candidates:check (check workflow).",
+      "command": "node scripts/run.mts scripts/wpt/candidates/check.mts",
+      "entry": "scripts/wpt/candidates/check.mts",
+      "keywords": ["candidates", "check", "wpt"]
+    },
+    {
+      "name": "wpt-inventory:check",
+      "category": "check",
+      "description": "Run wpt-inventory:check (check workflow).",
+      "command": "node scripts/run.mts scripts/wpt/inventory/check.mts",
+      "entry": "scripts/wpt/inventory/check.mts",
+      "keywords": ["check", "inventory", "wpt"]
+    },
+    {
+      "name": "wpt-native-contract:check",
+      "category": "check",
+      "description": "Run wpt-native-contract:check (check workflow).",
+      "command": "node scripts/run.mts scripts/wpt/native/contract/check.mts",
+      "entry": "scripts/wpt/native/contract/check.mts",
+      "keywords": ["check", "contract", "native", "wpt"]
+    },
+    {
+      "name": "wpt-native-pool:generate",
+      "category": "wpt",
+      "description": "Run wpt-native-pool:generate (wpt workflow).",
+      "command": "node scripts/run.mts scripts/check/wpt/native/pool.mts",
+      "entry": "scripts/check/wpt/native/pool.mts",
+      "keywords": ["check", "generate", "native", "pool", "wpt"]
+    },
+    {
+      "name": "wpt-native-scope:generate",
+      "category": "wpt",
+      "description": "Run wpt-native-scope:generate (wpt workflow).",
+      "command": "node scripts/run.mts scripts/check/wpt/native/scope.mts",
+      "entry": "scripts/check/wpt/native/scope.mts",
+      "keywords": ["check", "generate", "native", "scope", "wpt"]
+    },
+    {
+      "name": "wpt-native:update",
+      "category": "wpt",
+      "description": "Run wpt-native:update (wpt workflow).",
+      "command": "node scripts/run.mts scripts/wpt/native/update.mts",
+      "entry": "scripts/wpt/native/update.mts",
+      "keywords": ["native", "update", "wpt"]
+    },
+    {
+      "name": "wpt-scope:check",
+      "category": "check",
+      "description": "Run wpt-scope:check (check workflow).",
+      "command": "node scripts/run.mts scripts/wpt/scope/check.mts",
+      "entry": "scripts/wpt/scope/check.mts",
+      "keywords": ["check", "scope", "wpt"]
+    },
+    {
+      "name": "wpt:setup",
+      "category": "wpt",
+      "description": "Run wpt:setup (wpt workflow).",
+      "command": "node scripts/run.mts scripts/setup/wpt.mts",
+      "entry": "scripts/setup/wpt.mts",
+      "keywords": ["setup", "wpt"],
+      "dryRun": true
+    },
+    {
+      "name": "wpt:update",
+      "category": "wpt",
+      "description": "Run wpt:update (wpt workflow).",
+      "command": "node scripts/run.mts scripts/wpt/update.mts",
+      "entry": "scripts/wpt/update.mts",
+      "keywords": ["update", "wpt"]
+    }
+  ]
+}

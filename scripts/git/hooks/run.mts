@@ -1,11 +1,14 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { isMainModule } from '../../lib/run-node.mts'
 import { withoutExternalGitContext } from '../../lib/external-git-environment.mts'
 import { REPO_ROOT } from '../../lib/paths.mts'
 import { managedEnvironment } from '../../setup/manager.mts'
 import { checkCode } from '../../check/run.mts'
+import { runSecurity } from '../../security/run.mts'
+import { scannerExecutable } from '../../setup/security.mts'
 import { schedule } from '../followup/run.mts'
+import { checkStagedFiles } from '../staged-check.mts'
 import {
   completePlan,
   planCiTests,
@@ -28,10 +31,14 @@ export interface ChangedPaths {
 export interface PushHookDependencies {
   runGit(args: string[]): { status: number; stdout: string }
   runChecks(): void
+  runSecurity?: (() => void) | undefined
   runNodePlan(plan: CiTestPlan): Promise<void>
   log(message: string): void
   error(message: string): void
 }
+
+export const CONVENTIONAL_COMMIT_RE =
+  /^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-zA-Z0-9][a-zA-Z0-9./_-]*\))?!?: .+/
 
 export function configureHookEnvironment(env = process.env) {
   const managed = managedEnvironment(undefined, env)
@@ -84,6 +91,11 @@ export function defaultDependencies(): PushHookDependencies {
       }
     },
     runChecks: checkCode,
+    runSecurity() {
+      if (existsSync(scannerExecutable(REPO_ROOT))) {
+        runSecurity(REPO_ROOT)
+      }
+    },
     runNodePlan,
     log: message => console.log(message),
     error: message => console.error(message),
@@ -263,6 +275,30 @@ export async function planPush(
   return planCiTests(changed.files)
 }
 
+export function executePushSecurity(
+  dependencies: PushHookDependencies,
+): number {
+  if (!dependencies.runSecurity) {
+    return 0
+  }
+  try {
+    dependencies.runSecurity()
+  } catch (error) {
+    dependencies.error(
+      `[hooks] Security checks failed: ${error instanceof Error ? error.message : String(error)}`,
+    )
+    return 1
+  }
+  const securityStatus = currentExitStatus()
+  if (securityStatus !== 0) {
+    dependencies.error(
+      `[hooks] Security checks exited with status ${securityStatus}.`,
+    )
+    return securityStatus
+  }
+  return 0
+}
+
 export async function runPrePush(
   input: string,
   dependencies = defaultDependencies(),
@@ -305,6 +341,10 @@ export async function runPrePush(
   if (validatePush(updates, dependencies) !== head) {
     return 1
   }
+  const securityCode = executePushSecurity(dependencies)
+  if (securityCode !== 0) {
+    return securityCode
+  }
   try {
     await withoutExternalGitContext(() => dependencies.runNodePlan(plan))
   } catch (error) {
@@ -320,15 +360,47 @@ export async function runPrePush(
   return validatePush(updates, dependencies) === head ? 0 : 1
 }
 
-export function runPreCommit() {
+export function validateCommitMessage(messageText: string): boolean {
+  const firstLine = messageText.split(/\r?\n/, 1)[0]?.trim() ?? ''
+  return (
+    firstLine.startsWith('Merge ') ||
+    firstLine.startsWith('Revert ') ||
+    CONVENTIONAL_COMMIT_RE.test(firstLine)
+  )
+}
+
+export function runCommitMsg(
+  messageFile: string | undefined,
+  readFile: (file: string, encoding: 'utf8') => string = readFileSync,
+  error: (line: string) => void = console.error,
+): number {
+  if (!messageFile) {
+    error('[hooks] Commit message file path is required.')
+    return 1
+  }
+  const content = readFile(messageFile, 'utf8')
+  if (!validateCommitMessage(content)) {
+    error(
+      'Commit subject must follow Conventional Commits: type(scope): description (e.g. feat(cli): add status command).',
+    )
+    return 1
+  }
   return 0
+}
+
+export async function runPreCommit(
+  runStaged: (root?: string) => Promise<number> = checkStagedFiles,
+): Promise<number> {
+  return runStaged(REPO_ROOT)
 }
 
 if (isMainModule(import.meta.url)) {
   configureHookEnvironment()
   const hook = process.argv[2]
   if (hook === 'pre-commit') {
-    process.exitCode = runPreCommit()
+    process.exitCode = await runPreCommit()
+  } else if (hook === 'commit-msg') {
+    process.exitCode = runCommitMsg(process.argv[3])
   } else if (hook === 'post-commit') {
     try {
       schedule(REPO_ROOT)
@@ -339,7 +411,7 @@ if (isMainModule(import.meta.url)) {
     process.exitCode = await runPrePush(readFileSync(0, 'utf8'))
   } else {
     console.error(
-      'Usage: node scripts/git/hooks/run.mts <pre-commit|post-commit|pre-push>',
+      'Usage: node scripts/git/hooks/run.mts <pre-commit|commit-msg|post-commit|pre-push>',
     )
     process.exitCode = 2
   }

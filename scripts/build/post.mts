@@ -9,6 +9,7 @@ import {
 } from '../../.config/build.config.mts'
 import { isMainModule } from '../lib/run-node.mts'
 import { checkLegacyHooks } from '../check/legacy-hooks.mts'
+import { checkEs5Helpers } from './es5-helpers.mts'
 import { annotateCommonJsExports } from './post/annotate-cjs-exports.mts'
 import { formatOutput } from './post/format.mts'
 
@@ -32,7 +33,7 @@ export async function postBuild() {
   }
   const pkg = JSON.parse(await readFile('./package.json', 'utf8'))
   const source = await readFile('./dist/nwsapi.js', 'utf8')
-  const year = new Date().getFullYear()
+  const year = process.env['NWSAPI_COPYRIGHT_YEAR'] ?? '2026'
   const banner = [
     '/*!',
     ` * NWSAPI ${pkg.version} - ${pkg.description}`,
@@ -56,10 +57,11 @@ export async function postBuild() {
       await writeFile(file, formatted, 'utf8')
     }
   }
-  checkLegacyHooks(
-    await readFile('./dist/nwsapi.js', 'utf8'),
-    await readFile('./dist/modules/nwsapi-legacy.js', 'utf8'),
-  )
+  const coreOutput = await readFile('./dist/nwsapi.js', 'utf8')
+  const legacyOutput = await readFile('./dist/modules/nwsapi-legacy.js', 'utf8')
+  checkLegacyHooks(coreOutput, legacyOutput)
+  checkEs5Helpers(coreOutput, 'dist/nwsapi.js')
+  checkEs5Helpers(legacyOutput, 'dist/modules/nwsapi-legacy.js')
   await Promise.all(obsoleteOutputs.map(file => rm(file, { force: true })))
   await chmod('./dist/bin/nwsapi.js', 0o755)
 }
