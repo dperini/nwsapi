@@ -21,6 +21,17 @@
         ]
       }
     ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/codify/hooks/run.mts --event UserPromptSubmit",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Bash|Read|Grep|Edit|Write|MultiEdit|NotebookEdit",
@@ -28,6 +39,11 @@
           {
             "type": "command",
             "command": "node scripts/hooks/jouet.mts pre-tool-use",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node scripts/codify/hooks/run.mts --event PreToolUse --format claude",
             "timeout": 10
           }
         ]

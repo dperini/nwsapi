@@ -96,24 +96,8 @@ jobs:
           retention-days: 14
       - name: Summarize onboarding journey
         if: always()
-        shell: pwsh
         env:
           ENTRY_MANAGER: ${{ matrix.manager }}
           PLATFORM: ${{ matrix.os }}
           JOB_STATUS: ${{ job.status }}
-        run: |
-          $workflow = if ($env:ENTRY_MANAGER -eq 'npm') { 'npm entry -> pnpm workflow' } else { 'pnpm workflow' }
-          "platform=$env:PLATFORM entry=$env:ENTRY_MANAGER workflow=$workflow status=$env:JOB_STATUS" >> $env:GITHUB_STEP_SUMMARY
-          $summaries = @(Get-ChildItem .cache/onboarding/*.summary.json -ErrorAction SilentlyContinue | Sort-Object LastWriteTime)
-          if ($summaries.Count -eq 0) {
-            'Runner summary unavailable.' >> $env:GITHUB_STEP_SUMMARY
-          }
-          foreach ($file in $summaries) {
-            $summary = Get-Content $file.FullName -Raw | ConvertFrom-Json
-            "### $($summary.scenario): $($summary.status)" >> $env:GITHUB_STEP_SUMMARY
-            "entry_node=$($summary.entryNodeVersion) commit=$($summary.commit)" >> $env:GITHUB_STEP_SUMMARY
-            foreach ($phase in $summary.phases) {
-              $duration = if ($null -ne $phase.durationMs) { "$($phase.durationMs)ms" } else { 'n/a' }
-              "- $($phase.status): $($phase.command) (exit $($phase.code), $duration)" >> $env:GITHUB_STEP_SUMMARY
-            }
-          }
+        run: node scripts/test/onboarding/summarize.mts

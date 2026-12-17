@@ -127,6 +127,30 @@ export function scanAgentConfiguration(
   }
 }
 
+export function hasExecutableOnPath(name: string): boolean {
+  const pathValue = process.env['PATH'] ?? ''
+  const extensions =
+    process.platform === 'win32' ? ['.exe', '.cmd', '.bat', ''] : ['']
+  for (const directory of pathValue.split(path.delimiter)) {
+    if (!directory) {
+      continue
+    }
+    for (const ext of extensions) {
+      if (existsSync(path.join(directory, `${name}${ext}`))) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+export function actionlintArgs(root: string): string[] {
+  const workflows = globSync('.github/workflows/*.yml', { cwd: root })
+  return hasExecutableOnPath('shellcheck')
+    ? workflows
+    : ['-shellcheck=', ...workflows]
+}
+
 export function runSecurity(root = REPO_ROOT, run: CommandRunner = execute) {
   const options = { cwd: root, env: securityEnvironment(root) }
   checked(
@@ -137,7 +161,7 @@ export function runSecurity(root = REPO_ROOT, run: CommandRunner = execute) {
   )
   checked(
     toolExecutable('actionlint'),
-    ['-shellcheck=', ...globSync('.github/workflows/*.yml', { cwd: root })],
+    actionlintArgs(root),
     { ...options, interactive: true },
     run,
   )

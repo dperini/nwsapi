@@ -123,7 +123,9 @@
     "nwsapi/no-spawnsync-code-property": "error",
     "nwsapi/no-minified-bundler-output": "error",
     "nwsapi/no-slow-null-prototype": "error",
-    "nwsapi/max-file-lines": "error"
+    "nwsapi/max-file-lines": "error",
+    "nwsapi/no-todo-comments": "error",
+    "nwsapi/no-burn-down-lists": "error"
   },
   "overrides": [
     {
@@ -155,6 +157,7 @@
     {
       "files": ["**/src/**/*.mts"],
       "rules": {
+        "nwsapi/no-fs-promises-import": "error",
         "nwsapi/no-for-of": "error",
         "nwsapi/prefer-cached-loop-length": "error",
         "no-unused-vars": "off",
@@ -177,6 +180,13 @@
         "eslint/prefer-const": "off",
         "eslint/no-shadow": "off",
         "typescript/no-explicit-any": "off"
+      }
+    },
+    {
+      "files": ["**/scripts/check/**/*.mts", "**/scripts/*/check.mts"],
+      "rules": {
+        "nwsapi/no-dynamic-import": "error",
+        "nwsapi/no-fs-promises-import": "error"
       }
     }
   ],

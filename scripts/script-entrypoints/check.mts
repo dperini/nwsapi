@@ -57,6 +57,8 @@ export function inspectEntrypointSource(source: string) {
   let help =
     (/\/lib\/cli\/parser\.mts['"]/g.test(source) &&
       /\brun(?:HelpOnly|Forwarding|Setup|Check)?Cli\s*\(/.test(source)) ||
+    (/\/lib\/cli\/entrypoint\.mts['"]/g.test(source) &&
+      /\b(?:run|execute)StandardEntrypoint\s*\(/.test(source)) ||
     ((source.includes('@optique/core/facade') ||
       source.includes('@optique/run')) &&
       /\bhelp\s*:/.test(source))
@@ -162,12 +164,40 @@ export function shellWords(command: string) {
 export function runnerTargets(command: string) {
   const words = shellWords(command)
   const targets: string[] = []
-  for (let index = 0; index < words.length - 2; index++) {
-    if (words[index] === 'node' && words[index + 1] === 'scripts/run.mts') {
+  for (let index = 0; index < words.length - 1; index++) {
+    if (words[index] !== 'node') {
+      continue
+    }
+    const next = words[index + 1]!
+    if (next === 'scripts/run.mts' && words[index + 2]) {
       targets.push(words[index + 2]!)
+    } else if (next.startsWith('scripts/') && next.endsWith('.mts')) {
+      targets.push(next)
     }
   }
   return targets
+}
+
+const STRICT_ENTRYPOINT_PREFIXES = [
+  'scripts/codify/',
+  'scripts/commands/',
+  'scripts/agents/',
+  'scripts/docs/',
+  'scripts/es5-helpers/',
+  'scripts/size/',
+  'scripts/play/',
+  'scripts/report/',
+  'scripts/worktree/',
+  'scripts/ci/',
+  'scripts/rust/',
+  'scripts/sync/',
+  'scripts/git/pr/',
+  'scripts/git/sync/',
+  'scripts/git/push-3-rs/',
+] as const
+
+export function requiresStrictEntrypointContract(file: string): boolean {
+  return STRICT_ENTRYPOINT_PREFIXES.some(prefix => file.startsWith(prefix))
 }
 
 export function scriptFiles(directory: string): string[] {
@@ -224,7 +254,10 @@ export function guardedFiles(root: string, errors: string[]) {
   return files
 }
 
-export function discoverScriptEntrypoints(root = REPO_ROOT) {
+export function discoverScriptEntrypoints(
+  root = REPO_ROOT,
+  options: { strict?: boolean | undefined } = {},
+) {
   const manifest = JSON.parse(
     readFileSync(path.join(root, 'package.json'), 'utf8'),
   ) as { scripts?: Record<string, string> }
@@ -244,19 +277,38 @@ export function discoverScriptEntrypoints(root = REPO_ROOT) {
     const inspected = inspectEntrypointSource(
       readFileSync(path.join(root, file), 'utf8'),
     )
+    const packageScripts = (commands.get(file) || []).toSorted((a, b) =>
+      a.localeCompare(b),
+    )
+    if (
+      packageScripts.length > 0 &&
+      (options.strict || requiresStrictEntrypointContract(file))
+    ) {
+      if (!inspected.guarded) {
+        errors.push(
+          `${file}: package script target must guard main execution with isMainModule().`,
+        )
+      }
+      if (!inspected.help) {
+        errors.push(
+          `${file}: package script target must expose structural --help.`,
+        )
+      }
+    }
     entrypoints.push({
       file,
-      packageScripts: (commands.get(file) || []).toSorted((a, b) =>
-        a.localeCompare(b),
-      ),
+      packageScripts,
       ...inspected,
     })
   }
   return { entrypoints, errors: errors.toSorted((a, b) => a.localeCompare(b)) }
 }
 
-export function checkScriptEntrypoints(root = REPO_ROOT) {
-  const report = discoverScriptEntrypoints(root)
+export function checkScriptEntrypoints(
+  root = REPO_ROOT,
+  options: { strict?: boolean | undefined } = {},
+) {
+  const report = discoverScriptEntrypoints(root, options)
   if (report.errors.length) {
     throw new Error(report.errors.join('\n'))
   }
@@ -267,6 +319,7 @@ if (isMainModule(import.meta.url)) {
   const values = runCli(
     object({
       check: withDefault(flag('--check'), false),
+      strict: withDefault(flag('--strict'), false),
       json: withDefault(flag('--json'), false),
     }),
     'script-entrypoints:check',
@@ -279,8 +332,8 @@ if (isMainModule(import.meta.url)) {
     process.exitCode = 0
   } else {
     const report = values.check
-      ? checkScriptEntrypoints()
-      : discoverScriptEntrypoints()
+      ? checkScriptEntrypoints(REPO_ROOT, { strict: values.strict })
+      : discoverScriptEntrypoints(REPO_ROOT, { strict: values.strict })
     if (values.json) {
       console.log(JSON.stringify(report, null, 2))
     } else {

@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "artifacts": [
+    {
+      "path": "dist/nwsapi.js",
+      "maxBytes": 1050000,
+      "maxGzip": 220000,
+      "maxBrotli": 175000
+    },
+    {
+      "path": "dist/modules/nwsapi-legacy.js",
+      "maxBytes": 20000,
+      "maxGzip": 6000,
+      "maxBrotli": 5000
+    }
+  ],
+  "tarball": {
+    "maxBytes": 12000000
+  }
+}

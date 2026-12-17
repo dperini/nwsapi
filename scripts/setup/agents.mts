@@ -81,6 +81,36 @@ export function writeAlias(
   writeFileSync(destination, content)
 }
 
+export function skillReferenceAliases(
+  source: string,
+  skillName: string,
+): Array<{ relative: string; content: string }> {
+  const refRoot = path.join(source, skillName, 'references')
+  if (!entry(refRoot)) {
+    return []
+  }
+  const collected: Array<{ relative: string; content: string }> = []
+  const visit = (directory: string, prefix: string) => {
+    for (const item of readdirSync(directory, {
+      withFileTypes: true,
+    }).toSorted((left, right) => left.name.localeCompare(right.name))) {
+      const absolute = path.join(directory, item.name)
+      const rel = prefix ? `${prefix}/${item.name}` : item.name
+      if (item.isDirectory()) {
+        visit(absolute, rel)
+      } else if (item.isFile()) {
+        const content = readFileSync(absolute, 'utf8')
+        collected.push({
+          relative: `.agents/skills/${skillName}/references/${rel}`,
+          content: `${content.trimEnd()}\n\n${GENERATED}\n`,
+        })
+      }
+    }
+  }
+  visit(refRoot, '')
+  return collected
+}
+
 export function skillAliases(root: string) {
   const source = path.join(root, '.claude/skills')
   if (!entry(source)) {
@@ -106,6 +136,7 @@ export function skillAliases(root: string) {
           relative: `.agents/skills/${item.name}/SKILL.md`,
           content: `${content.trimEnd()}\n\n${GENERATED}\n`,
         },
+        ...skillReferenceAliases(source, item.name),
       ]
     })
 }
