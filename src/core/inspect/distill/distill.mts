@@ -8,6 +8,7 @@ import {
 import type { SoaRoot, SoaSnapshot } from '../../cache/soa/snapshot.mts'
 import type { EngineContext, EngineState } from '../../state/types.mts'
 import { distillFromDom } from './cold.mts'
+import { distillComposed } from './composed-distill.mts'
 import { distillFromSnap } from './snap.mts'
 
 export interface DistilledElement {
@@ -40,6 +41,11 @@ export interface DistillOptions {
    * descriptor objects when the DOM is unchanged under `DOM_HOOKS`.
    */
   readonly?: boolean
+  /**
+   * When true, walks the unified `ComposedSoaSnapshot` across open ShadowRoots
+   * and emits `>>>` shadow-piercing selectors.
+   */
+  pierceShadow?: boolean
 }
 
 export interface DistillResult {
@@ -90,6 +96,7 @@ let cachedDistillScope: EngineContext | null = null
 let cachedDistillInteractive = false
 let cachedDistillMax = 0
 let cachedDistillMaxText = 0
+let cachedDistillPierce = false
 let cachedDistillResult: DistillResult | null = null
 
 function tryGetCachedDistill(
@@ -98,6 +105,7 @@ function tryGetCachedDistill(
   interactiveOnly: boolean,
   maxElements: number,
   maxTextLength: number,
+  pierceShadow: boolean,
   readonlyView: boolean,
 ): DistillResult | null {
   if (!readonlyView || !engine.Config['DOM_HOOKS']) {
@@ -112,7 +120,8 @@ function tryGetCachedDistill(
     scope === cachedDistillScope &&
     interactiveOnly === cachedDistillInteractive &&
     maxElements === cachedDistillMax &&
-    maxTextLength === cachedDistillMaxText
+    maxTextLength === cachedDistillMaxText &&
+    pierceShadow === cachedDistillPierce
   ) {
     return cachedDistillResult
   }
@@ -125,6 +134,7 @@ function saveCachedDistill(
   interactiveOnly: boolean,
   maxElements: number,
   maxTextLength: number,
+  pierceShadow: boolean,
   result: DistillResult,
 ): void {
   const ver = getDomHookVersion()
@@ -136,6 +146,7 @@ function saveCachedDistill(
     cachedDistillInteractive = interactiveOnly
     cachedDistillMax = maxElements
     cachedDistillMaxText = maxTextLength
+    cachedDistillPierce = pierceShadow
     cachedDistillResult = result
   }
 }
@@ -149,6 +160,7 @@ function normalizeDistillParams(
     interactiveOnly: options?.interactiveOnly === true,
     maxElements: options?.maxElements ?? 200,
     maxTextLength: options?.maxTextLength ?? 80,
+    pierceShadow: options?.pierceShadow === true,
     readonlyView:
       !hasOutNodes && (forceReadonly === true || options?.readonly === true),
   }
@@ -162,34 +174,28 @@ export function distillDomWithNodes(
   outNodes?: Element[],
 ): DistillResult {
   const scope: EngineContext = context || engine.doc
-  const { interactiveOnly, maxElements, maxTextLength, readonlyView } =
-    normalizeDistillParams(options, forceReadonly, outNodes !== undefined)
+  const {
+    interactiveOnly,
+    maxElements,
+    maxTextLength,
+    pierceShadow,
+    readonlyView,
+  } = normalizeDistillParams(options, forceReadonly, outNodes !== undefined)
   const cached = tryGetCachedDistill(
     engine,
     scope,
     interactiveOnly,
     maxElements,
     maxTextLength,
+    pierceShadow,
     readonlyView,
   )
   if (cached !== null) {
     return cached
   }
-  const resolved = resolveDistillSnap(engine, scope)
-  const result = resolved
-    ? distillFromSnap(
-        engine,
-        resolved.snap,
-        scope,
-        resolved.scopeDense,
-        interactiveOnly,
-        maxElements,
-        maxTextLength,
-        resolved.domHooksActive,
-        readonlyView,
-        outNodes,
-      )
-    : distillFromDom(
+  const resolved = pierceShadow ? null : resolveDistillSnap(engine, scope)
+  const result = pierceShadow
+    ? distillComposed(
         engine,
         scope,
         interactiveOnly,
@@ -197,6 +203,27 @@ export function distillDomWithNodes(
         maxTextLength,
         outNodes,
       )
+    : resolved
+      ? distillFromSnap(
+          engine,
+          resolved.snap,
+          scope,
+          resolved.scopeDense,
+          interactiveOnly,
+          maxElements,
+          maxTextLength,
+          resolved.domHooksActive,
+          readonlyView,
+          outNodes,
+        )
+      : distillFromDom(
+          engine,
+          scope,
+          interactiveOnly,
+          maxElements,
+          maxTextLength,
+          outNodes,
+        )
   if (readonlyView && engine.Config['DOM_HOOKS']) {
     const root = resolveDistillRoot(engine, scope)
     if (resolved?.domHooksActive || (root && isDomHooksActive(root))) {
@@ -206,6 +233,7 @@ export function distillDomWithNodes(
         interactiveOnly,
         maxElements,
         maxTextLength,
+        pierceShadow,
         result,
       )
     }

@@ -1,3 +1,4 @@
+import { notifyShadowRootAttached } from './composed.mts'
 import {
   clearTokenListCache,
   installMethodHook,
@@ -285,6 +286,20 @@ function patchRealmMethods(patches: HookPatchEntry[], realm: DomRealm): void {
   const elemProto = realm.Element?.prototype
   patchElementSpecializedMethods(patches, elemProto)
   patchRebuildMethods(patches, elemProto, ELEMENT_REBUILD_METHODS)
+  installMethodHook(
+    patches,
+    elemProto,
+    'attachShadow',
+    orig =>
+      function (this: Element, init: unknown) {
+        const sr = orig.call(this, init) as ShadowRoot
+        if (isNodeLiveForHooks(this)) {
+          pushHookRecord(HOOK_OP_REBUILD, this, null)
+        }
+        notifyShadowRootAttached(this, sr)
+        return sr
+      },
+  )
   patchNodeSpecializedMethods(patches, realm.Node?.prototype)
   patchRebuildMethods(patches, realm.Document?.prototype, PARENT_NODE_METHODS)
   patchRebuildMethods(

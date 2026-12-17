@@ -12,6 +12,12 @@
       "maxBytes": 20000,
       "maxGzip": 6000,
       "maxBrotli": 5000
+    },
+    {
+      "path": "dist/runtime.mjs",
+      "maxBytes": 8192,
+      "maxGzip": 3200,
+      "maxBrotli": 2800
     }
   ],
   "tarball": {

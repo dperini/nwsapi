@@ -35,9 +35,12 @@ export function isSwcHelperName(name: string): boolean {
   return FORBIDDEN_SWC_HELPER_PATTERNS.some(pattern => pattern.test(name))
 }
 
-export function collectDeclaredBindings(source: string): string[] {
+export function collectDeclaredBindings(
+  source: string,
+  sourceType: 'script' | 'module' = 'script',
+): string[] {
   const names = new Set<string>()
-  const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'script' })
+  const ast = parse(source, { ecmaVersion: 'latest', sourceType })
   const visit = (node: Node) => {
     if (
       node.type === 'FunctionDeclaration' ||
@@ -67,15 +70,21 @@ export function collectDeclaredBindings(source: string): string[] {
   return [...names].toSorted((left, right) => left.localeCompare(right))
 }
 
-export function findEs5Helpers(source: string): string[] {
-  return collectDeclaredBindings(source).filter(isSwcHelperName)
+export function findEs5Helpers(
+  source: string,
+  sourceType: 'script' | 'module' = 'script',
+): string[] {
+  return collectDeclaredBindings(source, sourceType).filter(isSwcHelperName)
 }
 
 export function checkEs5Helpers(
   source: string,
   label = 'dist/nwsapi.js',
 ): string[] {
-  const found = findEs5Helpers(source)
+  const found = findEs5Helpers(
+    source,
+    label.endsWith('.mjs') ? 'module' : 'script',
+  )
   if (found.length > 0) {
     throw new Error(
       `Forbidden SWC ES5 runtime helper(s) emitted into ${label}: ${found.join(', ')}`,

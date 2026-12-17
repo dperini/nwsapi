@@ -46,5 +46,9 @@ export function checkUnicodeEs5(
 }
 
 if (isMainModule(import.meta.url)) {
-  checkUnicodeEs5()
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: pnpm run unicode-es5:check')
+  } else {
+    checkUnicodeEs5()
+  }
 }

@@ -13,7 +13,10 @@ import { isMainModule } from '../lib/run-node.mts'
 export const ES5_HELPER_TARGETS = [
   'dist/nwsapi.js',
   'dist/modules/nwsapi-legacy.js',
+  'dist/runtime.mjs',
 ] as const
+
+const STRICT_CSP_FORBIDDEN_RE = /\b(?:new\s+Function|Function\s*\(|eval\s*\()/
 
 export function inspectEs5Helpers(
   root = REPO_ROOT,
@@ -39,12 +42,26 @@ export function inspectEs5Helpers(
       kind: 'bundle',
       bytes: Buffer.byteLength(source, 'utf8'),
     })
-    for (const helper of findEs5Helpers(source)) {
+    for (const helper of findEs5Helpers(
+      source,
+      relative.endsWith('.mjs') ? 'module' : 'script',
+    )) {
       findings.push({
         severity: 'error',
         code: 'SWC_ES5_HELPER',
         file: relative,
         message: `Forbidden SWC runtime helper emitted: ${helper}`,
+      })
+    }
+    if (
+      relative === 'dist/runtime.mjs' &&
+      STRICT_CSP_FORBIDDEN_RE.test(source)
+    ) {
+      findings.push({
+        severity: 'error',
+        code: 'STRICT_CSP_VIOLATION',
+        file: relative,
+        message: 'dist/runtime.mjs must not invoke Function() or eval().',
       })
     }
   }

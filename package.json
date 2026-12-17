@@ -44,6 +44,11 @@
     "dist/adapter/dom-selector.js",
     "dist/modules/nwsapi-jquery.js",
     "dist/modules/nwsapi-traversal.js",
+    "dist/runtime.mjs",
+    "dist/aot/plugin.mjs",
+    "dist/runtime.d.ts",
+    "dist/aot.d.ts",
+    "dist/aot/plugin.d.ts",
     "dist/external/unicode.js",
     "dist/external/unicode.d.ts",
     "dist/bin/assets/@opentui/core/assets/javascript/highlights.scm",
@@ -161,6 +166,25 @@
     "./src/modules/nwsapi-jquery": "./dist/modules/nwsapi-jquery.js",
     "./src/modules/nwsapi-traversal.js": "./dist/modules/nwsapi-traversal.js",
     "./src/modules/nwsapi-traversal": "./dist/modules/nwsapi-traversal.js",
+    "./runtime.mjs": {
+      "types": "./dist/runtime.d.ts",
+      "default": "./dist/runtime.mjs"
+    },
+    "./runtime": {
+      "types": "./dist/runtime.d.ts",
+      "default": "./dist/runtime.mjs"
+    },
+    "./aot/plugin.mjs": {
+      "types": "./dist/aot/plugin.d.ts",
+      "default": "./dist/aot/plugin.mjs"
+    },
+    "./aot/plugin": {
+      "types": "./dist/aot/plugin.d.ts",
+      "default": "./dist/aot/plugin.mjs"
+    },
+    "./runtime.d.ts": "./dist/runtime.d.ts",
+    "./aot.d.ts": "./dist/aot.d.ts",
+    "./aot/plugin.d.ts": "./dist/aot/plugin.d.ts",
     "./dist/external/unicode.js": {
       "types": "./dist/external/unicode.d.ts",
       "default": "./dist/external/unicode.js"
@@ -337,8 +361,8 @@
     "test:unit": "node scripts/run.mts scripts/test.mts unit",
     "test:watch": "node scripts/run.mts node_modules/vitest/vitest.mjs --watch --config .config/repo/vitest.config.mts",
     "test:wpt": "node scripts/run.mts scripts/setup/browser-tests.mts && node scripts/run.mts scripts/build/run.mts && node scripts/run.mts scripts/test.mts upstream",
-    "test:wpt:native": "node scripts/run.mts scripts/check/wpt/native/run.mts",
-    "test:wpt:native:status": "node scripts/run.mts scripts/check/wpt/native/status.mts",
+    "test:wpt:native": "node scripts/run.mts scripts/wpt/native/run.mts",
+    "test:wpt:native:status": "node scripts/run.mts scripts/wpt/native/status.mts",
     "type:check": "node scripts/run.mts scripts/type/check.mts",
     "unicode-es5:check": "node scripts/run.mts scripts/unicode-es5/check.mts",
     "update": "node scripts/run.mts scripts/update/run.mts",
@@ -361,8 +385,8 @@
     "wpt-candidates:check": "node scripts/run.mts scripts/wpt/candidates/check.mts",
     "wpt-inventory:check": "node scripts/run.mts scripts/wpt/inventory/check.mts",
     "wpt-native-contract:check": "node scripts/run.mts scripts/wpt/native/contract/check.mts",
-    "wpt-native-pool:generate": "node scripts/run.mts scripts/check/wpt/native/pool.mts",
-    "wpt-native-scope:generate": "node scripts/run.mts scripts/check/wpt/native/scope.mts",
+    "wpt-native-pool:generate": "node scripts/run.mts scripts/wpt/native/pool.mts",
+    "wpt-native-scope:generate": "node scripts/run.mts scripts/wpt/native/scope.mts",
     "wpt-native:update": "node scripts/run.mts scripts/wpt/native/update.mts",
     "wpt-scope:check": "node scripts/run.mts scripts/wpt/scope/check.mts",
     "wpt:setup": "node scripts/run.mts scripts/setup/wpt.mts",

@@ -1,8 +1,17 @@
-import { chmod, copyFile, readFile, rm, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  copyFile,
+  mkdir,
+  readFile,
+  rm,
+  writeFile,
+} from 'node:fs/promises'
+import path from 'node:path'
 import { createRequire } from 'node:module'
 import { parse } from 'acorn'
 import {
   browserOutputs,
+  declarationFiles,
   externalEntries,
   obsoleteOutputs,
   outputs,
@@ -30,6 +39,10 @@ export async function postBuild() {
       `./src/external/${name}.d.ts`,
       `./dist/external/${name}.d.ts`,
     )
+  }
+  for (const decl of declarationFiles) {
+    await mkdir(path.dirname(decl.output), { recursive: true })
+    await copyFile(decl.source, decl.output)
   }
   const pkg = JSON.parse(await readFile('./package.json', 'utf8'))
   const source = await readFile('./dist/nwsapi.js', 'utf8')

@@ -4,6 +4,11 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
 import { parse } from 'acorn'
 import { REPO_ROOT } from '../../../scripts/lib/paths.mts'
+import type * as RunNode from '../../../scripts/lib/run-node.mts'
+vi.mock('../../../scripts/lib/run-node.mts', async importOriginal => ({
+  ...(await importOriginal<typeof RunNode>()),
+  isMainModule: () => true,
+}))
 
 const state = vi.hoisted(() => ({
   exists: vi.fn(),

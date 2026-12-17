@@ -22,6 +22,16 @@ export type { DistillOptions } from '../inspect/distill/distill.mts'
 export { distillDiffDom } from '../inspect/distill/diff.mts'
 export type { DistillDiffOptions } from '../inspect/distill/diff.mts'
 export { createWebMcpTools } from '../inspect/webmcp.mts'
+export { firstDeep, selectDeep } from '../select/deep.mts'
+export { createLocator } from '../inspect/locator.mts'
+export type {
+  Locator,
+  LocatorDescriptor,
+  LocatorFilterOptions,
+  LocatorPlan,
+  LocatorStep,
+  LocatorTarget,
+} from '../inspect/locator.mts'
 export { forEachQuery, runBatchQuery } from '../select/batch.mts'
 export type { BatchQuery } from '../select/batch.mts'
 export { createPreparedQuery } from '../select/prepare-handle.mts'
@@ -157,4 +167,59 @@ export function fastSelectIntoQuery(
   return hit !== null
     ? copyIntoBuffer(hit, out)
     : selectIntoQuery(engine, selector, out, scope)
+}
+
+export function registerCombinatorImpl(
+  engine: EngineState,
+  combinator: string,
+  resolver: (match: RegExpMatchArray) => string,
+): void {
+  let symbol: string | undefined
+  for (let i = 0, l = combinator.length; l > i; ++i) {
+    if (combinator[i] !== '=') {
+      symbol = combinator[i]
+      break
+    }
+  }
+  if (engine.CFG.combinators.indexOf(symbol!) < 0) {
+    engine.CFG.combinators = engine.CFG.combinators.replace('](', symbol + '](')
+    engine.CFG.combinators = engine.CFG.combinators.replace('])', symbol + '])')
+    engine.Combinators[combinator] = resolver
+    engine.hasExtensions = true
+    engine.setIdentifierSyntax()
+    engine.selectorGeneration++
+    engine.configure({}, true)
+  } else {
+    console.warn(
+      "Warning: the '" + combinator + "' combinator is already registered.",
+    )
+  }
+}
+
+export function registerOperatorImpl(
+  engine: EngineState,
+  operator: string,
+  resolver: EngineState['Operators'][string],
+): void {
+  let symbol: string | undefined
+  for (let i = 0, l = operator.length; l > i; ++i) {
+    if (operator[i] !== '=') {
+      symbol = operator[i]
+      break
+    }
+  }
+  if (
+    engine.CFG.operators.indexOf(symbol!) < 0 &&
+    !engine.Operators[operator]
+  ) {
+    engine.CFG.operators = engine.CFG.operators.replace(']=', symbol + ']=')
+    engine.Operators[operator] = resolver
+    engine.setIdentifierSyntax()
+    engine.selectorGeneration++
+    engine.configure({}, true)
+  } else {
+    console.warn(
+      "Warning: the '" + operator + "' operator is already registered.",
+    )
+  }
 }

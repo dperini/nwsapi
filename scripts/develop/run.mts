@@ -477,5 +477,9 @@ export async function runSweep(options: ReturnType<typeof parseOptions>) {
 }
 
 if (isMainModule(import.meta.url)) {
-  await main()
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: pnpm run wiz [command] [--json]')
+  } else {
+    await main()
+  }
 }

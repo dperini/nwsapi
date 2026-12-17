@@ -83,15 +83,15 @@ export async function sizeReport() {
 
 import { isMainModule } from '../lib/run-node.mts'
 if (isMainModule(import.meta.url)) {
-  const { values } = parseArgs({
-    options: {
-      output: { type: 'string', default: 'assets/repo/bench/file-size.json' },
-      help: { type: 'boolean' },
-    },
-  })
-  if (values.help) {
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
     console.log('Usage: pnpm run report:size [--output path]')
   } else {
+    const { values } = parseArgs({
+      options: {
+        output: { type: 'string', default: 'assets/repo/bench/file-size.json' },
+        help: { type: 'boolean' },
+      },
+    })
     const result = await sizeReport()
     const output = path.resolve(values.output)
     mkdirSync(path.dirname(output), { recursive: true })

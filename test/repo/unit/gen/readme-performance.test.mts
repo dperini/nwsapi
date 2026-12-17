@@ -2,6 +2,11 @@ import { JSDOM } from 'jsdom'
 import type * as Fs from 'node:fs'
 import type * as SummaryChart from '../../../../scripts/bench/summary-chart.mts'
 import { expect, test, vi } from 'vitest'
+import type * as RunNode from '../../../../scripts/lib/run-node.mts'
+vi.mock('../../../../scripts/lib/run-node.mts', async importOriginal => ({
+  ...(await importOriginal<typeof RunNode>()),
+  isMainModule: () => true,
+}))
 const mocks = vi.hoisted(() => ({ write: vi.fn(), refresh: vi.fn() }))
 vi.mock('node:fs', async original => ({
   ...(await original<typeof Fs>()),

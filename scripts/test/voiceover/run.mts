@@ -138,5 +138,9 @@ export async function askForConfirmation(
 }
 
 if (isMainModule(import.meta.url)) {
-  process.exitCode = await main()
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: pnpm run voiceover:status [--start-session]')
+  } else {
+    process.exitCode = await main()
+  }
 }

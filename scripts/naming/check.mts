@@ -56,5 +56,9 @@ export function checkNaming(
 }
 
 if (isMainModule(import.meta.url)) {
-  checkNaming()
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: pnpm run naming:check')
+  } else {
+    checkNaming()
+  }
 }

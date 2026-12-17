@@ -2,6 +2,11 @@ import { JSDOM } from 'jsdom'
 import { beforeEach, expect, test, vi } from 'vitest'
 import path from 'node:path'
 import { toForwardSlashes } from '../../../../../scripts/lib/paths.mts'
+import type * as RunNode from '../../../../../scripts/lib/run-node.mts'
+vi.mock('../../../../../scripts/lib/run-node.mts', async importOriginal => ({
+  ...(await importOriginal<typeof RunNode>()),
+  isMainModule: () => true,
+}))
 const state = vi.hoisted(() => ({
   write: vi.fn(),
   remove: vi.fn(),

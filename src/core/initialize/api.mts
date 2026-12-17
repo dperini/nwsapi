@@ -11,6 +11,7 @@ import type {
   BatchQuery,
   DistillDiffOptions,
   DistillOptions,
+  LocatorTarget,
   MinimalSelectorOptions,
   RepairSelectorOptions,
 } from './inspect-api.mts'
@@ -332,61 +333,12 @@ export function initializeApi(engine: EngineState) {
       combinator: string,
       resolver: (match: RegExpMatchArray) => string,
     ) {
-      var i = 0,
-        l = combinator.length,
-        symbol
-      for (; l > i; ++i) {
-        if (combinator[i] != '=') {
-          symbol = combinator[i]
-          break
-        }
-      }
-      if (engine.CFG.combinators.indexOf(symbol!) < 0) {
-        engine.CFG.combinators = engine.CFG.combinators.replace(
-          '](',
-          symbol + '](',
-        )
-        engine.CFG.combinators = engine.CFG.combinators.replace(
-          '])',
-          symbol + '])',
-        )
-        engine.Combinators[combinator] = resolver
-        engine.hasExtensions = true
-        engine.setIdentifierSyntax()
-        engine.selectorGeneration++
-        engine.configure({}, true)
-      } else {
-        console.warn(
-          "Warning: the '" + combinator + "' combinator is already registered.",
-        )
-      }
+      api.registerCombinatorImpl(engine, combinator, resolver)
     },
 
     // register a new attribute operator symbol and its related function resolver
     registerOperator: function (operator: string, resolver: AttributeOperator) {
-      var i = 0,
-        l = operator.length,
-        symbol
-      for (; l > i; ++i) {
-        if (operator[i] != '=') {
-          symbol = operator[i]
-          break
-        }
-      }
-      if (
-        engine.CFG.operators.indexOf(symbol!) < 0 &&
-        !engine.Operators[operator]
-      ) {
-        engine.CFG.operators = engine.CFG.operators.replace(']=', symbol + ']=')
-        engine.Operators[operator] = resolver
-        engine.setIdentifierSyntax()
-        engine.selectorGeneration++
-        engine.configure({}, true)
-      } else {
-        console.warn(
-          "Warning: the '" + operator + "' operator is already registered.",
-        )
-      }
+      api.registerOperatorImpl(engine, operator, resolver)
     },
 
     // register a new selector symbol and its related function resolver
@@ -493,6 +445,23 @@ export function initializeApi(engine: EngineState) {
     },
     prepare: function (selector: string, context?: EngineContext | null) {
       return api.createPreparedQuery(engine, selector, context)
+    },
+    selectDeep: function (
+      selector: string,
+      context?: EngineContext | null,
+      callback?: (element: Element) => unknown,
+    ) {
+      return api.selectDeep(engine, selector, context, callback)
+    },
+    firstDeep: function (
+      selector: string,
+      context?: EngineContext | null,
+      callback?: (element: Element) => unknown,
+    ) {
+      return api.firstDeep(engine, selector, context, callback)
+    },
+    locator: function (target: LocatorTarget, context?: EngineContext | null) {
+      return api.createLocator(engine, target, context)
     },
   }
 }

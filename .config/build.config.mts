@@ -67,6 +67,34 @@ export const entries = [
     output: 'dist/modules/nwsapi-traversal.js',
     published: 'src/modules/nwsapi-traversal.js',
   },
+  {
+    source: 'src/runtime/index.mts',
+    output: 'dist/runtime.mjs',
+    published: 'runtime.mjs',
+  },
+  {
+    source: 'src/aot/plugin.mts',
+    output: 'dist/aot/plugin.mjs',
+    published: 'aot/plugin.mjs',
+  },
+] as const
+
+export const declarationFiles = [
+  {
+    source: '.config/dts/runtime.d.ts',
+    output: 'dist/runtime.d.ts',
+    published: 'runtime.d.ts',
+  },
+  {
+    source: '.config/dts/aot.d.ts',
+    output: 'dist/aot.d.ts',
+    published: 'aot.d.ts',
+  },
+  {
+    source: '.config/dts/plugin.d.ts',
+    output: 'dist/aot/plugin.d.ts',
+    published: 'aot/plugin.d.ts',
+  },
 ] as const
 
 export const browserOutputs = new Set<string>(
@@ -83,6 +111,7 @@ export const externalEntries = ['unicode'] as const
 
 export const packageFiles = [
   ...entries.map(({ output, published }) => ({ output, published })),
+  ...declarationFiles.map(({ output, published }) => ({ output, published })),
   ...externalEntries.flatMap(name => [
     {
       output: `dist/external/${name}.js`,

@@ -6,6 +6,11 @@ import type {
   NativeContext,
   NativeGlobals,
 } from '../../../../../scripts/bench/native/host.mts'
+import type * as RunNode from '../../../../../scripts/lib/run-node.mts'
+vi.mock('../../../../../scripts/lib/run-node.mts', async importOriginal => ({
+  ...(await importOriginal<typeof RunNode>()),
+  isMainModule: () => true,
+}))
 
 const state = vi.hoisted(() => ({
   values: {

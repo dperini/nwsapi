@@ -193,5 +193,9 @@ export async function writeHasRouteDecision(
 }
 
 if (isMainModule(import.meta.url)) {
-  await writeHasRouteDecision({ check: process.argv.includes('--check') })
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: pnpm run gen:has-route-decision [--check]')
+  } else {
+    await writeHasRouteDecision({ check: process.argv.includes('--check') })
+  }
 }

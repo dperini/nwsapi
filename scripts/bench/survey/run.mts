@@ -12,28 +12,18 @@ import { positiveInteger, provenance, sha256 } from '../footprint/shared.mts'
 import { REPO_ROOT } from '../../lib/paths.mts'
 import { checkedPower } from '../planner/has/power.mts'
 import { expandedCases, expandedScopedCases } from './coverage.mts'
+import { isMainModule } from '../../lib/run-node.mts'
 
-const { values } = parseArgs({
-  options: {
-    dependencies: { type: 'string' },
-    output: {
-      type: 'string',
-    },
-    rounds: { type: 'string', default: '9' },
-    power: { type: 'string', default: 'not recorded' },
-    expanded: { type: 'boolean', default: false },
-    help: { type: 'boolean' },
-  },
-})
-if (values.help) {
-  console.log(
-    'Usage: survey/run.mts [--dependencies installation-directory] [--output results.json] [--rounds 9] [--power battery|AC] [--expanded]\nWithout --output, records a timestamped report under .cache/bench.',
-  )
-} else {
-  await run()
+interface SurveyOptions {
+  dependencies?: string | undefined
+  output?: string | undefined
+  rounds?: string | undefined
+  power?: string | undefined
+  expanded?: boolean | undefined
+  help?: boolean | undefined
 }
 
-export async function run() {
+export async function run(values: SurveyOptions = {}) {
   const timestamp = new Date().toISOString().replaceAll(/[:.]/g, '-')
   const output = path.resolve(
     REPO_ROOT,
@@ -54,7 +44,7 @@ export async function run() {
     .version as string
   const sources = await nativeSources(entry)
   const browser = await chromium.launch(browserLaunchOptions())
-  const rounds = positiveInteger(values.rounds, 'rounds', 100)
+  const rounds = positiveInteger(values.rounds ?? '9', 'rounds', 100)
   const { jsdom: _jsdom, ...base } = provenance()
   const rows = []
   const fixtures = []
@@ -151,5 +141,25 @@ export async function run() {
     }
   } finally {
     await browser.close()
+  }
+}
+
+if (isMainModule(import.meta.url)) {
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log(
+      'Usage: survey/run.mts [--dependencies installation-directory] [--output results.json] [--rounds 9] [--power battery|AC] [--expanded]\nWithout --output, records a timestamped report under .cache/bench.',
+    )
+  } else {
+    const { values } = parseArgs({
+      options: {
+        dependencies: { type: 'string' },
+        output: { type: 'string' },
+        rounds: { type: 'string', default: '9' },
+        power: { type: 'string', default: 'not recorded' },
+        expanded: { type: 'boolean', default: false },
+        help: { type: 'boolean' },
+      },
+    })
+    await run(values)
   }
 }

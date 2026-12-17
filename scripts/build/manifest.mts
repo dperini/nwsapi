@@ -22,15 +22,18 @@ export function packageLayout(layout: 'output' | 'published') {
   for (const file of packageFiles) {
     const target = './' + file[layout]
     const declaration = packageFiles.find(
-      entry => entry.published === file.published.replace(/\.js$/, '.d.ts'),
+      entry => entry.published === file.published.replace(/\.m?js$/, '.d.ts'),
     )
     const value =
-      file.published.endsWith('.js') && declaration
+      (file.published.endsWith('.js') || file.published.endsWith('.mjs')) &&
+      declaration
         ? { types: './' + declaration[layout], default: target }
         : target
     exports['./' + file.published] = value
     if (file.published.endsWith('.js')) {
       exports['./' + file.published.slice(0, -3)] = value
+    } else if (file.published.endsWith('.mjs') && declaration) {
+      exports['./' + file.published.slice(0, -4)] = value
     }
   }
   exports['.'] = exports['./src/nwsapi.js']!

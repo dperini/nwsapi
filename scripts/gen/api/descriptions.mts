@@ -20,6 +20,12 @@ export const descriptions: Record<string, string> = {
     'Runs a read-only batch transaction against a frozen SoA snapshot with a single mutation check at entry.',
   prepare:
     'Prepares a reusable query handle bound to a selector and optional context for single-compare cached reads.',
+  selectDeep:
+    'Selects matching elements across the unified composed tree (`Document` and open `ShadowRoot`s), supporting the `>>>` shadow-piercing combinator.',
+  firstDeep:
+    'Returns the first matching element across the unified composed tree (`Document` and open `ShadowRoot`s), supporting the `>>>` shadow-piercing combinator, or `null`.',
+  locator:
+    'Creates a unified fluent `Locator` planner supporting CSS selectors, `>>>` shadow piercing, ARIA role/label/text/testId matching, chaining, and filters.',
   compile:
     'Compiles a selector into a resolver function. This is an advanced API.',
   configure:

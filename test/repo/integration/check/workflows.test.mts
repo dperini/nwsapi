@@ -1,4 +1,3 @@
-import { execFileSync, spawnSync } from 'node:child_process'
 import {
   mkdirSync,
   mkdtempSync,
@@ -8,14 +7,17 @@ import {
 } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { parse, stringify } from 'yaml'
 import { expect, test } from 'vitest'
 import {
   actionReferences,
+  checkCheckoutBeforeLocalActions,
   checkInlineWorkflows,
 } from '../../../../scripts/check/workflows.mts'
 import { REPO_ROOT } from '../../../../scripts/lib/paths.mts'
+
+const PINNED_CHECKOUT =
+  'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
 
 test('all workflow and nested composite action references remain local', () => {
   expect(() => checkInlineWorkflows()).not.toThrow()
@@ -38,13 +40,60 @@ test('all workflow and nested composite action references remain local', () => {
     ]) {
       writeFileSync(
         file,
-        stringify({ jobs: { test: { steps: [{ uses: reference }] } } }),
+        stringify({
+          jobs: {
+            test: {
+              steps: [
+                {
+                  uses: PINNED_CHECKOUT,
+                  with: { 'persist-credentials': false },
+                },
+                { uses: reference },
+              ],
+            },
+          },
+        }),
       )
       expect(() => checkInlineWorkflows(directory)).toThrow()
     }
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
+})
+
+test('local composite actions cannot execute before actions/checkout', () => {
+  expect(() =>
+    checkCheckoutBeforeLocalActions('.github/workflows/broken.yml', {
+      jobs: {
+        runtime: {
+          steps: [{ uses: './.github/actions/repo/cache-tools' }],
+        },
+      },
+    }),
+  ).toThrow('runs before')
+
+  expect(() =>
+    checkCheckoutBeforeLocalActions('.github/workflows/missing-persist.yml', {
+      jobs: {
+        runtime: {
+          steps: [{ uses: PINNED_CHECKOUT }],
+        },
+      },
+    }),
+  ).toThrow('persist-credentials: false')
+
+  expect(() =>
+    checkCheckoutBeforeLocalActions('.github/workflows/valid.yml', {
+      jobs: {
+        runtime: {
+          steps: [
+            { uses: PINNED_CHECKOUT, with: { 'persist-credentials': false } },
+            { uses: './.github/actions/repo/cache-tools' },
+          ],
+        },
+      },
+    }),
+  ).not.toThrow()
 })
 
 test('local reusable workflow calls must stay in the workflow directory', () => {
@@ -70,97 +119,74 @@ test('local reusable workflow calls must stay in the workflow directory', () => 
   }
 })
 
-test('inline checkouts select the event commit with full ancestry and no persisted credentials', () => {
-  const directory = mkdtempSync(
-    path.join(os.tmpdir(), 'nwsapi-checkout-inline-'),
-  )
-  try {
-    const remote = path.join(directory, 'remote')
-    mkdirSync(remote)
-    const git = (...args: string[]) =>
-      execFileSync('git', args, { cwd: remote, encoding: 'utf8' }).trim()
-    git('init', '-q')
-    git('config', 'user.name', 'Test')
-    git('config', 'user.email', 'test@example.invalid')
-    git('config', 'commit.gpgsign', 'false')
-    const branch = git('symbolic-ref', '--short', 'HEAD')
-    const commits: string[] = []
-    for (const value of ['first', 'event', 'newer']) {
-      writeFileSync(path.join(remote, 'content'), value)
-      git('add', 'content')
-      git('commit', '-qm', value)
-      commits.push(git('rev-parse', 'HEAD'))
-    }
-    const shell =
-      process.platform === 'win32'
-        ? path.resolve(
-            execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(),
-            '..',
-            '..',
-            '..',
-            'bin',
-            'bash.exe',
-          )
-        : 'bash'
-    for (const [name, event] of [
-      ['ci.yml', 'push'],
-      ['ci-coverage.yml', 'workflow_dispatch'],
-    ] as const) {
-      const workflow = parse(
-        readFileSync(path.join(REPO_ROOT, '.github/workflows', name), 'utf8'),
-      )
-      if (event === 'push') {
-        expect(workflow.on.push.branches).toEqual(['prerelease/3-ts'])
-      } else {
-        expect(workflow.on.workflow_dispatch).toBeDefined()
-      }
-      const job = Object.values(workflow.jobs)[0] as {
-        steps: Array<{ name?: string; run?: string }>
-      }
-      const step = job.steps.find(item => item.name === 'Bootstrap checkout')!
-      const target = path.join(directory, name)
-      mkdirSync(target)
-      execFileSync(shell, ['-c', step.run!], {
-        cwd: target,
-        stdio: 'pipe',
-        env: {
-          ...process.env,
-          SERVER_URL: pathToFileURL(directory).href,
-          REPOSITORY: 'remote',
-          TRIGGER_SHA: commits[1]!,
-          GITHUB_TOKEN: 'fixture-token',
-        },
-      })
-      expect(readFileSync(path.join(target, 'content'), 'utf8')).toBe('event')
-      expect(
-        execFileSync('git', ['rev-list', '--count', 'HEAD'], {
-          cwd: target,
-          encoding: 'utf8',
-        }).trim(),
-      ).toBe('2')
-      expect(
-        execFileSync('git', ['rev-parse', '--is-shallow-repository'], {
-          cwd: target,
-          encoding: 'utf8',
-        }).trim(),
-      ).toBe('false')
-      expect(
-        execFileSync('git', ['rev-parse', `refs/remotes/origin/${branch}`], {
-          cwd: target,
-          encoding: 'utf8',
-        }).trim(),
-      ).toBe(commits[2])
-      expect(
-        spawnSync(
-          'git',
-          ['config', '--local', '--get-regexp', 'extraheader|credential'],
-          {
-            cwd: target,
-          },
-        ).status,
-      ).toBe(1)
-    }
-  } finally {
-    rmSync(directory, { recursive: true, force: true })
+function assertJobCheckoutBeforeLocalActions(job: {
+  steps?: Array<{ uses?: string; with?: Record<string, unknown> }>
+}) {
+  if (!Array.isArray(job.steps)) {
+    return
   }
+  const firstCheckout = job.steps.findIndex(
+    step => step.uses === PINNED_CHECKOUT,
+  )
+  expect(firstCheckout).toBeGreaterThan(-1)
+  expect(job.steps[firstCheckout]?.with?.['persist-credentials']).toBe(false)
+  const firstLocal = job.steps.findIndex(step =>
+    step.uses?.startsWith('./.github/actions/'),
+  )
+  if (firstLocal !== -1) {
+    expect(firstCheckout).toBeLessThan(firstLocal)
+  }
+}
+
+test('workflow checkouts use pinned actions/checkout with persist-credentials false before any local action', () => {
+  for (const [name, event] of [
+    ['ci.yml', 'push'],
+    ['ci-coverage.yml', 'workflow_dispatch'],
+    ['perf-tak.yml', 'workflow_call'],
+    ['publish-npm.yml', 'push'],
+  ] as const) {
+    const workflow = parse(
+      readFileSync(path.join(REPO_ROOT, '.github/workflows', name), 'utf8'),
+    ) as {
+      on: {
+        push?: { branches?: string[] }
+        workflow_dispatch?: unknown
+        workflow_call?: unknown
+      }
+      jobs: Record<
+        string,
+        {
+          steps?: Array<{
+            uses?: string
+            with?: Record<string, unknown>
+          }>
+        }
+      >
+    }
+    if (event === 'push' && name === 'ci.yml') {
+      expect(workflow.on.push?.branches).toEqual(['prerelease/3-ts'])
+    } else if (event === 'workflow_dispatch') {
+      expect(workflow.on.workflow_dispatch).toBeDefined()
+    } else if (event === 'workflow_call') {
+      expect(workflow.on.workflow_call).toBeDefined()
+    }
+    for (const job of Object.values(workflow.jobs)) {
+      assertJobCheckoutBeforeLocalActions(job)
+    }
+  }
+  const ci = parse(
+    readFileSync(path.join(REPO_ROOT, '.github/workflows/ci.yml'), 'utf8'),
+  ) as {
+    jobs: { runtime: { steps: Array<{ with?: Record<string, unknown> }> } }
+  }
+  expect(ci.jobs.runtime.steps[0]?.with?.['fetch-depth']).toBe(0)
+  const publish = parse(
+    readFileSync(
+      path.join(REPO_ROOT, '.github/workflows/publish-npm.yml'),
+      'utf8',
+    ),
+  ) as {
+    jobs: { stage: { steps: Array<{ with?: Record<string, unknown> }> } }
+  }
+  expect(publish.jobs.stage.steps[0]?.with?.['fetch-tags']).toBe(true)
 })

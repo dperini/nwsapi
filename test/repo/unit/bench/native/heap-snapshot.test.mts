@@ -2,6 +2,11 @@ import assert from 'node:assert/strict'
 import type * as fs from 'node:fs'
 import { JSDOM } from 'jsdom'
 import { afterEach, test, vi } from 'vitest'
+import type * as RunNode from '../../../../../scripts/lib/run-node.mts'
+vi.mock('../../../../../scripts/lib/run-node.mts', async importOriginal => ({
+  ...(await importOriginal<typeof RunNode>()),
+  isMainModule: () => true,
+}))
 
 const state = vi.hoisted(() => ({
   values: { count: '2', queries: '3' } as Record<string, string>,

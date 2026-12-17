@@ -33,5 +33,9 @@ export function runDispatchTraining(args: string[]) {
 }
 
 if (isMainModule(import.meta.url)) {
-  runDispatchTraining(process.argv.slice(2))
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: pnpm run bench:planner:dispatch:train [args...]')
+  } else {
+    runDispatchTraining(process.argv.slice(2))
+  }
 }

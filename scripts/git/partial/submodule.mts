@@ -24,6 +24,8 @@ import {
  * Checkout paths in .gitmodules are resolved against it. This lets the tool
  * run from repo subdirectories and against copies of .gitmodules elsewhere.
  */
+import { isMainModule } from '../../lib/run-node.mts'
+
 export function findRoot() {
   let dir = process.cwd()
   for (;;) {
@@ -390,11 +392,20 @@ export function main() {
   }
 }
 
-try {
-  main()
-} catch (error) {
-  console.error(
-    `git partial submodule: ${error instanceof Error ? error.message : String(error)}`,
-  )
-  process.exitCode = 1
+if (isMainModule(import.meta.url)) {
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log(
+      'Usage: pnpm run upstream:clone | upstream:verify (clone|verify|restore-sparse)',
+    )
+    process.exitCode = 0
+  } else {
+    try {
+      main()
+    } catch (error) {
+      console.error(
+        `git partial submodule: ${error instanceof Error ? error.message : String(error)}`,
+      )
+      process.exitCode = 1
+    }
+  }
 }

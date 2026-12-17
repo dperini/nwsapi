@@ -298,5 +298,9 @@ export function writeComplianceCharts() {
 }
 
 if (isMainModule(import.meta.url)) {
-  writeComplianceCharts()
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: pnpm run gen:compliance')
+  } else {
+    writeComplianceCharts()
+  }
 }
