@@ -49,9 +49,9 @@ ${menuHelp(TASKS.length)}
 --dry-run  Preview the setup task without changing this checkout.
 --version v2|v3  Select the 2.x or 3.x product checkout.
 --sweep [--apply]  Preview or perform conservative helper-owned cleanup.
-lookup <intent> [--json]  Search .config/commands.json by intent.
+lookup <intent> [--json]  Search .config/commands.json by intent (also: pnpm run do "<intent>").
 doctor [--json]  Run read-only checkout, hooks, skills, and worktree diagnostics.
-verify [--scope staged|changed|all] [--json]  Run scoped verification (alias: get-green).
+verify [--scope staged|changed|all] [--json]  Run scoped verification (aliases: get-green, check:codify).
 -h, --help  Show this help.
 
 For machine output: pnpm --silent run wiz --list --json. JSON without --task lists tasks.

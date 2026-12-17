@@ -9,6 +9,8 @@ export const DRY_RUN_ENTRIES = new Set([
   'scripts/ci/prune/run.mts',
   'scripts/ci/status/run.mts',
   'scripts/clean.mts',
+  'scripts/codify/fix.mts',
+  'scripts/codify/run.mts',
   'scripts/develop/verify/run.mts',
   'scripts/node.mts',
   'scripts/release/qualify.mts',

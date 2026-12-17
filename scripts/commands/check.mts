@@ -39,7 +39,7 @@ export function renderAgentsCommandTable(
     '| --- | --- | --- |',
     ...rows,
     '',
-    'Use `pnpm run wiz lookup <intent> --json` to search all declared commands.',
+    'Use `pnpm run do "<intent>"` or `pnpm run wiz lookup <intent> --json` to search all declared commands.',
     '',
     COMMANDS_END_MARKER,
   ].join('\n')

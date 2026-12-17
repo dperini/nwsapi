@@ -254,6 +254,37 @@
       "featured": true
     },
     {
+      "name": "check:code-as-law",
+      "category": "check",
+      "description": "Alias for pnpm run check:codify.",
+      "command": "pnpm run check:codify",
+      "keywords": ["check", "code-as-law", "code-is-law", "codify"]
+    },
+    {
+      "name": "check:code-is-law",
+      "category": "check",
+      "description": "Alias for pnpm run check:codify.",
+      "command": "pnpm run check:codify",
+      "keywords": ["check", "code-as-law", "code-is-law", "codify"]
+    },
+    {
+      "name": "check:codify",
+      "category": "check",
+      "description": "Run unified codify governance gates (wiring, commands, agents, docs links, entrypoints, naming, workflows, and budgets).",
+      "command": "node scripts/run.mts scripts/codify/run.mts",
+      "entry": "scripts/codify/run.mts",
+      "keywords": [
+        "check",
+        "code-as-law",
+        "code-is-law",
+        "codify",
+        "governance",
+        "wiring"
+      ],
+      "dryRun": true,
+      "featured": true
+    },
+    {
       "name": "chrome:update",
       "category": "update",
       "description": "Run chrome:update (update workflow).",
@@ -298,6 +329,15 @@
       "entry": "scripts/clean.mts",
       "keywords": ["build", "clean"],
       "dryRun": true
+    },
+    {
+      "name": "codify:wiring:check",
+      "category": "check",
+      "description": "Verify every script, hook, workflow, and manifest path referenced in repo wiring exists on disk.",
+      "command": "node scripts/run.mts scripts/codify/wiring/check.mts",
+      "entry": "scripts/codify/wiring/check.mts",
+      "keywords": ["check", "codify", "hooks", "wiring", "workflows"],
+      "featured": true
     },
     {
       "name": "commands:check",
@@ -389,6 +429,23 @@
       "keywords": ["dependency", "update"]
     },
     {
+      "name": "do",
+      "category": "dev",
+      "description": "Route a natural-language intent to canonical repository commands (--exec to run top match).",
+      "command": "node scripts/run.mts scripts/codify/route.mts",
+      "entry": "scripts/codify/route.mts",
+      "keywords": [
+        "codify",
+        "command",
+        "do",
+        "find",
+        "intent",
+        "lookup",
+        "route"
+      ],
+      "featured": true
+    },
+    {
       "name": "docs:fleet-enforcers:check",
       "category": "check",
       "description": "Audit fleet doc enforcer references against member repo scripts and policies.",
@@ -469,6 +526,30 @@
       "command": "node scripts/run.mts scripts/fix.mts",
       "entry": "scripts/fix.mts",
       "keywords": ["fix", "lint"]
+    },
+    {
+      "name": "fix:code-as-law",
+      "category": "lint",
+      "description": "Alias for pnpm run fix:codify.",
+      "command": "pnpm run fix:codify",
+      "keywords": ["code-as-law", "code-is-law", "codify", "fix"]
+    },
+    {
+      "name": "fix:code-is-law",
+      "category": "lint",
+      "description": "Alias for pnpm run fix:codify.",
+      "command": "pnpm run fix:codify",
+      "keywords": ["code-as-law", "code-is-law", "codify", "fix"]
+    },
+    {
+      "name": "fix:codify",
+      "category": "lint",
+      "description": "Run safe, deterministic mechanical codify autofixers (AGENTS.md table and agent aliases).",
+      "command": "node scripts/run.mts scripts/codify/fix.mts",
+      "entry": "scripts/codify/fix.mts",
+      "keywords": ["autofix", "code-as-law", "code-is-law", "codify", "fix"],
+      "dryRun": true,
+      "featured": true
     },
     {
       "name": "fix:svg",

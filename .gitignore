@@ -9,6 +9,7 @@
 !/.gitmodules
 !/.npmrc
 !/AGENTS.md
+!/agents/**/*.md
 !/LICENSE
 !/README.md
 !/THANKS.md

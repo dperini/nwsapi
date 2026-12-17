@@ -15,6 +15,7 @@ import { setupAgentAliases } from '../setup/agents.mts'
 export const AGENT_DOC_PATTERNS = [
   'AGENTS.md',
   'CLAUDE.md',
+  'agents/**/*.md',
   '.claude/skills/**/*.md',
   '.agents/skills/**/*.md',
 ] as const

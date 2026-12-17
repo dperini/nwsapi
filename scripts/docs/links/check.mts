@@ -16,6 +16,7 @@ import { isMainModule } from '../../lib/run-node.mts'
 export const DEFAULT_DOC_PATTERNS = [
   'AGENTS.md',
   'README.md',
+  'agents/**/*.md',
   'docs/repo/**/*.md',
   '.claude/skills/**/*.md',
   '.agents/skills/**/*.md',
