@@ -146,6 +146,9 @@ yarn.lock
 !/.claude/skills/v8-null-prototype/references/**
 /CLAUDE.md
 /.agents/
+!/.agents/
+!/.agents/hooks.json
+/.agents/skills/
 /.codex/
 !/.codex/
 !/.codex/hooks.json

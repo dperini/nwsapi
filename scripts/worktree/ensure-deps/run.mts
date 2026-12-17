@@ -1,17 +1,33 @@
-import { execFileSync, spawnSync } from 'node:child_process'
-import {
-  existsSync,
-  lstatSync,
-  readFileSync,
-  readlinkSync,
-  symlinkSync,
-  unlinkSync,
-} from 'node:fs'
-import path from 'node:path'
+import { spawnSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
 import { REPO_ROOT } from '../../lib/paths.mts'
 import { createResult, emitResult } from '../../lib/result.mts'
 import { isMainModule } from '../../lib/run-node.mts'
+import {
+  acquireWorktreeDepsLease,
+  cleanNodeModulesSymlink,
+  collectDonorCandidates,
+  discoverSourceNodeModules,
+  filterValidDonors,
+  formatLeaseEnvValue,
+  inspectNodeModules,
+  readLockfile,
+  selectMatchingDonor,
+  WORKTREE_DEPS_LEASE_ENV,
+  type DepsState,
+} from '../../lib/worktree-deps.mts'
+
+export {
+  cleanNodeModulesSymlink,
+  collectDonorCandidates,
+  discoverSourceNodeModules,
+  filterValidDonors,
+  formatLeaseEnvValue,
+  inspectNodeModules,
+  readLockfile,
+  selectMatchingDonor,
+  type DepsState,
+}
 
 export const WORKTREE_ENSURE_DEPS_HELP = `Usage: worktree:ensure-deps [options] [-- <command...>]
 
@@ -26,132 +42,6 @@ Options:
   --json           Emit schemaVersion 1 JSON output
   -h, --help       Show this help`
 
-export interface DepsState {
-  status: 'real-directory' | 'symlink' | 'missing'
-  nodeModulesPath: string
-  symlinkTarget?: string | undefined
-}
-
-export function inspectNodeModules(root = REPO_ROOT): DepsState {
-  const nodeModulesPath = path.join(root, 'node_modules')
-  try {
-    const stat = lstatSync(nodeModulesPath)
-    if (stat.isSymbolicLink()) {
-      return {
-        status: 'symlink',
-        nodeModulesPath,
-        symlinkTarget: readlinkSync(nodeModulesPath),
-      }
-    }
-    return { status: 'real-directory', nodeModulesPath }
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return { status: 'missing', nodeModulesPath }
-    }
-    throw error
-  }
-}
-
-export function readLockfile(dir: string): Buffer | undefined {
-  const lockPath = path.join(dir, 'pnpm-lock.yaml')
-  return existsSync(lockPath) ? readFileSync(lockPath) : undefined
-}
-
-export function collectDonorCandidates(root: string): string[] {
-  const candidates: string[] = []
-  try {
-    const porcelain = execFileSync('git', ['worktree', 'list', '--porcelain'], {
-      cwd: root,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    })
-    for (const line of porcelain.split(/\r?\n/)) {
-      if (line.startsWith('worktree ')) {
-        const worktreeDir = line.slice('worktree '.length).trim()
-        if (path.resolve(worktreeDir) !== path.resolve(root)) {
-          candidates.push(path.join(worktreeDir, 'node_modules'))
-        }
-      }
-    }
-  } catch {
-    // Ignore when not inside a git worktree.
-  }
-  try {
-    const commonDir = execFileSync('git', ['rev-parse', '--git-common-dir'], {
-      cwd: root,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim()
-    if (commonDir) {
-      candidates.push(path.resolve(root, commonDir, '..', 'node_modules'))
-    }
-  } catch {
-    // Ignore when not inside a git repository.
-  }
-  return candidates
-}
-
-export function filterValidDonors(candidates: readonly string[]): string[] {
-  const seen = new Set<string>()
-  const valid: string[] = []
-  for (const candidate of candidates) {
-    const resolved = path.resolve(candidate)
-    if (seen.has(resolved)) {
-      continue
-    }
-    seen.add(resolved)
-    try {
-      const stat = lstatSync(resolved)
-      if (stat.isDirectory() && !stat.isSymbolicLink()) {
-        valid.push(resolved)
-      }
-    } catch {
-      continue
-    }
-  }
-  return valid
-}
-
-export function selectMatchingDonor(
-  root: string,
-  valid: readonly string[],
-): string | undefined {
-  const targetLock = readLockfile(root)
-  if (targetLock) {
-    for (const candidate of valid) {
-      const donorLock = readLockfile(path.dirname(candidate))
-      if (donorLock && donorLock.equals(targetLock)) {
-        return candidate
-      }
-    }
-  }
-  return valid[0]
-}
-
-export function discoverSourceNodeModules(
-  root = REPO_ROOT,
-  explicitSource?: string | undefined,
-): string | undefined {
-  if (explicitSource) {
-    const candidate = path.resolve(explicitSource)
-    return existsSync(candidate) ? candidate : undefined
-  }
-  const valid = filterValidDonors(collectDonorCandidates(root))
-  return selectMatchingDonor(root, valid)
-}
-
-export function cleanNodeModulesSymlink(root = REPO_ROOT): {
-  removed: boolean
-  state: DepsState
-} {
-  const state = inspectNodeModules(root)
-  if (state.status === 'symlink') {
-    unlinkSync(state.nodeModulesPath)
-    return { removed: true, state }
-  }
-  return { removed: false, state }
-}
-
 export function runWithWorktreeDeps(options: {
   root?: string
   source?: string | undefined
@@ -164,24 +54,16 @@ export function runWithWorktreeDeps(options: {
 } {
   const root = options.root ?? REPO_ROOT
   const state = inspectNodeModules(root)
-  let linkedTemporarily = false
-  let source: string | undefined
   if (state.status === 'missing') {
-    source = discoverSourceNodeModules(root, options.source)
-    if (!source) {
+    const donor = discoverSourceNodeModules(root, options.source)
+    if (!donor) {
       throw new Error(
         'No donor node_modules found in sibling worktrees. Pass --source <path> or run pnpm install.',
       )
     }
     if (options.dryRun) {
-      return { exitCode: 0, linkedTemporarily: true, source }
+      return { exitCode: 0, linkedTemporarily: true, source: donor }
     }
-    symlinkSync(
-      source,
-      state.nodeModulesPath,
-      process.platform === 'win32' ? 'junction' : 'dir',
-    )
-    linkedTemporarily = true
   } else if (options.dryRun) {
     return {
       exitCode: 0,
@@ -189,24 +71,37 @@ export function runWithWorktreeDeps(options: {
       source: state.symlinkTarget,
     }
   }
+  const lease = acquireWorktreeDepsLease(root, options.source)
   try {
     const [cmd, ...cmdArgs] = options.command
     if (!cmd) {
-      return { exitCode: 0, linkedTemporarily, source }
+      return {
+        exitCode: 0,
+        linkedTemporarily: lease.linked,
+        source: lease.donor,
+      }
     }
+    const env = lease.active
+      ? {
+          ...process.env,
+          [WORKTREE_DEPS_LEASE_ENV]: formatLeaseEnvValue(root),
+        }
+      : process.env
     const result = spawnSync(cmd, cmdArgs, {
       cwd: root,
-      env: process.env,
+      env,
       stdio: 'inherit',
     })
     if (result.error) {
       throw result.error
     }
-    return { exitCode: result.status ?? 1, linkedTemporarily, source }
-  } finally {
-    if (linkedTemporarily) {
-      cleanNodeModulesSymlink(root)
+    return {
+      exitCode: result.status ?? 1,
+      linkedTemporarily: lease.linked,
+      source: lease.donor,
     }
+  } finally {
+    lease.release()
   }
 }
 

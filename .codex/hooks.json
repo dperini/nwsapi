@@ -12,14 +12,30 @@
         ]
       }
     ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/codify/hooks/run.mts --event UserPromptSubmit",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
-        "matcher": "^Bash$",
+        "matcher": "^(Bash|exec_command|apply_patch)$",
         "hooks": [
           {
             "type": "command",
             "command": "sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; exe=\"$root/.cache/bin/jouet\"; [ -x \"$exe\" ] || exit 0; exec \"$exe\" hook codex pre-tool-use'",
             "commandWindows": "$root = git rev-parse --show-toplevel; if ($LASTEXITCODE -ne 0) { exit 0 }; $exe = Join-Path $root '.cache\\bin\\jouet.cmd'; if (Test-Path $exe) { & $exe hook codex pre-tool-use }",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node scripts/codify/hooks/run.mts --event PreToolUse --format codex",
             "timeout": 10
           }
         ]

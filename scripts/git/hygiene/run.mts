@@ -11,6 +11,10 @@ import {
   type ResultFinding,
 } from '../../lib/result.mts'
 import { isMainModule } from '../../lib/run-node.mts'
+import {
+  hasActiveLeaseEnv,
+  isManagedWorktreeDepsLease,
+} from '../../lib/worktree-deps.mts'
 import { inspectNodeModules } from '../../worktree/ensure-deps/run.mts'
 
 export interface GitHygieneReport {
@@ -69,12 +73,15 @@ export function inspectGitHygiene(
     .split(/\r?\n/)
     .filter(line => line.startsWith('worktree ')).length
   const nodeModules = inspectNodeModules(root)
+  const managedLease =
+    hasActiveLeaseEnv(root) && isManagedWorktreeDepsLease(root)
+  const lingeringSymlink = nodeModules.status === 'symlink' && !managedLease
   const clean =
     parsed.staged.length === 0 &&
     parsed.modified.length === 0 &&
     parsed.untracked.length === 0
   const findings: ResultFinding[] = []
-  if (nodeModules.status === 'symlink') {
+  if (lingeringSymlink) {
     findings.push({
       severity: 'error',
       code: 'LINGERING_NODE_MODULES_SYMLINK',
@@ -106,10 +113,9 @@ export function inspectGitHygiene(
     startedAt,
     findings,
     data,
-    nextAction:
-      nodeModules.status === 'symlink'
-        ? 'pnpm run worktree:ensure-deps -- --clean'
-        : null,
+    nextAction: lingeringSymlink
+      ? 'pnpm run worktree:ensure-deps -- --clean'
+      : null,
   })
 }
 

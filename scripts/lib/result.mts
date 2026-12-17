@@ -80,6 +80,23 @@ export function formatResultText(result: CommandResult): string {
   return lines.join('\n')
 }
 
+export function isCommandResult(value: unknown): value is CommandResult {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return false
+  }
+  const record = value as Record<string, unknown>
+  return (
+    record['schemaVersion'] === 1 &&
+    typeof record['command'] === 'string' &&
+    (record['status'] === 'passed' ||
+      record['status'] === 'failed' ||
+      record['status'] === 'skipped' ||
+      record['status'] === 'preview') &&
+    Array.isArray(record['findings']) &&
+    Array.isArray(record['artifacts'])
+  )
+}
+
 export function emitResult(
   result: CommandResult,
   json: boolean,

@@ -18,7 +18,7 @@ import { REPO_ROOT } from '../../lib/paths.mts'
 import { createResult, emitResult } from '../../lib/result.mts'
 import { isMainModule } from '../../lib/run-node.mts'
 
-export const COMPARE_SUITES = ['selectors', 'memory', 'cache'] as const
+export const COMPARE_SUITES = ['selectors', 'memory', 'cache', 'rust'] as const
 export type CompareSuite = (typeof COMPARE_SUITES)[number]
 
 export interface BenchComparePlan {
@@ -72,16 +72,27 @@ export function runSuitePass(
   cwd: string,
   suite: CompareSuite,
 ): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync(
-    process.execPath,
-    ['scripts/run.mts', 'scripts/bench/run.mts', suite],
-    {
-      cwd,
-      env: process.env,
-      encoding: 'utf8',
-      maxBuffer: 32 * 1024 * 1024,
-    },
-  )
+  if (
+    suite === 'rust' &&
+    !existsSync(path.join(cwd, 'scripts/rust/bench.mts'))
+  ) {
+    return {
+      status: 1,
+      stdout: '',
+      stderr:
+        'Rust benchmark suite requires scripts/rust/bench.mts (available on prerelease/3-rs).',
+    }
+  }
+  const args =
+    suite === 'rust'
+      ? ['scripts/run.mts', 'scripts/rust/bench.mts', '--', '--json']
+      : ['scripts/run.mts', 'scripts/bench/run.mts', suite]
+  const result = spawnSync(process.execPath, args, {
+    cwd,
+    env: process.env,
+    encoding: 'utf8',
+    maxBuffer: 32 * 1024 * 1024,
+  })
   return {
     status: result.status,
     stdout: result.stdout ?? '',

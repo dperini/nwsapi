@@ -24,6 +24,19 @@
             "type": "array",
             "items": { "type": "string" }
           },
+          "intents": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "replaces": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "json": {
+            "type": "string",
+            "enum": ["native", "runner"]
+          },
+          "mutates": { "type": "boolean" },
           "dryRun": { "type": "boolean" },
           "mise": { "type": "string" },
           "wizTask": { "type": "boolean" },

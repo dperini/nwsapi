@@ -18,6 +18,10 @@ inputs:
     description: 'When true, fetch only depth 1 for the trigger ref.'
     required: false
     default: 'false'
+  tags:
+    description: 'When true, fetch repository tags alongside heads.'
+    required: false
+    default: 'false'
 runs:
   using: 'composite'
   steps:
@@ -29,6 +33,7 @@ runs:
         REPOSITORY: ${{ inputs.repository }}
         TRIGGER_TARGET: ${{ inputs.ref }}
         SHALLOW_MODE: ${{ inputs.shallow }}
+        FETCH_TAGS: ${{ inputs.tags }}
       run: |
         set -euo pipefail
         git init -q
@@ -44,6 +49,9 @@ runs:
         if [ "${SHALLOW_MODE}" = "true" ]; then
           git fetch --no-tags --depth=1 origin "+${TRIGGER_TARGET}:refs/remotes/origin/ci-trigger"
           git checkout -q --detach refs/remotes/origin/ci-trigger
+        elif [ "${FETCH_TAGS}" = "true" ]; then
+          git fetch --tags origin "+refs/heads/*:refs/remotes/origin/*" "${TRIGGER_TARGET}"
+          git checkout -q --detach "${TRIGGER_TARGET}"
         else
           git fetch --no-tags --prune origin "+refs/heads/*:refs/remotes/origin/*" "${TRIGGER_TARGET}"
           git checkout -q --detach "${TRIGGER_TARGET}"

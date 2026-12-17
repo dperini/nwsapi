@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { object } from '@optique/core/constructs'
 import { message } from '@optique/core/message'
@@ -14,7 +15,7 @@ import {
 } from '../../lib/result.mts'
 import { isMainModule } from '../../lib/run-node.mts'
 
-export const VERIFY_SCOPES = ['staged', 'changed', 'all'] as const
+export const VERIFY_SCOPES = ['staged', 'changed', 'all', 'rust'] as const
 export type VerifyScope = (typeof VERIFY_SCOPES)[number]
 
 export interface VerifyStep {
@@ -22,7 +23,16 @@ export interface VerifyStep {
   args: string[]
 }
 
-export function planVerifySteps(scope: VerifyScope): VerifyStep[] {
+export function hasRustWorkspace(root = REPO_ROOT): boolean {
+  return existsSync(path.join(root, 'rust/Cargo.toml'))
+}
+
+export function planVerifySteps(
+  scope: VerifyScope,
+  root = REPO_ROOT,
+  includeRust = false,
+): VerifyStep[] {
+  const withRust = includeRust && hasRustWorkspace(root)
   if (scope === 'staged') {
     return [
       {
@@ -33,13 +43,52 @@ export function planVerifySteps(scope: VerifyScope): VerifyStep[] {
   }
   if (scope === 'changed') {
     return [
-      { name: 'check', args: ['scripts/run.mts', 'scripts/check/run.mts'] },
+      {
+        name: 'check',
+        args: ['scripts/run.mts', 'scripts/check/run.mts', '--skip-artifacts'],
+      },
       { name: 'test:ci', args: ['scripts/run.mts', 'scripts/test/ci.mts'] },
+    ]
+  }
+  if (scope === 'rust') {
+    return [
+      {
+        name: 'rust:build',
+        args: ['scripts/run.mts', 'scripts/rust/build.mts'],
+      },
+      {
+        name: 'rust:check',
+        args: ['scripts/run.mts', 'scripts/rust/check.mts'],
+      },
+      {
+        name: 'test:native',
+        args: ['scripts/run.mts', 'scripts/rust/test-native.mts'],
+      },
     ]
   }
   return [
     { name: 'build', args: ['scripts/run.mts', 'scripts/build/run.mts'] },
+    ...(withRust
+      ? [
+          {
+            name: 'rust:build',
+            args: ['scripts/run.mts', 'scripts/rust/build.mts'],
+          },
+        ]
+      : []),
     { name: 'check', args: ['scripts/run.mts', 'scripts/check/run.mts'] },
+    ...(withRust
+      ? [
+          {
+            name: 'rust:check',
+            args: ['scripts/run.mts', 'scripts/rust/check.mts'],
+          },
+          {
+            name: 'test:native',
+            args: ['scripts/run.mts', 'scripts/rust/test-native.mts'],
+          },
+        ]
+      : []),
     { name: 'test:node', args: ['scripts/run.mts', 'scripts/test.mts', 'all'] },
   ]
 }
@@ -48,6 +97,7 @@ export function runVerify(options: {
   scope: VerifyScope
   dryRun?: boolean | undefined
   json?: boolean | undefined
+  includeRust?: boolean | undefined
   root?: string
   runStep?: (
     step: VerifyStep,
@@ -57,7 +107,8 @@ export function runVerify(options: {
 }) {
   const startedAt = performance.now()
   const root = options.root ?? REPO_ROOT
-  const steps = planVerifySteps(options.scope)
+  const includeRust = options.includeRust ?? hasRustWorkspace(root)
+  const steps = planVerifySteps(options.scope, root, includeRust)
   if (options.dryRun) {
     return createResult({
       command: 'wiz verify',
@@ -129,13 +180,14 @@ export function main(
         option('--scope', choice(VERIFY_SCOPES)),
         'changed' as VerifyScope,
       ),
+      noRust: withDefault(flag('--no-rust'), false),
       dryRun: withDefault(flag('--dry-run'), false),
       json: withDefault(flag('--json'), false),
     }),
     'wiz verify',
     args[0] === '--' ? args.slice(1) : args,
     {
-      brief: message`Run scoped repository verification (staged, changed, or all). Alias: pnpm run get-green.`,
+      brief: message`Run scoped repository verification (staged, changed, rust, or all). Alias: pnpm run get-green.`,
     },
   )
   if (values === HELP_SHOWN) {
@@ -143,6 +195,7 @@ export function main(
   }
   const result = runVerify({
     scope: values.scope,
+    includeRust: values.noRust ? false : hasRustWorkspace(root),
     dryRun: values.dryRun,
     json: values.json,
     root,

@@ -1,6 +1,7 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { REPO_ROOT, normalizePath } from '../lib/paths.mts'
+import { isCommandResult } from '../lib/result.mts'
 
 export const DRY_RUN_ENTRIES = new Set([
   'scripts/bench/compare/run.mts',
@@ -11,9 +12,15 @@ export const DRY_RUN_ENTRIES = new Set([
   'scripts/clean.mts',
   'scripts/codify/fix.mts',
   'scripts/codify/run.mts',
+  'scripts/codify/scaffold/run.mts',
+  'scripts/codify/ship/run.mts',
   'scripts/develop/verify/run.mts',
+  'scripts/git/pr/run.mts',
+  'scripts/git/sync/run.mts',
   'scripts/node.mts',
+  'scripts/play/run.mts',
   'scripts/release/qualify.mts',
+  'scripts/report/serve/run.mts',
   'scripts/setup/agents.mts',
   'scripts/setup/bootstrap.mts',
   'scripts/setup/browser-tests.mts',
@@ -26,12 +33,50 @@ export const DRY_RUN_ENTRIES = new Set([
   'scripts/setup/tools.mts',
   'scripts/setup/voiceover/run.mts',
   'scripts/setup/wpt.mts',
+  'scripts/size/update.mts',
   'scripts/test/onboarding/ci.mts',
   'scripts/test/onboarding/run.mts',
   'scripts/video/run.mts',
   'scripts/worktree/create/run.mts',
   'scripts/worktree/ensure-deps/run.mts',
+  'scripts/worktree/sweep/run.mts',
 ])
+
+export function supportsNativeJson(entry: string, root = REPO_ROOT): boolean {
+  const relative = normalizePath(path.relative(root, path.resolve(root, entry)))
+  const registryPath = path.join(root, '.config/commands.json')
+  if (!existsSync(registryPath)) {
+    return false
+  }
+  try {
+    const registry = JSON.parse(readFileSync(registryPath, 'utf8')) as {
+      commands?: Array<{ entry?: string; json?: string }>
+    }
+    return (registry.commands ?? []).some(
+      item => item.entry === relative && item.json === 'native',
+    )
+  } catch {
+    return false
+  }
+}
+
+export function normalizeRunnerJsonOutput(
+  entry: string,
+  args: string[],
+  result: {
+    status: number | null
+    signal: NodeJS.Signals | null
+    stdout: string
+    stderr: string
+    error?: Error | undefined
+  },
+) {
+  const parsed = parseCommandJson(result.stdout)
+  if (isCommandResult(parsed)) {
+    return parsed
+  }
+  return commandResult(entry, args, result)
+}
 
 export interface ScriptDescription {
   schemaVersion: 1

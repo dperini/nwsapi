@@ -31,6 +31,21 @@ const FORBIDDEN_WORKFLOW_COMMANDS = [
       /(?:^|[\s;&|])(?:npx\s+|pnpm\s+exec\s+|node\s+scripts\/run\.mts\s+node_modules\/vitest\/)?vitest(?:\.mjs)?\s+/m,
     hint: 'Invoke pnpm run test, pnpm run test:ci, or pnpm run test:native instead of raw vitest in workflows.',
   },
+  {
+    name: 'inline-node-heredoc',
+    pattern: /\bnode\b[^\n]*--input-type=module\b[^\n]*<<|<<-?\s*['"]?JS['"]?/m,
+    hint: 'Move inline Node heredocs into a committed .mts script under scripts/ci/.',
+  },
+  {
+    name: 'raw-git-bootstrap',
+    pattern: /(?:^|[\s;&|])git\s+init\b/m,
+    hint: 'Use ./.github/actions/repo/bootstrap-checkout instead of duplicating inline git bootstrap bash.',
+  },
+  {
+    name: 'raw-playwright-deps',
+    pattern: /\bplaywright\s+install-deps\b/m,
+    hint: 'Use ./.github/actions/repo/setup-chrome-deps instead of duplicating inline Chrome setup bash.',
+  },
 ] as const
 
 export function runStepScripts(value: unknown): string[] {

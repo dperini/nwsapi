@@ -17,14 +17,13 @@ export interface CodifyFixStep {
   description: string
 }
 
-export function planCodifyFixes(
-  root = REPO_ROOT,
-  options: {
-    sync?: boolean | undefined
-    verify?: boolean | undefined
-  } = {},
-): CodifyFixStep[] {
-  const steps: CodifyFixStep[] = []
+export function buildSyncFixStep(
+  root: string,
+  sync: boolean | undefined,
+): CodifyFixStep | undefined {
+  if (!sync) {
+    return undefined
+  }
   const pkgPath = path.join(root, 'package.json')
   const pkg = existsSync(pkgPath)
     ? (JSON.parse(readFileSync(pkgPath, 'utf8')) as {
@@ -32,35 +31,76 @@ export function planCodifyFixes(
       })
     : {}
   if (
-    options.sync &&
     pkg.scripts &&
     'sync:3-ts' in pkg.scripts &&
     existsSync(path.join(root, 'scripts/sync/3-ts/run.mts'))
   ) {
-    steps.push({
+    return {
       name: 'sync:3-ts',
       entry: 'scripts/sync/3-ts/run.mts',
       args: ['--apply'],
       description:
         'Sync shared codify files declared in rust/sync-manifest.json from prerelease/3-ts.',
-    })
+    }
   }
-  if (existsSync(path.join(root, 'scripts/commands/check.mts'))) {
-    steps.push({
-      name: 'commands:update',
-      entry: 'scripts/commands/check.mts',
-      args: ['--update'],
-      description:
-        'Synchronize AGENTS.md command routing table from .config/commands.json.',
-    })
+  return undefined
+}
+
+const STANDARD_FIX_STEPS: readonly CodifyFixStep[] = [
+  {
+    name: 'commands:update',
+    entry: 'scripts/commands/check.mts',
+    args: ['--update'],
+    description:
+      'Synchronize AGENTS.md command routing table from .config/commands.json.',
+  },
+  {
+    name: 'codify:catalog:update',
+    entry: 'scripts/codify/catalog/update.mts',
+    args: [],
+    description:
+      'Regenerate .config/scripts-catalog.generated.json from commands and script entrypoints.',
+  },
+  {
+    name: 'setup:agents',
+    entry: 'scripts/setup/agents.mts',
+    args: [],
+    description:
+      'Refresh generated CLAUDE.md and .agents/skills/* aliases from shared guidance.',
+  },
+  {
+    name: 'codify:timeless-docs:fix',
+    entry: 'scripts/codify/timeless/check.mts',
+    args: ['--fix'],
+    description:
+      'Apply safe mechanical timeless-docs fixes to governance markdown.',
+  },
+]
+
+export function planCodifyFixes(
+  root = REPO_ROOT,
+  options: {
+    sync?: boolean | undefined
+    verify?: boolean | undefined
+    format?: boolean | undefined
+  } = {},
+): CodifyFixStep[] {
+  const steps: CodifyFixStep[] = []
+  const syncStep = buildSyncFixStep(root, options.sync)
+  if (syncStep) {
+    steps.push(syncStep)
   }
-  if (existsSync(path.join(root, 'scripts/setup/agents.mts'))) {
+  for (const step of STANDARD_FIX_STEPS) {
+    if (existsSync(path.join(root, step.entry))) {
+      steps.push(step)
+    }
+  }
+  if (options.format && existsSync(path.join(root, 'scripts/format.mts'))) {
     steps.push({
-      name: 'setup:agents',
-      entry: 'scripts/setup/agents.mts',
+      name: 'format',
+      entry: 'scripts/format.mts',
       args: [],
-      description:
-        'Refresh generated CLAUDE.md and .agents/skills/* aliases from shared guidance.',
+      description: 'Format modified repository files with oxfmt.',
     })
   }
   if (
@@ -104,6 +144,7 @@ export function runCodifyFixes(
     root?: string | undefined
     dryRun?: boolean | undefined
     sync?: boolean | undefined
+    format?: boolean | undefined
     verify?: boolean | undefined
     json?: boolean | undefined
     runStep?: typeof defaultRunFixStep | undefined
@@ -113,6 +154,7 @@ export function runCodifyFixes(
   const root = options.root ?? REPO_ROOT
   const steps = planCodifyFixes(root, {
     sync: options.sync,
+    format: options.format,
     verify: options.verify,
   })
   if (options.dryRun) {
@@ -176,13 +218,14 @@ export function main(
     object({
       dryRun: withDefault(flag('--dry-run'), false),
       sync: withDefault(flag('--sync'), false),
+      format: withDefault(flag('--format'), false),
       noVerify: withDefault(flag('--no-verify'), false),
       json: withDefault(flag('--json'), false),
     }),
     'fix:codify',
     args[0] === '--' ? args.slice(1) : args,
     {
-      brief: message`Run safe, deterministic mechanical codify autofixers (AGENTS.md command table, agent aliases, optional 3-ts sync).`,
+      brief: message`Run safe, deterministic mechanical codify autofixers (AGENTS.md table, scripts catalog, agent aliases, timeless docs, optional format and 3-ts sync).`,
     },
   )
   if (values === HELP_SHOWN) {
@@ -192,6 +235,7 @@ export function main(
     root,
     dryRun: values.dryRun,
     sync: values.sync,
+    format: values.format,
     verify: !values.noVerify,
     json: values.json,
   })

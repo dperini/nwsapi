@@ -16,6 +16,7 @@
 
 | Command | Category | Purpose |
 | --- | --- | --- |
+| `pnpm run bench:atlas` | bench | Render two-engine warm benchmark results into standalone SVG charts and a searchable HTML atlas. |
 | `pnpm run bench:compare` | bench | Archive a baseline git ref, build both, and compare benchmarks. |
 | `pnpm run build` | build | Build all browser, legacy, adapter, external, and CLI bundles. |
 | `pnpm run agents:check` | check | Verify generated agent aliases, skill references, and AGENTS.md links. |
@@ -32,18 +33,31 @@
 | `pnpm run type:check` | check | Run TypeScript type-checking across source, scripts, and tests. |
 | `pnpm run ci:prune` | ci | Preview or prune old completed GitHub Actions workflow runs. |
 | `pnpm run ci:status` | ci | Inspect recent GitHub Actions workflow runs for the active branch. |
+| `pnpm run ci:triage` | ci | Inspect recent failed GitHub Actions workflow runs and classify failing jobs. |
+| `pnpm run codify:scaffold` | codify | Scaffold a new canonical .mts script, unit test, package.json entry, and commands.json metadata. |
+| `pnpm run codify:ship` | codify | Run dual-branch codify pre-push readiness checks across 3-ts and 3-rs (previews by default). |
+| `pnpm run play` | codify | List, preview, or execute declarative multi-step playbooks from .config/playbooks.json. |
 | `pnpm run do` | dev | Route a natural-language intent to canonical repository commands (--exec to run top match). |
+| `pnpm run doctor` | dev | Run read-only checkout diagnostics covering tools, deps, hooks, skills, Rust readiness, and worktree hygiene. |
 | `pnpm run wiz` | dev | Agent and contributor router (lookup, doctor, verify, --list, --task, --sweep). |
+| `pnpm run report:serve` | docs | Serve interactive benchmark and docs reports locally via pinned portless or Node HTTP. |
 | `pnpm run git:hygiene` | git | Inspect branch, dirty files, worktree count, and node_modules symlink hygiene. |
+| `pnpm run git:pr` | git | Preview or open a GitHub pull request for the current branch with clean-branch guards. |
+| `pnpm run git:sync` | git | Safely fetch origin and fast-forward the current branch (previews by default). |
 | `pnpm run worktree:create` | git | Create an isolated git worktree under os.tmpdir() for a branch. |
 | `pnpm run worktree:ensure-deps` | git | Inspect, clean, or transiently link worktree node_modules with guaranteed cleanup. |
 | `pnpm run fix:codify` | lint | Run safe, deterministic mechanical codify autofixers (AGENTS.md table and agent aliases). |
+| `pnpm run format` | lint | Format repository TypeScript, JSON, and Markdown files with oxfmt. |
 | `pnpm run release:qualify` | release | Run full pre-release qualification suite and emit a structured JSON receipt. |
 | `pnpm run security` | security | Run zizmor, actionlint, AgentShield, and Skill Scanner audits. |
 | `pnpm run test` | test | Run unit tests with standard lane budgets. |
+| `pnpm run test:browser` | test | Run browser e2e and Playwright state-pseudo tests cross-platform. |
 | `pnpm run test:ci` | test | Plan and execute affected Node tests for the current change set. |
 | `pnpm run test:integration` | test | Run integration tests with standard lane budgets. |
+| `pnpm run test:wpt` | test | Prepare browser prerequisites, build bundles, and run upstream WPT selector tests. |
+| `pnpm run dependency:update` | update | Check for and apply pinned npm dependency updates across package.json. |
 | `pnpm run update` | update | Run all subject update scripts (pass -- --check for read-only verification). |
+| `pnpm run worktree:sweep` | worktree | Preview or remove clean, merged helper-owned git worktrees under os.tmpdir(). |
 
 Use `pnpm run do "<intent>"` or `pnpm run wiz lookup <intent> --json` to search all declared commands.
 

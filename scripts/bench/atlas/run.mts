@@ -1,24 +1,34 @@
+import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { parseCliArgs as parseArgs } from '../../lib/cli/arguments.mts'
-import { createHash } from 'node:crypto'
+import { isMainModule } from '../../lib/run-node.mts'
 import { splitCharts } from '../charts.mts'
-import { readReport } from './model.mts'
 import { atlasChart } from './chart.mts'
+import { readReport } from './model.mts'
 import { atlasPage } from './page.mts'
 
-const { values } = parseArgs({
-  options: {
-    input: { type: 'string' },
-    output: { type: 'string' },
-    help: { type: 'boolean' },
-  },
-})
-if (values.help) {
-  console.log(
-    'Usage: atlas/run.mts --input results.json [--output directory]\nRenders two-engine warm all-results measurements into standalone SVG charts and a searchable HTML report. Does not run benchmarks.',
-  )
-} else {
+export function runAtlasCli(args = process.argv.slice(2)) {
+  if (args.includes('--help') || args.includes('-h')) {
+    console.log(
+      'Usage: atlas/run.mts --input results.json [--output directory]\nRenders two-engine warm all-results measurements into standalone SVG charts and a searchable HTML report. Does not run benchmarks.',
+    )
+    return
+  }
+  const { values } = parseArgs({
+    args,
+    options: {
+      input: { type: 'string' },
+      output: { type: 'string' },
+      help: { type: 'boolean' },
+    },
+  })
+  if (values.help) {
+    console.log(
+      'Usage: atlas/run.mts --input results.json [--output directory]\nRenders two-engine warm all-results measurements into standalone SVG charts and a searchable HTML report. Does not run benchmarks.',
+    )
+    return
+  }
   if (!values.input) {
     throw new Error('Supply --input results.json. Use --help for usage.')
   }
@@ -50,4 +60,8 @@ if (values.help) {
   console.log(
     `Rendered ${report.rows.length} cases in ${panels.length} charts: ${output}`,
   )
+}
+
+if (isMainModule(import.meta.url)) {
+  runAtlasCli()
 }

@@ -203,6 +203,8 @@ export function validateDryRunContract(
   return findings
 }
 
+export const BOILERPLATE_DESCRIPTION_RE = /^Run .+ \(.+ workflow\)\.?$/
+
 export function validateCommandEntries(
   root: string,
   registry: CommandRegistry,
@@ -217,6 +219,14 @@ export function validateCommandEntries(
     })
   }
   for (const entry of registry.commands) {
+    if (BOILERPLATE_DESCRIPTION_RE.test(entry.description.trim())) {
+      findings.push({
+        severity: 'error',
+        code: 'BOILERPLATE_COMMAND_DESCRIPTION',
+        file: '.config/commands.json',
+        message: `Command "${entry.name}" uses a boilerplate description: "${entry.description}". Provide a specific description.`,
+      })
+    }
     if (
       entry.entry &&
       !entry.entry.startsWith('node_modules/') &&

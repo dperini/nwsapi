@@ -91,13 +91,39 @@ export function discoverTasks(kind: TaskKind, root = REPO_ROOT): Task[] {
   })
 }
 
-export function runTasks(kind: TaskKind, args: string[] = [], run = runNode) {
+export const ARTIFACT_DEPENDENT_TASKS = new Set([
+  'es5-helpers:check',
+  'size:check',
+])
+export const ARTIFACT_SKIPPABLE_TASKS = new Set(['rust:budget:check'])
+
+export function runTasks(
+  kind: TaskKind,
+  args: string[] = [],
+  run = runNode,
+  options: {
+    skipArtifacts?: boolean | undefined
+    skipRustArtifacts?: boolean | undefined
+  } = {},
+) {
   const tasks = discoverTasks(kind)
   const failures: Error[] = []
   for (const task of tasks) {
+    if (options.skipArtifacts && ARTIFACT_DEPENDENT_TASKS.has(task.name)) {
+      console.log(`[${kind}] ${task.name} (skipped: --skip-artifacts)`)
+      continue
+    }
+    const skipRust = options.skipArtifacts || options.skipRustArtifacts
+    const taskArgs = [
+      ...task.args,
+      ...(skipRust && ARTIFACT_SKIPPABLE_TASKS.has(task.name)
+        ? ['--skip-artifacts']
+        : []),
+      ...args,
+    ]
     console.log(`[${kind}] ${task.name}`)
     try {
-      run(task.entry, [...task.args, ...args])
+      run(task.entry, taskArgs)
     } catch (error) {
       if (kind === 'update') {
         throw error
