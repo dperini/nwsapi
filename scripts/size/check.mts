@@ -1,4 +1,11 @@
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import path from 'node:path'
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
 import { object } from '@optique/core/constructs'
@@ -76,6 +83,58 @@ export function checkArtifactCeiling(
   }
 }
 
+const SIZE_MEASURE_CACHE_REL = '.cache/size-measure-cache.json'
+
+interface MeasuredSize {
+  bytes: number
+  gzip: number
+  brotli: number
+}
+
+export function loadSizeMeasureCache(
+  root: string,
+): Record<string, MeasuredSize> {
+  const cachePath = path.join(root, SIZE_MEASURE_CACHE_REL)
+  if (!existsSync(cachePath)) {
+    return {}
+  }
+  try {
+    return JSON.parse(readFileSync(cachePath, 'utf8')) as Record<
+      string,
+      MeasuredSize
+    >
+  } catch {
+    return {}
+  }
+}
+
+export function saveSizeMeasureCache(
+  root: string,
+  cache: Record<string, MeasuredSize>,
+): void {
+  const cachePath = path.join(root, SIZE_MEASURE_CACHE_REL)
+  try {
+    mkdirSync(path.dirname(cachePath), { recursive: true })
+    writeFileSync(cachePath, JSON.stringify(cache), 'utf8')
+  } catch {
+    // Ignore cache write errors in read-only directories.
+  }
+}
+
+export function measureBytesCached(
+  data: Buffer,
+  cache: Record<string, MeasuredSize>,
+): { measured: MeasuredSize; hit: boolean } {
+  const sha = createHash('sha256').update(data).digest('hex')
+  const cached = cache[sha]
+  if (cached && cached.bytes === data.length) {
+    return { measured: cached, hit: true }
+  }
+  const measured = measureBytes(data)
+  cache[sha] = measured
+  return { measured, hit: false }
+}
+
 export function checkSizeBudgets(
   root = REPO_ROOT,
   options: { tarball?: string | undefined; budget?: SizeBudgetConfig } = {},
@@ -84,6 +143,8 @@ export function checkSizeBudgets(
   const config = options.budget ?? readSizeBudget(root)
   const findings: ResultFinding[] = []
   const artifacts: ResultArtifact[] = []
+  const cache = loadSizeMeasureCache(root)
+  let cacheDirty = false
   for (const budget of config.artifacts) {
     const file = path.join(root, budget.path)
     if (!existsSync(file)) {
@@ -95,9 +156,15 @@ export function checkSizeBudgets(
       })
       continue
     }
-    const measured = measureBytes(readFileSync(file))
+    const { measured, hit } = measureBytesCached(readFileSync(file), cache)
+    if (!hit) {
+      cacheDirty = true
+    }
     artifacts.push({ path: budget.path, kind: 'bundle', ...measured })
     checkArtifactCeiling(budget, measured, findings)
+  }
+  if (cacheDirty) {
+    saveSizeMeasureCache(root, cache)
   }
   if (options.tarball && config.tarball) {
     const tarballPath = path.resolve(root, options.tarball)

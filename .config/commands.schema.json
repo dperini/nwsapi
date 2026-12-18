@@ -12,7 +12,14 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["name", "category", "description", "command", "keywords"],
+        "required": [
+          "name",
+          "category",
+          "description",
+          "command",
+          "keywords",
+          "mutates"
+        ],
         "additionalProperties": false,
         "properties": {
           "name": { "type": "string", "minLength": 1 },
@@ -32,6 +39,19 @@
             "type": "array",
             "items": { "type": "string" }
           },
+          "preconditions": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "inputs": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "outputs": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "testFile": { "type": "string" },
           "json": {
             "type": "string",
             "enum": ["native", "runner"]

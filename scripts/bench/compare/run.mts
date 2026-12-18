@@ -1,21 +1,20 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
   existsSync,
-  mkdtempSync,
   mkdirSync,
+  mkdtempSync,
   rmSync,
   symlinkSync,
 } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { object } from '@optique/core/constructs'
 import { message } from '@optique/core/message'
 import { optional, withDefault } from '@optique/core/modifiers'
-import { flag, option } from '@optique/core/primitives'
-import { choice, string } from '@optique/core/valueparser'
-import { HELP_SHOWN, runCli } from '../../lib/cli/parser.mts'
+import { option } from '@optique/core/primitives'
+import { choice, integer, string } from '@optique/core/valueparser'
+import { runStandardEntrypoint } from '../../lib/cli/entrypoint.mts'
 import { REPO_ROOT } from '../../lib/paths.mts'
-import { createResult, emitResult } from '../../lib/result.mts'
+import { createResult, type ResultFinding } from '../../lib/result.mts'
 import { isMainModule } from '../../lib/run-node.mts'
 
 export const COMPARE_SUITES = ['selectors', 'memory', 'cache', 'rust'] as const
@@ -24,24 +23,59 @@ export type CompareSuite = (typeof COMPARE_SUITES)[number]
 export interface BenchComparePlan {
   baseline: string
   suite: CompareSuite
+  rounds: number
+  thresholdPct: number
   root: string
   steps: string[]
+}
+
+export interface SuitePassResult {
+  status: number | null
+  stdout: string
+  stderr: string
+  durationMs: number
+}
+
+export function computeMedian(values: readonly number[]): number {
+  if (values.length === 0) {
+    return 0
+  }
+  const sorted = values.toSorted((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  return sorted.length % 2 === 1
+    ? sorted[mid]!
+    : (sorted[mid - 1]! + sorted[mid]!) / 2
+}
+
+export function computeDeltaPct(
+  baselineMs: number,
+  candidateMs: number,
+): number {
+  if (baselineMs <= 0) {
+    return 0
+  }
+  return Number((((candidateMs - baselineMs) / baselineMs) * 100).toFixed(2))
 }
 
 export function planBenchCompare(
   baseline: string,
   suite: CompareSuite,
   root = REPO_ROOT,
+  rounds = 3,
+  thresholdPct = 3,
 ): BenchComparePlan {
   return {
     baseline,
     suite,
+    rounds,
+    thresholdPct,
     root,
     steps: [
       `Verify baseline git ref ${baseline} resolves in ${root}.`,
       `Archive ${baseline} into a temporary directory and link node_modules.`,
       'Build both the baseline archive and the current working tree.',
-      `Run interleaved ${suite} benchmark passes (baseline vs candidate).`,
+      `Run ${rounds} interleaved ${suite} benchmark rounds (ABBA alternation: baseline vs candidate).`,
+      `Compute median duration delta and fail if regression exceeds +${thresholdPct}%.`,
       'Remove the temporary baseline directory on exit.',
     ],
   }
@@ -71,7 +105,8 @@ export function extractBaselineArchive(
 export function runSuitePass(
   cwd: string,
   suite: CompareSuite,
-): { status: number | null; stdout: string; stderr: string } {
+): SuitePassResult {
+  const t0 = performance.now()
   if (
     suite === 'rust' &&
     !existsSync(path.join(cwd, 'scripts/rust/bench.mts'))
@@ -81,11 +116,12 @@ export function runSuitePass(
       stdout: '',
       stderr:
         'Rust benchmark suite requires scripts/rust/bench.mts (available on prerelease/3-rs).',
+      durationMs: performance.now() - t0,
     }
   }
   const args =
     suite === 'rust'
-      ? ['scripts/run.mts', 'scripts/rust/bench.mts', '--', '--json']
+      ? ['scripts/run.mts', 'scripts/rust/bench.mts', '--json']
       : ['scripts/run.mts', 'scripts/bench/run.mts', suite]
   const result = spawnSync(process.execPath, args, {
     cwd,
@@ -97,25 +133,101 @@ export function runSuitePass(
     status: result.status,
     stdout: result.stdout ?? '',
     stderr: result.stderr ?? '',
+    durationMs: Number((performance.now() - t0).toFixed(2)),
+  }
+}
+
+export function executeInterleavedRounds(
+  baselineDir: string,
+  candidateDir: string,
+  suite: CompareSuite,
+  rounds: number,
+  thresholdPct: number,
+  passRunner: typeof runSuitePass = runSuitePass,
+) {
+  const baselineSamples: number[] = []
+  const candidateSamples: number[] = []
+  const findings: ResultFinding[] = []
+  let lastBaselineOut = ''
+  let lastCandidateOut = ''
+
+  for (let round = 0; round < rounds; round += 1) {
+    const order: Array<'baseline' | 'candidate'> =
+      round % 2 === 0 ? ['baseline', 'candidate'] : ['candidate', 'baseline']
+    for (const side of order) {
+      const outcome = passRunner(
+        side === 'baseline' ? baselineDir : candidateDir,
+        suite,
+      )
+      if (outcome.status !== 0) {
+        findings.push({
+          severity: 'error',
+          code: 'BENCH_SUITE_FAILED',
+          message: `${side} round ${round + 1} failed: ${outcome.stderr.trim() || `exit ${outcome.status ?? 1}`}`,
+        })
+        break
+      }
+      if (side === 'baseline') {
+        baselineSamples.push(outcome.durationMs)
+        lastBaselineOut = outcome.stdout
+      } else {
+        candidateSamples.push(outcome.durationMs)
+        lastCandidateOut = outcome.stdout
+      }
+    }
+    if (findings.length > 0) {
+      break
+    }
+  }
+
+  const baselineMedianMs = Number(computeMedian(baselineSamples).toFixed(2))
+  const candidateMedianMs = Number(computeMedian(candidateSamples).toFixed(2))
+  const deltaPct = computeDeltaPct(baselineMedianMs, candidateMedianMs)
+  if (findings.length === 0 && deltaPct > thresholdPct) {
+    findings.push({
+      severity: 'error',
+      code: 'BENCH_REGRESSION',
+      message: `Median ${suite} duration regressed by +${deltaPct}% (baseline ${baselineMedianMs}ms -> candidate ${candidateMedianMs}ms, threshold +${thresholdPct}%).`,
+    })
+  }
+  return {
+    findings,
+    baselineSamples,
+    candidateSamples,
+    baselineMedianMs,
+    candidateMedianMs,
+    deltaPct,
+    lastBaselineOut,
+    lastCandidateOut,
   }
 }
 
 export function runBenchCompare(options: {
   baseline: string
   suite: CompareSuite
-  dryRun?: boolean
-  root?: string
+  rounds?: number | undefined
+  thresholdPct?: number | undefined
+  dryRun?: boolean | undefined
+  root?: string | undefined
 }) {
   const startedAt = performance.now()
   const root = options.root ?? REPO_ROOT
-  const plan = planBenchCompare(options.baseline, options.suite, root)
+  const rounds = options.rounds ?? 3
+  const thresholdPct = options.thresholdPct ?? 3
+  const plan = planBenchCompare(
+    options.baseline,
+    options.suite,
+    root,
+    rounds,
+    thresholdPct,
+  )
   if (options.dryRun) {
     return createResult({
       command: 'bench:compare',
       status: 'preview',
       startedAt,
       data: plan,
-      nextAction: `pnpm run bench:compare -- --baseline ${options.baseline} --suite ${options.suite}`,
+      nextAction: `pnpm run bench:compare --baseline ${options.baseline} --suite ${options.suite} --rounds ${rounds}`,
     })
   }
   const commit = execFileSync(
@@ -169,71 +281,89 @@ export function runBenchCompare(options: {
         nextAction: 'Fix the current working tree build before comparing.',
       })
     }
-    const baselineRun = runSuitePass(tempDir, options.suite)
-    const candidateRun = runSuitePass(root, options.suite)
-    const ok = baselineRun.status === 0 && candidateRun.status === 0
+    const summary = executeInterleavedRounds(
+      tempDir,
+      root,
+      options.suite,
+      rounds,
+      thresholdPct,
+    )
     return createResult({
       command: 'bench:compare',
-      status: ok ? 'passed' : 'failed',
+      status: summary.findings.length === 0 ? 'passed' : 'failed',
       startedAt,
-      findings: ok
-        ? []
-        : [
-            {
-              severity: 'error',
-              code: 'BENCH_SUITE_FAILED',
-              message:
-                candidateRun.stderr.trim() ||
-                baselineRun.stderr.trim() ||
-                'Benchmark pass exited non-zero.',
-            },
-          ],
+      findings: summary.findings,
       data: {
-        baseline: { ref: options.baseline, commit, output: baselineRun.stdout },
-        candidate: { output: candidateRun.stdout },
         suite: options.suite,
+        rounds,
+        thresholdPct,
+        baseline: {
+          ref: options.baseline,
+          commit,
+          samplesMs: summary.baselineSamples,
+          medianMs: summary.baselineMedianMs,
+          output: summary.lastBaselineOut,
+        },
+        candidate: {
+          samplesMs: summary.candidateSamples,
+          medianMs: summary.candidateMedianMs,
+          output: summary.lastCandidateOut,
+        },
+        deltaPct: summary.deltaPct,
       },
-      nextAction: null,
+      nextAction:
+        summary.findings.length === 0
+          ? null
+          : 'Investigate benchmark regression or suite failure before merging.',
     })
   } finally {
     rmSync(tempDir, { recursive: true, force: true })
   }
 }
 
-export function main(
+export async function main(
   args = process.argv.slice(2),
   root = REPO_ROOT,
   log: (line: string) => void = console.log,
-): number {
-  const values = runCli(
-    object({
-      baseline: optional(option('--baseline', string())),
-      suite: withDefault(
-        option('--suite', choice(COMPARE_SUITES)),
-        'selectors' as CompareSuite,
-      ),
-      dryRun: withDefault(flag('--dry-run'), false),
-      json: withDefault(flag('--json'), false),
-    }),
-    'bench:compare',
-    args[0] === '--' ? args.slice(1) : args,
+): Promise<number> {
+  return await runStandardEntrypoint(
     {
-      brief: message`Compare current build benchmarks against a baseline git ref.`,
+      name: 'bench:compare',
+      brief: message`Run interleaved ABBA benchmark comparison against a baseline git ref with median delta and >3% regression gate.`,
+      description:
+        'Interleaved baseline-vs-candidate benchmark comparison with median delta regression gate.',
+      mutates: false,
+      extraParsers: {
+        baseline: optional(option('--baseline', string())),
+        suite: withDefault(
+          option('--suite', choice(COMPARE_SUITES)),
+          'selectors' as CompareSuite,
+        ),
+        rounds: withDefault(
+          option('--rounds', integer({ min: 1, max: 21 })),
+          3,
+        ),
+        threshold: withDefault(
+          option('--threshold', integer({ min: 1, max: 100 })),
+          3,
+        ),
+      },
+      extraOptions: ['--baseline', '--suite', '--rounds', '--threshold'],
     },
+    args,
+    values =>
+      runBenchCompare({
+        baseline: values.baseline ?? 'HEAD',
+        suite: values.suite,
+        rounds: values.rounds,
+        thresholdPct: values.threshold,
+        dryRun: values.dryRun,
+        root,
+      }),
+    log,
   )
-  if (values === HELP_SHOWN) {
-    return 0
-  }
-  const baseline = values.baseline ?? 'HEAD'
-  const result = runBenchCompare({
-    baseline,
-    suite: values.suite,
-    dryRun: values.dryRun,
-    root,
-  })
-  return emitResult(result, values.json, log)
 }
 
 if (isMainModule(import.meta.url)) {
-  process.exitCode = main()
+  process.exitCode = await main()
 }

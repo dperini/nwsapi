@@ -1,5 +1,12 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, globSync, readFileSync } from 'node:fs'
+import {
+  existsSync,
+  globSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { message } from '@optique/core/message'
 import { withDefault } from '@optique/core/modifiers'
@@ -15,6 +22,7 @@ export interface ScriptOutputSpec {
   output: string
   generator: string
   checkArgs?: string[] | undefined
+  outputFlag?: string | undefined
   mode?: 'verify' | 'provenance' | undefined
   description?: string | undefined
 }
@@ -147,6 +155,67 @@ export function defaultVerifyRunner(
   }
 }
 
+export function verifySpecFreshness(
+  root: string,
+  spec: ScriptOutputSpec,
+  runner: typeof defaultVerifyRunner,
+): ResultFinding[] {
+  if (spec.outputFlag) {
+    const tempDir = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-output-diff-'))
+    const tempOut = path.join(tempDir, path.basename(spec.output))
+    try {
+      const check = runner(
+        spec.generator,
+        [...(spec.checkArgs ?? []), spec.outputFlag, tempOut],
+        root,
+      )
+      if (check.status !== 0) {
+        return [
+          {
+            severity: 'error',
+            code: 'STALE_GENERATED_OUTPUT',
+            file: spec.output,
+            message: `Generator "${spec.generator}" failed during temp-dir verification (${check.detail || `exit ${check.status}`}).`,
+          },
+        ]
+      }
+      if (
+        !existsSync(tempOut) ||
+        !readFileSync(path.join(root, spec.output)).equals(
+          readFileSync(tempOut),
+        )
+      ) {
+        return [
+          {
+            severity: 'error',
+            code: 'STALE_GENERATED_OUTPUT',
+            file: spec.output,
+            message: `Generated output "${spec.output}" differs from regenerated temp output. Regenerate with node ${spec.generator}.`,
+          },
+        ]
+      }
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true })
+    }
+    return []
+  }
+  if (!spec.checkArgs || spec.checkArgs.length === 0) {
+    return []
+  }
+  const check = runner(spec.generator, spec.checkArgs, root)
+  if (check.status !== 0) {
+    return [
+      {
+        severity: 'error',
+        code: 'STALE_GENERATED_OUTPUT',
+        file: spec.output,
+        message: `Generated output "${spec.output}" is stale (${check.detail || `exit ${check.status}`}). Regenerate with node ${spec.generator}.`,
+      },
+    ]
+  }
+  return []
+}
+
 export function checkScriptOutputSpec(
   root: string,
   spec: ScriptOutputSpec,
@@ -178,22 +247,8 @@ export function checkScriptOutputSpec(
     })
     return findings
   }
-  if (
-    verifyFreshness &&
-    spec.mode === 'verify' &&
-    spec.checkArgs &&
-    spec.checkArgs.length > 0 &&
-    findings.length === 0
-  ) {
-    const check = runner(spec.generator, spec.checkArgs, root)
-    if (check.status !== 0) {
-      findings.push({
-        severity: 'error',
-        code: 'STALE_GENERATED_OUTPUT',
-        file: spec.output,
-        message: `Generated output "${spec.output}" is stale (${check.detail || `exit ${check.status}`}). Regenerate with node ${spec.generator}.`,
-      })
-    }
+  if (verifyFreshness && spec.mode === 'verify' && findings.length === 0) {
+    findings.push(...verifySpecFreshness(root, spec, runner))
   }
   return findings
 }

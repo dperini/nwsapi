@@ -222,25 +222,32 @@ export function fetchInventory() {
 }
 
 if (isMainModule(import.meta.url)) {
-  const { values } = parseArgs({
-    options: {
-      source: { type: 'string' },
-      write: { type: 'boolean' },
-      fetch: { type: 'boolean' },
-    },
-  })
-  if (values.write) {
-    if ((!values.source && !values.fetch) || (values.source && values.fetch)) {
-      throw new Error(
-        'Usage: check:wpt-inventory (--source /path/to/full/pinned/wpt | --fetch) --write',
-      )
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/check/wpt/inventory.mts [--help]')
+  } else {
+    const { values } = parseArgs({
+      options: {
+        source: { type: 'string' },
+        write: { type: 'boolean' },
+        fetch: { type: 'boolean' },
+      },
+    })
+    if (values.write) {
+      if (
+        (!values.source && !values.fetch) ||
+        (values.source && values.fetch)
+      ) {
+        throw new Error(
+          'Usage: check:wpt-inventory (--source /path/to/full/pinned/wpt | --fetch) --write',
+        )
+      }
+      const report = values.fetch
+        ? fetchInventory()
+        : scanInventory(path.resolve(values.source!))
+      writeFileSync(inventoryPath, JSON.stringify(report) + '\n')
+    } else if (values.source || values.fetch) {
+      throw new Error('--source and --fetch require --write')
     }
-    const report = values.fetch
-      ? fetchInventory()
-      : scanInventory(path.resolve(values.source!))
-    writeFileSync(inventoryPath, JSON.stringify(report) + '\n')
-  } else if (values.source || values.fetch) {
-    throw new Error('--source and --fetch require --write')
+    checkInventory()
   }
-  checkInventory()
 }

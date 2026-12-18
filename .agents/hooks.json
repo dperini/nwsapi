@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/codify/hooks/run.mts --event PreToolUse --format agents",
+            "command": "node scripts/codify/hooks/dist.generated.mjs --event PreToolUse --format agents",
             "timeout": 10
           }
         ]
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/codify/hooks/run.mts --event UserPromptSubmit",
+            "command": "node scripts/codify/hooks/dist.generated.mjs --event UserPromptSubmit",
             "timeout": 10
           }
         ]

@@ -447,6 +447,10 @@ export function defaultNativeRun(
 }
 
 if (isMainModule(import.meta.url)) {
-  const options = parseNativeProofArguments(process.argv.slice(2))
-  await runNativeProof(options)
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/build/native/proof.mts [--help]')
+  } else {
+    const options = parseNativeProofArguments(process.argv.slice(2))
+    await runNativeProof(options)
+  }
 }

@@ -38,32 +38,36 @@ export function probeParser(selector: string, timeoutMs = 3000) {
 }
 
 if (isMainModule(import.meta.url)) {
-  const file = new URL(
-    '../../assets/repo/bench/parser-stall.json',
-    import.meta.url,
-  )
-  const report = JSON.parse(readFileSync(file, 'utf8'))
-  const result = probeParser(
-    Buffer.from(report.input.data, 'base64').toString(),
-  )
-  if (result.outcome !== 'SyntaxError') {
-    throw new Error('The malformed selector must be rejected.')
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/bench/parser-stall.mts [--help]')
+  } else {
+    const file = new URL(
+      '../../assets/repo/bench/parser-stall.json',
+      import.meta.url,
+    )
+    const report = JSON.parse(readFileSync(file, 'utf8'))
+    const result = probeParser(
+      Buffer.from(report.input.data, 'base64').toString(),
+    )
+    if (result.outcome !== 'SyntaxError') {
+      throw new Error('The malformed selector must be rejected.')
+    }
+    report.verification = {
+      ...provenance(),
+      ...result,
+      timeoutMs: 3000,
+      method:
+        'One select call after engine creation in a fresh Node process. The process limit includes startup. selectMs measures only the selector call.',
+      command: 'node scripts/bench/parser-stall.mts',
+    }
+    report.notes = [
+      'The earlier before/after entries preserve the initial timeout observations.',
+      'The verification entry measures the current build with an external process limit.',
+      'This regression is also checked by the integration suite. One input does not establish a bound for every selector.',
+    ]
+    writeFileSync(file, JSON.stringify(report, null, 2) + '\n')
+    console.log(
+      `Captured malformed selector rejected in ${result.selectMs.toFixed(3)}ms.`,
+    )
   }
-  report.verification = {
-    ...provenance(),
-    ...result,
-    timeoutMs: 3000,
-    method:
-      'One select call after engine creation in a fresh Node process. The process limit includes startup. selectMs measures only the selector call.',
-    command: 'node scripts/bench/parser-stall.mts',
-  }
-  report.notes = [
-    'The earlier before/after entries preserve the initial timeout observations.',
-    'The verification entry measures the current build with an external process limit.',
-    'This regression is also checked by the integration suite. One input does not establish a bound for every selector.',
-  ]
-  writeFileSync(file, JSON.stringify(report, null, 2) + '\n')
-  console.log(
-    `Captured malformed selector rejected in ${result.selectMs.toFixed(3)}ms.`,
-  )
 }

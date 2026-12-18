@@ -1,16 +1,11 @@
 import { existsSync, globSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
-import { object } from '@optique/core/constructs'
 import { message } from '@optique/core/message'
 import { withDefault } from '@optique/core/modifiers'
 import { flag } from '@optique/core/primitives'
-import { HELP_SHOWN, runCli } from '../../lib/cli/parser.mts'
+import { runStandardEntrypoint } from '../../lib/cli/entrypoint.mts'
 import { normalizePath, REPO_ROOT } from '../../lib/paths.mts'
-import {
-  createResult,
-  emitResult,
-  type ResultFinding,
-} from '../../lib/result.mts'
+import { createResult, type ResultFinding } from '../../lib/result.mts'
 import { isMainModule } from '../../lib/run-node.mts'
 
 export const DEFAULT_DOC_PATTERNS = [
@@ -23,6 +18,26 @@ export const DEFAULT_DOC_PATTERNS = [
 ] as const
 
 export const FLEET_DOC_PATTERNS = ['docs/fleet/**/*.md'] as const
+
+const RUST_BRANCH_ONLY_SCRIPTS = new Set([
+  'bench:rust',
+  'gen:bench:rust',
+  'git:push:3-rs',
+  'release:prebuilds',
+  'rust:audit',
+  'rust:bloat',
+  'rust:budget:check',
+  'rust:build',
+  'rust:check',
+  'rust:crate:new',
+  'rust:gitignore:check',
+  'rust:train-has',
+  'selector-api:check',
+  'setup:rust',
+  'sync:3-ts',
+  'sync:3-ts:check',
+  'test:native',
+])
 
 export function stripMarkdownCode(content: string): string {
   const withoutFences = content.replace(/^```[\s\S]*?^```/gm, match =>
@@ -88,6 +103,41 @@ export function checkMarkdownFileLinks(
   return findings
 }
 
+export function checkMarkdownCommandReferences(
+  root: string,
+  relativeFile: string,
+  pkgScripts: ReadonlySet<string>,
+  hasRust: boolean,
+): ResultFinding[] {
+  if (relativeFile.startsWith('docs/fleet/')) {
+    return []
+  }
+  const absoluteFile = path.join(root, relativeFile)
+  if (!existsSync(absoluteFile)) {
+    return []
+  }
+  const content = readFileSync(absoluteFile, 'utf8')
+  const findings: ResultFinding[] = []
+  for (const match of content.matchAll(
+    /`pnpm(?:\s+(?:--silent|-s))?\s+run\s+([a-z0-9:_-]+)(?:[^`]*)`/g,
+  )) {
+    const scriptName = match[1]!
+    if (
+      pkgScripts.has(scriptName) ||
+      (!hasRust && RUST_BRANCH_ONLY_SCRIPTS.has(scriptName))
+    ) {
+      continue
+    }
+    findings.push({
+      severity: 'error',
+      code: 'UNKNOWN_DOC_COMMAND_REF',
+      file: normalizePath(relativeFile),
+      message: `Documentation references unknown script "pnpm run ${scriptName}" (not declared in package.json#scripts).`,
+    })
+  }
+  return findings
+}
+
 export function collectMarkdownFiles(
   root: string,
   patterns: readonly string[] = DEFAULT_DOC_PATTERNS,
@@ -114,9 +164,27 @@ export function checkDocsLinks(
 ) {
   const startedAt = performance.now()
   const files = collectMarkdownFiles(root, patterns)
+  const pkgPath = path.join(root, 'package.json')
+  const pkgScripts = new Set<string>(
+    existsSync(pkgPath)
+      ? Object.keys(
+          (
+            JSON.parse(readFileSync(pkgPath, 'utf8')) as {
+              scripts?: Record<string, string>
+            }
+          ).scripts ?? {},
+        )
+      : [],
+  )
+  const hasRust = existsSync(path.join(root, 'rust/Cargo.toml'))
   const findings: ResultFinding[] = []
   for (const file of files) {
     findings.push(...checkMarkdownFileLinks(root, file))
+    if (pkgScripts.size > 0) {
+      findings.push(
+        ...checkMarkdownCommandReferences(root, file, pkgScripts, hasRust),
+      )
+    }
   }
   return createResult({
     command: 'docs:links:check',
@@ -127,36 +195,38 @@ export function checkDocsLinks(
     nextAction:
       findings.length === 0
         ? null
-        : 'Fix the broken relative links reported above or regenerate aliases with pnpm run setup:agents.',
+        : 'Fix the broken relative links or unknown pnpm run references reported above.',
   })
 }
 
-export function main(
+export async function main(
   args = process.argv.slice(2),
   root = REPO_ROOT,
   log: (line: string) => void = console.log,
-): number {
-  const values = runCli(
-    object({
-      json: withDefault(flag('--json'), false),
-      includeFleet: withDefault(flag('--include-fleet'), false),
-    }),
-    'docs:links:check',
-    args[0] === '--' ? args.slice(1) : args,
+): Promise<number> {
+  return await runStandardEntrypoint(
     {
-      brief: message`Verify relative Markdown links across AGENTS.md, README.md, docs/repo/, and skills.`,
+      name: 'docs:links:check',
+      brief: message`Verify relative Markdown links and backticked pnpm run script references across AGENTS.md, README.md, docs/repo/, and skills.`,
+      description:
+        'Verify relative Markdown links and command references across repository docs.',
+      mutates: false,
+      extraParsers: {
+        includeFleet: withDefault(flag('--include-fleet'), false),
+      },
+      extraOptions: ['--include-fleet'],
     },
+    args,
+    values => {
+      const patterns = values.includeFleet
+        ? [...DEFAULT_DOC_PATTERNS, ...FLEET_DOC_PATTERNS]
+        : DEFAULT_DOC_PATTERNS
+      return checkDocsLinks(root, patterns)
+    },
+    log,
   )
-  if (values === HELP_SHOWN) {
-    return 0
-  }
-  const patterns = values.includeFleet
-    ? [...DEFAULT_DOC_PATTERNS, ...FLEET_DOC_PATTERNS]
-    : DEFAULT_DOC_PATTERNS
-  const result = checkDocsLinks(root, patterns)
-  return emitResult(result, values.json, log)
 }
 
 if (isMainModule(import.meta.url)) {
-  process.exitCode = main()
+  process.exitCode = await main()
 }

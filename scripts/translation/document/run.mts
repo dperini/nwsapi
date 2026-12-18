@@ -11,6 +11,12 @@ import { collectTranslationInput } from '../inventory.mts'
 import { documentAliases, resolveTranslationDocument } from './path.mts'
 
 if (isMainModule(import.meta.url)) {
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log(
+      'Usage: pnpm run docs:translate [document-name] (omit name to list translatable documents)',
+    )
+    process.exit(0)
+  }
   const sources = collectTranslationInput().documents.map(
     document => document.source,
   )

@@ -1,4 +1,12 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import {
+  existsSync,
+  globSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs'
 import path from 'node:path'
 import { message } from '@optique/core/message'
 import { withDefault } from '@optique/core/modifiers'
@@ -8,18 +16,46 @@ import type {
   CommandRegistry,
 } from '../../develop/lookup/run.mts'
 import { runStandardEntrypoint } from '../../lib/cli/entrypoint.mts'
-import { REPO_ROOT } from '../../lib/paths.mts'
+import { normalizePath, REPO_ROOT } from '../../lib/paths.mts'
 import { createResult, type ResultFinding } from '../../lib/result.mts'
 import { isMainModule } from '../../lib/run-node.mts'
 import { discoverScriptEntrypoints } from '../../script-entrypoints/check.mts'
+import {
+  astPropertyKey,
+  extractCommandMetaFromAstObject,
+  inspectScriptAst,
+  type ScriptAstMetadata,
+  unwrapAstExpression,
+  walkAst,
+} from './ast.mts'
+
+export {
+  astPropertyKey,
+  extractCommandMetaFromAstObject,
+  inspectScriptAst,
+  type ScriptAstMetadata,
+  unwrapAstExpression,
+  walkAst,
+}
 
 export const SCRIPTS_CATALOG_PATH = '.config/scripts-catalog.generated.json'
+const CATALOG_CACHE_REL = '.cache/codify-catalog-cache.json'
+
+export interface ScriptFileIndexEntry {
+  file: string
+  exports: string[]
+  hasCommandMeta: boolean
+  flagCount: number
+  guarded: boolean
+  help: boolean
+}
 
 export interface ScriptCatalogEntry {
   name: string
   category: string
   description: string
   entry?: string | undefined
+  mutates: boolean
   dryRun: boolean
   json: 'native' | 'runner'
   featured: boolean
@@ -28,6 +64,7 @@ export interface ScriptCatalogEntry {
   replaces: string[]
   guarded: boolean
   help: boolean
+  flagCount: number
 }
 
 export interface ScriptsCatalogDocument {
@@ -35,7 +72,9 @@ export interface ScriptsCatalogDocument {
   generator: 'scripts/codify/catalog/update.mts'
   commandCount: number
   entrypointCount: number
+  indexedScriptCount: number
   commands: ScriptCatalogEntry[]
+  scriptsIndex: ScriptFileIndexEntry[]
 }
 
 export function extractInlineCommandMeta(
@@ -49,20 +88,98 @@ export function extractInlineCommandMeta(
   if (!existsSync(full)) {
     return {}
   }
-  const source = readFileSync(full, 'utf8')
-  const metaMatch =
-    /export\s+const\s+commandMeta\s*(?::[^=]+)?=\s*\{([\s\S]*?)\}/m.exec(source)
-  if (!metaMatch) {
+  try {
+    return inspectScriptAst(readFileSync(full, 'utf8')).commandMeta ?? {}
+  } catch {
     return {}
   }
-  const body = metaMatch[1]!
-  const desc = /description\s*:\s*['"]([^'"]+)['"]/.exec(body)?.[1]
-  const cat = /category\s*:\s*['"]([^'"]+)['"]/.exec(body)?.[1]
-  const dryRunMatch = /dryRun\s*:\s*(true|false)/.exec(body)?.[1]
+}
+
+export function readGitScriptBlobOids(root: string): Map<string, string> {
+  const oids = new Map<string, string>()
+  try {
+    const dirtyRaw = execFileSync(
+      'git',
+      ['status', '--porcelain=v1', '--', 'scripts'],
+      { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+    )
+    const dirty = new Set(
+      dirtyRaw
+        .split(/\r?\n/)
+        .filter(Boolean)
+        .map(line => normalizePath(line.slice(3).trim())),
+    )
+    const lsRaw = execFileSync('git', ['ls-files', '-s', '--', 'scripts'], {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    for (const line of lsRaw.split(/\r?\n/)) {
+      const match = /^\d+\s+([0-9a-f]{40})\s+\d+\t(.+)$/.exec(line)
+      if (match) {
+        const file = normalizePath(match[2]!)
+        if (!dirty.has(file)) {
+          oids.set(file, match[1]!)
+        }
+      }
+    }
+  } catch {
+    // Non-git temp repos skip blob-OID caching cleanly.
+  }
+  return oids
+}
+
+export function loadCatalogAstCache(
+  root: string,
+): Record<string, { oid: string; meta: ScriptAstMetadata }> {
+  const cachePath = path.join(root, CATALOG_CACHE_REL)
+  if (!existsSync(cachePath)) {
+    return {}
+  }
+  try {
+    return JSON.parse(readFileSync(cachePath, 'utf8')) as Record<
+      string,
+      { oid: string; meta: ScriptAstMetadata }
+    >
+  } catch {
+    return {}
+  }
+}
+
+export function saveCatalogAstCache(
+  root: string,
+  cache: Record<string, { oid: string; meta: ScriptAstMetadata }>,
+): void {
+  const cachePath = path.join(root, CATALOG_CACHE_REL)
+  try {
+    mkdirSync(path.dirname(cachePath), { recursive: true })
+    writeFileSync(cachePath, JSON.stringify(cache), 'utf8')
+  } catch {
+    // Ignore cache write errors in read-only sandboxes.
+  }
+}
+
+export function buildCatalogCommandEntry(
+  entry: CommandEntry,
+  inspected: { guarded: boolean; help: boolean } | undefined,
+  astMeta: ScriptAstMetadata | undefined,
+): ScriptCatalogEntry {
+  const inlineMeta = astMeta?.commandMeta ?? {}
   return {
-    ...(desc ? { description: desc } : {}),
-    ...(cat ? { category: cat } : {}),
-    ...(dryRunMatch ? { dryRun: dryRunMatch === 'true' } : {}),
+    name: entry.name,
+    category: inlineMeta.category ?? entry.category,
+    description: inlineMeta.description ?? entry.description,
+    ...(entry.entry ? { entry: entry.entry } : {}),
+    mutates: Boolean(entry.mutates),
+    dryRun: Boolean(inlineMeta.dryRun ?? entry.dryRun),
+    json: entry.json ?? 'runner',
+    featured: Boolean(entry.featured),
+    keywords: [...entry.keywords],
+    intents: [...(entry.intents ?? [])],
+    replaces: [...(entry.replaces ?? [])],
+    guarded: Boolean(inspected?.guarded),
+    help: Boolean(inspected?.help),
+    flagCount: astMeta?.flagCount ?? 0,
   }
 }
 
@@ -74,32 +191,62 @@ export function buildScriptsCatalog(root = REPO_ROOT): ScriptsCatalogDocument {
   const byFile = new Map(
     discovered.entrypoints.map(item => [item.file, item] as const),
   )
+  const allScripts = globSync('scripts/**/*.mts', { cwd: root })
+    .map(normalizePath)
+    .toSorted((a, b) => a.localeCompare(b))
+  const blobOids = readGitScriptBlobOids(root)
+  const cache = loadCatalogAstCache(root)
+  const nextCache: Record<string, { oid: string; meta: ScriptAstMetadata }> = {}
+  const astByFile = new Map<string, ScriptAstMetadata>()
+
+  for (const file of allScripts) {
+    let oid = blobOids.get(file)
+    let source: string | undefined
+    if (!oid) {
+      source = readFileSync(path.join(root, file), 'utf8')
+      oid = `sha256:${createHash('sha256').update(source).digest('hex')}`
+    }
+    const cached = cache[file]?.oid === oid ? cache[file]!.meta : undefined
+    const meta =
+      cached ??
+      inspectScriptAst(source ?? readFileSync(path.join(root, file), 'utf8'))
+    astByFile.set(file, meta)
+    nextCache[file] = { oid, meta }
+  }
+  if (Object.keys(nextCache).length > 0) {
+    saveCatalogAstCache(root, nextCache)
+  }
+
+  const scriptsIndex: ScriptFileIndexEntry[] = allScripts.map(file => {
+    const astMeta = astByFile.get(file)!
+    const ep = byFile.get(file)
+    return {
+      file,
+      exports: astMeta.exports,
+      hasCommandMeta: Boolean(astMeta.commandMeta),
+      flagCount: astMeta.flagCount,
+      guarded: Boolean(ep?.guarded),
+      help: Boolean(ep?.help),
+    }
+  })
+
   const commands: ScriptCatalogEntry[] = registry.commands
     .toSorted((left, right) => left.name.localeCompare(right.name))
-    .map(entry => {
-      const inspected = entry.entry ? byFile.get(entry.entry) : undefined
-      const inlineMeta = extractInlineCommandMeta(root, entry.entry)
-      return {
-        name: entry.name,
-        category: inlineMeta.category ?? entry.category,
-        description: inlineMeta.description ?? entry.description,
-        ...(entry.entry ? { entry: entry.entry } : {}),
-        dryRun: Boolean(inlineMeta.dryRun ?? entry.dryRun),
-        json: entry.json ?? 'runner',
-        featured: Boolean(entry.featured),
-        keywords: [...entry.keywords],
-        intents: [...(entry.intents ?? [])],
-        replaces: [...(entry.replaces ?? [])],
-        guarded: Boolean(inspected?.guarded),
-        help: Boolean(inspected?.help),
-      }
-    })
+    .map(entry =>
+      buildCatalogCommandEntry(
+        entry,
+        entry.entry ? byFile.get(entry.entry) : undefined,
+        entry.entry ? astByFile.get(entry.entry) : undefined,
+      ),
+    )
   return {
     schemaVersion: 1,
     generator: 'scripts/codify/catalog/update.mts',
     commandCount: commands.length,
     entrypointCount: discovered.entrypoints.length,
+    indexedScriptCount: scriptsIndex.length,
     commands,
+    scriptsIndex,
   }
 }
 
@@ -153,6 +300,7 @@ export function syncScriptsCatalog(
         output: SCRIPTS_CATALOG_PATH,
         commandCount: catalog.commandCount,
         entrypointCount: catalog.entrypointCount,
+        indexedScriptCount: catalog.indexedScriptCount,
         upToDate: current,
       },
       nextAction: current ? null : 'pnpm run codify:catalog:update',
@@ -166,6 +314,7 @@ export function syncScriptsCatalog(
       data: {
         output: SCRIPTS_CATALOG_PATH,
         commandCount: catalog.commandCount,
+        indexedScriptCount: catalog.indexedScriptCount,
         wouldChange: !current,
       },
       nextAction: 'pnpm run codify:catalog:update',
@@ -186,6 +335,7 @@ export function syncScriptsCatalog(
     data: {
       output: SCRIPTS_CATALOG_PATH,
       commandCount: catalog.commandCount,
+      indexedScriptCount: catalog.indexedScriptCount,
       changed: !current,
     },
     nextAction: null,
@@ -200,9 +350,9 @@ export async function main(
   return await runStandardEntrypoint(
     {
       name: 'codify:catalog:update',
-      brief: message`Generate or verify .config/scripts-catalog.generated.json from .config/commands.json, commandMeta, and script entrypoints.`,
+      brief: message`Generate or verify .config/scripts-catalog.generated.json via AST indexing of all scripts/**/*.mts.`,
       description:
-        'Generate or verify the deterministic scripts catalog JSON artifact.',
+        'Generate or verify the AST-indexed scripts catalog JSON artifact.',
       mutates: true,
       extraParsers: {
         check: withDefault(flag('--check'), false),

@@ -1,3 +1,19 @@
+import {
+  evaluateWriteContentRules,
+  evaluateWriteRules,
+  isGeneratedPath,
+  matchesOutputDirRule,
+  type ProtectedOutputDirRule,
+} from './write-rules.mts'
+
+export {
+  evaluateWriteContentRules,
+  evaluateWriteRules,
+  isGeneratedPath,
+  matchesOutputDirRule,
+  type ProtectedOutputDirRule,
+}
+
 export type HookViolationRule =
   | 'canonical-script-redirect'
   | 'inline-eval'
@@ -5,6 +21,17 @@ export type HookViolationRule =
   | 'inline-file-mutation'
   | 'forbidden-tool-invocation'
   | 'script-output-write'
+  | 'shell-loop'
+  | 'pipe-to-runtime'
+  | 'piped-exit-code-masked'
+  | 'unbounded-git-clone'
+  | 'direct-local-publish'
+  | 'forbidden-bypass-git-hooks-or-signing'
+  | 'forbidden-git-reset-hard'
+  | 'forbidden-git-clean-fdx'
+  | 'forbidden-bare-dash-pnpm-run'
+  | 'timeless-docs'
+  | 'source-invariants'
 
 export interface HookViolation {
   rule: HookViolationRule
@@ -16,6 +43,7 @@ export interface CommandRedirectRule {
   pattern: RegExp
   canonicalCommand: string
   reason: string
+  requiresRust?: boolean | undefined
 }
 
 export const COMMAND_REDIRECT_RULES: readonly CommandRedirectRule[] = [
@@ -28,6 +56,11 @@ export const COMMAND_REDIRECT_RULES: readonly CommandRedirectRule[] = [
     pattern: /(?:^|[;&|]\s*)gh\s+run\s+(?:list|view|watch)\b/u,
     canonicalCommand: 'pnpm run ci:status',
     reason: 'Use canonical CI status/triage CLI instead of raw `gh run`.',
+  },
+  {
+    pattern: /(?:^|[;&|]\s*)gh\s+release\b/u,
+    canonicalCommand: 'pnpm run release:status',
+    reason: 'Use canonical release CLI instead of raw `gh release`.',
   },
   {
     pattern:
@@ -62,9 +95,38 @@ export const COMMAND_REDIRECT_RULES: readonly CommandRedirectRule[] = [
       'Use canonical worktree sweeper instead of raw `git worktree remove/prune`.',
   },
   {
+    pattern:
+      /(?:^|[;&|]\s*)ln\s+-[A-Za-z]*s[A-Za-z]*\s+[^\n;&|]*\bnode_modules\b/u,
+    canonicalCommand: 'pnpm run worktree:ensure-deps',
+    reason:
+      'Never create persistent `node_modules` symlinks manually; use managed worktree dependency leases.',
+  },
+  {
     pattern: /(?:^|[;&|]\s*)(?:wasm-bindgen|wasm-opt)\b/u,
     canonicalCommand: 'pnpm run rust:build',
     reason: 'Use canonical deterministic Rust/WASM build pipeline.',
+    requiresRust: true,
+  },
+  {
+    pattern: /(?:^|[;&|]\s*)cargo\s+(?:build|check|clippy|test|fmt|tree)\b/u,
+    canonicalCommand: 'pnpm run rust:check',
+    reason:
+      'Use canonical `pnpm run rust:check`, `pnpm run rust:build`, or `pnpm run rust:budget:check` instead of raw `cargo`.',
+    requiresRust: true,
+  },
+  {
+    pattern: /(?:^|[;&|]\s*)rustup\b/u,
+    canonicalCommand: 'pnpm run setup:rust',
+    reason: 'Use canonical `pnpm run setup:rust` instead of raw `rustup`.',
+    requiresRust: true,
+  },
+  {
+    pattern:
+      /(?:^|[;&|]\s*)git\s+push\b[^\n;&|]*(?:--force(?:-with-lease)?|-f\b)[^\n;&|]*prerelease\/3-rs\b/u,
+    canonicalCommand: 'pnpm run git:push:3-rs',
+    reason:
+      'Use rollback-safe gated `pnpm run git:push:3-rs` instead of raw force-pushing prerelease/3-rs.',
+    requiresRust: true,
   },
 ]
 
@@ -80,28 +142,81 @@ const FORBIDDEN_TOOL_RE =
   /(?:^|[;&|(]\s*)(?:(?:npx|tsx|ts-node|corepack)\b|pnpm\s+dlx\b)|\bnode\b[^\n;&|]*--experimental-strip-types\b/u
 const SHELL_WRITE_TARGET_RE =
   /(?:>>?|\|\s*tee(?:\s+-a)?|\b(?:cp|mv)\s+\S+)\s+['"]?([^\s'"|;&]+)/gu
+const SHELL_LOOP_RE =
+  /(?:^|[;&|\n]\s*)(?:for\s+\w+\s+in\b|while\s+[^\n;]+;\s*do\b|until\s+[^\n;]+;\s*do\b)/u
+const PIPE_TO_RUNTIME_RE =
+  /\|\s*(?:ba|z|da|k)?sh\b|\|\s*(?:node|bun|deno|python3?|perl|ruby)\b(?:\s|$)/u
+const PIPED_EXIT_MASKED_RE =
+  /\bpnpm\s+run\s+(?:test|check|build|lint|format|type:check|security|rust:|check:codify)[^\n|;&]*\|\s*(?:head|tail|grep|rg|sed|awk|wc|cut|sort)\b/u
+const UNBOUNDED_GIT_CLONE_RE =
+  /(?:^|[;&|]\s*)git\s+clone\b(?![^\n;&|]*(?:--depth\b|--filter=))/u
+const DIRECT_LOCAL_PUBLISH_RE =
+  /(?:^|[;&|]\s*)(?:npm|pnpm)\s+(?:publish|pack)\b/u
+const BYPASS_GIT_HOOKS_OR_SIGNING_RE =
+  /(?:^|[;&|]\s*)git\s+(?:commit|push|merge|rebase)\b[^\n;&|]*(?:--no-verify\b|--no-gpg-sign\b|-c\s+commit\.gpgsign=false\b)/u
+const GIT_RESET_HARD_RE = /(?:^|[;&|]\s*)git\s+reset\s+--hard\b/u
+const GIT_CLEAN_FDX_RE =
+  /(?:^|[;&|]\s*)git\s+clean\b[^\n;&|]*(?:-[A-Za-z]*f[A-Za-z]*[dx]|-[A-Za-z]*[dx][A-Za-z]*f)/u
+const BARE_DASH_PNPM_RUN_RE =
+  /(?:^|[;&|]\s*)pnpm\s+run\s+(?:do|play)\s+[^\n;&|]*\s--\s+--/u
 
-export function isGeneratedPath(relPath: string): boolean {
-  return /(?:^|\/)[^/]+\.generated\.[^/]+$/u.test(relPath)
+export function stripQuotedShellArgs(command: string): string {
+  let out = ''
+  let quote: '' | "'" | '"' = ''
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i]!
+    if (quote === "'") {
+      if (ch === "'") {
+        quote = ''
+        out += "''"
+      }
+      continue
+    }
+    if (quote === '"') {
+      if (ch === '\\' && i + 1 < command.length) {
+        i += 1
+        continue
+      }
+      if (ch === '"') {
+        quote = ''
+        out += '""'
+      }
+      continue
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch
+      continue
+    }
+    out += ch
+  }
+  return out
 }
 
 export function findShellRedirect(
   command: string,
   extraRules: readonly CommandRedirectRule[] = [],
+  hasRust = true,
 ): CommandRedirectRule | undefined {
+  const matchesRule = (rule: CommandRedirectRule) =>
+    (!rule.requiresRust || hasRust) && rule.pattern.test(command)
   return (
-    COMMAND_REDIRECT_RULES.find(rule => rule.pattern.test(command)) ??
-    extraRules.find(rule => rule.pattern.test(command))
+    COMMAND_REDIRECT_RULES.find(matchesRule) ?? extraRules.find(matchesRule)
   )
 }
 
 export function detectShellOutputWrite(
   command: string,
   outputs: ReadonlySet<string>,
+  outputDirs: readonly ProtectedOutputDirRule[] = [],
 ): HookViolation | undefined {
   for (const match of command.matchAll(SHELL_WRITE_TARGET_RE)) {
     const rawTarget = (match[1] ?? '').replace(/^\.\//, '')
-    if (rawTarget && (outputs.has(rawTarget) || isGeneratedPath(rawTarget))) {
+    if (
+      rawTarget &&
+      (outputs.has(rawTarget) ||
+        isGeneratedPath(rawTarget) ||
+        matchesOutputDirRule(rawTarget, outputDirs))
+    ) {
       return {
         rule: 'script-output-write',
         message: `Direct shell write to generated output "${rawTarget}" is blocked.`,
@@ -135,27 +250,123 @@ export function detectInlineEvalViolation(
   return undefined
 }
 
+export function evaluateShellSafetyRules(
+  stripped: string,
+  rawCommand: string,
+): HookViolation[] {
+  const violations: HookViolation[] = []
+  if (SHELL_LOOP_RE.test(stripped)) {
+    violations.push({
+      rule: 'shell-loop',
+      message:
+        'Ad-hoc shell loop (`for`/`while`/`until`) is blocked under codify.',
+      guidance:
+        'Encode repeatable iteration in a committed typed .mts script (`pnpm run codify:scaffold`).',
+    })
+  }
+  if (PIPE_TO_RUNTIME_RE.test(stripped)) {
+    violations.push({
+      rule: 'pipe-to-runtime',
+      message:
+        'Piping output directly into a shell or script runtime is blocked.',
+      guidance:
+        'Use a committed .mts script with explicit argument and integrity checks.',
+    })
+  }
+  if (
+    PIPED_EXIT_MASKED_RE.test(stripped) &&
+    !/set\s+-[a-z]*o\s+pipefail/.test(stripped)
+  ) {
+    violations.push({
+      rule: 'piped-exit-code-masked',
+      message:
+        'Piping verification commands into a filter masks their exit code.',
+      guidance:
+        'Run the command directly (with `--json` if needed) or enable `set -o pipefail`.',
+    })
+  }
+  if (UNBOUNDED_GIT_CLONE_RE.test(stripped)) {
+    violations.push({
+      rule: 'unbounded-git-clone',
+      message:
+        'Unbounded `git clone` without `--depth` or `--filter` is blocked.',
+      guidance:
+        'Use `pnpm run upstream:clone` or pass `--depth 1` / `--filter=blob:none`.',
+    })
+  }
+  if (DIRECT_LOCAL_PUBLISH_RE.test(stripped)) {
+    violations.push({
+      rule: 'direct-local-publish',
+      message: 'Direct `npm/pnpm pack` or `publish` is blocked locally.',
+      guidance:
+        'Use `pnpm run package` for local tarballs or `pnpm run release:prepare` / OIDC CI staging.',
+    })
+  }
+  if (BYPASS_GIT_HOOKS_OR_SIGNING_RE.test(stripped)) {
+    violations.push({
+      rule: 'forbidden-bypass-git-hooks-or-signing',
+      message:
+        'Bypassing git hooks or commit signing (`--no-verify` / `--no-gpg-sign`) is blocked.',
+      guidance:
+        'Fix the underlying hook/signing issue instead of bypassing it.',
+    })
+  }
+  if (GIT_RESET_HARD_RE.test(stripped)) {
+    violations.push({
+      rule: 'forbidden-git-reset-hard',
+      message: 'Destructive `git reset --hard` is blocked.',
+      guidance:
+        'Use non-destructive git operations or `pnpm run git:push:3-rs` for backup-protected 3-rs updates.',
+    })
+  }
+  if (GIT_CLEAN_FDX_RE.test(stripped)) {
+    violations.push({
+      rule: 'forbidden-git-clean-fdx',
+      message: 'Destructive `git clean -f -d/-x` is blocked.',
+      guidance: 'Use `pnpm run clean` for managed repository cleanup.',
+    })
+  }
+  if (BARE_DASH_PNPM_RUN_RE.test(rawCommand)) {
+    violations.push({
+      rule: 'forbidden-bare-dash-pnpm-run',
+      message:
+        'Redundant bare `--` separator before flags in `pnpm run do/play` is blocked.',
+      guidance:
+        'Pass flags directly or use a single `--` only when separating forwarded args.',
+    })
+  }
+  return violations
+}
+
 export function evaluateShellRules(
   command: string,
   options: {
     scriptOutputs?: readonly string[] | undefined
+    outputDirs?: readonly ProtectedOutputDirRule[] | undefined
     extraRedirects?: readonly CommandRedirectRule[] | undefined
     maxInlineChars?: number | undefined
+    hasRust?: boolean | undefined
   } = {},
 ): HookViolation[] {
   const trimmed = command.trim()
   if (!trimmed) {
     return []
   }
+  const stripped = stripQuotedShellArgs(trimmed)
   const violations: HookViolation[] = []
   const outputHit = detectShellOutputWrite(
     trimmed,
     new Set(options.scriptOutputs ?? []),
+    options.outputDirs ?? [],
   )
   if (outputHit) {
     violations.push(outputHit)
   }
-  const redirect = findShellRedirect(trimmed, options.extraRedirects)
+  const redirect = findShellRedirect(
+    stripped,
+    options.extraRedirects,
+    options.hasRust ?? true,
+  )
   if (redirect) {
     violations.push({
       rule: 'canonical-script-redirect',
@@ -163,7 +374,7 @@ export function evaluateShellRules(
       guidance: `Run \`${redirect.canonicalCommand}\` instead (or discover via \`pnpm run do "<intent>"\`).`,
     })
   }
-  if (FORBIDDEN_TOOL_RE.test(trimmed)) {
+  if (FORBIDDEN_TOOL_RE.test(stripped)) {
     violations.push({
       rule: 'forbidden-tool-invocation',
       message:
@@ -171,7 +382,7 @@ export function evaluateShellRules(
       guidance: 'Use `pnpm run <script>` or native `node scripts/...mts`.',
     })
   }
-  if (INPLACE_MUTATION_RE.test(trimmed)) {
+  if (INPLACE_MUTATION_RE.test(stripped)) {
     violations.push({
       rule: 'inline-file-mutation',
       message: 'In-place sed/perl/ruby/awk file rewriting is blocked.',
@@ -179,7 +390,7 @@ export function evaluateShellRules(
         'Use structured edits or a committed .mts script under scripts/.',
     })
   }
-  if (HEREDOC_RUNTIME_RE.test(trimmed)) {
+  if (HEREDOC_RUNTIME_RE.test(stripped)) {
     violations.push({
       rule: 'heredoc-script',
       message: 'Heredoc script fed to a runtime is blocked under codify.',
@@ -194,26 +405,6 @@ export function evaluateShellRules(
   if (evalHit) {
     violations.push(evalHit)
   }
+  violations.push(...evaluateShellSafetyRules(stripped, trimmed))
   return violations
-}
-
-export function evaluateWriteRules(
-  relPath: string,
-  scriptOutputs: readonly string[] = [],
-): HookViolation[] {
-  const normalized = relPath.replace(/\\/g, '/').replace(/^\.\//, '')
-  if (!normalized) {
-    return []
-  }
-  if (scriptOutputs.includes(normalized) || isGeneratedPath(normalized)) {
-    return [
-      {
-        rule: 'script-output-write',
-        message: `Direct edit/write to generated output "${normalized}" is blocked.`,
-        guidance:
-          'Update its owning .mts generator in .config/script-outputs.json and regenerate it.',
-      },
-    ]
-  }
-  return []
 }

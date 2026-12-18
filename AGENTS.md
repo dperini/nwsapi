@@ -43,11 +43,13 @@
 | `pnpm run report:serve` | docs | Serve interactive benchmark and docs reports locally via pinned portless or Node HTTP. |
 | `pnpm run git:hygiene` | git | Inspect branch, dirty files, worktree count, and node_modules symlink hygiene. |
 | `pnpm run git:pr` | git | Preview or open a GitHub pull request for the current branch with clean-branch guards. |
+| `pnpm run git:ship` | git | Run preflight hygiene, build, check:codify, and safely push the current branch (previews by default). |
 | `pnpm run git:sync` | git | Safely fetch origin and fast-forward the current branch (previews by default). |
 | `pnpm run worktree:create` | git | Create an isolated git worktree under os.tmpdir() for a branch. |
 | `pnpm run worktree:ensure-deps` | git | Inspect, clean, or transiently link worktree node_modules with guaranteed cleanup. |
 | `pnpm run fix:codify` | lint | Run safe, deterministic mechanical codify autofixers (AGENTS.md table and agent aliases). |
 | `pnpm run format` | lint | Format repository TypeScript, JSON, and Markdown files with oxfmt. |
+| `pnpm run release:diagnose` | release | Read-only release recovery probe inspecting GitHub runs, releases, and npm registry state. |
 | `pnpm run release:qualify` | release | Run full pre-release qualification suite and emit a structured JSON receipt. |
 | `pnpm run security` | security | Run zizmor, actionlint, AgentShield, and Skill Scanner audits. |
 | `pnpm run test` | test | Run unit tests with standard lane budgets. |
@@ -62,3 +64,17 @@
 Use `pnpm run do "<intent>"` or `pnpm run wiz lookup <intent> --json` to search all declared commands.
 
 <!-- commands:end -->
+
+<!-- playbooks:start -->
+
+## Playbooks (generated from `.config/playbooks.json`)
+
+| Playbook | Purpose | Steps |
+| --- | --- | --- |
+| `pnpm run play codify-audit` | Run all Code-as-Law governance checks and emit compliance scorecard. | `check:codify` -> `check:codify` |
+| `pnpm run play perf-compare` | Build distribution bundle and preview benchmark comparison plan. | `build` -> `bench:compare` |
+| `pnpm run play pr-ready` | Build artifacts, run repository checks, codify gates, and unit tests before opening a PR. | `build` -> `check` -> `check:codify` -> `test:unit` |
+| `pnpm run play release-check` | Verify build, size budgets, ES5 helpers, security audit, and release qualification. | `build` -> `es5-helpers:check` -> `size:check` -> `security` -> `release:qualify` |
+| `pnpm run play worktree-bootstrap` | Inspect checkout readiness, git hygiene, and worktree dependency health. | `doctor` -> `worktree:ensure-deps` -> `git:hygiene` |
+
+<!-- playbooks:end -->

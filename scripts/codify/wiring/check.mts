@@ -1,77 +1,37 @@
 import { existsSync, globSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { object } from '@optique/core/constructs'
 import { message } from '@optique/core/message'
-import { withDefault } from '@optique/core/modifiers'
-import { flag } from '@optique/core/primitives'
 import { ALL_TASKS } from '../../develop/actions.mts'
-import { HELP_SHOWN, runCli } from '../../lib/cli/parser.mts'
+import { runStandardEntrypoint } from '../../lib/cli/entrypoint.mts'
 import { normalizePath, REPO_ROOT } from '../../lib/paths.mts'
-import {
-  createResult,
-  emitResult,
-  type ResultFinding,
-} from '../../lib/result.mts'
+import { createResult, type ResultFinding } from '../../lib/result.mts'
 import { isMainModule } from '../../lib/run-node.mts'
 import { parse as parseTomlLines } from '../../lib/toml-lite.mts'
+import {
+  collectDryRunWiringRefs,
+  collectGithooksWiringRefs,
+  collectRedirectRuleWiringRefs,
+  collectRustWorkspaceFindings,
+  collectScriptOutputsWiringRefs,
+  extractNodeScriptRefs,
+  extractPnpmRunRefs,
+  shouldSkipFileTarget,
+  type WiringRef,
+} from './collectors.mts'
 
-const NODE_SCRIPT_RE =
-  /\bnode\s+(?:--[^\s]+\s+)*([A-Za-z0-9_./-]+\.(?:mts|mjs|cjs|ts|js))(?:\s+(?:--[^\s]+\s+)*([A-Za-z0-9_./-]+\.(?:mts|mjs|cjs|ts|js)))?/g
-const PYTHON_SCRIPT_RE =
-  /\b(?:python3?|uv\s+run(?:\s+--[^\s]+(?:\s+[^\s]+)?)*\s+python3?)\s+([A-Za-z0-9_./-]+\.py)\b/g
-const PNPM_RUN_RE = /\bpnpm(?:\s+(?:--silent|-s))?\s+run\s+([A-Za-z0-9:_-]+)/g
+export {
+  collectDryRunWiringRefs,
+  collectGithooksWiringRefs,
+  collectRedirectRuleWiringRefs,
+  collectRustWorkspaceFindings,
+  collectScriptOutputsWiringRefs,
+  extractNodeScriptRefs,
+  extractPnpmRunRefs,
+  shouldSkipFileTarget,
+  type WiringRef,
+}
+
 const LOCAL_ACTION_RE = /uses:\s*(\.\/\.github\/actions\/[A-Za-z0-9_./-]+)/g
-
-export interface WiringRef {
-  source: string
-  target: string
-  kind: 'file' | 'script' | 'action'
-}
-
-export function shouldSkipFileTarget(target: string): boolean {
-  return (
-    target.startsWith('node_modules/') ||
-    target.startsWith('dist/') ||
-    target.startsWith('.cache/') ||
-    target.startsWith('$')
-  )
-}
-
-export function extractNodeScriptRefs(text: string): string[] {
-  const refs = new Set<string>()
-  for (const match of text.matchAll(NODE_SCRIPT_RE)) {
-    const candidate = match[1]
-    if (candidate && !shouldSkipFileTarget(candidate)) {
-      refs.add(candidate)
-    }
-    const delegated = match[2]
-    if (
-      candidate === 'scripts/run.mts' &&
-      delegated &&
-      !shouldSkipFileTarget(delegated)
-    ) {
-      refs.add(delegated)
-    }
-  }
-  for (const match of text.matchAll(PYTHON_SCRIPT_RE)) {
-    const pyScript = match[1]
-    if (pyScript && !shouldSkipFileTarget(pyScript)) {
-      refs.add(pyScript)
-    }
-  }
-  return [...refs]
-}
-
-export function extractPnpmRunRefs(text: string): string[] {
-  const refs = new Set<string>()
-  for (const match of text.matchAll(PNPM_RUN_RE)) {
-    const candidate = match[1]
-    if (candidate) {
-      refs.add(candidate)
-    }
-  }
-  return [...refs]
-}
 
 export function collectPackageWiringRefs(
   pkgScripts: Record<string, string>,
@@ -341,9 +301,15 @@ export function checkCodifyWiring(root = REPO_ROOT) {
       })
     : {}
   const pkgScripts = pkg.scripts ?? {}
+  const rustWiring = collectRustWorkspaceFindings(root)
+  const hasRealRepo = path.resolve(root) === path.resolve(REPO_ROOT)
   const refs: WiringRef[] = [
     ...collectPackageWiringRefs(pkgScripts),
     ...collectCommandsJsonWiringRefs(root),
+    ...collectScriptOutputsWiringRefs(root),
+    ...collectGithooksWiringRefs(root),
+    ...(hasRealRepo ? collectRedirectRuleWiringRefs(root) : []),
+    ...collectDryRunWiringRefs(root),
     ...collectHookWiringRefs(root),
     ...collectOpenCodeWiringRefs(root),
     ...collectActionsWiringRefs(root),
@@ -351,8 +317,9 @@ export function checkCodifyWiring(root = REPO_ROOT) {
     ...collectWorkflowWiringRefs(root),
     ...collectPlaybooksWiringRefs(root),
     ...collectSyncManifestWiringRefs(root),
+    ...rustWiring.refs,
   ]
-  const findings: ResultFinding[] = []
+  const findings: ResultFinding[] = [...rustWiring.findings]
   for (const ref of refs) {
     const finding = verifyWiringRef(root, pkgScripts, ref)
     if (finding) {
@@ -372,28 +339,25 @@ export function checkCodifyWiring(root = REPO_ROOT) {
   })
 }
 
-export function main(
+export async function main(
   args = process.argv.slice(2),
   root = REPO_ROOT,
   log: (line: string) => void = console.log,
-): number {
-  const values = runCli(
-    object({
-      json: withDefault(flag('--json'), false),
-    }),
-    'codify:wiring:check',
-    args[0] === '--' ? args.slice(1) : args,
+): Promise<number> {
+  return await runStandardEntrypoint(
     {
-      brief: message`Verify every script, hook, opencode, workflow, playbook, and manifest path referenced in repo wiring exists on disk.`,
+      name: 'codify:wiring:check',
+      brief: message`Verify every script, hook, opencode, workflow, playbook, output, redirect, and manifest path referenced in repo wiring exists on disk.`,
+      description:
+        'Verify repository script, hook, workflow, playbook, output, redirect, and workspace wiring.',
+      mutates: false,
     },
+    args,
+    () => checkCodifyWiring(root),
+    log,
   )
-  if (values === HELP_SHOWN) {
-    return 0
-  }
-  const result = checkCodifyWiring(root)
-  return emitResult(result, values.json, log)
 }
 
 if (isMainModule(import.meta.url)) {
-  process.exitCode = main()
+  process.exitCode = await main()
 }

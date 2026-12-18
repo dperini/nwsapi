@@ -269,6 +269,7 @@ test('do CLI handles -- flag separators, --json, --limit, and guards --exec', ()
     invocation: 'pnpm run check:codify',
     category: 'check',
     description: 'Check codify.',
+    mutates: false,
     dryRun: true,
     score: 100,
   }
@@ -284,7 +285,6 @@ test('do CLI handles -- flag separators, --json, --limit, and guards --exec', ()
   expect(spawnCalls[0]?.args).toEqual([
     'run',
     'check:codify',
-    '--',
     '--skip-artifacts',
   ])
   expect(

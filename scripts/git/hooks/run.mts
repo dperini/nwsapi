@@ -395,24 +395,28 @@ export async function runPreCommit(
 }
 
 if (isMainModule(import.meta.url)) {
-  configureHookEnvironment()
-  const hook = process.argv[2]
-  if (hook === 'pre-commit') {
-    process.exitCode = await runPreCommit()
-  } else if (hook === 'commit-msg') {
-    process.exitCode = runCommitMsg(process.argv[3])
-  } else if (hook === 'post-commit') {
-    try {
-      schedule(REPO_ROOT)
-    } catch (error) {
-      console.error(`[follow-up] Could not queue work: ${String(error)}`)
-    }
-  } else if (hook === 'pre-push') {
-    process.exitCode = await runPrePush(readFileSync(0, 'utf8'))
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/git/hooks/run.mts [--help]')
   } else {
-    console.error(
-      'Usage: node scripts/git/hooks/run.mts <pre-commit|commit-msg|post-commit|pre-push>',
-    )
-    process.exitCode = 2
+    configureHookEnvironment()
+    const hook = process.argv[2]
+    if (hook === 'pre-commit') {
+      process.exitCode = await runPreCommit()
+    } else if (hook === 'commit-msg') {
+      process.exitCode = runCommitMsg(process.argv[3])
+    } else if (hook === 'post-commit') {
+      try {
+        schedule(REPO_ROOT)
+      } catch (error) {
+        console.error(`[follow-up] Could not queue work: ${String(error)}`)
+      }
+    } else if (hook === 'pre-push') {
+      process.exitCode = await runPrePush(readFileSync(0, 'utf8'))
+    } else {
+      console.error(
+        'Usage: node scripts/git/hooks/run.mts <pre-commit|commit-msg|post-commit|pre-push>',
+      )
+      process.exitCode = 2
+    }
   }
 }

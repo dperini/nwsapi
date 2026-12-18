@@ -132,5 +132,9 @@ export async function runUnitCiShard(args = process.argv.slice(2)) {
 }
 
 if (isMainModule(import.meta.url)) {
-  await runUnitCiShard()
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/test/shard/run.mts [--help]')
+  } else {
+    await runUnitCiShard()
+  }
 }

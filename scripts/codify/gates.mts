@@ -1,3 +1,11 @@
+export interface CodifyGateFixCommand {
+  name: string
+  entry: string
+  args: string[]
+  description: string
+  requiresOptIn?: 'sync' | undefined
+}
+
 export interface CodifyGateStep {
   name: string
   entry: string
@@ -5,6 +13,7 @@ export interface CodifyGateStep {
   artifactDependent?: boolean | undefined
   required?: boolean | undefined
   pathMatchers?: readonly RegExp[] | undefined
+  fixCommand?: CodifyGateFixCommand | undefined
 }
 
 export const CORE_CODIFY_GATES: readonly CodifyGateStep[] = [
@@ -15,8 +24,9 @@ export const CORE_CODIFY_GATES: readonly CodifyGateStep[] = [
     required: true,
     pathMatchers: [
       /^package\.json$/,
-      /^\.config\/(?:commands|playbooks)\.json$/,
-      /^\.(?:agents|claude|codex|opencode|github)\//,
+      /^\.config\/(?:commands|playbooks|script-outputs)\.json$/,
+      /^\.(?:agents|claude|codex|opencode|github|githooks)\//,
+      /^rust\/(?:Cargo\.toml|budgets\.json|crates\.json)$/,
       /^mise\.toml$/,
       /^scripts\//,
     ],
@@ -26,10 +36,19 @@ export const CORE_CODIFY_GATES: readonly CodifyGateStep[] = [
     entry: 'scripts/commands/check.mts',
     args: [],
     required: true,
+    fixCommand: {
+      name: 'commands:update',
+      entry: 'scripts/commands/check.mts',
+      args: ['--update'],
+      description:
+        'Synchronize generated AGENTS.md tables (commands, playbooks, gates, skills) from declarative configs.',
+    },
     pathMatchers: [
       /^package\.json$/,
-      /^\.config\/commands\.json$/,
+      /^\.config\/(?:commands|playbooks)\.json$/,
       /^AGENTS\.md$/,
+      /^agents\/codify\.md$/,
+      /^docs\/repo\/development\/agent-guidance\.md$/,
       /^mise\.toml$/,
       /^scripts\/run\/contract\.mts$/,
       /^scripts\/develop\/actions\.mts$/,
@@ -40,10 +59,18 @@ export const CORE_CODIFY_GATES: readonly CodifyGateStep[] = [
     entry: 'scripts/codify/outputs/check.mts',
     args: [],
     required: true,
+    fixCommand: {
+      name: 'codify:catalog:update',
+      entry: 'scripts/codify/catalog/update.mts',
+      args: [],
+      description:
+        'Regenerate .config/scripts-catalog.generated.json from commands and AST script metadata.',
+    },
     pathMatchers: [
       /\.generated\./,
       /^\.config\/script-outputs\.json$/,
-      /^scripts\/codify\/catalog\//,
+      /^scripts\/codify\/(?:catalog|hooks)\//,
+      /^scripts\/gen\/(?:type-union|has)-route-decision\.mts$/,
       /^\.config\/commands\.json$/,
     ],
   },
@@ -52,20 +79,46 @@ export const CORE_CODIFY_GATES: readonly CodifyGateStep[] = [
     entry: 'scripts/codify/prose/check.mts',
     args: [],
     required: true,
-    pathMatchers: [/^AGENTS\.md$/, /^agents\//, /^\.claude\/skills\//],
+    pathMatchers: [
+      /^AGENTS\.md$/,
+      /^README\.md$/,
+      /^agents\//,
+      /^\.claude\/skills\//,
+      /^docs\/repo\//,
+    ],
   },
   {
     name: 'codify:timeless-docs:check',
     entry: 'scripts/codify/timeless/check.mts',
     args: [],
     required: true,
-    pathMatchers: [/^AGENTS\.md$/, /^agents\//, /^\.claude\/skills\//],
+    fixCommand: {
+      name: 'codify:timeless-docs:fix',
+      entry: 'scripts/codify/timeless/check.mts',
+      args: ['--fix'],
+      description:
+        'Apply safe mechanical timeless-docs fixes to governance markdown.',
+    },
+    pathMatchers: [
+      /^AGENTS\.md$/,
+      /^README\.md$/,
+      /^agents\//,
+      /^\.claude\/skills\//,
+      /^docs\/repo\//,
+    ],
   },
   {
     name: 'codify:hooks:check',
     entry: 'scripts/codify/hooks/check.mts',
     args: [],
     required: true,
+    fixCommand: {
+      name: 'build:codify',
+      entry: 'scripts/codify/hooks/build.mts',
+      args: [],
+      description:
+        'Rebuild Rolldown-bundled codify PreToolUse hook scripts/codify/hooks/dist.generated.mjs.',
+    },
     pathMatchers: [/^scripts\/codify\/hooks\//, /^\.(?:agents|claude|codex)\//],
   },
   {
@@ -80,6 +133,13 @@ export const CORE_CODIFY_GATES: readonly CodifyGateStep[] = [
     entry: 'scripts/agents/check.mts',
     args: [],
     required: true,
+    fixCommand: {
+      name: 'setup:agents',
+      entry: 'scripts/setup/agents.mts',
+      args: [],
+      description:
+        'Refresh generated CLAUDE.md and .agents/skills/* aliases from shared guidance.',
+    },
     pathMatchers: [/^AGENTS\.md$/, /^agents\//, /^\.claude\/skills\//],
   },
   {
@@ -99,9 +159,16 @@ export const CORE_CODIFY_GATES: readonly CodifyGateStep[] = [
   {
     name: 'script-entrypoints:check',
     entry: 'scripts/script-entrypoints/check.mts',
-    args: ['--check'],
+    args: ['--check', '--strict'],
     required: true,
     pathMatchers: [/^package\.json$/, /^scripts\//],
+  },
+  {
+    name: 'scripts:tests:check',
+    entry: 'scripts/codify/script-tests/check.mts',
+    args: [],
+    required: true,
+    pathMatchers: [/^package\.json$/, /^scripts\//, /^test\/repo\/unit\//],
   },
   {
     name: 'naming:check',
@@ -150,12 +217,30 @@ export const OPTIONAL_RUST_CODIFY_GATES: readonly CodifyGateStep[] = [
     name: 'rust:budget:check',
     entry: 'scripts/rust/budget/check.mts',
     args: [],
-    pathMatchers: [/^rust\//, /^scripts\/rust\//],
+    pathMatchers: [/^rust\//, /^scripts\/rust\//, /^rust-toolchain\.toml$/],
   },
   {
     name: 'sync:3-ts:check',
     entry: 'scripts/sync/3-ts/check.mts',
     args: [],
-    pathMatchers: [/^rust\/sync-manifest\.json$/, /^scripts\//, /^\.config\//],
+    fixCommand: {
+      name: 'sync:3-ts',
+      entry: 'scripts/sync/3-ts/run.mts',
+      args: ['--apply'],
+      description:
+        'Sync shared codify files declared in rust/sync-manifest.json from prerelease/3-ts.',
+      requiresOptIn: 'sync',
+    },
+    pathMatchers: [
+      /^rust\/sync-manifest\.json$/,
+      /^scripts\//,
+      /^\.config\//,
+      /^\.github\//,
+      /^\.agents\//,
+      /^\.claude\//,
+      /^\.codex\//,
+      /^agents\//,
+      /^test\/repo\/unit\//,
+    ],
   },
 ]

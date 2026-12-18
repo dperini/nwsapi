@@ -194,5 +194,9 @@ export async function measureTypeUnions(
 }
 
 if (isMainModule(import.meta.url)) {
-  await measureTypeUnions(parseOptions(process.argv.slice(2)))
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/bench/survey/type-union.mts [--help]')
+  } else {
+    await measureTypeUnions(parseOptions(process.argv.slice(2)))
+  }
 }

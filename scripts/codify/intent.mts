@@ -11,6 +11,10 @@ export interface CommandEntry {
   keywords: string[]
   intents?: string[] | undefined
   replaces?: string[] | undefined
+  preconditions?: string[] | undefined
+  inputs?: string[] | undefined
+  outputs?: string[] | undefined
+  testFile?: string | undefined
   json?: 'native' | 'runner' | undefined
   mutates?: boolean | undefined
   dryRun?: boolean | undefined
@@ -29,8 +33,58 @@ export interface RoutedCommand {
   invocation: string
   category: string
   description: string
+  mutates: boolean
   dryRun: boolean
   score: number
+}
+
+export interface ExecGuardResult {
+  allowed: boolean
+  code?: string | undefined
+  reason?: string | undefined
+  nextAction?: string | undefined
+}
+
+export function canExecAction(
+  entry: Pick<CommandEntry, 'name' | 'mutates' | 'dryRun'>,
+  options: {
+    yes?: boolean | undefined
+    dryRun?: boolean | undefined
+    extraArgs?: readonly string[] | undefined
+  } = {},
+): ExecGuardResult {
+  if (entry.name === 'do') {
+    return {
+      allowed: false,
+      code: 'SELF_EXEC_BLOCKED',
+      reason: 'Refusing to recursively execute "do" via --exec.',
+      nextAction: 'Specify a more specific command intent.',
+    }
+  }
+  const hasDryRun =
+    Boolean(options.dryRun) || Boolean(options.extraArgs?.includes('--dry-run'))
+  if (entry.mutates && !options.yes) {
+    if (hasDryRun && !entry.dryRun) {
+      return {
+        allowed: false,
+        code: 'DRY_RUN_UNSUPPORTED',
+        reason: `Refusing to execute mutating command "${entry.name}" with --dry-run because it does not declare dryRun support.`,
+        nextAction: `Pass --yes if you intentionally want to run "${entry.name}": pnpm run do "${entry.name}" --exec --yes`,
+      }
+    }
+    if (!hasDryRun) {
+      const previewHint = entry.dryRun ? ` or preview with --dry-run` : ''
+      return {
+        allowed: false,
+        code: 'MUTATING_EXEC_GUARD',
+        reason: `Refusing to execute mutating command "${entry.name}" via --exec without --yes${previewHint}.`,
+        nextAction: entry.dryRun
+          ? `pnpm run ${entry.name} --dry-run`
+          : `pnpm run do "${entry.name}" --exec --yes`,
+      }
+    }
+  }
+  return { allowed: true }
 }
 
 const STOP_WORDS = new Set([
@@ -320,6 +374,7 @@ export function rankCommandIntent(
         invocation: `pnpm run ${entry.name}`,
         category: entry.category,
         description: entry.description,
+        mutates: Boolean(entry.mutates),
         dryRun: Boolean(entry.dryRun),
         score: 1,
       }))
@@ -364,6 +419,7 @@ export function rankCommandIntent(
       invocation: `pnpm run ${doc.entry.name}`,
       category: doc.entry.category,
       description: doc.entry.description,
+      mutates: Boolean(doc.entry.mutates),
       dryRun: Boolean(doc.entry.dryRun),
       score,
     })

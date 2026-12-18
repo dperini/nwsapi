@@ -16,7 +16,7 @@ import {
 } from './gates.mts'
 import { mineLawCandidates } from './mine/run.mts'
 import { buildCodifyScorecard, findingsToSarif } from './scorecard/run.mts'
-import { checkLawUpstreams } from './upstreams/check.mts'
+import { checkLawUpstreams, LAW_UPSTREAM_REGISTRY } from './upstreams/check.mts'
 
 export { CORE_CODIFY_GATES, OPTIONAL_RUST_CODIFY_GATES, type CodifyGateStep }
 
@@ -149,6 +149,21 @@ export function planCodifyChecksDetailed(
   return { steps, missingFindings }
 }
 
+export function serializeGateStep(step: CodifyGateStep) {
+  return {
+    name: step.name,
+    entry: step.entry,
+    args: [...step.args],
+    ...(step.artifactDependent !== undefined
+      ? { artifactDependent: step.artifactDependent }
+      : {}),
+    ...(step.required !== undefined ? { required: step.required } : {}),
+    ...(step.pathMatchers
+      ? { pathMatchers: step.pathMatchers.map(matcher => matcher.source) }
+      : {}),
+  }
+}
+
 export function planCodifyChecks(
   root = REPO_ROOT,
   options: {
@@ -274,7 +289,7 @@ export function runCodifyChecks(
       startedAt,
       findings: activeMissingFindings,
       data: {
-        steps,
+        steps: steps.map(serializeGateStep),
         ...(scopedFiles !== undefined ? { changedFiles: scopedFiles } : {}),
       },
       nextAction: 'pnpm run check:codify',
@@ -350,7 +365,11 @@ export function main(
     return emitResult(mineLawCandidates(root), values.json, log)
   }
   if (values.auditUpstreams) {
-    return emitResult(checkLawUpstreams(root), values.json, log)
+    return emitResult(
+      checkLawUpstreams(root, LAW_UPSTREAM_REGISTRY, { auditUpstreams: true }),
+      values.json,
+      log,
+    )
   }
   if (values.list) {
     const steps = planCodifyChecks(root, {
@@ -359,7 +378,13 @@ export function main(
       all: values.all,
     })
     if (values.json) {
-      log(JSON.stringify({ schemaVersion: 1, steps }, null, 2))
+      log(
+        JSON.stringify(
+          { schemaVersion: 1, steps: steps.map(serializeGateStep) },
+          null,
+          2,
+        ),
+      )
     } else {
       for (const step of steps) {
         log(`${step.name} -> ${step.entry}`)

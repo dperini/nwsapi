@@ -2,16 +2,16 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, globSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { message } from '@optique/core/message'
-import { withDefault } from '@optique/core/modifiers'
+import { optional, withDefault } from '@optique/core/modifiers'
 import { flag, option } from '@optique/core/primitives'
-import { integer } from '@optique/core/valueparser'
+import { integer, string } from '@optique/core/valueparser'
 import { runStandardEntrypoint } from '../../lib/cli/entrypoint.mts'
 import { normalizePath, REPO_ROOT } from '../../lib/paths.mts'
 import { createResult } from '../../lib/result.mts'
 import { isMainModule } from '../../lib/run-node.mts'
 
 export interface MinedLawCandidate {
-  source: 'prose' | 'suppression' | 'git-history'
+  source: 'prose' | 'suppression' | 'git-history' | 'shell-history'
   file: string
   line?: number | undefined
   keyword: string
@@ -27,6 +27,8 @@ const SUPPRESSION_RE =
   /\b(?:oxlint|eslint)-disable(?:-next-line|-line)?\s+([a-z0-9_/-]+)/iu
 const GIT_SIGNAL_RE =
   /\b(?:revert|regression|never|forbid|prevent|enforce|invariant)\b/iu
+const HISTORICAL_ARCHIVE_RE =
+  /(?:^|\/)(?:journal\.md|changelog\.md|.*\b202\d-\d{2}-\d{2}\b.*|.*-outcome\.md|.*-plan\.md|.*-review.*\.md)$/i
 const STOP_WORDS = new Set(['check', 'run', 'mts', 'scripts', 'codify'])
 
 export function collectCodifiedKeywordIndex(
@@ -185,20 +187,69 @@ export function mineGitHistoryCandidates(
   return candidates
 }
 
+export function mineShellHistoryCandidates(
+  historyPath: string,
+  keywordIndex: Map<string, string[]>,
+): MinedLawCandidate[] {
+  if (!existsSync(historyPath)) {
+    return []
+  }
+  const raw = readFileSync(historyPath, 'utf8')
+  const counts = new Map<string, number>()
+  for (const rawLine of raw.split(/\r?\n/)) {
+    const cleaned = rawLine.replace(/^:\s*\d+:\d+;/, '').trim()
+    if (
+      !cleaned ||
+      cleaned.startsWith('#') ||
+      cleaned.startsWith('pnpm run ')
+    ) {
+      continue
+    }
+    const tokens = cleaned.split(/\s+/).slice(0, 3).join(' ')
+    counts.set(tokens, (counts.get(tokens) ?? 0) + 1)
+  }
+  const candidates: MinedLawCandidate[] = []
+  for (const [cmd, count] of counts.entries()) {
+    if (count < 2) {
+      continue
+    }
+    const matchedCheckers = matchCheckersForText(cmd, keywordIndex)
+    candidates.push({
+      source: 'shell-history',
+      file: historyPath,
+      keyword: 'REPEATED-SHELL',
+      statement: `Ad-hoc command prefix "${cmd}" appeared ${count} time(s) in shell history.`,
+      alreadyCodified: matchedCheckers.length > 0,
+      matchedCheckers,
+      priority: count >= 4 ? 5 : 3,
+    })
+  }
+  return candidates
+}
+
 export function mineLawCandidates(
   root = REPO_ROOT,
   options: {
     includeSuppressions?: boolean | undefined
     includeGit?: boolean | undefined
+    shellHistory?: string | undefined
     uncodifiedOnly?: boolean | undefined
     top?: number | undefined
   } = {},
 ) {
   const startedAt = performance.now()
   const keywordIndex = collectCodifiedKeywordIndex(root)
-  const docFiles = globSync('{AGENTS.md,agents/**/*.md}', { cwd: root })
+  const docFiles = globSync(
+    '{AGENTS.md,README.md,agents/**/*.md,docs/repo/**/*.md}',
+    {
+      cwd: root,
+    },
+  )
     .map(normalizePath)
-    .filter(file => existsSync(path.join(root, file)))
+    .filter(
+      file =>
+        existsSync(path.join(root, file)) && !HISTORICAL_ARCHIVE_RE.test(file),
+    )
     .toSorted((a, b) => a.localeCompare(b))
   const raw: MinedLawCandidate[] = []
   for (const file of docFiles) {
@@ -215,6 +266,10 @@ export function mineLawCandidates(
   }
   if (options.includeGit) {
     raw.push(...mineGitHistoryCandidates(root, keywordIndex))
+  }
+  if (options.shellHistory) {
+    const resolvedHistory = path.resolve(root, options.shellHistory)
+    raw.push(...mineShellHistoryCandidates(resolvedHistory, keywordIndex))
   }
   const deduped: MinedLawCandidate[] = []
   const seen = new Set<string>()
@@ -254,21 +309,23 @@ export async function main(
   return await runStandardEntrypoint(
     {
       name: 'codify:mine',
-      brief: message`Mine uncodified Code-as-Law candidates from governance prose, lint suppressions, and git history.`,
+      brief: message`Mine uncodified Code-as-Law candidates from governance prose, lint suppressions, git history, and --shell-history logs.`,
       description:
-        'Mine uncodified normative rules from AGENTS.md, agents/, suppressions, and git log.',
+        'Mine uncodified normative rules from docs, suppressions, git log, and shell history.',
       mutates: false,
       extraParsers: {
         git: withDefault(flag('--git'), false),
+        shellHistory: optional(option('--shell-history', string())),
         uncodifiedOnly: withDefault(flag('--uncodified-only'), false),
         top: withDefault(option('--top', integer({ min: 1, max: 200 })), 25),
       },
-      extraOptions: ['--git', '--uncodified-only', '--top'],
+      extraOptions: ['--git', '--shell-history', '--uncodified-only', '--top'],
     },
     args,
     values =>
       mineLawCandidates(root, {
         includeGit: values.git,
+        shellHistory: values.shellHistory,
         uncodifiedOnly: values.uncodifiedOnly,
         top: values.top,
       }),

@@ -80,9 +80,13 @@ export function fit(directory: string) {
 }
 
 if (isMainModule(import.meta.url)) {
-  const directory = process.argv[2]
-  if (!directory) {
-    throw new Error('Usage: planner/has/fit.mts measurements-directory')
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/bench/planner/has/fit.mts [--help]')
+  } else {
+    const directory = process.argv[2]
+    if (!directory) {
+      throw new Error('Usage: planner/has/fit.mts measurements-directory')
+    }
+    console.log(fit(directory))
   }
-  console.log(fit(directory))
 }

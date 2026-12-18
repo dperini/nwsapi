@@ -9,9 +9,10 @@ import {
   type CommandEntry,
   type CommandRegistry,
 } from '../../codify/intent.mts'
+import { routeCommandIntent } from '../../codify/route.mts'
 import { HELP_SHOWN, runCli } from '../../lib/cli/parser.mts'
 import { REPO_ROOT } from '../../lib/paths.mts'
-import { createResult, emitResult } from '../../lib/result.mts'
+import { emitResult } from '../../lib/result.mts'
 import { isMainModule } from '../../lib/run-node.mts'
 
 export { loadCommandRegistry, type CommandEntry, type CommandRegistry }
@@ -25,30 +26,11 @@ export function lookupCommands(
   intent: string,
   options: { root?: string; limit?: number | undefined } = {},
 ) {
-  const startedAt = performance.now()
-  const root = options.root ?? REPO_ROOT
-  const limit = options.limit ?? 8
-  const registry = loadCommandRegistry(root)
-  const matches = rankCommandIntent(registry.commands, intent, limit)
-  return createResult({
+  const routed = routeCommandIntent(intent, options)
+  return {
+    ...routed,
     command: 'wiz lookup',
-    status: matches.length > 0 ? 'passed' : 'failed',
-    startedAt,
-    findings:
-      matches.length > 0
-        ? []
-        : [
-            {
-              severity: 'warning',
-              code: 'NO_COMMAND_MATCH',
-              message: `No declared command matched intent "${intent}".`,
-            },
-          ],
-    data: { intent, matches },
-    nextAction: matches[0]
-      ? matches[0].invocation
-      : 'pnpm run wiz --list --json',
-  })
+  }
 }
 
 export function main(
@@ -66,7 +48,7 @@ export function main(
     'wiz lookup',
     normalized,
     {
-      brief: message`Find repository commands matching an engineering intent from .config/commands.json.`,
+      brief: message`Find repository commands matching an engineering intent via the unified do router.`,
     },
   )
   if (values === HELP_SHOWN) {

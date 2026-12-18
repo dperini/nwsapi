@@ -1,14 +1,14 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
-import { object } from '@optique/core/constructs'
 import { message } from '@optique/core/message'
 import { withDefault } from '@optique/core/modifiers'
 import { flag } from '@optique/core/primitives'
-import { HELP_SHOWN, runCli } from '../lib/cli/parser.mts'
+import { runStandardEntrypoint } from '../lib/cli/entrypoint.mts'
 import { REPO_ROOT } from '../lib/paths.mts'
-import { createResult, emitResult, type ResultFinding } from '../lib/result.mts'
+import { createResult, type ResultFinding } from '../lib/result.mts'
 import { isMainModule } from '../lib/run-node.mts'
+import { CORE_CODIFY_GATES, OPTIONAL_RUST_CODIFY_GATES } from './gates.mts'
 
 export interface CodifyFixStep {
   name: string
@@ -16,66 +16,6 @@ export interface CodifyFixStep {
   args: string[]
   description: string
 }
-
-export function buildSyncFixStep(
-  root: string,
-  sync: boolean | undefined,
-): CodifyFixStep | undefined {
-  if (!sync) {
-    return undefined
-  }
-  const pkgPath = path.join(root, 'package.json')
-  const pkg = existsSync(pkgPath)
-    ? (JSON.parse(readFileSync(pkgPath, 'utf8')) as {
-        scripts?: Record<string, string>
-      })
-    : {}
-  if (
-    pkg.scripts &&
-    'sync:3-ts' in pkg.scripts &&
-    existsSync(path.join(root, 'scripts/sync/3-ts/run.mts'))
-  ) {
-    return {
-      name: 'sync:3-ts',
-      entry: 'scripts/sync/3-ts/run.mts',
-      args: ['--apply'],
-      description:
-        'Sync shared codify files declared in rust/sync-manifest.json from prerelease/3-ts.',
-    }
-  }
-  return undefined
-}
-
-const STANDARD_FIX_STEPS: readonly CodifyFixStep[] = [
-  {
-    name: 'commands:update',
-    entry: 'scripts/commands/check.mts',
-    args: ['--update'],
-    description:
-      'Synchronize AGENTS.md command routing table from .config/commands.json.',
-  },
-  {
-    name: 'codify:catalog:update',
-    entry: 'scripts/codify/catalog/update.mts',
-    args: [],
-    description:
-      'Regenerate .config/scripts-catalog.generated.json from commands and script entrypoints.',
-  },
-  {
-    name: 'setup:agents',
-    entry: 'scripts/setup/agents.mts',
-    args: [],
-    description:
-      'Refresh generated CLAUDE.md and .agents/skills/* aliases from shared guidance.',
-  },
-  {
-    name: 'codify:timeless-docs:fix',
-    entry: 'scripts/codify/timeless/check.mts',
-    args: ['--fix'],
-    description:
-      'Apply safe mechanical timeless-docs fixes to governance markdown.',
-  },
-]
 
 export function planCodifyFixes(
   root = REPO_ROOT,
@@ -86,13 +26,22 @@ export function planCodifyFixes(
   } = {},
 ): CodifyFixStep[] {
   const steps: CodifyFixStep[] = []
-  const syncStep = buildSyncFixStep(root, options.sync)
-  if (syncStep) {
-    steps.push(syncStep)
-  }
-  for (const step of STANDARD_FIX_STEPS) {
-    if (existsSync(path.join(root, step.entry))) {
-      steps.push(step)
+  const allGates = [...OPTIONAL_RUST_CODIFY_GATES, ...CORE_CODIFY_GATES]
+  for (const gate of allGates) {
+    const fix = gate.fixCommand
+    if (!fix) {
+      continue
+    }
+    if (fix.requiresOptIn === 'sync' && !options.sync) {
+      continue
+    }
+    if (existsSync(path.join(root, fix.entry))) {
+      steps.push({
+        name: fix.name,
+        entry: fix.entry,
+        args: [...fix.args],
+        description: fix.description,
+      })
     }
   }
   if (options.format && existsSync(path.join(root, 'scripts/format.mts'))) {
@@ -209,39 +158,39 @@ export function runCodifyFixes(
   })
 }
 
-export function main(
+export async function main(
   args = process.argv.slice(2),
   root = REPO_ROOT,
   log: (line: string) => void = console.log,
-): number {
-  const values = runCli(
-    object({
-      dryRun: withDefault(flag('--dry-run'), false),
-      sync: withDefault(flag('--sync'), false),
-      format: withDefault(flag('--format'), false),
-      noVerify: withDefault(flag('--no-verify'), false),
-      json: withDefault(flag('--json'), false),
-    }),
-    'fix:codify',
-    args[0] === '--' ? args.slice(1) : args,
+): Promise<number> {
+  return await runStandardEntrypoint(
     {
-      brief: message`Run safe, deterministic mechanical codify autofixers (AGENTS.md table, scripts catalog, agent aliases, timeless docs, optional format and 3-ts sync).`,
+      name: 'fix:codify',
+      brief: message`Run data-driven mechanical codify autofixers derived from checker fixCommand metadata.`,
+      description:
+        'Run deterministic mechanical codify autofixers declared on codify gates.',
+      mutates: true,
+      extraParsers: {
+        sync: withDefault(flag('--sync'), false),
+        format: withDefault(flag('--format'), false),
+        noVerify: withDefault(flag('--no-verify'), false),
+      },
+      extraOptions: ['--sync', '--format', '--no-verify'],
     },
+    args,
+    values =>
+      runCodifyFixes({
+        root,
+        dryRun: values.dryRun,
+        sync: values.sync,
+        format: values.format,
+        verify: !values.noVerify,
+        json: values.json,
+      }),
+    log,
   )
-  if (values === HELP_SHOWN) {
-    return 0
-  }
-  const result = runCodifyFixes({
-    root,
-    dryRun: values.dryRun,
-    sync: values.sync,
-    format: values.format,
-    verify: !values.noVerify,
-    json: values.json,
-  })
-  return emitResult(result, values.json, log)
 }
 
 if (isMainModule(import.meta.url)) {
-  process.exitCode = main()
+  process.exitCode = await main()
 }

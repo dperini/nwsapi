@@ -14,7 +14,8 @@
         "check agents",
         "verify agent skills",
         "validate CLAUDE.md aliases"
-      ]
+      ],
+      "mutates": false
     },
     {
       "name": "ai:favicon:check",
@@ -22,7 +23,8 @@
       "description": "Verify AI-generated favicon assets match checked-in source artwork.",
       "command": "node scripts/run.mts scripts/ai/favicon/check.mts",
       "entry": "scripts/ai/favicon/check.mts",
-      "keywords": ["ai", "check", "favicon"]
+      "keywords": ["ai", "check", "favicon"],
+      "mutates": false
     },
     {
       "name": "api:check",
@@ -31,7 +33,8 @@
       "command": "node scripts/run.mts scripts/api/check.mts",
       "entry": "scripts/api/check.mts",
       "keywords": ["api", "check", "docs", "exports"],
-      "intents": ["verify api docs", "check api docs", "public api docs"]
+      "intents": ["verify api docs", "check api docs", "public api docs"],
+      "mutates": false
     },
     {
       "name": "bench",
@@ -39,7 +42,8 @@
       "description": "Build and run the full selector benchmark suite.",
       "command": "pnpm run build && node scripts/run.mts scripts/bench/report/run.mts",
       "entry": "scripts/bench/report/run.mts",
-      "keywords": ["bench", "report", "run"]
+      "keywords": ["bench", "report", "run"],
+      "mutates": false
     },
     {
       "name": "bench:accessors",
@@ -47,7 +51,8 @@
       "description": "Benchmark DOM property and attribute accessor micro-hotpaths.",
       "command": "node scripts/run.mts scripts/bench/accessors.bench.mts",
       "entry": "scripts/bench/accessors.bench.mts",
-      "keywords": ["accessors", "accessors.bench", "bench"]
+      "keywords": ["accessors", "accessors.bench", "bench"],
+      "mutates": false
     },
     {
       "name": "bench:allocation-profile",
@@ -55,7 +60,8 @@
       "description": "Profile heap allocations across selector compilation and matching workloads.",
       "command": "node scripts/run.mts scripts/bench/allocation-profile.mts",
       "entry": "scripts/bench/allocation-profile.mts",
-      "keywords": ["allocation", "bench", "profile"]
+      "keywords": ["allocation", "bench", "profile"],
+      "mutates": false
     },
     {
       "name": "bench:atlas",
@@ -65,7 +71,8 @@
       "entry": "scripts/bench/atlas/run.mts",
       "keywords": ["bench", "atlas", "charts", "html", "report", "svg"],
       "intents": ["render benchmark atlas", "list benchmarks", "bench atlas"],
-      "featured": true
+      "featured": true,
+      "mutates": false
     },
     {
       "name": "bench:browser",
@@ -73,7 +80,8 @@
       "description": "Build bundles and run real Chromium browser selector benchmarks.",
       "command": "pnpm run build && node scripts/run.mts scripts/bench/browser/run.mts",
       "entry": "scripts/bench/browser/run.mts",
-      "keywords": ["bench", "browser", "run"]
+      "keywords": ["bench", "browser", "run"],
+      "mutates": false
     },
     {
       "name": "bench:cache",
@@ -81,7 +89,8 @@
       "description": "Benchmark selector compilation and query cache hit/miss throughput.",
       "command": "node scripts/run.mts scripts/bench/run.mts cache",
       "entry": "scripts/bench/run.mts",
-      "keywords": ["bench", "cache", "run"]
+      "keywords": ["bench", "cache", "run"],
+      "mutates": false
     },
     {
       "name": "bench:compare",
@@ -93,7 +102,8 @@
       "dryRun": true,
       "featured": true,
       "json": "native",
-      "intents": ["compare benchmarks", "benchmark vs baseline", "perf diff"]
+      "intents": ["compare benchmarks", "benchmark vs baseline", "perf diff"],
+      "mutates": false
     },
     {
       "name": "bench:jsdom",
@@ -101,7 +111,8 @@
       "description": "Build bundles and benchmark NWSAPI selector override inside jsdom.",
       "command": "pnpm run build && node scripts/run.mts scripts/bench/jsdom/override.mts",
       "entry": "scripts/bench/jsdom/override.mts",
-      "keywords": ["bench", "jsdom", "override"]
+      "keywords": ["bench", "jsdom", "override"],
+      "mutates": false
     },
     {
       "name": "bench:jsdom:workload",
@@ -109,7 +120,8 @@
       "description": "Build bundles and run realistic live jsdom selector benchmark workloads.",
       "command": "pnpm run build && node scripts/run.mts scripts/bench/jsdom/live-workload.mts",
       "entry": "scripts/bench/jsdom/live-workload.mts",
-      "keywords": ["bench", "jsdom", "live", "workload"]
+      "keywords": ["bench", "jsdom", "live", "workload"],
+      "mutates": false
     },
     {
       "name": "bench:memory",
@@ -117,7 +129,8 @@
       "description": "Measure peak and retained memory consumption for selector queries.",
       "command": "node scripts/run.mts scripts/bench/run.mts memory",
       "entry": "scripts/bench/run.mts",
-      "keywords": ["bench", "memory", "run"]
+      "keywords": ["bench", "memory", "run"],
+      "mutates": false
     },
     {
       "name": "bench:memory-browser-profile",
@@ -133,7 +146,8 @@
         "native",
         "profile",
         "snapshot"
-      ]
+      ],
+      "mutates": false
     },
     {
       "name": "bench:memory-profile",
@@ -141,7 +155,8 @@
       "description": "Capture Node.js V8 heap snapshots for selector memory profiling.",
       "command": "node scripts/run.mts scripts/bench/heap-snapshot.mts",
       "entry": "scripts/bench/heap-snapshot.mts",
-      "keywords": ["bench", "heap", "memory", "profile", "snapshot"]
+      "keywords": ["bench", "heap", "memory", "profile", "snapshot"],
+      "mutates": false
     },
     {
       "name": "bench:node",
@@ -149,7 +164,8 @@
       "description": "Run Node.js selector throughput benchmarks against built bundles.",
       "command": "node scripts/run.mts scripts/bench/run.mts selectors",
       "entry": "scripts/bench/run.mts",
-      "keywords": ["bench", "node", "run"]
+      "keywords": ["bench", "node", "run"],
+      "mutates": false
     },
     {
       "name": "bench:planner:dispatch:collect",
@@ -157,7 +173,8 @@
       "description": "Build and collect selector dispatch planner training telemetry.",
       "command": "pnpm run build && node scripts/run.mts scripts/bench/planner/dispatch/collect.mts",
       "entry": "scripts/bench/planner/dispatch/collect.mts",
-      "keywords": ["bench", "collect", "dispatch", "planner"]
+      "keywords": ["bench", "collect", "dispatch", "planner"],
+      "mutates": true
     },
     {
       "name": "bench:planner:dispatch:confirm",
@@ -165,7 +182,8 @@
       "description": "Confirm trained dispatch planner routing accuracy on benchmark fixtures.",
       "command": "node scripts/run.mts scripts/bench/planner/dispatch/confirm.mts",
       "entry": "scripts/bench/planner/dispatch/confirm.mts",
-      "keywords": ["bench", "confirm", "dispatch", "planner"]
+      "keywords": ["bench", "confirm", "dispatch", "planner"],
+      "mutates": true
     },
     {
       "name": "bench:planner:dispatch:train",
@@ -173,14 +191,16 @@
       "description": "Train the PyTorch selector dispatch routing model and regenerate tables.",
       "command": "pnpm run setup:model-training && node scripts/run.mts scripts/pytorch/dispatch-train.mts",
       "entry": "scripts/pytorch/dispatch-train.mts",
-      "keywords": ["bench", "dispatch", "planner", "pytorch", "train"]
+      "keywords": ["bench", "dispatch", "planner", "pytorch", "train"],
+      "mutates": true
     },
     {
       "name": "bench:planner:neural",
       "category": "bench",
       "description": "Train the adaptive neural selector planner model using Python uv environment.",
       "command": "pnpm run setup:model-training && .cache/bin/uv run --project .config/model-training --locked python scripts/pytorch/adaptive_train.py",
-      "keywords": ["bench", "neural", "planner"]
+      "keywords": ["bench", "neural", "planner"],
+      "mutates": true
     },
     {
       "name": "bench:planner:neural:collect",
@@ -188,7 +208,8 @@
       "description": "Build and collect adaptive neural planner feature traces.",
       "command": "pnpm run build && node scripts/run.mts scripts/bench/planner/adaptive/collect.mts",
       "entry": "scripts/bench/planner/adaptive/collect.mts",
-      "keywords": ["adaptive", "bench", "collect", "neural", "planner"]
+      "keywords": ["adaptive", "bench", "collect", "neural", "planner"],
+      "mutates": true
     },
     {
       "name": "bench:planner:neural:confirm",
@@ -196,7 +217,8 @@
       "description": "Verify adaptive neural planner predictions against measured timings.",
       "command": "node scripts/run.mts scripts/bench/planner/adaptive/confirm.mts",
       "entry": "scripts/bench/planner/adaptive/confirm.mts",
-      "keywords": ["adaptive", "bench", "confirm", "neural", "planner"]
+      "keywords": ["adaptive", "bench", "confirm", "neural", "planner"],
+      "mutates": true
     },
     {
       "name": "bench:profile",
@@ -204,14 +226,16 @@
       "description": "Capture CPU profiles for selector compilation and matching hotspots.",
       "command": "node scripts/run.mts scripts/bench/profile.mts",
       "entry": "scripts/bench/profile.mts",
-      "keywords": ["bench", "profile"]
+      "keywords": ["bench", "profile"],
+      "mutates": false
     },
     {
       "name": "bench:readme",
       "category": "bench",
       "description": "Run full benchmarks and regenerate README performance charts and tables.",
       "command": "pnpm run bench && pnpm run gen:bench",
-      "keywords": ["bench", "readme"]
+      "keywords": ["bench", "readme"],
+      "mutates": true
     },
     {
       "name": "bench:selectors",
@@ -219,7 +243,8 @@
       "description": "Run the core Node.js CSS selector benchmark suite.",
       "command": "node scripts/run.mts scripts/bench/run.mts selectors",
       "entry": "scripts/bench/run.mts",
-      "keywords": ["bench", "run", "selectors"]
+      "keywords": ["bench", "run", "selectors"],
+      "mutates": false
     },
     {
       "name": "bench:selectors:expanded",
@@ -227,7 +252,8 @@
       "description": "Run the expanded 5-round selector survey benchmark across all fixtures.",
       "command": "pnpm run build && node scripts/run.mts scripts/bench/survey/run.mts --expanded --rounds 5",
       "entry": "scripts/bench/survey/run.mts",
-      "keywords": ["bench", "expanded", "run", "selectors", "survey"]
+      "keywords": ["bench", "expanded", "run", "selectors", "survey"],
+      "mutates": false
     },
     {
       "name": "bench:tak",
@@ -235,7 +261,8 @@
       "description": "Run Tak regression benchmarks.",
       "command": "node scripts/run.mts scripts/bench/tak.mts",
       "entry": "scripts/bench/tak.mts",
-      "keywords": ["bench", "tak"]
+      "keywords": ["bench", "tak"],
+      "mutates": false
     },
     {
       "name": "browser:agent",
@@ -243,7 +270,8 @@
       "description": "Launch the agent-browser automation helper for interactive browser inspection.",
       "command": "node scripts/run.mts scripts/agent-browser.mts",
       "entry": "scripts/agent-browser.mts",
-      "keywords": ["agent", "browser", "dev"]
+      "keywords": ["agent", "browser", "dev"],
+      "mutates": false
     },
     {
       "name": "build",
@@ -257,7 +285,19 @@
         "build distribution bundles",
         "build dist",
         "build js bundles"
-      ]
+      ],
+      "mutates": true
+    },
+    {
+      "name": "build:codify",
+      "category": "build",
+      "description": "Bundle the codify PreToolUse hook with Rolldown into scripts/codify/hooks/dist.generated.mjs.",
+      "entry": "scripts/codify/hooks/build.mts",
+      "keywords": ["build", "codify", "hooks", "rolldown", "bundle"],
+      "json": "native",
+      "mutates": true,
+      "dryRun": true,
+      "command": "node scripts/run.mts scripts/codify/hooks/build.mts"
     },
     {
       "name": "catalog:check",
@@ -265,7 +305,8 @@
       "description": "Verify package.json dependencies, overrides, and pnpm-workspace catalog parity.",
       "command": "node scripts/run.mts scripts/catalog/check.mts",
       "entry": "scripts/catalog/check.mts",
-      "keywords": ["catalog", "check"]
+      "keywords": ["catalog", "check"],
+      "mutates": false
     },
     {
       "name": "check",
@@ -275,21 +316,24 @@
       "entry": "scripts/check/run.mts",
       "keywords": ["browser", "check", "setup", "tests"],
       "featured": true,
-      "intents": ["run all checks", "check repository", "verify repo"]
+      "intents": ["run all checks", "check repository", "verify repo"],
+      "mutates": false
     },
     {
       "name": "check:code-as-law",
       "category": "check",
       "description": "Alias for pnpm run check:codify.",
       "command": "pnpm run check:codify",
-      "keywords": ["check", "code-as-law", "code-is-law", "codify"]
+      "keywords": ["check", "code-as-law", "code-is-law", "codify"],
+      "mutates": false
     },
     {
       "name": "check:code-is-law",
       "category": "check",
       "description": "Alias for pnpm run check:codify.",
       "command": "pnpm run check:codify",
-      "keywords": ["check", "code-as-law", "code-is-law", "codify"]
+      "keywords": ["check", "code-as-law", "code-is-law", "codify"],
+      "mutates": false
     },
     {
       "name": "check:codify",
@@ -314,7 +358,8 @@
         "codify scorecard",
         "governance gates",
         "audit codify"
-      ]
+      ],
+      "mutates": false
     },
     {
       "name": "chrome:update",
@@ -322,7 +367,41 @@
       "description": "Update pinned Chromium version metadata in .config/chrome.json.",
       "command": "node scripts/run.mts scripts/chrome/update.mts",
       "entry": "scripts/chrome/update.mts",
-      "keywords": ["chrome", "update"]
+      "keywords": ["chrome", "update"],
+      "mutates": true
+    },
+    {
+      "name": "ci:artifact-upload",
+      "category": "ci",
+      "description": "Upload CI build or test artifacts using the local artifact client.",
+      "entry": "scripts/ci/artifact/upload.mts",
+      "keywords": ["ci", "artifact", "upload"],
+      "json": "runner",
+      "mutates": true,
+      "dryRun": false,
+      "command": "node scripts/run.mts scripts/ci/artifact/upload.mts"
+    },
+    {
+      "name": "ci:download-unit-reports",
+      "category": "ci",
+      "description": "Download all unit test shard reports for the current GitHub Actions run.",
+      "entry": "scripts/ci/download-unit-reports.mts",
+      "keywords": ["ci", "unit", "reports", "download"],
+      "json": "runner",
+      "mutates": true,
+      "dryRun": false,
+      "command": "node scripts/run.mts scripts/ci/download-unit-reports.mts"
+    },
+    {
+      "name": "ci:install-workspace",
+      "category": "ci",
+      "description": "Prepend real git --exec-path to PATH and install frozen pnpm workspace dependencies.",
+      "entry": "scripts/ci/install-workspace.mts",
+      "keywords": ["ci", "install", "pnpm", "workspace"],
+      "json": "native",
+      "mutates": true,
+      "dryRun": true,
+      "command": "node scripts/run.mts scripts/ci/install-workspace.mts"
     },
     {
       "name": "ci:local",
@@ -333,7 +412,8 @@
       "keywords": ["ci", "local", "run"],
       "dryRun": true,
       "json": "native",
-      "intents": ["run ci locally", "local ci"]
+      "intents": ["run ci locally", "local ci"],
+      "mutates": true
     },
     {
       "name": "ci:prune",
@@ -345,7 +425,30 @@
       "dryRun": true,
       "featured": true,
       "json": "native",
-      "intents": ["prune ci jobs", "cancel stale ci runs"]
+      "intents": ["prune ci jobs", "cancel stale ci runs"],
+      "mutates": true
+    },
+    {
+      "name": "ci:release-enabled",
+      "category": "ci",
+      "description": "Read .config/release-request.json and emit whether the release workflow is enabled.",
+      "entry": "scripts/ci/release-enabled.mts",
+      "keywords": ["ci", "release", "enabled", "gate"],
+      "json": "runner",
+      "mutates": false,
+      "dryRun": false,
+      "command": "node scripts/run.mts scripts/ci/release-enabled.mts"
+    },
+    {
+      "name": "ci:setup-chrome-deps",
+      "category": "ci",
+      "description": "Disable stale Chrome APT sources and install Chromium system deps and pinned Chrome.",
+      "command": "node scripts/run.mts scripts/ci/setup-chrome-deps.mts",
+      "entry": "scripts/ci/setup-chrome-deps.mts",
+      "keywords": ["ci", "chrome", "deps", "playwright", "browser"],
+      "json": "native",
+      "mutates": true,
+      "dryRun": true
     },
     {
       "name": "ci:status",
@@ -358,7 +461,8 @@
       "featured": true,
       "json": "native",
       "replaces": ["gh run list", "gh run view"],
-      "intents": ["check ci status", "github actions status", "workflow runs"]
+      "intents": ["check ci status", "github actions status", "workflow runs"],
+      "mutates": false
     },
     {
       "name": "ci:triage",
@@ -382,7 +486,30 @@
         "triage failed ci run"
       ],
       "json": "native",
-      "featured": true
+      "featured": true,
+      "mutates": false
+    },
+    {
+      "name": "ci:verify-mold",
+      "category": "ci",
+      "description": "Verify the pinned Mold linker with a C smoke binary and export MOLD_LIBDIR.",
+      "command": "node scripts/run.mts scripts/ci/verify-mold.mts",
+      "entry": "scripts/ci/verify-mold.mts",
+      "keywords": ["ci", "mold", "linker", "verify"],
+      "json": "native",
+      "mutates": false,
+      "dryRun": true
+    },
+    {
+      "name": "ci:verify-summary",
+      "category": "ci",
+      "description": "Verify CI runtime and unit-shard gate results for the summary job.",
+      "entry": "scripts/ci/verify-summary.mts",
+      "keywords": ["ci", "summary", "verify", "gate"],
+      "json": "native",
+      "mutates": false,
+      "dryRun": false,
+      "command": "node scripts/run.mts scripts/ci/verify-summary.mts"
     },
     {
       "name": "clean",
@@ -391,7 +518,8 @@
       "command": "node scripts/clean.mts",
       "entry": "scripts/clean.mts",
       "keywords": ["build", "clean"],
-      "dryRun": true
+      "dryRun": true,
+      "mutates": true
     },
     {
       "name": "codify:catalog:update",
@@ -430,7 +558,8 @@
         "test pretooluse hook",
         "check pretooluse hooks"
       ],
-      "json": "native"
+      "json": "native",
+      "mutates": false
     },
     {
       "name": "codify:mine",
@@ -452,7 +581,8 @@
         "mine codify candidates",
         "mine uncodified laws"
       ],
-      "json": "native"
+      "json": "native",
+      "mutates": false
     },
     {
       "name": "codify:outputs:check",
@@ -466,7 +596,8 @@
         "verify script outputs",
         "script-outputs"
       ],
-      "json": "native"
+      "json": "native",
+      "mutates": false
     },
     {
       "name": "codify:prose:check",
@@ -476,7 +607,8 @@
       "entry": "scripts/codify/prose/check.mts",
       "keywords": ["codify", "prose", "recipes", "markdown", "shell", "check"],
       "intents": ["check prose recipes", "audit shell recipes in docs"],
-      "json": "native"
+      "json": "native",
+      "mutates": false
     },
     {
       "name": "codify:scaffold",
@@ -516,7 +648,8 @@
         "compliance metrics",
         "codify compliance scorecard"
       ],
-      "json": "native"
+      "json": "native",
+      "mutates": false
     },
     {
       "name": "codify:ship",
@@ -540,7 +673,8 @@
       ],
       "json": "native",
       "dryRun": true,
-      "featured": true
+      "featured": true,
+      "mutates": true
     },
     {
       "name": "codify:timeless-docs:check",
@@ -550,7 +684,8 @@
       "entry": "scripts/codify/timeless/check.mts",
       "keywords": ["codify", "timeless", "docs", "dates", "check"],
       "intents": ["check timeless docs", "audit dated docs"],
-      "json": "native"
+      "json": "native",
+      "mutates": false
     },
     {
       "name": "codify:upstreams:check",
@@ -560,7 +695,8 @@
       "entry": "scripts/codify/upstreams/check.mts",
       "keywords": ["codify", "upstreams", "law-upstream", "expiry", "check"],
       "intents": ["check law upstreams", "audit upstream workarounds"],
-      "json": "native"
+      "json": "native",
+      "mutates": false
     },
     {
       "name": "codify:wiring:check",
@@ -571,7 +707,8 @@
       "keywords": ["check", "codify", "hooks", "wiring", "workflows"],
       "featured": true,
       "json": "native",
-      "intents": ["check wiring", "verify script wiring", "check hook paths"]
+      "intents": ["check wiring", "verify script wiring", "check hook paths"],
+      "mutates": false
     },
     {
       "name": "commands:check",
@@ -586,7 +723,8 @@
         "check commands registry",
         "validate commands.json",
         "sync agents command table"
-      ]
+      ],
+      "mutates": false
     },
     {
       "name": "commit:check",
@@ -594,7 +732,8 @@
       "description": "Run isolated lint, format, and translation checks on staged files.",
       "command": "node scripts/run.mts scripts/git/staged-check.mts",
       "entry": "scripts/git/staged-check.mts",
-      "keywords": ["check", "commit", "git", "staged"]
+      "keywords": ["check", "commit", "git", "staged"],
+      "mutates": false
     },
     {
       "name": "commit:followup",
@@ -602,7 +741,8 @@
       "description": "Run post-commit follow-up checks and status guidance.",
       "command": "node scripts/git/followup/run.mts",
       "entry": "scripts/git/followup/run.mts",
-      "keywords": ["commit", "followup", "git", "run"]
+      "keywords": ["commit", "followup", "git", "run"],
+      "mutates": true
     },
     {
       "name": "compare:memory",
@@ -610,7 +750,8 @@
       "description": "Build and compare native browser memory usage across selector engines.",
       "command": "pnpm run build && node scripts/run.mts scripts/bench/native/memory.mts",
       "entry": "scripts/bench/native/memory.mts",
-      "keywords": ["bench", "compare", "memory", "native"]
+      "keywords": ["bench", "compare", "memory", "native"],
+      "mutates": false
     },
     {
       "name": "compare:memory:jsdom",
@@ -618,14 +759,16 @@
       "description": "Build and compare jsdom memory footprint across selector engines.",
       "command": "pnpm run build && node scripts/run.mts scripts/bench/footprint/run.mts",
       "entry": "scripts/bench/footprint/run.mts",
-      "keywords": ["bench", "compare", "footprint", "jsdom", "memory", "run"]
+      "keywords": ["bench", "compare", "footprint", "jsdom", "memory", "run"],
+      "mutates": false
     },
     {
       "name": "compile",
       "category": "build",
       "description": "Compile a CSS selector via the built dist/bin/nwsapi.js CLI.",
       "command": "node dist/bin/nwsapi.js compile",
-      "keywords": ["build", "compile"]
+      "keywords": ["build", "compile"],
+      "mutates": true
     },
     {
       "name": "cover",
@@ -634,7 +777,8 @@
       "command": "node scripts/run.mts scripts/setup/browser-tests.mts && node scripts/run.mts scripts/cover.mts",
       "entry": "scripts/cover.mts",
       "keywords": ["browser", "cover", "setup", "test", "tests"],
-      "intents": ["run coverage", "code coverage", "test coverage"]
+      "intents": ["run coverage", "code coverage", "test coverage"],
+      "mutates": true
     },
     {
       "name": "cover:scripts",
@@ -642,7 +786,8 @@
       "description": "Measure test coverage specifically across repository scripts.",
       "command": "node scripts/run.mts scripts/cover/scripts/run.mts",
       "entry": "scripts/cover/scripts/run.mts",
-      "keywords": ["cover", "run", "scripts", "test"]
+      "keywords": ["cover", "run", "scripts", "test"],
+      "mutates": true
     },
     {
       "name": "cover:types",
@@ -650,7 +795,8 @@
       "description": "Compute and report TypeScript type-coverage percentage across the codebase.",
       "command": "node scripts/run.mts scripts/cover/types/run.mts",
       "entry": "scripts/cover/types/run.mts",
-      "keywords": ["cover", "run", "test", "types"]
+      "keywords": ["cover", "run", "test", "types"],
+      "mutates": true
     },
     {
       "name": "coverage:check",
@@ -658,7 +804,8 @@
       "description": "Verify generated coverage badge (--strict fails when coverage data is absent).",
       "command": "node scripts/run.mts scripts/coverage/check.mts",
       "entry": "scripts/coverage/check.mts",
-      "keywords": ["check", "coverage"]
+      "keywords": ["check", "coverage"],
+      "mutates": false
     },
     {
       "name": "dependency:update",
@@ -681,7 +828,8 @@
         "bump deps",
         "update npm packages"
       ],
-      "featured": true
+      "featured": true,
+      "mutates": true
     },
     {
       "name": "do",
@@ -698,7 +846,8 @@
         "lookup",
         "route"
       ],
-      "featured": true
+      "featured": true,
+      "mutates": false
     },
     {
       "name": "docs:fleet-enforcers:check",
@@ -708,7 +857,8 @@
       "entry": "scripts/docs/fleet-enforcers/check.mts",
       "keywords": ["check", "docs", "enforcers", "fleet"],
       "json": "native",
-      "intents": ["check fleet enforcers", "audit fleet docs"]
+      "intents": ["check fleet enforcers", "audit fleet docs"],
+      "mutates": false
     },
     {
       "name": "docs:links:check",
@@ -719,7 +869,8 @@
       "keywords": ["check", "docs", "links"],
       "featured": true,
       "json": "native",
-      "intents": ["check docs links", "verify markdown links", "broken links"]
+      "intents": ["check docs links", "verify markdown links", "broken links"],
+      "mutates": false
     },
     {
       "name": "docs:translate",
@@ -727,7 +878,8 @@
       "description": "Translate repository documentation files into target locales.",
       "command": "node scripts/run.mts scripts/translation/document/run.mts",
       "entry": "scripts/translation/document/run.mts",
-      "keywords": ["docs", "document", "run", "translate", "translation"]
+      "keywords": ["docs", "document", "run", "translate", "translation"],
+      "mutates": true
     },
     {
       "name": "docs:translate:check",
@@ -735,7 +887,8 @@
       "description": "Verify Italian documentation and UI string translation catalogs are current.",
       "command": "node scripts/run.mts scripts/translation/check.mts",
       "entry": "scripts/translation/check.mts",
-      "keywords": ["check", "docs", "translate", "translation"]
+      "keywords": ["check", "docs", "translate", "translation"],
+      "mutates": false
     },
     {
       "name": "docs:translate:it",
@@ -743,7 +896,8 @@
       "description": "Prepare, translate, publish, and verify Italian model-guide translations.",
       "command": "pnpm run docs:translate:prepare && node scripts/run.mts scripts/translation/run.mts && node scripts/run.mts scripts/translation/publish.mts && pnpm run docs:translate:check",
       "entry": "scripts/translation/run.mts",
-      "keywords": ["docs", "it", "run", "translate", "translation"]
+      "keywords": ["docs", "it", "run", "translate", "translation"],
+      "mutates": true
     },
     {
       "name": "docs:translate:prepare",
@@ -751,7 +905,8 @@
       "description": "Extract and stage translatable documentation strings for localization.",
       "command": "node scripts/run.mts scripts/translation/prepare.mts",
       "entry": "scripts/translation/prepare.mts",
-      "keywords": ["docs", "prepare", "translate", "translation"]
+      "keywords": ["docs", "prepare", "translate", "translation"],
+      "mutates": true
     },
     {
       "name": "docs:translate:setup",
@@ -759,7 +914,8 @@
       "description": "Set up the local Python translation environment for docs localization.",
       "command": "node scripts/run.mts scripts/translation/run.mts setup",
       "entry": "scripts/translation/run.mts",
-      "keywords": ["docs", "run", "setup", "translate", "translation"]
+      "keywords": ["docs", "run", "setup", "translate", "translation"],
+      "mutates": true
     },
     {
       "name": "doctor",
@@ -783,7 +939,8 @@
         "diagnose checkout environment doctor"
       ],
       "json": "native",
-      "featured": true
+      "featured": true,
+      "mutates": false
     },
     {
       "name": "es5-helpers:check",
@@ -794,7 +951,8 @@
       "keywords": ["check", "es5", "helpers"],
       "featured": true,
       "json": "native",
-      "intents": ["check es5 helpers", "verify zero bundler helpers"]
+      "intents": ["check es5 helpers", "verify zero bundler helpers"],
+      "mutates": false
     },
     {
       "name": "external-tools:check",
@@ -802,7 +960,8 @@
       "description": "Verify .config/external-tools.json checksums, schema, and pin integrity.",
       "command": "node scripts/run.mts scripts/external-tools/check.mts",
       "entry": "scripts/external-tools/check.mts",
-      "keywords": ["check", "external", "tools"]
+      "keywords": ["check", "external", "tools"],
+      "mutates": false
     },
     {
       "name": "fix",
@@ -810,21 +969,24 @@
       "description": "Apply automated formatting and lint fixes across repository files.",
       "command": "node scripts/run.mts scripts/fix.mts",
       "entry": "scripts/fix.mts",
-      "keywords": ["fix", "lint"]
+      "keywords": ["fix", "lint"],
+      "mutates": true
     },
     {
       "name": "fix:code-as-law",
       "category": "lint",
       "description": "Alias for pnpm run fix:codify.",
       "command": "pnpm run fix:codify",
-      "keywords": ["code-as-law", "code-is-law", "codify", "fix"]
+      "keywords": ["code-as-law", "code-is-law", "codify", "fix"],
+      "mutates": true
     },
     {
       "name": "fix:code-is-law",
       "category": "lint",
       "description": "Alias for pnpm run fix:codify.",
       "command": "pnpm run fix:codify",
-      "keywords": ["code-as-law", "code-is-law", "codify", "fix"]
+      "keywords": ["code-as-law", "code-is-law", "codify", "fix"],
+      "mutates": true
     },
     {
       "name": "fix:codify",
@@ -849,7 +1011,8 @@
       "description": "Optimize and mechanically fix repository SVG assets.",
       "command": "node scripts/run.mts scripts/svg/check.mts --fix",
       "entry": "scripts/svg/check.mts",
-      "keywords": ["check", "fix", "lint", "svg"]
+      "keywords": ["check", "fix", "lint", "svg"],
+      "mutates": true
     },
     {
       "name": "format",
@@ -859,7 +1022,8 @@
       "entry": "scripts/format.mts",
       "keywords": ["format", "lint", "oxfmt", "code", "style"],
       "intents": ["format code", "format files", "autoformat code"],
-      "featured": true
+      "featured": true,
+      "mutates": true
     },
     {
       "name": "format:check",
@@ -870,7 +1034,8 @@
       "keywords": ["check", "format"],
       "featured": true,
       "replaces": ["oxfmt", "pnpm exec oxfmt"],
-      "intents": ["check formatting", "verify format", "run oxfmt"]
+      "intents": ["check formatting", "verify format", "run oxfmt"],
+      "mutates": false
     },
     {
       "name": "gen:ai:favicon",
@@ -878,7 +1043,8 @@
       "description": "Generate favicon assets from AI/source artwork inputs.",
       "command": "node scripts/run.mts scripts/gen/ai/favicon.mts",
       "entry": "scripts/gen/ai/favicon.mts",
-      "keywords": ["ai", "favicon", "gen"]
+      "keywords": ["ai", "favicon", "gen"],
+      "mutates": true
     },
     {
       "name": "gen:api",
@@ -886,7 +1052,8 @@
       "description": "Regenerate public TypeScript API Markdown documentation from source exports.",
       "command": "node scripts/run.mts scripts/gen/api/markdown.mts",
       "entry": "scripts/gen/api/markdown.mts",
-      "keywords": ["api", "gen", "markdown"]
+      "keywords": ["api", "gen", "markdown"],
+      "mutates": true
     },
     {
       "name": "gen:bench",
@@ -894,7 +1061,8 @@
       "description": "Regenerate benchmark charts, README performance tables, and footprint SVGs.",
       "command": "node scripts/run.mts scripts/gen/benchmark-charts.mts && node scripts/run.mts scripts/gen/readme-performance.mts && node scripts/run.mts scripts/gen/footprint-charts.mts",
       "entry": "scripts/gen/benchmark-charts.mts",
-      "keywords": ["bench", "benchmark", "charts", "gen"]
+      "keywords": ["bench", "benchmark", "charts", "gen"],
+      "mutates": true
     },
     {
       "name": "gen:compliance",
@@ -902,7 +1070,8 @@
       "description": "Regenerate CSS selector compliance chart SVGs from test results.",
       "command": "node scripts/run.mts scripts/gen/compliance-charts.mts",
       "entry": "scripts/gen/compliance-charts.mts",
-      "keywords": ["charts", "compliance", "gen"]
+      "keywords": ["charts", "compliance", "gen"],
+      "mutates": true
     },
     {
       "name": "gen:coverage",
@@ -910,7 +1079,8 @@
       "description": "Regenerate assets/repo/coverage.svg badge from coverage summary data.",
       "command": "node scripts/run.mts scripts/gen/coverage-badge.mts",
       "entry": "scripts/gen/coverage-badge.mts",
-      "keywords": ["badge", "coverage", "gen"]
+      "keywords": ["badge", "coverage", "gen"],
+      "mutates": true
     },
     {
       "name": "gen:guide:narration",
@@ -918,7 +1088,8 @@
       "description": "Generate English model-guide audio narration MP3s and timing JSON.",
       "command": "node scripts/run.mts scripts/gen/guide/narration.mts",
       "entry": "scripts/gen/guide/narration.mts",
-      "keywords": ["gen", "guide", "narration"]
+      "keywords": ["gen", "guide", "narration"],
+      "mutates": true
     },
     {
       "name": "gen:guide:narration:it",
@@ -926,7 +1097,8 @@
       "description": "Generate Italian model-guide audio narration MP3s and timing JSON.",
       "command": "node scripts/run.mts scripts/gen/guide/italian.mts",
       "entry": "scripts/gen/guide/italian.mts",
-      "keywords": ["gen", "guide", "it", "italian", "narration"]
+      "keywords": ["gen", "guide", "it", "italian", "narration"],
+      "mutates": true
     },
     {
       "name": "gen:has-route-decision",
@@ -934,7 +1106,8 @@
       "description": "Regenerate src/core/select/has/route-decision.generated.mts from model weights.",
       "command": "node scripts/run.mts scripts/gen/has-route-decision.mts",
       "entry": "scripts/gen/has-route-decision.mts",
-      "keywords": ["decision", "gen", "has", "route"]
+      "keywords": ["decision", "gen", "has", "route"],
+      "mutates": true
     },
     {
       "name": "gen:memory",
@@ -942,14 +1115,16 @@
       "description": "Regenerate memory performance benchmark charts and markdown summaries.",
       "command": "node scripts/run.mts scripts/gen/memory-performance.mts",
       "entry": "scripts/gen/memory-performance.mts",
-      "keywords": ["gen", "memory", "performance"]
+      "keywords": ["gen", "memory", "performance"],
+      "mutates": true
     },
     {
       "name": "gen:pytorch:routes",
       "category": "gen",
       "description": "Regenerate both :has() and type-union PyTorch route decision tables.",
       "command": "pnpm run gen:has-route-decision && pnpm run gen:type-union-route-decision",
-      "keywords": ["gen", "pytorch", "routes"]
+      "keywords": ["gen", "pytorch", "routes"],
+      "mutates": true
     },
     {
       "name": "gen:schemas",
@@ -957,7 +1132,8 @@
       "description": "Regenerate JSON Schema files from repository schema definitions.",
       "command": "node scripts/run.mts scripts/schema/run.mts",
       "entry": "scripts/schema/run.mts",
-      "keywords": ["gen", "run", "schema", "schemas"]
+      "keywords": ["gen", "run", "schema", "schemas"],
+      "mutates": true
     },
     {
       "name": "gen:type-union-route-decision",
@@ -965,7 +1141,8 @@
       "description": "Regenerate src/core/lookup/type-union-route-decision.generated.mts from model weights.",
       "command": "node scripts/run.mts scripts/gen/type-union-route-decision.mts",
       "entry": "scripts/gen/type-union-route-decision.mts",
-      "keywords": ["decision", "gen", "route", "type", "union"]
+      "keywords": ["decision", "gen", "route", "type", "union"],
+      "mutates": true
     },
     {
       "name": "get-green",
@@ -983,7 +1160,8 @@
         "pre-pr check",
         "staged verification",
         "verify staged changes get green"
-      ]
+      ],
+      "mutates": false
     },
     {
       "name": "git:hygiene",
@@ -998,7 +1176,8 @@
         "git hygiene",
         "check worktree cleanliness",
         "git status check"
-      ]
+      ],
+      "mutates": false
     },
     {
       "name": "git:pr",
@@ -1013,6 +1192,18 @@
       "dryRun": true,
       "mutates": true,
       "featured": true
+    },
+    {
+      "name": "git:ship",
+      "category": "git",
+      "description": "Run preflight hygiene, build, check:codify, and safely push the current branch (previews by default).",
+      "entry": "scripts/git/ship/run.mts",
+      "keywords": ["git", "ship", "push", "preflight"],
+      "json": "native",
+      "mutates": true,
+      "dryRun": true,
+      "featured": true,
+      "command": "node scripts/run.mts scripts/git/ship/run.mts"
     },
     {
       "name": "git:sync",
@@ -1039,7 +1230,8 @@
       "command": "node scripts/setup/bootstrap.mts",
       "entry": "scripts/setup/bootstrap.mts",
       "keywords": ["bootstrap", "go", "setup"],
-      "dryRun": true
+      "dryRun": true,
+      "mutates": true
     },
     {
       "name": "guide",
@@ -1047,7 +1239,8 @@
       "description": "Start the interactive local model-guide documentation web server.",
       "command": "node scripts/run.mts scripts/develop/guide.mts",
       "entry": "scripts/develop/guide.mts",
-      "keywords": ["develop", "docs", "guide"]
+      "keywords": ["develop", "docs", "guide"],
+      "mutates": false
     },
     {
       "name": "guide:build",
@@ -1055,7 +1248,8 @@
       "description": "Build the static interactive model-guide Vite site bundle.",
       "command": "node scripts/run.mts node_modules/vite/bin/vite.js build --config .config/model-guide.mts",
       "entry": "scripts/run.mts",
-      "keywords": ["build", "docs", "guide", "run"]
+      "keywords": ["build", "docs", "guide", "run"],
+      "mutates": true
     },
     {
       "name": "lint",
@@ -1063,7 +1257,8 @@
       "description": "Run oxlint with repository governance rules across source and scripts.",
       "command": "node scripts/run.mts scripts/lint.mts",
       "entry": "scripts/lint.mts",
-      "keywords": ["lint"]
+      "keywords": ["lint"],
+      "mutates": true
     },
     {
       "name": "lint:check",
@@ -1074,7 +1269,8 @@
       "keywords": ["check", "lint"],
       "featured": true,
       "replaces": ["oxlint", "pnpm exec oxlint"],
-      "intents": ["lint code", "check lint", "run oxlint"]
+      "intents": ["lint code", "check lint", "run oxlint"],
+      "mutates": false
     },
     {
       "name": "memory:check",
@@ -1082,7 +1278,25 @@
       "description": "Verify selector memory benchmarks stay within configured regression limits.",
       "command": "node scripts/run.mts scripts/memory/check.mts",
       "entry": "scripts/memory/check.mts",
-      "keywords": ["check", "memory"]
+      "keywords": ["check", "memory"],
+      "mutates": false
+    },
+    {
+      "name": "moonshots:check",
+      "category": "check",
+      "description": "Verify Moonshots 1/5/6 deliverables (<8KB AOT runtime, Composed-Tree SoA, selectDeep).",
+      "entry": "scripts/moonshots/check.mts",
+      "keywords": [
+        "moonshots",
+        "aot",
+        "runtime",
+        "composed-tree",
+        "selectDeep"
+      ],
+      "json": "native",
+      "mutates": false,
+      "dryRun": false,
+      "command": "node scripts/run.mts scripts/moonshots/check.mts"
     },
     {
       "name": "naming:check",
@@ -1090,7 +1304,8 @@
       "description": "Verify source and script filename prefix grouping and layout rules.",
       "command": "node scripts/run.mts scripts/naming/check.mts",
       "entry": "scripts/naming/check.mts",
-      "keywords": ["check", "naming"]
+      "keywords": ["check", "naming"],
+      "mutates": false
     },
     {
       "name": "package",
@@ -1098,7 +1313,8 @@
       "description": "Build distribution files and assemble the publishable npm package layout.",
       "command": "pnpm run build && node scripts/run.mts scripts/build/package.mts",
       "entry": "scripts/build/package.mts",
-      "keywords": ["build", "package"]
+      "keywords": ["build", "package"],
+      "mutates": true
     },
     {
       "name": "package:check",
@@ -1106,7 +1322,8 @@
       "description": "Verify package.json exports, files, and build manifest metadata.",
       "command": "node scripts/run.mts scripts/build/check.mts",
       "entry": "scripts/build/check.mts",
-      "keywords": ["build", "check", "package"]
+      "keywords": ["build", "check", "package"],
+      "mutates": false
     },
     {
       "name": "play",
@@ -1129,7 +1346,8 @@
       ],
       "json": "native",
       "dryRun": true,
-      "featured": true
+      "featured": true,
+      "mutates": false
     },
     {
       "name": "preinstall",
@@ -1137,7 +1355,8 @@
       "description": "Verify minimum Node.js version and package manager prerequisites before install.",
       "command": "node scripts/setup/node-preflight.mts",
       "entry": "scripts/setup/node-preflight.mts",
-      "keywords": ["node", "preflight", "preinstall", "setup"]
+      "keywords": ["node", "preflight", "preinstall", "setup"],
+      "mutates": true
     },
     {
       "name": "prepack",
@@ -1145,7 +1364,8 @@
       "description": "Enforce staged release-pipeline guard before npm pack.",
       "command": "node scripts/build/require-staging.mts",
       "entry": "scripts/build/require-staging.mts",
-      "keywords": ["build", "dev", "prepack", "require", "staging"]
+      "keywords": ["build", "dev", "prepack", "require", "staging"],
+      "mutates": true
     },
     {
       "name": "prepare",
@@ -1154,7 +1374,8 @@
       "command": "node scripts/setup/prepare.mts",
       "entry": "scripts/setup/prepare.mts",
       "keywords": ["prepare", "setup"],
-      "dryRun": true
+      "dryRun": true,
+      "mutates": true
     },
     {
       "name": "prepublishOnly",
@@ -1162,7 +1383,8 @@
       "description": "Block direct local npm publish outside the staged release pipeline.",
       "command": "node scripts/build/require-staging.mts",
       "entry": "scripts/build/require-staging.mts",
-      "keywords": ["build", "dev", "prepublishOnly", "require", "staging"]
+      "keywords": ["build", "dev", "prepublishOnly", "require", "staging"],
+      "mutates": true
     },
     {
       "name": "release",
@@ -1170,7 +1392,8 @@
       "description": "Run the interactive release management CLI.",
       "command": "node scripts/run.mts scripts/release/run.mts",
       "entry": "scripts/release/run.mts",
-      "keywords": ["release", "run"]
+      "keywords": ["release", "run"],
+      "mutates": true
     },
     {
       "name": "release:approve",
@@ -1178,7 +1401,8 @@
       "description": "Approve a staged release request for publication.",
       "command": "node scripts/run.mts scripts/release/run.mts approve",
       "entry": "scripts/release/run.mts",
-      "keywords": ["approve", "release", "run"]
+      "keywords": ["approve", "release", "run"],
+      "mutates": true
     },
     {
       "name": "release:burn",
@@ -1186,7 +1410,20 @@
       "description": "Cancel and burn an active staged release request.",
       "command": "node scripts/run.mts scripts/release/run.mts burn",
       "entry": "scripts/release/run.mts",
-      "keywords": ["burn", "release", "run"]
+      "keywords": ["burn", "release", "run"],
+      "mutates": true
+    },
+    {
+      "name": "release:diagnose",
+      "category": "release",
+      "description": "Read-only release recovery probe inspecting GitHub runs, releases, and npm registry state.",
+      "entry": "scripts/release/diagnose.mts",
+      "keywords": ["release", "diagnose", "recovery", "npm", "gh"],
+      "json": "native",
+      "mutates": false,
+      "dryRun": true,
+      "featured": true,
+      "command": "node scripts/run.mts scripts/release/diagnose.mts"
     },
     {
       "name": "release:login",
@@ -1194,7 +1431,8 @@
       "description": "Authenticate for npm release publishing workflows.",
       "command": "node scripts/run.mts scripts/release/run.mts login",
       "entry": "scripts/release/run.mts",
-      "keywords": ["login", "release", "run"]
+      "keywords": ["login", "release", "run"],
+      "mutates": true
     },
     {
       "name": "release:prepare",
@@ -1202,7 +1440,8 @@
       "description": "Prepare a new release request and version metadata.",
       "command": "node scripts/run.mts scripts/release/run.mts prepare",
       "entry": "scripts/release/run.mts",
-      "keywords": ["prepare", "release", "run"]
+      "keywords": ["prepare", "release", "run"],
+      "mutates": true
     },
     {
       "name": "release:qualify",
@@ -1214,7 +1453,8 @@
       "dryRun": true,
       "featured": true,
       "json": "native",
-      "intents": ["qualify release", "release preflight"]
+      "intents": ["qualify release", "release preflight"],
+      "mutates": false
     },
     {
       "name": "release:stage",
@@ -1222,7 +1462,8 @@
       "description": "Stage verified release artifacts through OIDC publishing.",
       "command": "node scripts/run.mts scripts/release/run.mts stage",
       "entry": "scripts/release/run.mts",
-      "keywords": ["release", "run", "stage"]
+      "keywords": ["release", "run", "stage"],
+      "mutates": true
     },
     {
       "name": "release:status",
@@ -1230,7 +1471,8 @@
       "description": "Show status of the current release request and staging pipeline.",
       "command": "node scripts/run.mts scripts/release/run.mts status",
       "entry": "scripts/release/run.mts",
-      "keywords": ["release", "run", "status"]
+      "keywords": ["release", "run", "status"],
+      "mutates": false
     },
     {
       "name": "release:trust",
@@ -1238,7 +1480,8 @@
       "description": "Verify npm trusted publisher OIDC configuration.",
       "command": "node scripts/run.mts scripts/release/run.mts trust",
       "entry": "scripts/release/run.mts",
-      "keywords": ["release", "run", "trust"]
+      "keywords": ["release", "run", "trust"],
+      "mutates": true
     },
     {
       "name": "release:verify",
@@ -1246,7 +1489,8 @@
       "description": "Verify published release artifacts and provenance receipts.",
       "command": "node scripts/run.mts scripts/release/run.mts verify",
       "entry": "scripts/release/run.mts",
-      "keywords": ["release", "run", "verify"]
+      "keywords": ["release", "run", "verify"],
+      "mutates": false
     },
     {
       "name": "report:build",
@@ -1254,7 +1498,8 @@
       "description": "Build bundles and report raw, gzip, and brotli compression sizes.",
       "command": "pnpm run build && node scripts/run.mts scripts/bench/build-compression.mts",
       "entry": "scripts/bench/build-compression.mts",
-      "keywords": ["bench", "build", "compression", "report"]
+      "keywords": ["bench", "build", "compression", "report"],
+      "mutates": false
     },
     {
       "name": "report:serve",
@@ -1279,7 +1524,8 @@
       "replaces": ["portless"],
       "json": "native",
       "dryRun": true,
-      "featured": true
+      "featured": true,
+      "mutates": false
     },
     {
       "name": "report:size",
@@ -1287,7 +1533,8 @@
       "description": "Build bundles and report per-artifact file sizes against budgets.",
       "command": "pnpm run build && node scripts/run.mts scripts/bench/filesize.mts",
       "entry": "scripts/bench/filesize.mts",
-      "keywords": ["bench", "filesize", "report", "size"]
+      "keywords": ["bench", "filesize", "report", "size"],
+      "mutates": false
     },
     {
       "name": "reset:dependencies",
@@ -1296,7 +1543,8 @@
       "command": "node scripts/clean.mts --scope dependencies",
       "entry": "scripts/clean.mts",
       "keywords": ["clean", "dependencies", "reset", "setup"],
-      "dryRun": true
+      "dryRun": true,
+      "mutates": true
     },
     {
       "name": "reset:tools",
@@ -1305,7 +1553,8 @@
       "command": "node scripts/clean.mts --scope tools",
       "entry": "scripts/clean.mts",
       "keywords": ["clean", "reset", "setup", "tools"],
-      "dryRun": true
+      "dryRun": true,
+      "mutates": true
     },
     {
       "name": "review",
@@ -1313,7 +1562,8 @@
       "description": "Run lint, formatting, type checks, and unit tests before opening a PR.",
       "command": "node scripts/run.mts scripts/review/run.mts",
       "entry": "scripts/review/run.mts",
-      "keywords": ["check", "review", "run"]
+      "keywords": ["check", "review", "run"],
+      "mutates": false
     },
     {
       "name": "schemas:check",
@@ -1321,7 +1571,8 @@
       "description": "Verify checked-in JSON schemas match generated definitions.",
       "command": "node scripts/run.mts scripts/schema/check.mts",
       "entry": "scripts/schema/check.mts",
-      "keywords": ["check", "schema", "schemas"]
+      "keywords": ["check", "schema", "schemas"],
+      "mutates": false
     },
     {
       "name": "script-entrypoints:check",
@@ -1329,7 +1580,19 @@
       "description": "Verify script entrypoint targets, exports, guards, and CLI help.",
       "command": "node scripts/run.mts scripts/script-entrypoints/check.mts",
       "entry": "scripts/script-entrypoints/check.mts",
-      "keywords": ["check", "entrypoints", "script"]
+      "keywords": ["check", "entrypoints", "script"],
+      "mutates": false
+    },
+    {
+      "name": "scripts:tests:check",
+      "category": "check",
+      "description": "Enforce governed CLI unit test coverage ratchet, flag surface cap (<= 16), and cross-file parity.",
+      "entry": "scripts/codify/script-tests/check.mts",
+      "keywords": ["scripts", "tests", "surface", "parity", "codify"],
+      "json": "native",
+      "mutates": false,
+      "dryRun": false,
+      "command": "node scripts/run.mts scripts/codify/script-tests/check.mts"
     },
     {
       "name": "security",
@@ -1339,7 +1602,8 @@
       "entry": "scripts/security/run.mts",
       "keywords": ["security", "setup"],
       "featured": true,
-      "intents": ["security audit", "audit workflows", "scan security"]
+      "intents": ["security audit", "audit workflows", "scan security"],
+      "mutates": false
     },
     {
       "name": "serve",
@@ -1347,7 +1611,8 @@
       "description": "Start the dependency-free static WPT test server on localhost.",
       "command": "node scripts/run.mts scripts/serve.mts",
       "entry": "scripts/serve.mts",
-      "keywords": ["docs", "serve"]
+      "keywords": ["docs", "serve"],
+      "mutates": false
     },
     {
       "name": "setup:agents",
@@ -1362,7 +1627,8 @@
         "setup agents",
         "refresh agent aliases",
         "generate CLAUDE.md"
-      ]
+      ],
+      "mutates": true
     },
     {
       "name": "setup:browser",
@@ -1371,7 +1637,8 @@
       "command": "node scripts/run.mts scripts/browser.mts",
       "entry": "scripts/browser.mts",
       "keywords": ["browser", "setup"],
-      "dryRun": true
+      "dryRun": true,
+      "mutates": true
     },
     {
       "name": "setup:check",
@@ -1379,7 +1646,8 @@
       "description": "Diagnose local contributor toolchain and environment readiness.",
       "command": "node scripts/run.mts scripts/setup/doctor.mts",
       "entry": "scripts/setup/doctor.mts",
-      "keywords": ["check", "doctor", "setup"]
+      "keywords": ["check", "doctor", "setup"],
+      "mutates": false
     },
     {
       "name": "setup:editor",
@@ -1387,7 +1655,8 @@
       "description": "Configure recommended editor settings for repository formatting and linting.",
       "command": "node scripts/run.mts scripts/setup/editor.mts",
       "entry": "scripts/setup/editor.mts",
-      "keywords": ["editor", "setup"]
+      "keywords": ["editor", "setup"],
+      "mutates": true
     },
     {
       "name": "setup:full",
@@ -1396,7 +1665,8 @@
       "command": "node scripts/run.mts scripts/setup/run.mts",
       "entry": "scripts/setup/run.mts",
       "keywords": ["full", "run", "setup"],
-      "dryRun": true
+      "dryRun": true,
+      "mutates": true
     },
     {
       "name": "setup:hooks",
@@ -1406,7 +1676,12 @@
       "entry": "scripts/setup/hooks.mts",
       "keywords": ["hooks", "setup"],
       "dryRun": true,
-      "intents": ["install git hooks", "setup git hooks", "configure git hooks"]
+      "intents": [
+        "install git hooks",
+        "setup git hooks",
+        "configure git hooks"
+      ],
+      "mutates": true
     },
     {
       "name": "setup:model-training",
@@ -1415,7 +1690,8 @@
       "command": "node scripts/run.mts scripts/setup/model-training.mts",
       "entry": "scripts/setup/model-training.mts",
       "keywords": ["model", "setup", "training"],
-      "dryRun": true
+      "dryRun": true,
+      "mutates": true
     },
     {
       "name": "setup:node",
@@ -1424,7 +1700,8 @@
       "command": "node scripts/run.mts scripts/node.mts",
       "entry": "scripts/node.mts",
       "keywords": ["node", "setup"],
-      "dryRun": true
+      "dryRun": true,
+      "mutates": true
     },
     {
       "name": "setup:security",
@@ -1433,7 +1710,8 @@
       "command": "node scripts/run.mts scripts/setup/security.mts",
       "entry": "scripts/setup/security.mts",
       "keywords": ["security", "setup"],
-      "dryRun": true
+      "dryRun": true,
+      "mutates": true
     },
     {
       "name": "setup:tak",
@@ -1442,7 +1720,8 @@
       "command": "node scripts/run.mts scripts/setup/tak.mts",
       "entry": "scripts/setup/tak.mts",
       "keywords": ["setup", "tak"],
-      "dryRun": true
+      "dryRun": true,
+      "mutates": true
     },
     {
       "name": "setup:tools",
@@ -1451,7 +1730,8 @@
       "command": "node scripts/setup/tools.mts",
       "entry": "scripts/setup/tools.mts",
       "keywords": ["setup", "tools"],
-      "dryRun": true
+      "dryRun": true,
+      "mutates": true
     },
     {
       "name": "setup:video",
@@ -1460,7 +1740,8 @@
       "command": "node scripts/run.mts scripts/video/run.mts --setup",
       "entry": "scripts/video/run.mts",
       "keywords": ["run", "setup", "video"],
-      "dryRun": true
+      "dryRun": true,
+      "mutates": true
     },
     {
       "name": "setup:voiceover",
@@ -1469,7 +1750,8 @@
       "command": "node scripts/run.mts scripts/setup/voiceover/run.mts",
       "entry": "scripts/setup/voiceover/run.mts",
       "keywords": ["run", "setup", "voiceover"],
-      "dryRun": true
+      "dryRun": true,
+      "mutates": true
     },
     {
       "name": "setup:wpt",
@@ -1478,7 +1760,8 @@
       "command": "node scripts/run.mts scripts/setup/browser-tests.mts",
       "entry": "scripts/setup/browser-tests.mts",
       "keywords": ["browser", "setup", "tests", "wpt"],
-      "dryRun": true
+      "dryRun": true,
+      "mutates": true
     },
     {
       "name": "size:check",
@@ -1489,7 +1772,8 @@
       "keywords": ["check", "size"],
       "featured": true,
       "json": "native",
-      "intents": ["check bundle size", "check size budget", "js size budget"]
+      "intents": ["check bundle size", "check size budget", "js size budget"],
+      "mutates": false
     },
     {
       "name": "size:update",
@@ -1517,7 +1801,8 @@
       "description": "Update or verify saved terminal UI snapshots.",
       "command": "node scripts/run.mts scripts/snapshot/update.mts",
       "entry": "scripts/snapshot/update.mts",
-      "keywords": ["snapshot", "update"]
+      "keywords": ["snapshot", "update"],
+      "mutates": true
     },
     {
       "name": "soak:bypass",
@@ -1525,7 +1810,8 @@
       "description": "Run soak tests bypassing cache warmup checks.",
       "command": "node scripts/run.mts scripts/soak.mts --bypass",
       "entry": "scripts/soak.mts",
-      "keywords": ["bypass", "soak", "test"]
+      "keywords": ["bypass", "soak", "test"],
+      "mutates": true
     },
     {
       "name": "soak:check",
@@ -1533,7 +1819,8 @@
       "description": "Verify soak test configuration and stability contracts.",
       "command": "node scripts/run.mts scripts/soak/check.mts",
       "entry": "scripts/soak/check.mts",
-      "keywords": ["check", "soak"]
+      "keywords": ["check", "soak"],
+      "mutates": false
     },
     {
       "name": "svg:check",
@@ -1541,7 +1828,8 @@
       "description": "Verify repository SVG files are optimized and valid.",
       "command": "node scripts/run.mts scripts/svg/check.mts",
       "entry": "scripts/svg/check.mts",
-      "keywords": ["check", "svg"]
+      "keywords": ["check", "svg"],
+      "mutates": false
     },
     {
       "name": "test",
@@ -1552,7 +1840,8 @@
       "keywords": ["test"],
       "featured": true,
       "replaces": ["vitest", "pnpm exec vitest"],
-      "intents": ["run tests", "run unit tests", "vitest"]
+      "intents": ["run tests", "run unit tests", "vitest"],
+      "mutates": false
     },
     {
       "name": "test:attributes:browser",
@@ -1560,7 +1849,8 @@
       "description": "Run browser-based HTML attribute selector test suites in Chromium.",
       "command": "node scripts/run.mts scripts/test/browser/run.mts --attributes",
       "entry": "scripts/test/browser/run.mts",
-      "keywords": ["attributes", "browser", "run", "test"]
+      "keywords": ["attributes", "browser", "run", "test"],
+      "mutates": false
     },
     {
       "name": "test:browser",
@@ -1575,7 +1865,8 @@
         "playwright browser tests",
         "test in chromium"
       ],
-      "featured": true
+      "featured": true,
+      "mutates": false
     },
     {
       "name": "test:ci",
@@ -1584,7 +1875,8 @@
       "command": "node scripts/run.mts scripts/test/ci.mts",
       "entry": "scripts/test/ci.mts",
       "keywords": ["ci", "test"],
-      "featured": true
+      "featured": true,
+      "mutates": false
     },
     {
       "name": "test:docs:a11y",
@@ -1593,14 +1885,16 @@
       "command": "node scripts/run.mts scripts/browser.mts && node scripts/run.mts scripts/test/docs-accessibility.mts",
       "entry": "scripts/browser.mts",
       "keywords": ["a11y", "browser", "docs", "test"],
-      "dryRun": true
+      "dryRun": true,
+      "mutates": false
     },
     {
       "name": "test:e2e",
       "category": "test",
       "description": "Run browser, package interoperability, and upstream WPT end-to-end suites.",
       "command": "pnpm run test:browser && pnpm run test:package && pnpm run test:wpt",
-      "keywords": ["e2e", "test"]
+      "keywords": ["e2e", "test"],
+      "mutates": false
     },
     {
       "name": "test:fuzz",
@@ -1609,7 +1903,8 @@
       "command": "node scripts/run.mts scripts/build/run.mts && node scripts/run.mts scripts/fuzz.mts",
       "entry": "scripts/fuzz.mts",
       "keywords": ["build", "fuzz", "run", "test"],
-      "intents": ["fuzz selectors", "run fuzz tests", "fuzzing"]
+      "intents": ["fuzz selectors", "run fuzz tests", "fuzzing"],
+      "mutates": false
     },
     {
       "name": "test:fuzz:replay",
@@ -1618,7 +1913,8 @@
       "command": "node scripts/run.mts scripts/build/run.mts && node scripts/run.mts scripts/fuzz.mts --replay",
       "entry": "scripts/fuzz.mts",
       "keywords": ["build", "fuzz", "replay", "run", "test"],
-      "intents": ["replay fuzz corpus", "fuzz regression"]
+      "intents": ["replay fuzz corpus", "fuzz regression"],
+      "mutates": false
     },
     {
       "name": "test:integration",
@@ -1628,7 +1924,8 @@
       "entry": "scripts/test.mts",
       "keywords": ["integration", "test"],
       "featured": true,
-      "intents": ["run integration tests", "integration tests"]
+      "intents": ["run integration tests", "integration tests"],
+      "mutates": false
     },
     {
       "name": "test:media",
@@ -1637,7 +1934,8 @@
       "command": "node scripts/run.mts scripts/browser.mts && node scripts/run.mts scripts/build/run.mts && node scripts/run.mts node_modules/@playwright/test/cli.js test --config .config/state-pseudos.config.mts",
       "entry": "scripts/browser.mts",
       "keywords": ["browser", "media", "test"],
-      "dryRun": true
+      "dryRun": true,
+      "mutates": false
     },
     {
       "name": "test:node",
@@ -1645,7 +1943,8 @@
       "description": "Run all Node unit and integration tests.",
       "command": "node scripts/run.mts scripts/test.mts all",
       "entry": "scripts/test.mts",
-      "keywords": ["node", "test"]
+      "keywords": ["node", "test"],
+      "mutates": false
     },
     {
       "name": "test:package",
@@ -1658,7 +1957,30 @@
         "test package interop",
         "test published package",
         "jsdom adapter package"
-      ]
+      ],
+      "mutates": false
+    },
+    {
+      "name": "test:shard:run",
+      "category": "test",
+      "description": "Execute a single CI unit test shard and emit its shard report.",
+      "entry": "scripts/test/shard/run.mts",
+      "keywords": ["test", "shard", "unit", "ci"],
+      "json": "runner",
+      "mutates": false,
+      "dryRun": false,
+      "command": "node scripts/run.mts scripts/test/shard/run.mts"
+    },
+    {
+      "name": "test:shard:verify",
+      "category": "test",
+      "description": "Verify complete unit test shard inventory from downloaded shard reports.",
+      "entry": "scripts/test/shard/verify.mts",
+      "keywords": ["test", "shard", "verify", "ci"],
+      "json": "runner",
+      "mutates": false,
+      "dryRun": false,
+      "command": "node scripts/run.mts scripts/test/shard/verify.mts"
     },
     {
       "name": "test:unit",
@@ -1667,7 +1989,8 @@
       "command": "node scripts/run.mts scripts/test.mts unit",
       "entry": "scripts/test.mts",
       "keywords": ["test", "unit"],
-      "intents": ["run unit tests", "unit tests"]
+      "intents": ["run unit tests", "unit tests"],
+      "mutates": false
     },
     {
       "name": "test:watch",
@@ -1675,7 +1998,8 @@
       "description": "Run Vitest in interactive watch mode during local development.",
       "command": "node scripts/run.mts node_modules/vitest/vitest.mjs --watch --config .config/repo/vitest.config.mts",
       "entry": "scripts/run.mts",
-      "keywords": ["run", "test", "watch"]
+      "keywords": ["run", "test", "watch"],
+      "mutates": false
     },
     {
       "name": "test:wpt",
@@ -1696,7 +2020,8 @@
         "web platform tests",
         "upstream wpt"
       ],
-      "featured": true
+      "featured": true,
+      "mutates": false
     },
     {
       "name": "test:wpt:native",
@@ -1704,7 +2029,8 @@
       "description": "Run native WPT selector conformance tests against pinned Chromium.",
       "command": "node scripts/run.mts scripts/wpt/native/run.mts",
       "entry": "scripts/wpt/native/run.mts",
-      "keywords": ["check", "native", "run", "test", "wpt"]
+      "keywords": ["check", "native", "run", "test", "wpt"],
+      "mutates": false
     },
     {
       "name": "test:wpt:native:status",
@@ -1712,7 +2038,8 @@
       "description": "Report native WPT selector conformance pass/fail inventory.",
       "command": "node scripts/run.mts scripts/wpt/native/status.mts",
       "entry": "scripts/wpt/native/status.mts",
-      "keywords": ["check", "native", "status", "test", "wpt"]
+      "keywords": ["check", "native", "status", "test", "wpt"],
+      "mutates": false
     },
     {
       "name": "type:check",
@@ -1722,7 +2049,8 @@
       "entry": "scripts/type/check.mts",
       "keywords": ["check", "type"],
       "featured": true,
-      "intents": ["check typescript types", "typecheck", "type check"]
+      "intents": ["check typescript types", "typecheck", "type check"],
+      "mutates": false
     },
     {
       "name": "unicode-es5:check",
@@ -1730,7 +2058,8 @@
       "description": "Verify ES5 Unicode identifier and character class tables stay synchronized.",
       "command": "node scripts/run.mts scripts/unicode-es5/check.mts",
       "entry": "scripts/unicode-es5/check.mts",
-      "keywords": ["check", "es5", "unicode"]
+      "keywords": ["check", "es5", "unicode"],
+      "mutates": false
     },
     {
       "name": "update",
@@ -1739,7 +2068,8 @@
       "command": "node scripts/run.mts scripts/update/run.mts",
       "entry": "scripts/update/run.mts",
       "keywords": ["run", "update"],
-      "featured": true
+      "featured": true,
+      "mutates": true
     },
     {
       "name": "upstream:clone",
@@ -1747,7 +2077,8 @@
       "description": "Clone or update the pinned upstream WPT partial submodule checkout.",
       "command": "node scripts/run.mts scripts/git/partial/submodule.mts clone",
       "entry": "scripts/git/partial/submodule.mts",
-      "keywords": ["clone", "git", "partial", "submodule", "upstream", "wpt"]
+      "keywords": ["clone", "git", "partial", "submodule", "upstream", "wpt"],
+      "mutates": true
     },
     {
       "name": "upstream:verify",
@@ -1755,7 +2086,8 @@
       "description": "Verify upstream WPT checkout integrity and candidate selector inventory.",
       "command": "node scripts/run.mts scripts/git/partial/submodule.mts verify && pnpm run wpt-candidates:check",
       "entry": "scripts/git/partial/submodule.mts",
-      "keywords": ["git", "partial", "submodule", "upstream", "verify", "wpt"]
+      "keywords": ["git", "partial", "submodule", "upstream", "verify", "wpt"],
+      "mutates": false
     },
     {
       "name": "video",
@@ -1764,7 +2096,8 @@
       "command": "node scripts/run.mts scripts/video/run.mts",
       "entry": "scripts/video/run.mts",
       "keywords": ["docs", "run", "video"],
-      "dryRun": true
+      "dryRun": true,
+      "mutates": false
     },
     {
       "name": "video:player",
@@ -1773,15 +2106,17 @@
       "command": "node scripts/run.mts scripts/video/run.mts preview",
       "entry": "scripts/video/run.mts",
       "keywords": ["docs", "player", "run", "video"],
-      "dryRun": true
+      "dryRun": true,
+      "mutates": false
     },
     {
       "name": "video:preview",
       "category": "docs",
       "description": "Serve the walkthrough video Vite preview app via portless.",
-      "command": "portless nwsapi-video node scripts/run.mts node_modules/vite/bin/vite.js --config .config/video.mts",
-      "entry": "scripts/run.mts",
-      "keywords": ["docs", "preview", "run", "video"]
+      "command": "node scripts/run.mts scripts/video/run.mts preview",
+      "entry": "scripts/video/run.mts",
+      "keywords": ["docs", "preview", "run", "video"],
+      "mutates": false
     },
     {
       "name": "video:render",
@@ -1790,7 +2125,8 @@
       "command": "node scripts/run.mts scripts/video/run.mts render -o assets/repo/video/v3-walkthrough.mp4",
       "entry": "scripts/video/run.mts",
       "keywords": ["docs", "render", "run", "video"],
-      "dryRun": true
+      "dryRun": true,
+      "mutates": true
     },
     {
       "name": "voiceover",
@@ -1798,7 +2134,8 @@
       "description": "Control local macOS VoiceOver accessibility guide sessions.",
       "command": "node scripts/run.mts scripts/develop/voiceover.mts",
       "entry": "scripts/develop/voiceover.mts",
-      "keywords": ["develop", "docs", "voiceover"]
+      "keywords": ["develop", "docs", "voiceover"],
+      "mutates": false
     },
     {
       "name": "voiceover:start",
@@ -1806,7 +2143,8 @@
       "description": "Start a local macOS VoiceOver narration session.",
       "command": "node scripts/run.mts scripts/develop/voiceover.mts --start",
       "entry": "scripts/develop/voiceover.mts",
-      "keywords": ["develop", "docs", "start", "voiceover"]
+      "keywords": ["develop", "docs", "start", "voiceover"],
+      "mutates": true
     },
     {
       "name": "voiceover:status",
@@ -1814,7 +2152,8 @@
       "description": "Inspect status of the local VoiceOver testing harness.",
       "command": "node scripts/run.mts scripts/test/voiceover/run.mts",
       "entry": "scripts/test/voiceover/run.mts",
-      "keywords": ["docs", "run", "status", "test", "voiceover"]
+      "keywords": ["docs", "run", "status", "test", "voiceover"],
+      "mutates": false
     },
     {
       "name": "voiceover:stop",
@@ -1822,7 +2161,8 @@
       "description": "Stop an active local VoiceOver narration session.",
       "command": "node scripts/run.mts scripts/develop/voiceover.mts --stop",
       "entry": "scripts/develop/voiceover.mts",
-      "keywords": ["develop", "docs", "stop", "voiceover"]
+      "keywords": ["develop", "docs", "stop", "voiceover"],
+      "mutates": true
     },
     {
       "name": "voiceover:test",
@@ -1830,7 +2170,8 @@
       "description": "Run automated VoiceOver narration session verification tests.",
       "command": "node scripts/run.mts scripts/test/voiceover/run.mts --start-session",
       "entry": "scripts/test/voiceover/run.mts",
-      "keywords": ["docs", "run", "test", "voiceover"]
+      "keywords": ["docs", "run", "test", "voiceover"],
+      "mutates": false
     },
     {
       "name": "wiz",
@@ -1839,7 +2180,8 @@
       "command": "node scripts/develop/run.mts",
       "entry": "scripts/develop/run.mts",
       "keywords": ["dev", "develop", "run", "wiz"],
-      "featured": true
+      "featured": true,
+      "mutates": false
     },
     {
       "name": "workflows:check",
@@ -1847,7 +2189,8 @@
       "description": "Verify pinned actions, reusable workflows, and zero raw inline tool invocations.",
       "command": "node scripts/run.mts scripts/workflows/check.mts",
       "entry": "scripts/workflows/check.mts",
-      "keywords": ["check", "workflows"]
+      "keywords": ["check", "workflows"],
+      "mutates": false
     },
     {
       "name": "worktree:create",
@@ -1887,7 +2230,8 @@
         "worktree node_modules",
         "clean node_modules symlink",
         "ensure worktree deps"
-      ]
+      ],
+      "mutates": true
     },
     {
       "name": "worktree:sweep",
@@ -1923,7 +2267,8 @@
       "description": "Verify upstream WPT candidate selector list against tracked fixtures.",
       "command": "node scripts/run.mts scripts/wpt/candidates/check.mts",
       "entry": "scripts/wpt/candidates/check.mts",
-      "keywords": ["candidates", "check", "wpt"]
+      "keywords": ["candidates", "check", "wpt"],
+      "mutates": false
     },
     {
       "name": "wpt-inventory:check",
@@ -1931,7 +2276,8 @@
       "description": "Verify WPT test inventory matches tracked upstream files.",
       "command": "node scripts/run.mts scripts/wpt/inventory/check.mts",
       "entry": "scripts/wpt/inventory/check.mts",
-      "keywords": ["check", "inventory", "wpt"]
+      "keywords": ["check", "inventory", "wpt"],
+      "mutates": false
     },
     {
       "name": "wpt-native-contract:check",
@@ -1939,7 +2285,8 @@
       "description": "Verify native WPT runner contract and pool metadata.",
       "command": "node scripts/run.mts scripts/wpt/native/contract/check.mts",
       "entry": "scripts/wpt/native/contract/check.mts",
-      "keywords": ["check", "contract", "native", "wpt"]
+      "keywords": ["check", "contract", "native", "wpt"],
+      "mutates": false
     },
     {
       "name": "wpt-native-pool:generate",
@@ -1947,7 +2294,8 @@
       "description": "Regenerate native WPT test shard pool definitions.",
       "command": "node scripts/run.mts scripts/wpt/native/pool.mts",
       "entry": "scripts/wpt/native/pool.mts",
-      "keywords": ["check", "generate", "native", "pool", "wpt"]
+      "keywords": ["check", "generate", "native", "pool", "wpt"],
+      "mutates": true
     },
     {
       "name": "wpt-native-scope:generate",
@@ -1955,7 +2303,8 @@
       "description": "Regenerate native WPT test scope manifest.",
       "command": "node scripts/run.mts scripts/wpt/native/scope.mts",
       "entry": "scripts/wpt/native/scope.mts",
-      "keywords": ["check", "generate", "native", "scope", "wpt"]
+      "keywords": ["check", "generate", "native", "scope", "wpt"],
+      "mutates": true
     },
     {
       "name": "wpt-native:update",
@@ -1963,7 +2312,8 @@
       "description": "Refresh native WPT conformance baselines from upstream WPT.",
       "command": "node scripts/run.mts scripts/wpt/native/update.mts",
       "entry": "scripts/wpt/native/update.mts",
-      "keywords": ["native", "update", "wpt"]
+      "keywords": ["native", "update", "wpt"],
+      "mutates": true
     },
     {
       "name": "wpt-scope:check",
@@ -1971,7 +2321,8 @@
       "description": "Verify WPT test scope configuration matches upstream suites.",
       "command": "node scripts/run.mts scripts/wpt/scope/check.mts",
       "entry": "scripts/wpt/scope/check.mts",
-      "keywords": ["check", "scope", "wpt"]
+      "keywords": ["check", "scope", "wpt"],
+      "mutates": false
     },
     {
       "name": "wpt:setup",
@@ -1980,7 +2331,8 @@
       "command": "node scripts/run.mts scripts/setup/wpt.mts",
       "entry": "scripts/setup/wpt.mts",
       "keywords": ["setup", "wpt"],
-      "dryRun": true
+      "dryRun": true,
+      "mutates": true
     },
     {
       "name": "wpt:update",
@@ -1988,7 +2340,8 @@
       "description": "Update pinned upstream WPT revision and sync test fixtures.",
       "command": "node scripts/run.mts scripts/wpt/update.mts",
       "entry": "scripts/wpt/update.mts",
-      "keywords": ["update", "wpt"]
+      "keywords": ["update", "wpt"],
+      "mutates": true
     }
   ]
 }

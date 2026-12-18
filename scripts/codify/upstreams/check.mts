@@ -1,8 +1,10 @@
+import { spawnSync } from 'node:child_process'
 import { existsSync, globSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { message } from '@optique/core/message'
 import { withDefault } from '@optique/core/modifiers'
 import { flag } from '@optique/core/primitives'
+import semver from 'semver'
 import { runStandardEntrypoint } from '../../lib/cli/entrypoint.mts'
 import { normalizePath, REPO_ROOT } from '../../lib/paths.mts'
 import { createResult, type ResultFinding } from '../../lib/result.mts'
@@ -17,6 +19,7 @@ export interface LawUpstreamEntry {
   sourceUrl: string
   summary: string
   expiresWhen: string
+  localPackage?: string | undefined
 }
 
 export const LAW_UPSTREAM_REGISTRY: readonly LawUpstreamEntry[] = [
@@ -37,12 +40,13 @@ export const LAW_UPSTREAM_REGISTRY: readonly LawUpstreamEntry[] = [
     file: '.config/oxlint.json',
     repo: 'oxc-project/oxc',
     issue: 'type-aware-rules',
-    checkedTag: 'v1.97.0',
+    checkedTag: 'v1.81.0',
     sourceUrl: 'https://github.com/oxc-project/oxc',
     summary:
       'Enforce repository-specific JS plugin rules alongside type-aware oxlint checks.',
     expiresWhen:
       'Upstream oxlint ships native equivalents for custom nwsapi plugin rules.',
+    localPackage: 'oxlint',
   },
 ] as const
 
@@ -82,6 +86,7 @@ export function parseInlineUpstreamAnnotations(
         sourceUrl: parsed.sourceUrl,
         summary: parsed.summary ?? `Upstream workaround ${parsed.lawId}`,
         expiresWhen: parsed.expiresWhen ?? 'Upstream fix lands.',
+        localPackage: parsed.localPackage,
       })
     } catch (error) {
       findings.push({
@@ -135,13 +140,154 @@ export function validateUpstreamEntry(
   return findings
 }
 
+export type UpstreamTagFetcher = (repo: string) => string | undefined
+
+export function defaultFetchLatestTag(repo: string): string | undefined {
+  const res = spawnSync(
+    'gh',
+    ['api', `repos/${repo}/releases/latest`, '--jq', '.tag_name'],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+  )
+  if (res.status !== 0) {
+    return undefined
+  }
+  return (res.stdout ?? '').trim() || undefined
+}
+
+export function auditSingleUpstreamEntry(
+  entry: LawUpstreamEntry,
+  installedDeps: Record<string, string>,
+  fetchLatestTag: UpstreamTagFetcher,
+): {
+  finding?: ResultFinding | undefined
+  row: {
+    lawId: string
+    checkedTag: string
+    localVersion?: string
+    latestTag?: string
+    status: string
+  }
+} {
+  const checkedClean = semver.coerce(entry.checkedTag)?.version
+  const localRaw = entry.localPackage
+    ? installedDeps[entry.localPackage]
+    : undefined
+  const localClean = localRaw ? semver.coerce(localRaw)?.version : undefined
+  if (localClean && checkedClean && semver.gt(localClean, checkedClean)) {
+    return {
+      finding: {
+        severity: 'warning',
+        code: 'UPSTREAM_LOCAL_SUPERSEDED',
+        file: entry.file,
+        message: `Law "${entry.lawId}" was checked against ${entry.checkedTag}, but local ${entry.localPackage} is ${localClean}. Re-verify expiry condition: ${entry.expiresWhen}`,
+      },
+      row: {
+        lawId: entry.lawId,
+        checkedTag: entry.checkedTag,
+        localVersion: localClean,
+        status: 'local-superseded',
+      },
+    }
+  }
+  const latestTag = fetchLatestTag(entry.repo)
+  if (!latestTag) {
+    return {
+      finding: {
+        severity: 'info',
+        code: 'UPSTREAM_AUDIT_OFFLINE',
+        file: entry.file,
+        message: `Could not query latest release for ${entry.repo} (offline or unauthenticated); local metadata verified.`,
+      },
+      row: {
+        lawId: entry.lawId,
+        checkedTag: entry.checkedTag,
+        ...(localClean ? { localVersion: localClean } : {}),
+        status: 'offline',
+      },
+    }
+  }
+  const latestClean = semver.coerce(latestTag)?.version
+  if (latestClean && checkedClean && semver.gt(latestClean, checkedClean)) {
+    return {
+      finding: {
+        severity: 'warning',
+        code: 'UPSTREAM_TAG_SUPERSEDED',
+        file: entry.file,
+        message: `Upstream ${entry.repo} released ${latestTag} (> ${entry.checkedTag}) for "${entry.lawId}". Check expiry: ${entry.expiresWhen}`,
+      },
+      row: {
+        lawId: entry.lawId,
+        checkedTag: entry.checkedTag,
+        latestTag,
+        status: 'upstream-superseded',
+      },
+    }
+  }
+  return {
+    row: {
+      lawId: entry.lawId,
+      checkedTag: entry.checkedTag,
+      latestTag,
+      status: 'current',
+    },
+  }
+}
+
+export function auditUpstreamFreshness(
+  root: string,
+  entries: readonly LawUpstreamEntry[],
+  fetchLatestTag: UpstreamTagFetcher = defaultFetchLatestTag,
+): {
+  findings: ResultFinding[]
+  audited: Array<{
+    lawId: string
+    checkedTag: string
+    localVersion?: string
+    latestTag?: string
+    status: string
+  }>
+} {
+  const pkgPath = path.join(root, 'package.json')
+  const pkg = existsSync(pkgPath)
+    ? (JSON.parse(readFileSync(pkgPath, 'utf8')) as {
+        devDependencies?: Record<string, string>
+        dependencies?: Record<string, string>
+      })
+    : {}
+  const installedDeps = {
+    ...(pkg.dependencies ?? {}),
+    ...(pkg.devDependencies ?? {}),
+  }
+  const findings: ResultFinding[] = []
+  const audited: Array<{
+    lawId: string
+    checkedTag: string
+    localVersion?: string
+    latestTag?: string
+    status: string
+  }> = []
+  for (const entry of entries) {
+    const out = auditSingleUpstreamEntry(entry, installedDeps, fetchLatestTag)
+    if (out.finding) {
+      findings.push(out.finding)
+    }
+    audited.push(out.row)
+  }
+  return { findings, audited }
+}
+
 export function checkLawUpstreams(
   root = REPO_ROOT,
   entries: readonly LawUpstreamEntry[] = LAW_UPSTREAM_REGISTRY,
+  options: {
+    auditUpstreams?: boolean | undefined
+    fetchLatestTag?: UpstreamTagFetcher | undefined
+  } = {},
 ) {
   const startedAt = performance.now()
   const findings: ResultFinding[] = []
   const seenIds = new Set<string>()
+  const allEntries: LawUpstreamEntry[] = [...entries]
   for (const entry of entries) {
     if (seenIds.has(entry.lawId)) {
       findings.push({
@@ -168,23 +314,43 @@ export function checkLawUpstreams(
     inlineAnnotations += parsed.entries.length
     findings.push(...parsed.findings)
     for (const inlineEntry of parsed.entries) {
+      allEntries.push(inlineEntry)
       findings.push(...validateUpstreamEntry(root, inlineEntry))
     }
   }
+  let audited:
+    | Array<{
+        lawId: string
+        checkedTag: string
+        localVersion?: string
+        latestTag?: string
+        status: string
+      }>
+    | undefined
+  if (options.auditUpstreams) {
+    const auditResult = auditUpstreamFreshness(
+      root,
+      allEntries,
+      options.fetchLatestTag,
+    )
+    findings.push(...auditResult.findings)
+    audited = auditResult.audited
+  }
+  const hasErrors = findings.some(f => f.severity === 'error')
   return createResult({
     command: 'codify:upstreams:check',
-    status: findings.length === 0 ? 'passed' : 'failed',
+    status: hasErrors ? 'failed' : 'passed',
     startedAt,
     findings,
     data: {
       registeredEntries: entries.length,
       inlineAnnotations,
-      entries,
+      entries: allEntries,
+      ...(audited ? { audited } : {}),
     },
-    nextAction:
-      findings.length === 0
-        ? null
-        : 'Fix invalid @law-upstream metadata or missing law files.',
+    nextAction: hasErrors
+      ? 'Fix invalid @law-upstream metadata or missing law files.'
+      : null,
   })
 }
 
@@ -196,7 +362,7 @@ export async function main(
   return await runStandardEntrypoint(
     {
       name: 'codify:upstreams:check',
-      brief: message`Validate @law-upstream workaround registry and inline expiry annotations.`,
+      brief: message`Validate @law-upstream workaround registry and inline expiry annotations (pass --audit-upstreams for version/release freshness checks).`,
       description:
         'Validate @law-upstream workaround metadata for expiry governance.',
       mutates: false,
@@ -206,7 +372,10 @@ export async function main(
       extraOptions: ['--audit-upstreams'],
     },
     args,
-    () => checkLawUpstreams(root),
+    values =>
+      checkLawUpstreams(root, LAW_UPSTREAM_REGISTRY, {
+        auditUpstreams: values.auditUpstreams,
+      }),
     log,
   )
 }

@@ -9,6 +9,13 @@
       "description": "Generated script and command metadata catalog."
     },
     {
+      "output": "scripts/codify/hooks/dist.generated.mjs",
+      "generator": "scripts/codify/hooks/build.mts",
+      "checkArgs": ["--check"],
+      "mode": "verify",
+      "description": "Rolldown-bundled codify PreToolUse and UserPromptSubmit hook runtime."
+    },
+    {
       "output": "assets/repo/model-guide/locales/documents.it.generated.json",
       "generator": "scripts/translation/publish.mts",
       "mode": "provenance",
@@ -119,30 +126,39 @@
     {
       "output": "src/core/lookup/type-union-route-decision.generated.mts",
       "generator": "scripts/gen/type-union-route-decision.mts",
-      "mode": "provenance",
+      "checkArgs": ["--check"],
+      "mode": "verify",
       "description": "Generated type-union route decision table."
     },
     {
       "output": "src/core/select/has/route-decision.generated.mts",
       "generator": "scripts/gen/has-route-decision.mts",
-      "mode": "provenance",
+      "checkArgs": ["--check"],
+      "mode": "verify",
       "description": "Generated :has() selector route decision table."
     }
   ],
   "outputDirs": [
     {
       "dir": "assets/repo/bench",
-      "ext": ".generated.svg",
+      "ext": ".svg",
       "recursive": true,
       "generator": "scripts/gen/benchmark-charts.mts",
       "description": "Generated benchmark, compliance, footprint, and atlas SVG charts."
     },
     {
       "dir": "assets/repo",
+      "ext": "coverage.svg",
+      "recursive": false,
+      "generator": "scripts/gen/coverage-badge.mts",
+      "description": "Generated repository coverage badge SVG (prerelease/3-ts)."
+    },
+    {
+      "dir": "assets/repo",
       "ext": "coverage.generated.svg",
       "recursive": false,
       "generator": "scripts/gen/coverage-badge.mts",
-      "description": "Generated repository coverage badge SVG."
+      "description": "Generated repository coverage badge SVG (prerelease/3-rs)."
     }
   ]
 }

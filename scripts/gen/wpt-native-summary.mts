@@ -91,11 +91,15 @@ export function writeNativeSummaryDocumentation(summary: NativeSummary) {
 }
 
 if (isMainModule(import.meta.url)) {
-  const summary = JSON.parse(
-    readFileSync(
-      path.join(REPO_ROOT, 'assets/repo/bench/wpt-native-summary.json'),
-      'utf8',
-    ),
-  )
-  writeNativeSummaryDocumentation(summary)
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/gen/wpt-native-summary.mts [--help]')
+  } else {
+    const summary = JSON.parse(
+      readFileSync(
+        path.join(REPO_ROOT, 'assets/repo/bench/wpt-native-summary.json'),
+        'utf8',
+      ),
+    )
+    writeNativeSummaryDocumentation(summary)
+  }
 }

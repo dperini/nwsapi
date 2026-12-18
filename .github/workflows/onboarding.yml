@@ -60,7 +60,7 @@ jobs:
   journey:
     needs: plan
     if: needs.plan.outputs.run == 'true'
-    name: '${{ matrix.manager == ''npm'' && ''npm entry -> pnpm workflow'' || ''pnpm workflow'' }} (${{ matrix.os }})'
+    name: "${{ matrix.manager == 'npm' && 'npm entry -> pnpm workflow' || 'pnpm workflow' }} (${{ matrix.os }})"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:

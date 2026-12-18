@@ -30,22 +30,18 @@ jobs:
     name: 'ci: prune runs'
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+          ref: ${{ github.sha }}
       - uses: ./.github/actions/repo/cache-tools
       - name: Install integrity-verified contributor tools
         run: node scripts/setup/tools.mts --github-path
       - name: Install workspace dependencies
-        run: pnpm install --frozen-lockfile --prefer-offline
+        uses: ./.github/actions/repo/install-workspace
       - name: Prune completed workflow runs
         env:
           GH_TOKEN: ${{ github.token }}
           KEEP_COUNT: ${{ inputs.keep || '10' }}
           APPLY_PRUNE: ${{ inputs.apply == true || github.event_name == 'schedule' }}
-        run: |
-          if [ "$APPLY_PRUNE" = "true" ]; then
-            pnpm run ci:prune -- --keep "$KEEP_COUNT" --apply
-          else
-            pnpm run ci:prune -- --keep "$KEEP_COUNT"
-          fi
+        run: pnpm run ci:prune -- --apply-from-env

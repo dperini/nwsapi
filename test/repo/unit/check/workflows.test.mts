@@ -132,7 +132,7 @@ test('publishing keeps qualification before staging with independent audits in p
     'pnpm run security',
   ])
   const qualification = steps.findIndex(step =>
-    step.run?.includes('pnpm run cover'),
+    step.run?.includes('pnpm run release:qualify'),
   )
   const stage = steps.findIndex(step => step.run === 'pnpm run release:stage')
   expect(audits).toBeGreaterThan(-1)

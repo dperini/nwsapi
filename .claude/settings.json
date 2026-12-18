@@ -26,7 +26,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/codify/hooks/run.mts --event UserPromptSubmit",
+            "command": "node scripts/codify/hooks/dist.generated.mjs --event UserPromptSubmit",
             "timeout": 10
           }
         ]
@@ -43,7 +43,7 @@
           },
           {
             "type": "command",
-            "command": "node scripts/codify/hooks/run.mts --event PreToolUse --format claude",
+            "command": "node scripts/codify/hooks/dist.generated.mjs --event PreToolUse --format claude",
             "timeout": 10
           }
         ]

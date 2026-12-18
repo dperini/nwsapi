@@ -3,44 +3,36 @@ import path from 'node:path'
 import { REPO_ROOT, normalizePath } from '../lib/paths.mts'
 import { isCommandResult } from '../lib/result.mts'
 
-export const DRY_RUN_ENTRIES = new Set([
-  'scripts/bench/compare/run.mts',
-  'scripts/browser.mts',
-  'scripts/ci/local/run.mts',
-  'scripts/ci/prune/run.mts',
-  'scripts/ci/status/run.mts',
-  'scripts/clean.mts',
-  'scripts/codify/fix.mts',
-  'scripts/codify/run.mts',
-  'scripts/codify/scaffold/run.mts',
-  'scripts/codify/ship/run.mts',
-  'scripts/develop/verify/run.mts',
-  'scripts/git/pr/run.mts',
-  'scripts/git/sync/run.mts',
-  'scripts/node.mts',
-  'scripts/play/run.mts',
-  'scripts/release/qualify.mts',
-  'scripts/report/serve/run.mts',
-  'scripts/setup/agents.mts',
-  'scripts/setup/bootstrap.mts',
-  'scripts/setup/browser-tests.mts',
-  'scripts/setup/hooks.mts',
-  'scripts/setup/model-training.mts',
-  'scripts/setup/prepare.mts',
-  'scripts/setup/run.mts',
-  'scripts/setup/security.mts',
-  'scripts/setup/tak.mts',
-  'scripts/setup/tools.mts',
-  'scripts/setup/voiceover/run.mts',
-  'scripts/setup/wpt.mts',
-  'scripts/size/update.mts',
+export const STANDALONE_DRY_RUN_ENTRIES = [
   'scripts/test/onboarding/ci.mts',
   'scripts/test/onboarding/run.mts',
-  'scripts/video/run.mts',
-  'scripts/worktree/create/run.mts',
-  'scripts/worktree/ensure-deps/run.mts',
-  'scripts/worktree/sweep/run.mts',
-])
+] as const
+
+export function loadDryRunEntries(root = REPO_ROOT): Set<string> {
+  const entries = new Set<string>(
+    STANDALONE_DRY_RUN_ENTRIES.filter(entry =>
+      existsSync(path.join(root, entry)),
+    ),
+  )
+  const registryPath = path.join(root, '.config/commands.json')
+  if (existsSync(registryPath)) {
+    try {
+      const registry = JSON.parse(readFileSync(registryPath, 'utf8')) as {
+        commands?: Array<{ entry?: string; dryRun?: boolean }>
+      }
+      for (const item of registry.commands ?? []) {
+        if (item.dryRun && item.entry) {
+          entries.add(normalizePath(item.entry))
+        }
+      }
+    } catch {
+      // Fall back to standalone entries if commands.json is unreadable.
+    }
+  }
+  return entries
+}
+
+export const DRY_RUN_ENTRIES: ReadonlySet<string> = loadDryRunEntries(REPO_ROOT)
 
 export function supportsNativeJson(entry: string, root = REPO_ROOT): boolean {
   const relative = normalizePath(path.relative(root, path.resolve(root, entry)))
@@ -99,7 +91,11 @@ export function describeScript(entry: string, root = REPO_ROOT) {
     .filter(([, command]) => command.includes(relative))
     .map(([name]) => name)
     .toSorted((first, second) => first.localeCompare(second))
-  const supportsDryRun = DRY_RUN_ENTRIES.has(relative)
+  const dryRunEntries =
+    path.resolve(root) === path.resolve(REPO_ROOT)
+      ? DRY_RUN_ENTRIES
+      : loadDryRunEntries(root)
+  const supportsDryRun = dryRunEntries.has(relative)
   return {
     schemaVersion: 1,
     type: 'command',

@@ -1,14 +1,11 @@
-import { object } from '@optique/core/constructs'
 import { message } from '@optique/core/message'
-import { withDefault } from '@optique/core/modifiers'
-import { flag } from '@optique/core/primitives'
 import {
   checkMarkdownFileLinks,
   collectMarkdownFiles,
 } from '../docs/links/check.mts'
-import { HELP_SHOWN, runCli } from '../lib/cli/parser.mts'
+import { runStandardEntrypoint } from '../lib/cli/entrypoint.mts'
 import { REPO_ROOT } from '../lib/paths.mts'
-import { createResult, emitResult, type ResultFinding } from '../lib/result.mts'
+import { createResult, type ResultFinding } from '../lib/result.mts'
 import { isMainModule } from '../lib/run-node.mts'
 import { setupAgentAliases } from '../setup/agents.mts'
 
@@ -48,28 +45,25 @@ export function checkAgents(root = REPO_ROOT) {
   })
 }
 
-export function main(
+export async function main(
   args = process.argv.slice(2),
   root = REPO_ROOT,
   log: (line: string) => void = console.log,
-): number {
-  const values = runCli(
-    object({
-      json: withDefault(flag('--json'), false),
-    }),
-    'agents:check',
-    args[0] === '--' ? args.slice(1) : args,
+): Promise<number> {
+  return await runStandardEntrypoint(
     {
+      name: 'agents:check',
       brief: message`Verify generated agent aliases, skill references, and AGENTS.md links.`,
+      description:
+        'Verify generated agent aliases and relative links in agent documentation.',
+      mutates: false,
     },
+    args,
+    () => checkAgents(root),
+    log,
   )
-  if (values === HELP_SHOWN) {
-    return 0
-  }
-  const result = checkAgents(root)
-  return emitResult(result, values.json, log)
 }
 
 if (isMainModule(import.meta.url)) {
-  process.exitCode = main()
+  process.exitCode = await main()
 }

@@ -291,25 +291,29 @@ export function analyzeNative(
 }
 
 if (isMainModule(import.meta.url)) {
-  const { values } = parseArgs({
-    options: {
-      directory: { type: 'string' },
-      analyze: { type: 'boolean' },
-      resume: { type: 'boolean' },
-    },
-  })
-  if ((values.analyze || values.resume) && !values.directory) {
-    throw new Error('Replay and resume require --directory.')
-  }
-  if (values.analyze && values.resume) {
-    throw new Error('Choose --analyze or --resume.')
-  }
-  const directory = values.directory
-    ? path.resolve(values.directory)
-    : mkdtempSync(path.join(os.tmpdir(), 'nwsapi-native-wpt-'))
-  if (values.analyze) {
-    analyzeNative(directory)
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/check/wpt/native/run.mts [--help]')
   } else {
-    await runNative(directory, values.resume)
+    const { values } = parseArgs({
+      options: {
+        directory: { type: 'string' },
+        analyze: { type: 'boolean' },
+        resume: { type: 'boolean' },
+      },
+    })
+    if ((values.analyze || values.resume) && !values.directory) {
+      throw new Error('Replay and resume require --directory.')
+    }
+    if (values.analyze && values.resume) {
+      throw new Error('Choose --analyze or --resume.')
+    }
+    const directory = values.directory
+      ? path.resolve(values.directory)
+      : mkdtempSync(path.join(os.tmpdir(), 'nwsapi-native-wpt-'))
+    if (values.analyze) {
+      analyzeNative(directory)
+    } else {
+      await runNative(directory, values.resume)
+    }
   }
 }

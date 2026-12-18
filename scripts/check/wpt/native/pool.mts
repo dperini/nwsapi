@@ -240,44 +240,50 @@ export function narrowUniverse(
 }
 
 if (isMainModule(import.meta.url)) {
-  const { values } = parseArgs({
-    options: {
-      plan: { type: 'string' },
-      report: { type: 'string', multiple: true },
-      review: { type: 'string' },
-      output: { type: 'string' },
-    },
-  })
-  if (!values.plan || !values.report?.length || !values.output) {
-    throw new Error(
-      'Usage: native-pool.mts --plan plan.json --report report.json [--report shard.json] [--review reviewed-subtests.json] --output pool.json',
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/check/wpt/native/pool.mts [--help]')
+  } else {
+    const { values } = parseArgs({
+      options: {
+        plan: { type: 'string' },
+        report: { type: 'string', multiple: true },
+        review: { type: 'string' },
+        output: { type: 'string' },
+      },
+    })
+    if (!values.plan || !values.report?.length || !values.output) {
+      throw new Error(
+        'Usage: native-pool.mts --plan plan.json --report report.json [--report shard.json] [--review reviewed-subtests.json] --output pool.json',
+      )
+    }
+    const read = (file: string) => JSON.parse(readFileSync(file, 'utf8'))
+    const pool = passingUniverse(
+      read(values.plan),
+      values.report.map(read),
+      nativePins(),
+    )
+    // Qualify candidate results before applying assertion-level scope.
+    const result = values.review
+      ? narrowUniverse(pool, read(values.review))
+      : pool
+    writeFileSync(
+      values.output,
+      JSON.stringify(
+        {
+          ...result,
+          inputs: [values.plan, ...values.report].map(file => ({
+            file,
+            sha256: createHash('sha256')
+              .update(readFileSync(file))
+              .digest('hex'),
+          })),
+        },
+        null,
+        2,
+      ) + '\n',
+    )
+    console.log(
+      `${pool.cases.length} native passes; ${result.cases.length} output cases.`,
     )
   }
-  const read = (file: string) => JSON.parse(readFileSync(file, 'utf8'))
-  const pool = passingUniverse(
-    read(values.plan),
-    values.report.map(read),
-    nativePins(),
-  )
-  // Qualify candidate results before applying assertion-level scope.
-  const result = values.review
-    ? narrowUniverse(pool, read(values.review))
-    : pool
-  writeFileSync(
-    values.output,
-    JSON.stringify(
-      {
-        ...result,
-        inputs: [values.plan, ...values.report].map(file => ({
-          file,
-          sha256: createHash('sha256').update(readFileSync(file)).digest('hex'),
-        })),
-      },
-      null,
-      2,
-    ) + '\n',
-  )
-  console.log(
-    `${pool.cases.length} native passes; ${result.cases.length} output cases.`,
-  )
 }

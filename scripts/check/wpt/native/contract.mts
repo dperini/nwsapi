@@ -223,9 +223,13 @@ export function checkNativeContract(pins: NativePins = nativePins()) {
 }
 
 if (isMainModule(import.meta.url)) {
-  const { values } = parseArgs({ options: { check: { type: 'boolean' } } })
-  if (!values.check) {
-    throw new Error('Usage: native-contract.mts --check')
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/check/wpt/native/contract.mts [--help]')
+  } else {
+    const { values } = parseArgs({ options: { check: { type: 'boolean' } } })
+    if (!values.check) {
+      throw new Error('Usage: native-contract.mts --check')
+    }
+    checkNativeContract()
   }
-  checkNativeContract()
 }

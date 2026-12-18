@@ -427,5 +427,9 @@ export async function nextControlLine(
 }
 
 if (isMainModule(import.meta.url)) {
-  process.exitCode = await main()
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/test/voiceover/worker.mts [--help]')
+  } else {
+    process.exitCode = await main()
+  }
 }

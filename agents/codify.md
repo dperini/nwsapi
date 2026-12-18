@@ -15,3 +15,31 @@ Codify replaces prose-only conventions with deterministic, machine-verified repo
 - Keep `.config/commands.json` synchronized with `package.json#scripts`, `mise.toml`, `DRY_RUN_ENTRIES`, and the generated command routing table in `AGENTS.md` (enforced by `pnpm run commands:check`).
 - Author shared agent guidance once in `AGENTS.md`, `agents/`, and `.claude/skills/`; regenerate `CLAUDE.md` and `.agents/skills/` aliases via `pnpm run setup:agents` (enforced by `pnpm run agents:check`).
 - On `prerelease/3-rs`, shared codify scripts, docs, and tests stay synchronized with `prerelease/3-ts` via `rust/sync-manifest.json` (`pnpm run sync:3-ts:check` and `pnpm run sync:3-ts -- --apply`).
+
+<!-- gates:start -->
+
+## Codify gates (generated from `scripts/codify/gates.mts`)
+
+| Gate | Scope | Entrypoint | Mechanical Fix |
+| --- | --- | --- | --- |
+| `codify:wiring:check` | core | `scripts/codify/wiring/check.mts` | — |
+| `commands:check` | core | `scripts/commands/check.mts` | `commands:update` |
+| `codify:outputs:check` | core | `scripts/codify/outputs/check.mts` | `codify:catalog:update` |
+| `codify:prose:check` | core | `scripts/codify/prose/check.mts` | — |
+| `codify:timeless-docs:check` | core | `scripts/codify/timeless/check.mts` | `codify:timeless-docs:fix` |
+| `codify:hooks:check` | core | `scripts/codify/hooks/check.mts` | `build:codify` |
+| `codify:upstreams:check` | core | `scripts/codify/upstreams/check.mts` | — |
+| `agents:check` | core | `scripts/agents/check.mts` | `setup:agents` |
+| `docs:links:check` | core | `scripts/docs/links/check.mts` | — |
+| `docs:fleet-enforcers:check` | core | `scripts/docs/fleet-enforcers/check.mts` | — |
+| `script-entrypoints:check` | core | `scripts/script-entrypoints/check.mts` | — |
+| `scripts:tests:check` | core | `scripts/codify/script-tests/check.mts` | — |
+| `naming:check` | core | `scripts/naming/check.mts` | — |
+| `workflows:check` | core | `scripts/workflows/check.mts` | — |
+| `es5-helpers:check` | core | `scripts/es5-helpers/check.mts` | — |
+| `size:check` | core | `scripts/size/check.mts` | — |
+| `rust:gitignore:check` | rust | `scripts/rust/gitignore/check.mts` | — |
+| `rust:budget:check` | rust | `scripts/rust/budget/check.mts` | — |
+| `sync:3-ts:check` | rust | `scripts/sync/3-ts/check.mts` | `sync:3-ts` |
+
+<!-- gates:end -->

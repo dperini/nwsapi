@@ -178,26 +178,8 @@ export function runnerTargets(command: string) {
   return targets
 }
 
-const STRICT_ENTRYPOINT_PREFIXES = [
-  'scripts/codify/',
-  'scripts/commands/',
-  'scripts/agents/',
-  'scripts/docs/',
-  'scripts/es5-helpers/',
-  'scripts/size/',
-  'scripts/play/',
-  'scripts/report/',
-  'scripts/worktree/',
-  'scripts/ci/',
-  'scripts/rust/',
-  'scripts/sync/',
-  'scripts/git/pr/',
-  'scripts/git/sync/',
-  'scripts/git/push-3-rs/',
-] as const
-
-export function requiresStrictEntrypointContract(file: string): boolean {
-  return STRICT_ENTRYPOINT_PREFIXES.some(prefix => file.startsWith(prefix))
+export function requiresStrictEntrypointContract(_file: string): boolean {
+  return true
 }
 
 export function scriptFiles(directory: string): string[] {
@@ -254,6 +236,36 @@ export function guardedFiles(root: string, errors: string[]) {
   return files
 }
 
+export function validateEntrypointContract(
+  file: string,
+  inspected: { guarded: boolean; help: boolean },
+  packageScripts: readonly string[],
+  strict: boolean,
+  errors: string[],
+): void {
+  if (!strict) {
+    return
+  }
+  if (packageScripts.length > 0) {
+    if (!inspected.guarded) {
+      errors.push(
+        `${file}: package script target must guard main execution with isMainModule().`,
+      )
+    }
+    if (!inspected.help) {
+      errors.push(
+        `${file}: package script target must expose structural --help.`,
+      )
+    }
+    return
+  }
+  if (strict && inspected.guarded && !inspected.help) {
+    errors.push(
+      `${file}: standalone CLI entrypoint must expose structural --help.`,
+    )
+  }
+}
+
 export function discoverScriptEntrypoints(
   root = REPO_ROOT,
   options: { strict?: boolean | undefined } = {},
@@ -280,21 +292,13 @@ export function discoverScriptEntrypoints(
     const packageScripts = (commands.get(file) || []).toSorted((a, b) =>
       a.localeCompare(b),
     )
-    if (
-      packageScripts.length > 0 &&
-      (options.strict || requiresStrictEntrypointContract(file))
-    ) {
-      if (!inspected.guarded) {
-        errors.push(
-          `${file}: package script target must guard main execution with isMainModule().`,
-        )
-      }
-      if (!inspected.help) {
-        errors.push(
-          `${file}: package script target must expose structural --help.`,
-        )
-      }
-    }
+    validateEntrypointContract(
+      file,
+      inspected,
+      packageScripts,
+      Boolean(options.strict),
+      errors,
+    )
     entrypoints.push({
       file,
       packageScripts,

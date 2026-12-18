@@ -80,5 +80,9 @@ export async function postBuild() {
 }
 
 if (isMainModule(import.meta.url)) {
-  await postBuild()
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/build/post.mts [--help]')
+  } else {
+    await postBuild()
+  }
 }

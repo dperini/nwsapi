@@ -1,13 +1,12 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
-import { object } from '@optique/core/constructs'
 import { message } from '@optique/core/message'
 import { withDefault } from '@optique/core/modifiers'
 import { flag } from '@optique/core/primitives'
-import { HELP_SHOWN, runCli } from '../lib/cli/parser.mts'
+import { runStandardEntrypoint } from '../lib/cli/entrypoint.mts'
 import { REPO_ROOT } from '../lib/paths.mts'
-import { createResult, emitResult, type ResultFinding } from '../lib/result.mts'
+import { createResult, type ResultFinding } from '../lib/result.mts'
 import { isMainModule } from '../lib/run-node.mts'
 
 export interface QualifyGate {
@@ -17,8 +16,25 @@ export interface QualifyGate {
 
 export function qualificationGates(
   root = REPO_ROOT,
-  options: { skipSecurity?: boolean; skipTak?: boolean } = {},
+  options: {
+    skipSecurity?: boolean
+    skipTak?: boolean
+    releaseBytesOnly?: boolean
+  } = {},
 ): QualifyGate[] {
+  if (options.releaseBytesOnly) {
+    return [
+      { name: 'cover', args: ['scripts/run.mts', 'scripts/cover.mts'] },
+      {
+        name: 'test:package',
+        args: ['scripts/run.mts', 'test/repo/e2e/jsdom-adapter-package.mts'],
+      },
+      {
+        name: 'test:fuzz:replay',
+        args: ['scripts/run.mts', 'scripts/fuzz.mts', '--replay'],
+      },
+    ]
+  }
   const gates: QualifyGate[] = [
     { name: 'build', args: ['scripts/run.mts', 'scripts/build/run.mts'] },
     { name: 'check', args: ['scripts/run.mts', 'scripts/check/run.mts'] },
@@ -30,6 +46,14 @@ export function qualificationGates(
     {
       name: 'coverage:check --strict',
       args: ['scripts/run.mts', 'scripts/coverage/check.mts', '--strict'],
+    },
+    {
+      name: 'test:package',
+      args: ['scripts/run.mts', 'test/repo/e2e/jsdom-adapter-package.mts'],
+    },
+    {
+      name: 'test:fuzz:replay',
+      args: ['scripts/run.mts', 'scripts/fuzz.mts', '--replay'],
     },
   ]
   if (existsSync(path.join(root, 'rust/budgets.json'))) {
@@ -66,6 +90,7 @@ export function runReleaseQualification(
     json?: boolean | undefined
     skipSecurity?: boolean | undefined
     skipTak?: boolean | undefined
+    releaseBytesOnly?: boolean | undefined
     runGate?: (
       gate: QualifyGate,
       cwd: string,
@@ -78,6 +103,7 @@ export function runReleaseQualification(
   const gates = qualificationGates(root, {
     skipSecurity: Boolean(options.skipSecurity),
     skipTak: Boolean(options.skipTak),
+    releaseBytesOnly: Boolean(options.releaseBytesOnly),
   })
   if (options.dryRun) {
     return createResult({
@@ -86,7 +112,7 @@ export function runReleaseQualification(
       startedAt,
       data: { gates },
       nextAction:
-        'Run pnpm run release:qualify -- --json to execute all qualification gates.',
+        'Run pnpm run release:qualify --json to execute all qualification gates.',
     })
   }
   const runGate =
@@ -139,37 +165,39 @@ export function runReleaseQualification(
   })
 }
 
-export function main(
+export async function main(
   args = process.argv.slice(2),
   root = REPO_ROOT,
   log: (line: string) => void = console.log,
-): number {
-  const values = runCli(
-    object({
-      dryRun: withDefault(flag('--dry-run'), false),
-      skipSecurity: withDefault(flag('--skip-security'), false),
-      skipTak: withDefault(flag('--skip-tak'), false),
-      json: withDefault(flag('--json'), false),
-    }),
-    'release:qualify',
-    args[0] === '--' ? args.slice(1) : args,
+): Promise<number> {
+  return await runStandardEntrypoint(
     {
-      brief: message`Run the complete pre-release qualification suite and emit a structured receipt.`,
+      name: 'release:qualify',
+      brief: message`Run the complete pre-release qualification suite (or --release-bytes for CI cover + test:package + test:fuzz:replay) and emit a structured receipt.`,
+      description:
+        'Run pre-release qualification gates with structured receipt.',
+      mutates: false,
+      extraParsers: {
+        skipSecurity: withDefault(flag('--skip-security'), false),
+        skipTak: withDefault(flag('--skip-tak'), false),
+        releaseBytes: withDefault(flag('--release-bytes'), false),
+      },
+      extraOptions: ['--skip-security', '--skip-tak', '--release-bytes'],
     },
+    args,
+    values =>
+      runReleaseQualification({
+        root,
+        dryRun: values.dryRun,
+        json: values.json,
+        skipSecurity: values.skipSecurity,
+        skipTak: values.skipTak,
+        releaseBytesOnly: values.releaseBytes,
+      }),
+    log,
   )
-  if (values === HELP_SHOWN) {
-    return 0
-  }
-  const result = runReleaseQualification({
-    root,
-    dryRun: values.dryRun,
-    json: values.json,
-    skipSecurity: values.skipSecurity,
-    skipTak: values.skipTak,
-  })
-  return emitResult(result, values.json, log)
 }
 
 if (isMainModule(import.meta.url)) {
-  process.exitCode = main()
+  process.exitCode = await main()
 }

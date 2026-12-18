@@ -89,9 +89,7 @@ CSS identifiers follow CSS grammar, not JavaScript's identifier tables. The engi
 pnpm run build
 pnpm run setup:browser
 node scripts/bench/selector-compatibility.mts --competitor ../domSelector
-PLAYWRIGHT_JSON_OUTPUT_FILE=/tmp/nwsapi-wpt-report.json \
-  pnpm exec playwright test --config .config/playwright.config.mts --reporter=dot,json
-node scripts/gen/wpt-summary.mts --input /tmp/nwsapi-wpt-report.json
+pnpm run test:browser
 pnpm run gen:compliance
 NWSAPI_DISTRIBUTION=1 pnpm run test:wpt
 ```

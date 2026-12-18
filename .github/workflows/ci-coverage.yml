@@ -13,7 +13,6 @@ concurrency:
 
 jobs:
   coverage:
-    if: github.ref == 'refs/heads/prerelease/3-ts'
     runs-on: ubuntu-26.04
     env:
       pnpm_config_store_dir: ${{ github.workspace }}/.cache/pnpm-store
@@ -26,13 +25,14 @@ jobs:
       - uses: ./.github/actions/repo/cache-tools
       - name: Install integrity-verified contributor tools
         run: node scripts/setup/tools.mts --github-path
-      - run: PATH="$(git --exec-path):$PATH" pnpm install --frozen-lockfile --prefer-offline
+      - name: Install workspace dependencies
+        uses: ./.github/actions/repo/install-workspace
       - name: Install Chrome system dependencies
         uses: ./.github/actions/repo/setup-chrome-deps
       - name: Run full coverage
         run: pnpm run cover
       - name: Check the generated coverage asset
-        run: git diff --exit-code -- assets/repo/coverage.svg
+        run: pnpm run gen:coverage -- --check
       - name: Preserve coverage output on failure
         if: failure()
         uses: ./.github/actions/repo/upload-artifact

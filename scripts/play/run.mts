@@ -104,7 +104,7 @@ export function runPlaybook(options: {
       const runner = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
       const stepArgs =
         step.args && step.args.length > 0
-          ? ['run', step.script, '--', ...step.args]
+          ? ['run', step.script, ...step.args]
           : ['run', step.script]
       const res = spawnSync(runner, stepArgs, {
         cwd,

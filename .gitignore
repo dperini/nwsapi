@@ -71,6 +71,7 @@
 !/docs/repo/perf/pytorch-has-routing/*.mts
 !/docs/repo/perf/pytorch-has-routing/*.css
 !/scripts/**/*.mts
+!/scripts/codify/hooks/dist.generated.mjs
 !/scripts/**/*.py
 !/scripts/**/*.zsh
 !/src/**/*.mts

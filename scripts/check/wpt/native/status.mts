@@ -61,9 +61,15 @@ export async function nativeStatus(directory: string) {
 }
 
 if (isMainModule(import.meta.url)) {
-  const { values } = parseArgs({ options: { directory: { type: 'string' } } })
-  if (!values.directory) {
-    throw new Error('Pass --directory with the native run artifact directory.')
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/check/wpt/native/status.mts [--help]')
+  } else {
+    const { values } = parseArgs({ options: { directory: { type: 'string' } } })
+    if (!values.directory) {
+      throw new Error(
+        'Pass --directory with the native run artifact directory.',
+      )
+    }
+    console.log(JSON.stringify(await nativeStatus(values.directory), null, 2))
   }
-  console.log(JSON.stringify(await nativeStatus(values.directory), null, 2))
 }
