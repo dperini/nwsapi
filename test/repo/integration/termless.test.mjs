@@ -29,12 +29,20 @@ function runWizardPty(args, { cols = 100, rows = 28, onText } = {}) {
     })
     let finished = false
     let settleTimer = null
+    const cleanup = () => {
+      if (settleTimer) {
+        clearTimeout(settleTimer)
+        settleTimer = null
+      }
+      terminal.close?.()
+      child._socket?.destroy?.()
+      child._inSocket?.destroy?.()
+      child._outSocket?.destroy?.()
+    }
     const timeout = setTimeout(() => {
       if (!finished) {
         finished = true
-        if (settleTimer) {
-          clearTimeout(settleTimer)
-        }
+        cleanup()
         child.kill()
         reject(
           new Error(
@@ -55,18 +63,18 @@ function runWizardPty(args, { cols = 100, rows = 28, onText } = {}) {
           onText(terminal.getText(), child)
         }
       }, 150)
+      settleTimer.unref?.()
     })
 
     child.onExit(({ exitCode }) => {
       if (!finished) {
         finished = true
         clearTimeout(timeout)
-        if (settleTimer) {
-          clearTimeout(settleTimer)
-        }
+        const text = terminal.getText()
+        cleanup()
         resolve({
           exitCode,
-          text: terminal.getText(),
+          text,
         })
       }
     })
@@ -103,7 +111,15 @@ test(
   },
 )
 
-test('wizard falls back cleanly to plain prompts on small terminals in a real PTY', async () => {
+test(
+  'wizard falls back cleanly to plain prompts on small terminals in a real PTY',
+  {
+    skip:
+      process.platform === 'win32'
+        ? 'node-pty Windows ConPTY leaves open handles that hang the test worker on exit; plain-prompt fallback is covered by develop-plain.test.mjs'
+        : false,
+  },
+  async () => {
   let sentQuit = false
   const result = await runWizardPty([], {
     cols: 60,
