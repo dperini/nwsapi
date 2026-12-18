@@ -41,6 +41,9 @@ export function compileToken(state: CompileState) {
 export function compileOtherToken(state: CompileState) {
   if (
     state.symbol === 95 ||
+    state.symbol === 92 ||
+    state.symbol === 45 ||
+    state.symbol > 0x9f ||
     (state.symbol >= 65 && state.symbol <= 90) ||
     (state.symbol >= 97 && state.symbol <= 122)
   ) {

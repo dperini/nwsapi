@@ -344,8 +344,8 @@ function collectSingleArmDeep(
   for (let i = 0, len = indices.length; i < len; i++) {
     const el = nodes[indices[i]!]!
     out[i] = el
-    if (callback) {
-      callback(el)
+    if (callback && callback(el) === false) {
+      break
     }
   }
   return out
