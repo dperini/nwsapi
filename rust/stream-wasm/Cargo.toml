@@ -1,0 +1,18 @@
+[package]
+name = "nwsapi-stream-wasm"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.100.1"
+publish = false
+license = "MIT"
+description = "Standalone zero-DOM Edge WASM streaming HTML rewriter and AI-agent distiller"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nwsapi-stream = { path = "../stream", version = "0.1.0" }
+wasm-bindgen = "=0.2.104"
+
+[lints]
+workspace = true

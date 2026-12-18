@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "playbooks": [
+    {
+      "id": "codify-audit",
+      "description": "Run all Code-as-Law governance checks and emit compliance scorecard.",
+      "steps": [
+        { "script": "check:codify", "args": ["--skip-artifacts"] },
+        { "script": "check:codify", "args": ["--scorecard"] }
+      ]
+    },
+    {
+      "id": "pr-ready",
+      "description": "Build artifacts, run repository checks, codify gates, and unit tests before opening a PR.",
+      "steps": [
+        { "script": "build", "args": [] },
+        { "script": "check", "args": [] },
+        { "script": "check:codify", "args": [] },
+        { "script": "test:unit", "args": [] }
+      ]
+    },
+    {
+      "id": "rust-verify",
+      "description": "Build deterministic Rust/WASM/Node artifacts, enforce budgets, run Clippy/tests, and execute fail-closed native tests.",
+      "steps": [
+        { "script": "rust:build", "args": [] },
+        { "script": "rust:budget:check", "args": [] },
+        { "script": "rust:check", "args": [] },
+        { "script": "test:native", "args": [] }
+      ]
+    },
+    {
+      "id": "release-check",
+      "description": "Verify build, size budgets, ES5 helpers, security audit, and release qualification.",
+      "steps": [
+        { "script": "build", "args": [] },
+        { "script": "es5-helpers:check", "args": [] },
+        { "script": "size:check", "args": [] },
+        { "script": "security", "args": [] },
+        { "script": "release:qualify", "args": ["--dry-run"] }
+      ]
+    },
+    {
+      "id": "worktree-bootstrap",
+      "description": "Inspect checkout readiness, git hygiene, and worktree dependency health.",
+      "steps": [
+        { "script": "doctor", "args": [] },
+        { "script": "worktree:ensure-deps", "args": ["--check"] },
+        { "script": "git:hygiene", "args": [] }
+      ]
+    },
+    {
+      "id": "perf-compare",
+      "description": "Build distribution bundle and preview unified JS/Rust benchmark comparison plan.",
+      "steps": [
+        { "script": "build", "args": [] },
+        { "script": "bench:compare", "args": ["--suite", "rust", "--dry-run"] }
+      ]
+    }
+  ]
+}

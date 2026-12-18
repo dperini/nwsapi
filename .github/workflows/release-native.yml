@@ -1,0 +1,70 @@
+name: 'release: native prebuilds'
+run-name: 'release: native prebuilds'
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prebuild:
+    name: 'prebuild (${{ matrix.platform }})'
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: darwin-arm64
+            os: macos-15
+            rust_target: aarch64-apple-darwin
+          - platform: darwin-x64
+            os: macos-15
+            rust_target: x86_64-apple-darwin
+          - platform: linux-x64-gnu
+            os: ubuntu-26.04
+            rust_target: x86_64-unknown-linux-gnu
+          - platform: linux-arm64-gnu
+            os: ubuntu-24.04-arm
+            rust_target: aarch64-unknown-linux-gnu
+          - platform: win32-x64-msvc
+            os: windows-2025
+            rust_target: x86_64-pc-windows-msvc
+    env:
+      pnpm_config_store_dir: ${{ github.workspace }}/.cache/pnpm-store
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: ./.github/actions/repo/cache-tools
+      - name: Install verified contributor tools
+        run: node scripts/setup/tools.mts --github-path
+      - name: Install workspace dependencies
+        uses: ./.github/actions/repo/install-workspace
+      - name: Prepare Rust toolchain
+        run: pnpm run setup:rust
+      - name: Build native Node addon for ${{ matrix.platform }}
+        env:
+          RUST_TARGET: ${{ matrix.rust_target }}
+          PREBUILD_PLATFORM: ${{ matrix.platform }}
+        run: pnpm run rust:build -- --target node --rust-target "$RUST_TARGET" --out "dist/prebuilds/nwsapi.${PREBUILD_PLATFORM}.node"
+      - name: Verify prebuild budget, SHA-256 manifest, and N-API smoke load
+        env:
+          PREBUILD_PLATFORM: ${{ matrix.platform }}
+        run: pnpm run release:prebuilds -- verify --platform "$PREBUILD_PLATFORM" --file "dist/prebuilds/nwsapi.${PREBUILD_PLATFORM}.node"
+      - name: Upload native prebuild artifact and SHA-256 manifest
+        uses: ./.github/actions/repo/upload-artifact
+        with:
+          name: nwsapi-node-${{ matrix.platform }}-${{ github.run_id }}
+          path: dist/prebuilds/
+          if-no-files-found: error
+          retention-days: 14

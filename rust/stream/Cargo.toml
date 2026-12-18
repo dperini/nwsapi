@@ -1,0 +1,26 @@
+[package]
+name = "nwsapi-stream"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.100.1"
+license = "MIT"
+publish = false
+description = "Zero-DOM streaming CSS4 NFA matcher, chunked HTML rewriter, and AI-agent distiller"
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+memchr = "=2.8.3"
+smallvec = "=1.16.6"
+smol_str = "=0.3.7"
+
+[dev-dependencies]
+divan = "=0.1.21"
+
+[[bench]]
+name = "stream"
+harness = false
+
+[lints]
+workspace = true

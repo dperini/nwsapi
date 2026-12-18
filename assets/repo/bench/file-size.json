@@ -1,0 +1,35 @@
+{
+  "metadata": {
+    "timestamp": "2026-11-30T20:27:00.000Z",
+    "node": "v26.12.0",
+    "runtime": "Rust 1.100.1 (--release)",
+    "cpu": "Apple M1 Max",
+    "host": "native Rust SoA DOM (result cache invalidated outside timer)",
+    "candidateVersion": "3.0.0-prerelease",
+    "competitorVersion": "0.8.7",
+    "candidateCommit": "c3ad5a9c",
+    "rounds": 9,
+    "engines": [
+      {
+        "name": "nwsapi (Rust) 3.0.0-prerelease"
+      },
+      {
+        "name": "turbo-dom 0.8.7"
+      }
+    ]
+  },
+  "rows": [
+    {
+      "engine": "nwsapi (Rust)",
+      "bytes": 17291028,
+      "gzip": 5819034,
+      "brotli": 4212777
+    },
+    {
+      "engine": "turbo-dom 0.8.7",
+      "bytes": 14734725,
+      "gzip": 4824945,
+      "brotli": 3482573
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+[package]
+name = "nwsapi-macros"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.100.1"
+license = "MIT"
+publish = false
+description = "Compile-time CSS4 and streaming selector validation proc-macros for NWSAPI"
+
+[lib]
+proc-macro = true
+
+[dependencies]
+nwsapi-stream = { path = "../stream" }
+
+[dev-dependencies]
+nwsapi = { path = "../dom" }
+
+[lints]
+workspace = true
