@@ -840,7 +840,7 @@
   hasAttributeNS =
     function(e, name) {
       var i, l, attr = e.getAttributeNames();
-      name = RegExp(':?' + name + '$', HTML_DOCUMENT ? 'i' : '');
+      name = RegExp(':?' + name.replace(/[\\^$.,*+?()[\]{}|/]/g, '\\$&') + '$', HTML_DOCUMENT ? 'i' : '');
       for (i = 0, l = attr.length; l > i; ++i) {
         if (name.test(attr[i])) return true;
       }
@@ -1558,7 +1558,7 @@
           }
           --budget.depth;
           result.logical.push({ negative: match[1].toLowerCase() == 'not', branches: branches });
-        } else if (/[_a-z\\-]/i.test(symbol) && result.tag === null) {
+        } else if ((/[_a-z\\-]/i.test(symbol) || symbol.charCodeAt(0) > 0x9f) && result.tag === null) {
           match = text.match(Patterns.tagName);
           if (!match) { return null; }
           result.tag = unescapeIdentifier(match[1]);
@@ -2084,8 +2084,9 @@
             break;
 
           // tag name resolver
-          case (/[_a-z]/i.test(symbol) ? symbol : undefined):
+          case (/[_a-z\\-]/i.test(symbol) || symbol.charCodeAt(0) > 0x9f ? symbol : undefined):
             match = selector.match(Patterns.tagName);
+            if (!match) { break; }
             guards[0].push(tagGuard(unescapeIdentifier(match[1])));
             break;
 
@@ -2108,7 +2109,7 @@
             match = selector.match(Patterns.attribute);
             if (!match) { break; }
             NS = match[0].match(STD.namespaces);
-            name = match[1];
+            name = unescapeIdentifier(match[1]);
             expr = name.split(':');
             expr = expr.length == 2 ? expr[1] : expr[0];
             if (match[2] && !(test = Operators[match[2]])) {
@@ -2118,7 +2119,7 @@
             if (match[2] && ATTR_STD_OPS[match[2]] && !NS) {
               type = (match[5] || '').toLowerCase();
               type = type == 'i' ? 1 : type != 's' && HTML_DOCUMENT && HTML_TABLE[expr.toLowerCase()] ? 2 : 0;
-              guards[2].push('s.attributeMatches(e,' + JSON.stringify(unescapeIdentifier(name)) + ',' +
+              guards[2].push('s.attributeMatches(e,' + JSON.stringify(name) + ',' +
                 JSON.stringify(match[2]) + ',' + JSON.stringify(unescapeIdentifier(match[4] || '')) + ',' + type + ')');
               break;
             }
@@ -2134,10 +2135,11 @@
               match[4] = escapeIdentifier(match[4]).replace(REX.RegExpChar, '\\$&');
             }
             type = match[5] == 'i' || (HTML_DOCUMENT && HTML_TABLE[expr.toLowerCase()]) ? 'i' : '';
+            name = JSON.stringify(name);
             test = '(' +
-              (!match[2] ? (NS ? 's.hasAttributeNS(e,"' + name + '")' : 'e.hasAttribute&&e.hasAttribute("' + name + '")') :
-              !match[4] && ATTR_STD_OPS[match[2]] && match[2] != '~=' ? 'e.getAttribute&&e.getAttribute("' + name + '")==""' :
-              '(/' + test.p1 + match[4] + test.p2 + '/' + type + ').test(e.getAttribute&&e.getAttribute("' + name + '"))==' + test.p3) +
+              (!match[2] ? (NS ? 's.hasAttributeNS(e,' + name + ')' : 'e.hasAttribute&&e.hasAttribute(' + name + ')') :
+              !match[4] && ATTR_STD_OPS[match[2]] && match[2] != '~=' ? 'e.getAttribute&&e.getAttribute(' + name + ')==""' :
+              '(/' + test.p1 + match[4] + test.p2 + '/' + type + ').test(e.getAttribute&&e.getAttribute(' + name + '))==' + test.p3) +
               ')';
             if (!match[2] || ATTR_STD_OPS[match[2]]) {
               guards[match[2] ? 2 : 1].push(test);
