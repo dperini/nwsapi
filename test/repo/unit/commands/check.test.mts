@@ -86,3 +86,86 @@ test('checkCommands enforces package.json parity, mise tasks, and updates AGENTS
     true,
   )
 })
+
+test('commands:check parses folded YAML skill descriptions and renders playbook args', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-commands-yaml-'))
+  tempDirs.push(root)
+  mkdirSync(path.join(root, '.config'), { recursive: true })
+  mkdirSync(path.join(root, '.claude/skills/demo'), { recursive: true })
+  mkdirSync(path.join(root, 'docs/repo/development'), { recursive: true })
+  mkdirSync(path.join(root, 'scripts/check'), { recursive: true })
+  writeFileSync(
+    path.join(root, 'scripts/check/run.mts'),
+    'export const x = 1\n',
+  )
+  writeFileSync(
+    path.join(root, 'package.json'),
+    JSON.stringify({
+      scripts: { check: 'node scripts/run.mts scripts/check/run.mts' },
+    }),
+  )
+  writeFileSync(
+    path.join(root, '.config/commands.json'),
+    JSON.stringify({
+      schemaVersion: 1,
+      commands: [
+        {
+          name: 'check',
+          category: 'check',
+          description: 'Run checks.',
+          command: 'node scripts/run.mts scripts/check/run.mts',
+          entry: 'scripts/check/run.mts',
+          keywords: ['check'],
+          featured: true,
+          mutates: false,
+        },
+      ],
+    }),
+  )
+  writeFileSync(
+    path.join(root, '.config/playbooks.json'),
+    JSON.stringify({
+      schemaVersion: 1,
+      playbooks: [
+        {
+          id: 'audit',
+          description: 'Run scorecard audit.',
+          steps: [{ script: 'check', args: ['--scorecard'] }],
+        },
+      ],
+    }),
+  )
+  writeFileSync(
+    path.join(root, '.claude/skills/demo/SKILL.md'),
+    [
+      '---',
+      'name: demo-skill',
+      'description: >-',
+      '  First line of description',
+      '  and second line.',
+      '---',
+      '# Demo',
+      '',
+    ].join('\n'),
+  )
+  writeFileSync(
+    path.join(root, 'AGENTS.md'),
+    '<!-- commands:start -->\n<!-- commands:end -->\n<!-- playbooks:start -->\n<!-- playbooks:end -->\n',
+  )
+  writeFileSync(
+    path.join(root, 'docs/repo/development/agent-guidance.md'),
+    '<!-- skills:start -->\n<!-- skills:end -->\n',
+  )
+
+  const updated = checkCommands(root, { update: true })
+  expect(updated.status).toBe('passed')
+  expect(
+    readFileSync(
+      path.join(root, 'docs/repo/development/agent-guidance.md'),
+      'utf8',
+    ),
+  ).toContain('First line of description and second line.')
+  expect(readFileSync(path.join(root, 'AGENTS.md'), 'utf8')).toContain(
+    '`check --scorecard`',
+  )
+})

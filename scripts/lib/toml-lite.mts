@@ -109,3 +109,170 @@ export function parse(content: string): MiseTask[] {
   }
   return tasks
 }
+
+export type TomlScalar = string | number | boolean
+export type TomlValue = TomlScalar | TomlScalar[]
+export type TomlSection = Record<string, TomlValue>
+export type TomlDocument = Record<string, TomlSection>
+
+export function stripInlineTomlComment(line: string): string {
+  let quote: '"' | "'" | '' = ''
+  let escaped = false
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i]!
+    if (quote) {
+      if (quote === '"' && escaped) {
+        escaped = false
+      } else if (quote === '"' && ch === '\\') {
+        escaped = true
+      } else if (ch === quote) {
+        quote = ''
+      }
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch
+    } else if (ch === '#') {
+      return line.slice(0, i).trim()
+    }
+  }
+  return line.trim()
+}
+
+export function parseTomlScalar(raw: string): TomlScalar {
+  const trimmed = raw.trim()
+  const unquoted = stripTomlQuotes(trimmed)
+  if (unquoted !== undefined) {
+    return unquoted
+  }
+  if (trimmed === 'true') {
+    return true
+  }
+  if (trimmed === 'false') {
+    return false
+  }
+  if (/^[+-]?\d+(?:\.\d+)?$/.test(trimmed)) {
+    return Number(trimmed)
+  }
+  return trimmed
+}
+
+export function parseTomlArray(raw: string): TomlScalar[] {
+  const inner = raw.trim().slice(1, -1).trim()
+  if (!inner) {
+    return []
+  }
+  const items: TomlScalar[] = []
+  let current = ''
+  let quote: '"' | "'" | '' = ''
+  let escaped = false
+  for (let i = 0; i < inner.length; i += 1) {
+    const ch = inner[i]!
+    if (quote) {
+      current += ch
+      if (quote === '"' && escaped) {
+        escaped = false
+      } else if (quote === '"' && ch === '\\') {
+        escaped = true
+      } else if (ch === quote) {
+        quote = ''
+      }
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch
+      current += ch
+    } else if (ch === ',') {
+      if (current.trim()) {
+        items.push(parseTomlScalar(current))
+      }
+      current = ''
+    } else {
+      current += ch
+    }
+  }
+  if (current.trim()) {
+    items.push(parseTomlScalar(current))
+  }
+  return items
+}
+
+export function arrayBracketBalance(text: string): number {
+  let depth = 0
+  let quote: '"' | "'" | '' = ''
+  let escaped = false
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]!
+    if (quote) {
+      if (quote === '"' && escaped) {
+        escaped = false
+      } else if (quote === '"' && ch === '\\') {
+        escaped = true
+      } else if (ch === quote) {
+        quote = ''
+      }
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch
+    } else if (ch === '[') {
+      depth += 1
+    } else if (ch === ']') {
+      depth -= 1
+    }
+  }
+  return depth
+}
+
+export function parseTomlDocument(content: string): TomlDocument {
+  const doc: TomlDocument = { '': {} }
+  let sectionName = ''
+  const lines = content.split(/\r?\n/)
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = stripInlineTomlComment(lines[index]!)
+    if (!line) {
+      continue
+    }
+    const header = /^\[([^[\]]+)\]$/.exec(line)
+    if (header) {
+      sectionName = header[1]!.trim()
+      if (!doc[sectionName]) {
+        doc[sectionName] = {}
+      }
+      continue
+    }
+    const assign = /^([A-Za-z0-9_.-]+|"[^"]+"|'[^']+')\s*=\s*(.*)$/.exec(line)
+    if (!assign) {
+      continue
+    }
+    const rawKey = assign[1]!
+    const key = stripTomlQuotes(rawKey) ?? rawKey
+    let rawValue = assign[2]!.trim()
+    if (rawValue.startsWith('[')) {
+      let balance = arrayBracketBalance(rawValue)
+      while (balance > 0 && index + 1 < lines.length) {
+        index += 1
+        const nextLine = stripInlineTomlComment(lines[index]!)
+        if (!nextLine) {
+          continue
+        }
+        rawValue = `${rawValue} ${nextLine}`
+        balance = arrayBracketBalance(rawValue)
+      }
+      doc[sectionName]![key] = parseTomlArray(rawValue)
+    } else if (rawValue.startsWith('"""') || rawValue.startsWith("'''")) {
+      const delimiter = rawValue.startsWith('"""') ? '"""' : "'''"
+      const parsed = parseMultilineTomlValue(
+        lines,
+        index,
+        delimiter,
+        rawValue.slice(3),
+      )
+      doc[sectionName]![key] = parsed.value
+      index = parsed.nextIndex
+    } else {
+      doc[sectionName]![key] = parseTomlScalar(rawValue)
+    }
+  }
+  return doc
+}

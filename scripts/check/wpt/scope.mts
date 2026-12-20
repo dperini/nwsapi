@@ -375,8 +375,12 @@ export default function setup() {
 }
 
 if (isMainModule(import.meta.url)) {
-  if (process.argv.length > 2) {
-    throw new Error('Usage: node scripts/check/wpt/scope.mts')
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/check/wpt/scope.mts [--help]')
+  } else {
+    if (process.argv.length > 2) {
+      throw new Error('Usage: node scripts/check/wpt/scope.mts')
+    }
+    checkWptScope()
   }
-  checkWptScope()
 }

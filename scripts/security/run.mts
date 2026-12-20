@@ -174,11 +174,25 @@ export function runSecurity(root = REPO_ROOT, run: CommandRunner = execute) {
       run,
     )
   }
-  return {
+  const hasRustAudit = existsSync(path.join(root, 'scripts/rust/audit/run.mts'))
+  if (hasRustAudit) {
+    checked(
+      process.execPath,
+      [
+        path.join(root, 'scripts/run.mts'),
+        'scripts/rust/audit/run.mts',
+        '--offline',
+      ],
+      { ...options, interactive: true },
+      run,
+    )
+  }
+  const summary = {
     agentshield: true,
     workflows: true,
     skills: skillDirectories(root).length,
   }
+  return hasRustAudit ? { ...summary, rustAudit: true } : summary
 }
 
 export function main(args = process.argv.slice(2)) {

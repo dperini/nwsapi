@@ -32,8 +32,17 @@ Start CI or other remote jobs, record their run identifier, and continue useful 
 
 ## Available skills
 
-- `ui-usability`: documentation and web UI review, reading, focus, target size, feedback, motion, and reflow.
-- `developer-flow-usability`: setup, terminal menus, CLI output, recovery, tool ownership, and harness execution.
+<!-- skills:start -->
+
+| Skill | Purpose |
+| --- | --- |
+| `developer-flow-usability` | Review setup, terminal menus, CLI output, and agent task interfaces for clear ordering, predictable execution, recovery, and toolchain coexistence. |
+| `explicit-state-machines` | Audit implicit state machines across flags, nullable phase markers, and multi-step lifecycles, then refactor them into explicit discriminated unions or transition tables without breaking public contracts. |
+| `rust-engineering` | Apply project-aware Rust design when writing, changing, debugging, or reviewing Rust code, Cargo manifests, tests, or unsafe and FFI boundaries. |
+| `ui-usability` | Review documentation and web UI changes for readable content, stable controls, clear feedback, and keyboard or pointer usability. |
+| `v8-null-prototype` | Replace slow V8 dictionary-mode null-prototype allocations (`{ __proto__: null }` and `Object.create(null)`) with fast-mode patterns across `src/`, `scripts/`, and `test/`. |
+
+<!-- skills:end -->
 
 Ask any supported harness to use the named skill. In Codex, use `$ui-usability` or `$developer-flow-usability`. Claude Code exposes `/ui-usability` and `/developer-flow-usability`. OpenCode discovers the same named skills through its skill tool.
 

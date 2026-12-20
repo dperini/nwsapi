@@ -79,11 +79,16 @@ export function install(engine: EngineState, all?: boolean) {
       ? method.apply(this, [])
       : arguments.length < 3
         ? method.apply(this, [arguments[0], this])
-        : method.apply(this, [
-            arguments[0],
-            this,
-            typeof arguments[1] == 'function' ? arguments[1] : undefined,
-          ])
+        : typeof arguments[1] == 'function'
+          ? method.apply(this, [arguments[0], this, arguments[1]])
+          : arguments.length >= 4 &&
+              arguments[1] != null &&
+              typeof arguments[1] == 'object' &&
+              typeof (arguments[1] as { nodeType?: unknown }).nodeType ==
+                'number' &&
+              typeof arguments[2] == 'function'
+            ? method.apply(this, [arguments[0], arguments[1], arguments[2]])
+            : method.apply(this, [arguments[0], this, undefined])
   }
 
   Element.prototype.closest = HTMLElement.prototype.closest = function closest(

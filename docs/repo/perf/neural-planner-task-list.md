@@ -74,7 +74,7 @@ actual results, artifact paths and hashes, unresolved issues, and next task.
 For a rejected candidate, record the failed gate and stop promoting it.
 For an interrupted collector, record completed IDs and manifest identity.
 
-The final report must distinguish shipped behavior from experiments and
+The final report must distinguish published behavior from experiments and
 include actual checks run. Use the guide's phase-specific acceptance criteria
 instead of marking a phase complete because its files merely exist.
 

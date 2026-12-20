@@ -1,0 +1,8 @@
+name: 'Install workspace dependencies'
+description: 'Prepend real git --exec-path to PATH and install frozen pnpm workspace dependencies.'
+runs:
+  using: 'composite'
+  steps:
+    - name: Install workspace dependencies
+      shell: bash
+      run: node scripts/ci/install-workspace.mts

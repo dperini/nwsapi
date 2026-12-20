@@ -258,6 +258,10 @@ export function checkExternalTools(data: ExternalTools = manifest) {
 }
 
 if (isMainModule(import.meta.url)) {
-  checkExternalTools()
-  console.log(JSON.stringify(toolVersions()))
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/external-tools.mts [--help]')
+  } else {
+    checkExternalTools()
+    console.log(JSON.stringify(toolVersions()))
+  }
 }

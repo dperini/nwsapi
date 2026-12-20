@@ -1,26 +1,55 @@
+import { spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import path from 'node:path'
 import { message } from '@optique/core/message'
 import { withDefault } from '@optique/core/modifiers'
 import { flag } from '@optique/core/primitives'
+import { checkAgents } from '../../agents/check.mts'
+import { checkInlineWorkflowsResult } from '../../check/workflows.mts'
+import { checkCommands } from '../../commands/check.mts'
+import { auditFleetEnforcers } from '../../docs/enforcers/check.mts'
+import { checkDocsLinks } from '../../docs/links/check.mts'
+import { inspectEs5Helpers } from '../../es5-helpers/check.mts'
 import { runStandardEntrypoint } from '../../lib/cli/entrypoint.mts'
 import { REPO_ROOT } from '../../lib/paths.mts'
 import {
   createResult,
+  isCommandResult,
   type CommandResult,
   type ResultFinding,
 } from '../../lib/result.mts'
 import { isMainModule } from '../../lib/run-node.mts'
-import { checkCommands } from '../../commands/check.mts'
-import { auditFleetEnforcers } from '../../docs/enforcers/check.mts'
+import { checkNamingResult } from '../../naming/check.mts'
+import { checkScriptEntrypointsResult } from '../../script-entrypoints/check.mts'
+import { checkSizeBudgets } from '../../size/check.mts'
+import {
+  CORE_CODIFY_GATES,
+  OPTIONAL_RUST_CODIFY_GATES,
+  type CodifyGateGroup,
+  type CodifyGateStep,
+} from '../gates.mts'
 import { checkCodifyHooks } from '../hooks/check.mts'
 import { checkScriptOutputs } from '../outputs/check.mts'
 import { checkProseRecipes } from '../prose/check.mts'
+import { checkScriptsTestsAndSurface } from '../script-tests/check.mts'
+import { checkExplicitStateMachines } from '../state-machines/check.mts'
 import { checkTimelessDocs } from '../timeless/check.mts'
 import { checkLawUpstreams } from '../upstreams/check.mts'
 import { checkCodifyWiring } from '../wiring/check.mts'
 
+export type ScorecardCategory =
+  | 'wiring'
+  | 'registry'
+  | 'outputs'
+  | 'prose'
+  | 'hooks'
+  | 'upstreams'
+  | 'quality'
+  | 'rust'
+
 export interface ScorecardLawRow {
   id: string
-  category: 'wiring' | 'registry' | 'outputs' | 'prose' | 'hooks' | 'upstreams'
+  category: ScorecardCategory
   passing: boolean
   violations: number
   findings: ResultFinding[]
@@ -97,6 +126,115 @@ export function findingsToSarif(
   }
 }
 
+export function wrapThrowingCheck(
+  command: string,
+  file: string,
+  fn: () => void,
+): CommandResult {
+  const startedAt = performance.now()
+  try {
+    fn()
+    return createResult({ command, status: 'passed', startedAt })
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    return createResult({
+      command,
+      status: 'failed',
+      startedAt,
+      findings: [
+        {
+          severity: 'error',
+          code: `${command.replace(/[^a-z0-9]+/gi, '_').toUpperCase()}_FAILED`,
+          file,
+          message: detail,
+        },
+      ],
+    })
+  }
+}
+
+export function runOptionalGateSubprocess(
+  root: string,
+  name: string,
+  entry: string,
+  args: readonly string[],
+): CommandResult {
+  const startedAt = performance.now()
+  const res = spawnSync(
+    process.execPath,
+    [path.join(root, 'scripts/run.mts'), entry, ...args, '--json'],
+    {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  )
+  const stdout = (res.stdout ?? '').trim()
+  if (stdout.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(stdout) as unknown
+      if (isCommandResult(parsed)) {
+        return parsed
+      }
+    } catch {
+      // Fall through to status-based result.
+    }
+  }
+  const ok = res.status === 0
+  return createResult({
+    command: name,
+    status: ok ? 'passed' : 'failed',
+    startedAt,
+    findings: ok
+      ? []
+      : [
+          {
+            severity: 'error',
+            code: 'GATE_FAILED',
+            file: entry,
+            message:
+              (res.stderr || stdout || `${name} exited with ${res.status ?? 1}`)
+                .trim()
+                .split('\n')[0] ?? `${name} failed`,
+          },
+        ],
+  })
+}
+
+export const CORE_SCORECARD_RUNNERS: Readonly<
+  Record<string, (root: string) => CommandResult>
+> = {
+  'codify:wiring:check': checkCodifyWiring,
+  'commands:check': checkCommands,
+  'codify:outputs:check': checkScriptOutputs,
+  'codify:prose:check': checkProseRecipes,
+  'codify:timeless-docs:check': checkTimelessDocs,
+  'codify:hooks:check': checkCodifyHooks,
+  'codify:upstreams:check': checkLawUpstreams,
+  'codify:state-machines:check': checkExplicitStateMachines,
+  'agents:check': checkAgents,
+  'docs:links:check': checkDocsLinks,
+  'docs:enforcers:check': auditFleetEnforcers,
+  'script-entrypoints:check': root =>
+    checkScriptEntrypointsResult(root, { strict: true }),
+  'scripts:tests:check': checkScriptsTestsAndSurface,
+  'naming:check': checkNamingResult,
+  'workflows:check': checkInlineWorkflowsResult,
+  'es5-helpers:check': inspectEs5Helpers,
+  'size:check': checkSizeBudgets,
+}
+
+export function runCoreScorecardGate(
+  root: string,
+  gate: CodifyGateStep,
+): CommandResult {
+  const runner = CORE_SCORECARD_RUNNERS[gate.name]
+  if (runner) {
+    return runner(root)
+  }
+  return runOptionalGateSubprocess(root, gate.name, gate.entry, gate.args)
+}
+
 export function buildCodifyScorecard(root = REPO_ROOT): {
   result: CommandResult
   laws: ScorecardLawRow[]
@@ -105,46 +243,31 @@ export function buildCodifyScorecard(root = REPO_ROOT): {
   const startedAt = performance.now()
   const checks: Array<{
     id: string
-    category: ScorecardLawRow['category']
+    category: ScorecardCategory
     result: CommandResult
-  }> = [
-    {
-      id: 'codify:wiring:check',
-      category: 'wiring',
-      result: checkCodifyWiring(root),
-    },
-    { id: 'commands:check', category: 'registry', result: checkCommands(root) },
-    {
-      id: 'codify:outputs:check',
-      category: 'outputs',
-      result: checkScriptOutputs(root),
-    },
-    {
-      id: 'codify:prose:check',
-      category: 'prose',
-      result: checkProseRecipes(root),
-    },
-    {
-      id: 'codify:timeless-docs:check',
-      category: 'prose',
-      result: checkTimelessDocs(root),
-    },
-    {
-      id: 'docs:enforcers:check',
-      category: 'prose',
-      result: auditFleetEnforcers(root),
-    },
-    {
-      id: 'codify:hooks:check',
-      category: 'hooks',
-      result: checkCodifyHooks(root),
-    },
-    {
-      id: 'codify:upstreams:check',
-      category: 'upstreams',
-      result: checkLawUpstreams(root),
-    },
-  ]
+  }> = CORE_CODIFY_GATES.map(gate => ({
+    id: gate.name,
+    category: (gate.group ?? 'quality') as CodifyGateGroup,
+    result: runCoreScorecardGate(root, gate),
+  }))
+
+  if (existsSync(path.join(root, 'rust/Cargo.toml'))) {
+    for (const gate of OPTIONAL_RUST_CODIFY_GATES) {
+      if (existsSync(path.join(root, gate.entry))) {
+        checks.push({
+          id: gate.name,
+          category: 'rust',
+          result: runOptionalGateSubprocess(
+            root,
+            gate.name,
+            gate.entry,
+            gate.args,
+          ),
+        })
+      }
+    }
+  }
+
   const laws: ScorecardLawRow[] = []
   const allFindings: ResultFinding[] = []
   for (const item of checks) {

@@ -208,33 +208,39 @@ export function executeCommandCaptured(command: string, args: string[]) {
 }
 
 if (isMainModule(import.meta.url)) {
-  const phase = process.argv[2] as OnboardingPhase | undefined
-  if (
-    phase !== 'bootstrap' &&
-    phase !== 'install-manager' &&
-    phase !== 'journey'
-  ) {
-    throw new Error('Choose bootstrap, install-manager, or journey.')
-  }
-  const { values } = parseArgs({
-    args: process.argv.slice(3),
-    options: {
-      json: { type: 'boolean' },
-      describe: { type: 'boolean' },
-      'dry-run': { type: 'boolean' },
-    },
-  })
-  if (values.describe) {
-    console.log(
-      values.json
-        ? JSON.stringify(describeOnboarding())
-        : 'onboarding: Run an isolated bootstrap, package-manager install, or contributor journey. Use --dry-run to preview commands and temporary paths.',
-    )
-  } else if (values['dry-run']) {
-    const plan = onboardingPhasePlan(phase)
-    console.log(values.json ? JSON.stringify(plan) : formatOnboardingPlan(plan))
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/test/onboarding/ci.mts [--help]')
   } else {
-    runOnboardingPhase(phase, process.env, executeCommand, values.json)
+    const phase = process.argv[2] as OnboardingPhase | undefined
+    if (
+      phase !== 'bootstrap' &&
+      phase !== 'install-manager' &&
+      phase !== 'journey'
+    ) {
+      throw new Error('Choose bootstrap, install-manager, or journey.')
+    }
+    const { values } = parseArgs({
+      args: process.argv.slice(3),
+      options: {
+        json: { type: 'boolean' },
+        describe: { type: 'boolean' },
+        'dry-run': { type: 'boolean' },
+      },
+    })
+    if (values.describe) {
+      console.log(
+        values.json
+          ? JSON.stringify(describeOnboarding())
+          : 'onboarding: Run an isolated bootstrap, package-manager install, or contributor journey. Use --dry-run to preview commands and temporary paths.',
+      )
+    } else if (values['dry-run']) {
+      const plan = onboardingPhasePlan(phase)
+      console.log(
+        values.json ? JSON.stringify(plan) : formatOnboardingPlan(plan),
+      )
+    } else {
+      runOnboardingPhase(phase, process.env, executeCommand, values.json)
+    }
   }
 }
 

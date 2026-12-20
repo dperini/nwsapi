@@ -1,13 +1,13 @@
 import { expect, test } from 'vitest'
 import {
-  loadCommandRegistry,
+  loadRoutableCommands,
   rankCommandIntent,
   type CommandEntry,
 } from '../../../../scripts/codify/intent.mts'
 import { lookupCommands } from '../../../../scripts/develop/lookup/run.mts'
 import { REPO_ROOT } from '../../../../scripts/lib/paths.mts'
 
-const registry = loadCommandRegistry(REPO_ROOT)
+const routableCommands = loadRoutableCommands(REPO_ROOT)
 
 const GOLDEN_3TS_PROMPTS: ReadonlyArray<
   readonly [prompt: string, expectedTop: readonly string[]]
@@ -60,6 +60,10 @@ const GOLDEN_3TS_PROMPTS: ReadonlyArray<
   ['compare benchmarks against baseline', ['bench:compare']],
   ['serve performance report', ['report:serve']],
   ['open pull request', ['git:pr']],
+  ['list github issues', ['git:issue']],
+  ['squash commits and push', ['git:ship']],
+  ['check explicit state machines', ['codify:state-machines:check']],
+  ['run pr-ready playbook', ['play pr-ready']],
   ['sync git branch', ['git:sync']],
   ['check git hygiene', ['git:hygiene']],
   ['triage failed ci run', ['ci:triage']],
@@ -74,7 +78,7 @@ const GOLDEN_3TS_PROMPTS: ReadonlyArray<
 test('golden 3-ts prompt suite has at least 40 cases and routes top-1 accurately', () => {
   expect(GOLDEN_3TS_PROMPTS.length).toBeGreaterThanOrEqual(40)
   for (const [prompt, expectedTop] of GOLDEN_3TS_PROMPTS) {
-    const matches = rankCommandIntent(registry.commands, prompt, 5)
+    const matches = rankCommandIntent(routableCommands, prompt, 5)
     expect(
       expectedTop,
       `Prompt "${prompt}" routed to "${matches[0]?.name ?? 'none'}" (top 3: ${matches
@@ -87,7 +91,7 @@ test('golden 3-ts prompt suite has at least 40 cases and routes top-1 accurately
 
 test('wiz lookup uses the exact same ranking engine as do', () => {
   for (const [prompt] of GOLDEN_3TS_PROMPTS.slice(0, 15)) {
-    const routed = rankCommandIntent(registry.commands, prompt, 5)
+    const routed = rankCommandIntent(routableCommands, prompt, 5)
     const lookedUp = lookupCommands(prompt, { root: REPO_ROOT, limit: 5 })
     const data = lookedUp.data as { matches: typeof routed }
     expect(data.matches.map(m => m.name)).toEqual(routed.map(m => m.name))
@@ -96,7 +100,7 @@ test('wiz lookup uses the exact same ranking engine as do', () => {
 
 test('rust and wasm intents route accurately when rust commands are present', () => {
   const syntheticRustCommands: CommandEntry[] = [
-    ...registry.commands,
+    ...routableCommands,
     {
       name: 'rust:build',
       category: 'rust',

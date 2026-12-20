@@ -101,6 +101,10 @@ export interface CompiledResolver {
 export interface QueryPlan {
   factory: Array<CompiledResolver | null>
   nodeset: string[]
+  optimized?: string[] | undefined
+  parsed?: string[] | undefined
+  callbackFactory?: CompiledResolver | null | undefined
+  matchFactories?: CompiledResolver[] | undefined
   bulkHas?: BulkHasPlan | undefined
   bulkHasSelector?: string | undefined
   bulkHasAttempted?: boolean | undefined

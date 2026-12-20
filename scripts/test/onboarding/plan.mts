@@ -129,9 +129,13 @@ export function writeOnboardingPlan(plan: OnboardingPlan, output: string) {
 }
 
 if (isMainModule(import.meta.url)) {
-  const plan = discoverOnboardingPlan()
-  console.log(JSON.stringify(plan))
-  if (process.env['GITHUB_OUTPUT']) {
-    writeOnboardingPlan(plan, process.env['GITHUB_OUTPUT'])
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/test/onboarding/plan.mts [--help]')
+  } else {
+    const plan = discoverOnboardingPlan()
+    console.log(JSON.stringify(plan))
+    if (process.env['GITHUB_OUTPUT']) {
+      writeOnboardingPlan(plan, process.env['GITHUB_OUTPUT'])
+    }
   }
 }

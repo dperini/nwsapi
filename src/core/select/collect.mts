@@ -14,12 +14,13 @@ export function collect(
   relative?: boolean | undefined,
   firstOnly?: boolean | undefined,
   existenceOnly?: boolean | undefined,
+  planOnly?: boolean | undefined,
 ) {
   var i: number,
     l: number,
     seen: Record<string, boolean> = {},
     token: string[] = ['', '*', '*'],
-    optimized = selectors,
+    optimized = selectors.slice(),
     factory = Array<CompiledResolver | null>(selectors.length),
     candidates: ArrayLike<Element>,
     nodeset = Array<string>(selectors.length),
@@ -48,7 +49,7 @@ export function collect(
       existenceOnly,
     )
 
-    if (firstOnly) {
+    if (firstOnly || planOnly) {
       continue
     }
 
@@ -73,6 +74,7 @@ export function collect(
   return {
     factory: factory,
     nodeset: nodeset,
+    optimized: optimized,
     results: results,
   }
 

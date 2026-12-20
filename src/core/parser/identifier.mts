@@ -45,18 +45,15 @@ export function unescapeIdentifier(engine: EngineState, str: string) {
   return engine.REX.HasEscapes.test(str)
     ? str.replace(
         engine.REX.FixEscapes,
-        function (substring: string, p1: string, p2: string) {
+        function (_substring: string, p1: string, p2: string) {
           // unescaped " or '
           return p2
             ? p2
             : // javascript strings are UTF-16 encoded
               engine.REX.HexNumbers.test(p1)
               ? engine.stringFromCodePoint(parseInt(p1, 16))
-              : // \' \"
-                engine.REX.EscOrQuote.test(p1)
-                ? substring
-                : // \g \h \. \# etc
-                  p1
+              : // \' \" \\ \g \h \. \# etc
+                p1
         },
       )
     : str

@@ -18,42 +18,140 @@ export interface ShipStep {
   name: string
   entry: string
   args: string[]
+  worktree?: string | undefined
+  branch?: string | undefined
 }
 
-export function planCodifyShipSteps(root = REPO_ROOT): ShipStep[] {
-  const hasRust = existsSync(path.join(root, 'rust/Cargo.toml'))
+export interface DiscoveredBranchWorktree {
+  branch: string
+  path: string
+}
+
+export function discoverDualBranchWorktrees(
+  root = REPO_ROOT,
+): DiscoveredBranchWorktree[] {
+  const found: DiscoveredBranchWorktree[] = []
+  try {
+    const porcelain = execFileSync('git', ['worktree', 'list', '--porcelain'], {
+      cwd: root,
+      encoding: 'utf8',
+    })
+    let currentPath: string | undefined
+    for (const line of porcelain.split(/\r?\n/)) {
+      if (line.startsWith('worktree ')) {
+        currentPath = line.slice('worktree '.length).trim()
+      } else if (line.startsWith('branch refs/heads/') && currentPath) {
+        const branch = line.slice('branch refs/heads/'.length).trim()
+        if (branch === 'prerelease/3-ts' || branch === 'prerelease/3-rs') {
+          found.push({ branch, path: currentPath })
+        }
+      } else if (!line.trim()) {
+        currentPath = undefined
+      }
+    }
+  } catch {
+    // Non-git temp dirs fall back to the passed root only.
+  }
+  return found.toSorted((a, b) => a.branch.localeCompare(b.branch))
+}
+
+export function planCodifyShipSteps(
+  root = REPO_ROOT,
+  options: { singleBranch?: boolean | undefined } = {},
+): ShipStep[] {
+  const worktrees = options.singleBranch
+    ? []
+    : discoverDualBranchWorktrees(root)
+  if (worktrees.length >= 2) {
+    return worktrees.map(wt => ({
+      name: `check:codify (${wt.branch})`,
+      entry: 'scripts/codify/run.mts',
+      args: [],
+      worktree: wt.path,
+      branch: wt.branch,
+    }))
+  }
   return [
-    ...(hasRust
-      ? [
-          {
-            name: 'sync:3-ts:check',
-            entry: 'scripts/sync/3-ts/check.mts',
-            args: [],
-          },
-          {
-            name: 'rust:gitignore:check',
-            entry: 'scripts/rust/gitignore/check.mts',
-            args: [],
-          },
-          {
-            name: 'rust:budget:check',
-            entry: 'scripts/rust/budget/check.mts',
-            args: [],
-          },
-        ]
-      : []),
     {
       name: 'check:codify',
       entry: 'scripts/codify/run.mts',
       args: [],
+      worktree: root,
     },
   ]
+}
+
+export function checkWorktreeSymlinkHygiene(
+  worktreePath: string,
+  label: string,
+): ResultFinding | undefined {
+  const deps = inspectNodeModules(worktreePath)
+  const managedLease =
+    hasActiveLeaseEnv(worktreePath) && isManagedWorktreeDepsLease(worktreePath)
+  if (deps.status === 'symlink' && !managedLease) {
+    return {
+      severity: 'error',
+      code: 'LINGERING_NODE_MODULES_SYMLINK',
+      file: `${label}/node_modules`,
+      message: `Remove lingering node_modules symlink in ${label} (${worktreePath}) before shipping.`,
+    }
+  }
+  return undefined
+}
+
+export function executeShipSteps(
+  steps: readonly ShipStep[],
+  root: string,
+  quiet: boolean,
+): {
+  completed: Array<{
+    name: string
+    worktree: string
+    status: 'passed' | 'failed'
+  }>
+  findings: ResultFinding[]
+} {
+  const completed: Array<{
+    name: string
+    worktree: string
+    status: 'passed' | 'failed'
+  }> = []
+  const findings: ResultFinding[] = []
+  for (const step of steps) {
+    const cwd = step.worktree ?? root
+    const res = spawnSync(
+      process.execPath,
+      [path.join(cwd, 'scripts/run.mts'), step.entry, ...step.args],
+      {
+        cwd,
+        env: process.env,
+        stdio: quiet ? 'pipe' : 'inherit',
+      },
+    )
+    const ok = res.status === 0
+    completed.push({
+      name: step.name,
+      worktree: cwd,
+      status: ok ? 'passed' : 'failed',
+    })
+    if (!ok) {
+      findings.push({
+        severity: 'error',
+        code: 'CODIFY_SHIP_STEP_FAILED',
+        file: step.entry,
+        message: `Ship gate ${step.name} failed with exit code ${res.status ?? 1}.`,
+      })
+      break
+    }
+  }
+  return { completed, findings }
 }
 
 export function runCodifyShip(options: {
   root?: string | undefined
   dryRun?: boolean | undefined
   apply?: boolean | undefined
+  singleBranch?: boolean | undefined
   quiet?: boolean | undefined
 }) {
   const startedAt = performance.now()
@@ -66,18 +164,25 @@ export function runCodifyShip(options: {
     cwd: root,
     encoding: 'utf8',
   }).trim()
-  const deps = inspectNodeModules(root)
-  const managedLease =
-    hasActiveLeaseEnv(root) && isManagedWorktreeDepsLease(root)
-  const steps = planCodifyShipSteps(root)
+  const worktrees = options.singleBranch
+    ? []
+    : discoverDualBranchWorktrees(root)
+  const steps = planCodifyShipSteps(root, {
+    singleBranch: options.singleBranch,
+  })
   const findings: ResultFinding[] = []
-  if (deps.status === 'symlink' && !managedLease) {
-    findings.push({
-      severity: 'error',
-      code: 'LINGERING_NODE_MODULES_SYMLINK',
-      file: 'node_modules',
-      message: 'Remove lingering node_modules symlink before shipping.',
-    })
+  const targetsToInspect =
+    worktrees.length > 0
+      ? worktrees.map(wt => ({ path: wt.path, label: wt.branch }))
+      : [{ path: root, label: branch || 'current' }]
+  for (const target of targetsToInspect) {
+    const symlinkFinding = checkWorktreeSymlinkHygiene(
+      target.path,
+      target.label,
+    )
+    if (symlinkFinding) {
+      findings.push(symlinkFinding)
+    }
   }
   if (options.dryRun || !options.apply) {
     return createResult({
@@ -88,6 +193,7 @@ export function runCodifyShip(options: {
       data: {
         branch,
         clean: statusText.length === 0,
+        dualBranchWorktrees: worktrees,
         hasRustWorkspace: existsSync(path.join(root, 'rust/Cargo.toml')),
         steps,
       },
@@ -95,35 +201,19 @@ export function runCodifyShip(options: {
         'Pass --apply to run full dual-branch codify ship verification.',
     })
   }
-  const completed: Array<{ name: string; status: 'passed' | 'failed' }> = []
-  for (const step of steps) {
-    const res = spawnSync(
-      process.execPath,
-      [path.join(root, 'scripts/run.mts'), step.entry, ...step.args],
-      {
-        cwd: root,
-        env: process.env,
-        stdio: options.quiet ? 'pipe' : 'inherit',
-      },
-    )
-    const ok = res.status === 0
-    completed.push({ name: step.name, status: ok ? 'passed' : 'failed' })
-    if (!ok) {
-      findings.push({
-        severity: 'error',
-        code: 'CODIFY_SHIP_STEP_FAILED',
-        file: step.entry,
-        message: `Ship gate ${step.name} failed with exit code ${res.status ?? 1}.`,
-      })
-      break
-    }
-  }
+  const executed = executeShipSteps(steps, root, Boolean(options.quiet))
+  findings.push(...executed.findings)
   return createResult({
     command: 'codify:ship',
     status: findings.length === 0 ? 'passed' : 'failed',
     startedAt,
     findings,
-    data: { branch, clean: statusText.length === 0, steps: completed },
+    data: {
+      branch,
+      clean: statusText.length === 0,
+      dualBranchWorktrees: worktrees,
+      steps: executed.completed,
+    },
     nextAction:
       findings.length === 0
         ? null
@@ -139,14 +229,15 @@ export async function main(
   return await runStandardEntrypoint(
     {
       name: 'codify:ship',
-      brief: message`Run dual-branch codify ship preflight (3-ts/3-rs sync, worktree hygiene, budgets, and check:codify).`,
+      brief: message`Run deduplicated dual-branch codify ship preflight across prerelease/3-ts and prerelease/3-rs worktrees (previews by default).`,
       description:
         'Dual-branch codify pre-push readiness orchestrator (previews by default).',
       mutates: false,
       extraParsers: {
         apply: withDefault(flag('--apply'), false),
+        singleBranch: withDefault(flag('--single-branch'), false),
       },
-      extraOptions: ['--apply'],
+      extraOptions: ['--apply', '--single-branch'],
     },
     args,
     values =>
@@ -154,6 +245,7 @@ export async function main(
         root,
         dryRun: values.dryRun,
         apply: values.apply,
+        singleBranch: values.singleBranch,
         quiet: values.json,
       }),
     log,

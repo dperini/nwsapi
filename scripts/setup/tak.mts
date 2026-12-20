@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
-import { message } from '@optique/core/message'
-import { HELP_SHOWN, runSetupCli } from '../lib/cli/parser.mts'
+import { parseCliArgs } from '../lib/cli/arguments.mts'
 import { isMainModule } from '../lib/run-node.mts'
 import manifest from '../../.config/external-tools.json' with { type: 'json' }
 import { toolPlan, toolPlatform, toolVersions } from '../external-tools.mts'
@@ -53,14 +52,25 @@ export function describeTakSetup() {
 }
 
 export async function main(args = process.argv.slice(2)) {
-  const values = runSetupCli(
-    'setup:tak',
-    args[0] === '--' ? args.slice(1) : args,
-    message`Install and verify the pinned performance runner.`,
-  )
-  if (values === HELP_SHOWN) {
+  const normalized = args[0] === '--' ? args.slice(1) : args
+  if (normalized.includes('--help') || normalized.includes('-h')) {
+    console.log(
+      'Usage: pnpm run setup:tak [--json] [--describe] [--dry-run] [-h|--help]',
+    )
     return
   }
+  const { values } = parseCliArgs(
+    {
+      args: normalized,
+      options: {
+        json: { type: 'boolean', default: false },
+        describe: { type: 'boolean', default: false },
+        'dry-run': { type: 'boolean', default: false },
+      },
+      strict: true,
+    },
+    'setup:tak',
+  )
   if (values.describe) {
     const description = describeTakSetup()
     console.log(
@@ -68,7 +78,7 @@ export async function main(args = process.argv.slice(2)) {
     )
     return
   }
-  if (values.dryRun) {
+  if (values['dry-run']) {
     const plan = takSetupPlan()
     console.log(values.json ? JSON.stringify(plan) : formatTakSetupPlan(plan))
     return

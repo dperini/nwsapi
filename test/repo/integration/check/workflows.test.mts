@@ -1,4 +1,5 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -104,16 +105,36 @@ test('local reusable workflow calls must stay in the workflow directory', () => 
     writeFileSync(
       path.join(workflows, 'caller.yml'),
       stringify({
+        permissions: {},
         jobs: { measure: { uses: './.github/workflows/reusable.yml' } },
       }),
     )
     const reusable = path.join(workflows, 'reusable.yml')
-    writeFileSync(reusable, stringify({ on: { workflow_call: {} }, jobs: {} }))
+    writeFileSync(
+      reusable,
+      stringify({ permissions: {}, on: { workflow_call: {} }, jobs: {} }),
+    )
 
     expect(() => checkInlineWorkflows(directory)).not.toThrow()
 
-    writeFileSync(reusable, stringify({ on: { push: {} }, jobs: {} }))
+    writeFileSync(
+      reusable,
+      stringify({ permissions: {}, on: { push: {} }, jobs: {} }),
+    )
     expect(() => checkInlineWorkflows(directory)).toThrow('not reusable')
+
+    writeFileSync(reusable, stringify({ on: { workflow_call: {} }, jobs: {} }))
+    expect(() => checkInlineWorkflows(directory)).toThrow('permissions')
+
+    writeFileSync(
+      reusable,
+      stringify({
+        permissions: 'write-all',
+        on: { workflow_call: {} },
+        jobs: {},
+      }),
+    )
+    expect(() => checkInlineWorkflows(directory)).toThrow('write-all')
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
@@ -164,7 +185,10 @@ test('workflow checkouts use pinned actions/checkout with persist-credentials fa
       >
     }
     if (event === 'push' && name === 'ci.yml') {
-      expect(workflow.on.push?.branches).toEqual(['prerelease/3-ts'])
+      const expectedBranch = existsSync(path.join(REPO_ROOT, 'rust/Cargo.toml'))
+        ? 'prerelease/3-rs'
+        : 'prerelease/3-ts'
+      expect(workflow.on.push?.branches).toEqual([expectedBranch])
     } else if (event === 'workflow_dispatch') {
       expect(workflow.on.workflow_dispatch).toBeDefined()
     } else if (event === 'workflow_call') {

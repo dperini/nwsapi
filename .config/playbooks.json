@@ -4,10 +4,7 @@
     {
       "id": "codify-audit",
       "description": "Run all Code-as-Law governance checks and emit compliance scorecard.",
-      "steps": [
-        { "script": "check:codify", "args": ["--skip-artifacts"] },
-        { "script": "check:codify", "args": ["--scorecard"] }
-      ]
+      "steps": [{ "script": "check:codify", "args": ["--scorecard"] }]
     },
     {
       "id": "pr-ready",

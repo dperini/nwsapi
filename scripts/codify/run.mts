@@ -3,12 +3,19 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { object } from '@optique/core/constructs'
 import { message } from '@optique/core/message'
-import { withDefault } from '@optique/core/modifiers'
-import { flag } from '@optique/core/primitives'
+import { optional, withDefault } from '@optique/core/modifiers'
+import { flag, option } from '@optique/core/primitives'
+import { string } from '@optique/core/valueparser'
 import { HELP_SHOWN, runCli } from '../lib/cli/parser.mts'
 import { REPO_ROOT } from '../lib/paths.mts'
 import { createResult, emitResult, type ResultFinding } from '../lib/result.mts'
 import { isMainModule } from '../lib/run-node.mts'
+import {
+  buildRepoBlobIndex,
+  checkGateCacheHit,
+  readCodifyGateCache,
+  writeCodifyGateCache,
+} from './cache.mts'
 import {
   CORE_CODIFY_GATES,
   OPTIONAL_RUST_CODIFY_GATES,
@@ -16,7 +23,7 @@ import {
 } from './gates.mts'
 import { mineLawCandidates } from './mine/run.mts'
 import { buildCodifyScorecard, findingsToSarif } from './scorecard/run.mts'
-import { checkLawUpstreams } from './upstreams/check.mts'
+import { checkLawUpstreams, LAW_UPSTREAM_REGISTRY } from './upstreams/check.mts'
 
 export { CORE_CODIFY_GATES, OPTIONAL_RUST_CODIFY_GATES, type CodifyGateStep }
 
@@ -108,6 +115,7 @@ export function planCodifyChecksDetailed(
     skipRustArtifacts?: boolean | undefined
     all?: boolean | undefined
     changedFiles?: readonly string[] | undefined
+    group?: string | undefined
   } = {},
 ): { steps: CodifyGateStep[]; missingFindings: ResultFinding[] } {
   if (options.all) {
@@ -127,6 +135,9 @@ export function planCodifyChecksDetailed(
   const steps: CodifyGateStep[] = []
   const missingFindings: ResultFinding[] = []
   for (const gate of candidates) {
+    if (options.group && gate.group !== options.group) {
+      continue
+    }
     if (
       options.changedFiles !== undefined &&
       !gateMatchesFiles(gate, options.changedFiles)
@@ -147,6 +158,21 @@ export function planCodifyChecksDetailed(
     }
   }
   return { steps, missingFindings }
+}
+
+export function serializeGateStep(step: CodifyGateStep) {
+  return {
+    name: step.name,
+    entry: step.entry,
+    args: [...step.args],
+    ...(step.artifactDependent !== undefined
+      ? { artifactDependent: step.artifactDependent }
+      : {}),
+    ...(step.required !== undefined ? { required: step.required } : {}),
+    ...(step.pathMatchers
+      ? { pathMatchers: step.pathMatchers.map(matcher => matcher.source) }
+      : {}),
+  }
 }
 
 export function planCodifyChecks(
@@ -203,39 +229,99 @@ export function resolveScopedFiles(
   return undefined
 }
 
+export function formatFailedStepFinding(
+  step: CodifyGateStep,
+  code: number,
+  outcome: { stdout?: string | undefined; stderr: string },
+): ResultFinding {
+  const detail = (outcome.stderr.trim() || outcome.stdout?.trim() || '').split(
+    '\n',
+  )[0]
+  return {
+    severity: 'error',
+    code: 'CODIFY_GATE_FAILED',
+    file: step.entry,
+    message: `${step.name} failed with exit code ${code}${detail ? `: ${detail}` : ''}`,
+  }
+}
+
+export function executeSingleCodifyStep(
+  step: CodifyGateStep,
+  root: string,
+  quiet: boolean,
+  runStep: typeof defaultRunCodifyStep,
+  blobIndex: ReadonlyMap<string, string> | null,
+  cache: ReturnType<typeof readCodifyGateCache> | null,
+) {
+  const { fingerprint, hit } = checkGateCacheHit(step, blobIndex, cache)
+  if (hit) {
+    return {
+      record: {
+        name: step.name,
+        status: 'passed' as const,
+        exitCode: 0,
+        cached: true,
+      },
+      cacheUpdated: false,
+    }
+  }
+  const outcome = runStep(step, root, quiet)
+  const code = outcome.status ?? 1
+  const ok = code === 0
+  const cacheUpdated = Boolean(ok && fingerprint && cache)
+  if (cacheUpdated) {
+    cache!.entries[step.name] = {
+      fingerprint: fingerprint!,
+      passedAt: new Date().toISOString(),
+    }
+  }
+  return {
+    record: {
+      name: step.name,
+      status: ok ? ('passed' as const) : ('failed' as const),
+      exitCode: code,
+    },
+    finding: ok ? undefined : formatFailedStepFinding(step, code, outcome),
+    cacheUpdated,
+  }
+}
+
 export function executeCodifySteps(
   steps: readonly CodifyGateStep[],
   root: string,
   quiet: boolean,
   runStep: typeof defaultRunCodifyStep,
+  useCache = false,
 ) {
   const completed: Array<{
     name: string
     status: 'passed' | 'failed'
     exitCode: number
+    cached?: boolean | undefined
   }> = []
   const findings: ResultFinding[] = []
+  const blobIndex = useCache ? buildRepoBlobIndex(root) : null
+  const cache = blobIndex ? readCodifyGateCache(root) : null
+  let cacheDirty = false
   for (const step of steps) {
-    const outcome = runStep(step, root, quiet)
-    const code = outcome.status ?? 1
-    completed.push({
-      name: step.name,
-      status: code === 0 ? 'passed' : 'failed',
-      exitCode: code,
-    })
-    if (code !== 0) {
-      const detail = (
-        outcome.stderr.trim() ||
-        outcome.stdout?.trim() ||
-        ''
-      ).split('\n')[0]
-      findings.push({
-        severity: 'error',
-        code: 'CODIFY_GATE_FAILED',
-        file: step.entry,
-        message: `${step.name} failed with exit code ${code}${detail ? `: ${detail}` : ''}`,
-      })
+    const res = executeSingleCodifyStep(
+      step,
+      root,
+      quiet,
+      runStep,
+      blobIndex,
+      cache,
+    )
+    completed.push(res.record)
+    if (res.finding) {
+      findings.push(res.finding)
     }
+    if (res.cacheUpdated) {
+      cacheDirty = true
+    }
+  }
+  if (cacheDirty && cache) {
+    writeCodifyGateCache(root, cache)
   }
   return { completed, findings }
 }
@@ -249,6 +335,8 @@ export function runCodifyChecks(
     staged?: boolean | undefined
     changedOnly?: boolean | undefined
     changedFiles?: readonly string[] | undefined
+    group?: string | undefined
+    cache?: boolean | undefined
     strictMissing?: boolean | undefined
     dryRun?: boolean | undefined
     json?: boolean | undefined
@@ -265,6 +353,7 @@ export function runCodifyChecks(
     skipRustArtifacts: options.skipRustArtifacts,
     all: options.all,
     changedFiles: scopedFiles,
+    group: options.group,
   })
   const activeMissingFindings = enforceMissing ? missingFindings : []
   if (options.dryRun) {
@@ -274,7 +363,7 @@ export function runCodifyChecks(
       startedAt,
       findings: activeMissingFindings,
       data: {
-        steps,
+        steps: steps.map(serializeGateStep),
         ...(scopedFiles !== undefined ? { changedFiles: scopedFiles } : {}),
       },
       nextAction: 'pnpm run check:codify',
@@ -285,6 +374,7 @@ export function runCodifyChecks(
     root,
     Boolean(options.json),
     options.runStep ?? defaultRunCodifyStep,
+    Boolean(options.cache),
   )
   const findings: ResultFinding[] = [
     ...activeMissingFindings,
@@ -320,6 +410,9 @@ export function main(
       all: withDefault(flag('--all'), false),
       staged: withDefault(flag('--staged'), false),
       changedOnly: withDefault(flag('--changed-only'), false),
+      files: optional(option('--files', string())),
+      group: optional(option('--group', string())),
+      cache: withDefault(flag('--cache'), false),
       scorecard: withDefault(flag('--scorecard'), false),
       sarif: withDefault(flag('--sarif'), false),
       mineLaws: withDefault(flag('--mine-laws'), false),
@@ -350,7 +443,11 @@ export function main(
     return emitResult(mineLawCandidates(root), values.json, log)
   }
   if (values.auditUpstreams) {
-    return emitResult(checkLawUpstreams(root), values.json, log)
+    return emitResult(
+      checkLawUpstreams(root, LAW_UPSTREAM_REGISTRY, { auditUpstreams: true }),
+      values.json,
+      log,
+    )
   }
   if (values.list) {
     const steps = planCodifyChecks(root, {
@@ -359,7 +456,13 @@ export function main(
       all: values.all,
     })
     if (values.json) {
-      log(JSON.stringify({ schemaVersion: 1, steps }, null, 2))
+      log(
+        JSON.stringify(
+          { schemaVersion: 1, steps: steps.map(serializeGateStep) },
+          null,
+          2,
+        ),
+      )
     } else {
       for (const step of steps) {
         log(`${step.name} -> ${step.entry}`)
@@ -367,6 +470,12 @@ export function main(
     }
     return 0
   }
+  const changedFiles = values.files
+    ? values.files
+        .split(',')
+        .map(item => item.trim())
+        .filter(Boolean)
+    : undefined
   const result = runCodifyChecks({
     root,
     skipArtifacts: values.skipArtifacts,
@@ -374,6 +483,9 @@ export function main(
     all: values.all,
     staged: values.staged,
     changedOnly: values.changedOnly,
+    changedFiles,
+    group: values.group,
+    cache: values.cache,
     dryRun: values.dryRun,
     json: values.json,
   })

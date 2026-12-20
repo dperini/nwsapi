@@ -97,71 +97,75 @@ export function parseArgs(args: string[]) {
 
 const require = createRequire(import.meta.url)
 if (isMainModule(import.meta.url)) {
-  const options = parseArgs(process.argv.slice(2))
-  if (existsSync(options.out)) {
-    throw new Error(`Refusing to overwrite ${options.out}`)
-  }
-  const sources = [options.baseline, options.candidate].map(file =>
-    readFileSync(file, 'utf8'),
-  )
-  const entries = fixtures(options.repeat)
-  const power = checkedPower()
-  mkdirSync(options.out, { recursive: true })
-  const fixtureText = JSON.stringify(entries)
-  const { gzipSync } = await import('node:zlib')
-  writeFileSync(
-    path.join(options.out, 'fixtures.json.gz'),
-    gzipSync(fixtureText),
-  )
-  for (const [index, source] of sources.entries()) {
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/bench/position/nth-of-type.mts [--help]')
+  } else {
+    const options = parseArgs(process.argv.slice(2))
+    if (existsSync(options.out)) {
+      throw new Error(`Refusing to overwrite ${options.out}`)
+    }
+    const sources = [options.baseline, options.candidate].map(file =>
+      readFileSync(file, 'utf8'),
+    )
+    const entries = fixtures(options.repeat)
+    const power = checkedPower()
+    mkdirSync(options.out, { recursive: true })
+    const fixtureText = JSON.stringify(entries)
+    const { gzipSync } = await import('node:zlib')
     writeFileSync(
-      path.join(options.out, `bundle-${index}.cjs.gz`),
-      gzipSync(source),
+      path.join(options.out, 'fixtures.json.gz'),
+      gzipSync(fixtureText),
+    )
+    for (const [index, source] of sources.entries()) {
+      writeFileSync(
+        path.join(options.out, `bundle-${index}.cjs.gz`),
+        gzipSync(source),
+      )
+    }
+    const rounds: unknown[] = []
+    const browser = await chromium.launch(browserLaunchOptions())
+    const chromiumVersion = browser.version()
+    try {
+      for (const host of ['chromium', 'jsdom']) {
+        for (const entry of entries) {
+          const output =
+            host === 'jsdom'
+              ? await measureJsdom(entry, sources)
+              : await measureChromium(browser, entry, sources)
+          rounds.push({ host, id: entry.id, ...output })
+        }
+      }
+    } finally {
+      await browser.close()
+    }
+    writeFileSync(
+      path.join(options.out, 'rounds.json'),
+      JSON.stringify(rounds, null, 2) + '\n',
+    )
+    writeFileSync(
+      path.join(options.out, 'metadata.json'),
+      JSON.stringify(
+        {
+          timestamp: new Date().toISOString(),
+          node: process.version,
+          platform: `${process.platform}/${process.arch}`,
+          cpu: os.cpus()[0]?.model,
+          jsdom: require('jsdom/package.json').version,
+          playwright: require('@playwright/test/package.json').version,
+          chromium: chromiumVersion,
+          baselineSha256: sha256(sources[0]!),
+          candidateSha256: sha256(sources[1]!),
+          fixtureSha256: sha256(fixtureText),
+          lockfileSha256: sha256(readFileSync('pnpm-lock.yaml')),
+          power,
+          powerAfter: checkedPower(),
+          repeat: options.repeat,
+        },
+        null,
+        2,
+      ) + '\n',
     )
   }
-  const rounds: unknown[] = []
-  const browser = await chromium.launch(browserLaunchOptions())
-  const chromiumVersion = browser.version()
-  try {
-    for (const host of ['chromium', 'jsdom']) {
-      for (const entry of entries) {
-        const output =
-          host === 'jsdom'
-            ? await measureJsdom(entry, sources)
-            : await measureChromium(browser, entry, sources)
-        rounds.push({ host, id: entry.id, ...output })
-      }
-    }
-  } finally {
-    await browser.close()
-  }
-  writeFileSync(
-    path.join(options.out, 'rounds.json'),
-    JSON.stringify(rounds, null, 2) + '\n',
-  )
-  writeFileSync(
-    path.join(options.out, 'metadata.json'),
-    JSON.stringify(
-      {
-        timestamp: new Date().toISOString(),
-        node: process.version,
-        platform: `${process.platform}/${process.arch}`,
-        cpu: os.cpus()[0]?.model,
-        jsdom: require('jsdom/package.json').version,
-        playwright: require('@playwright/test/package.json').version,
-        chromium: chromiumVersion,
-        baselineSha256: sha256(sources[0]!),
-        candidateSha256: sha256(sources[1]!),
-        fixtureSha256: sha256(fixtureText),
-        lockfileSha256: sha256(readFileSync('pnpm-lock.yaml')),
-        power,
-        powerAfter: checkedPower(),
-        repeat: options.repeat,
-      },
-      null,
-      2,
-    ) + '\n',
-  )
 }
 
 export async function measureJsdom(entry: Case, sources: string[]) {

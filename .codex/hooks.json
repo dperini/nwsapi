@@ -5,8 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; exe=\"$root/.cache/bin/jouet\"; [ -x \"$exe\" ] || exit 0; exec \"$exe\" hook codex session-start'",
-            "commandWindows": "$root = git rev-parse --show-toplevel; if ($LASTEXITCODE -ne 0) { exit 0 }; $exe = Join-Path $root '.cache\\bin\\jouet.cmd'; if (Test-Path $exe) { & $exe hook codex session-start }",
+            "command": "node scripts/hooks/jouet.mts session-start --client codex",
             "timeout": 10
           }
         ]
@@ -17,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/codify/hooks/run.mts --event UserPromptSubmit",
+            "command": "node scripts/codify/hooks/dist.generated.mjs --event UserPromptSubmit",
             "timeout": 10
           }
         ]
@@ -29,13 +28,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; exe=\"$root/.cache/bin/jouet\"; [ -x \"$exe\" ] || exit 0; exec \"$exe\" hook codex pre-tool-use'",
-            "commandWindows": "$root = git rev-parse --show-toplevel; if ($LASTEXITCODE -ne 0) { exit 0 }; $exe = Join-Path $root '.cache\\bin\\jouet.cmd'; if (Test-Path $exe) { & $exe hook codex pre-tool-use }",
+            "command": "node scripts/hooks/jouet.mts pre-tool-use --client codex",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "node scripts/codify/hooks/run.mts --event PreToolUse --format codex",
+            "command": "node scripts/codify/hooks/dist.generated.mjs --event PreToolUse --format codex",
             "timeout": 10
           }
         ]
@@ -47,8 +45,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; exe=\"$root/.cache/bin/jouet\"; [ -x \"$exe\" ] || exit 0; exec \"$exe\" hook codex post-edit'",
-            "commandWindows": "$root = git rev-parse --show-toplevel; if ($LASTEXITCODE -ne 0) { exit 0 }; $exe = Join-Path $root '.cache\\bin\\jouet.cmd'; if (Test-Path $exe) { & $exe hook codex post-edit }",
+            "command": "node scripts/hooks/jouet.mts post-edit --client codex",
             "timeout": 10
           }
         ]
@@ -59,8 +56,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh -c 'root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; exe=\"$root/.cache/bin/jouet\"; [ -x \"$exe\" ] || exit 0; exec \"$exe\" hook codex stop'",
-            "commandWindows": "$root = git rev-parse --show-toplevel; if ($LASTEXITCODE -ne 0) { exit 0 }; $exe = Join-Path $root '.cache\\bin\\jouet.cmd'; if (Test-Path $exe) { & $exe hook codex stop }",
+            "command": "node scripts/hooks/jouet.mts stop --client codex",
             "timeout": 10
           }
         ]

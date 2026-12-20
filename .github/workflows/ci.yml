@@ -37,8 +37,8 @@ jobs:
         run: node scripts/setup/tools.mts --github-path --full
       - name: Verify the pinned Mold linker
         uses: ./.github/actions/repo/verify-mold
-      # Use real Git for upstream setup, not the local runner's checkout shim.
-      - run: PATH="$(git --exec-path):$PATH" pnpm install --frozen-lockfile --prefer-offline
+      - name: Install workspace dependencies
+        uses: ./.github/actions/repo/install-workspace
       - name: Build distribution artifacts
         run: pnpm run build
       - name: Check repository code and generated files
@@ -103,11 +103,12 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-          ref: ${{ github.ref }}
+          ref: ${{ github.sha }}
       - uses: ./.github/actions/repo/cache-tools
       - name: Install integrity-verified contributor tools
         run: node scripts/setup/tools.mts --github-path
-      - run: PATH="$(git --exec-path):$PATH" pnpm install --frozen-lockfile --prefer-offline
+      - name: Install workspace dependencies
+        uses: ./.github/actions/repo/install-workspace
       - name: Run unit shard within its normal budget
         env:
           SHARD_INDEX: ${{ matrix.shard }}
@@ -135,11 +136,11 @@ jobs:
       actions: read
     steps:
       - name: Checkout repository
-        if: needs.runtime.outputs.fullNode == 'true'
+        if: always()
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-          ref: ${{ github.ref }}
+          ref: ${{ github.sha }}
       - name: Download every unit shard report
         if: needs.runtime.outputs.fullNode == 'true'
         env:
@@ -157,13 +158,7 @@ jobs:
           RUNTIME_RESULT: ${{ needs.runtime.result }}
           UNIT_RESULT: ${{ needs.unit.result }}
           FULL_NODE: ${{ needs.runtime.outputs.fullNode }}
-        run: |
-          test "$RUNTIME_RESULT" = success
-          if [ "$FULL_NODE" = true ]; then
-            test "$UNIT_RESULT" = success
-          else
-            test "$UNIT_RESULT" = skipped
-          fi
+        run: node scripts/ci/verify-summary.mts
 
   onboarding:
     name: 'ci: onboarding'

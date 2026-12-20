@@ -308,7 +308,11 @@ export async function lifecycleMain(args: string[]) {
 }
 
 if (isMainModule(import.meta.url)) {
-  console.log(
-    JSON.stringify(await lifecycleMain(process.argv.slice(2)), null, 2),
-  )
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/bench/survey/lifecycle/run.mts [--help]')
+  } else {
+    console.log(
+      JSON.stringify(await lifecycleMain(process.argv.slice(2)), null, 2),
+    )
+  }
 }

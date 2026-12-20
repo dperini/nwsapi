@@ -164,6 +164,9 @@ export function executeScaffold(options: {
     })
   }
   if (options.dryRun || !options.name) {
+    const hasSyncManifest = existsSync(
+      path.join(root, 'rust/sync-manifest.json'),
+    )
     return createResult({
       command: 'codify:scaffold',
       status: 'preview',
@@ -171,7 +174,11 @@ export function executeScaffold(options: {
       data: {
         ...plan,
         filesToCreate: [plan.scriptFile, plan.testFile],
-        filesToUpdate: ['package.json', '.config/commands.json'],
+        filesToUpdate: [
+          'package.json',
+          '.config/commands.json',
+          ...(hasSyncManifest ? ['rust/sync-manifest.json'] : []),
+        ],
       },
       nextAction: `pnpm run codify:scaffold -- ${name}`,
     })
@@ -186,6 +193,9 @@ export function executeScaffold(options: {
     scripts: Record<string, string>
   }
   pkg.scripts[plan.scriptName] = plan.packageCommand
+  pkg.scripts = Object.fromEntries(
+    Object.entries(pkg.scripts).toSorted(([a], [b]) => a.localeCompare(b)),
+  )
   writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`, 'utf8')
 
   const commandsPath = path.join(root, '.config/commands.json')
@@ -200,6 +210,7 @@ export function executeScaffold(options: {
     entry: plan.scriptFile,
     keywords: plan.scriptName.split(':'),
     json: 'native',
+    mutates: false,
     dryRun: true,
   }
   registry.commands = [
@@ -207,6 +218,24 @@ export function executeScaffold(options: {
     newEntry,
   ].toSorted((a, b) => a.name.localeCompare(b.name))
   writeFileSync(commandsPath, `${JSON.stringify(registry, null, 2)}\n`, 'utf8')
+
+  const syncManifestPath = path.join(root, 'rust/sync-manifest.json')
+  if (existsSync(syncManifestPath)) {
+    const manifest = JSON.parse(readFileSync(syncManifestPath, 'utf8')) as {
+      schemaVersion: 1
+      sourceBranch: string
+      sharedFiles: string[]
+      overlayFiles: string[]
+    }
+    manifest.overlayFiles = [
+      ...new Set([...manifest.overlayFiles, plan.scriptFile, plan.testFile]),
+    ].toSorted((a, b) => a.localeCompare(b))
+    writeFileSync(
+      syncManifestPath,
+      `${JSON.stringify(manifest, null, 2)}\n`,
+      'utf8',
+    )
+  }
 
   const artifacts: ResultArtifact[] = [
     { path: plan.scriptFile, kind: 'script' },

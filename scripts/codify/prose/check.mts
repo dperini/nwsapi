@@ -1,4 +1,4 @@
-import { existsSync, globSync, readFileSync } from 'node:fs'
+import { existsSync, globSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { message } from '@optique/core/message'
 import { runStandardEntrypoint } from '../../lib/cli/entrypoint.mts'
@@ -8,9 +8,16 @@ import { isMainModule } from '../../lib/run-node.mts'
 
 export const DEFAULT_PROSE_RECIPE_PATTERNS = [
   'AGENTS.md',
+  'README.md',
   'agents/**/*.md',
-  '.claude/skills/**/SKILL.md',
+  'docs/repo/**/*.md',
+  'docs/shared/**/*.md',
+  '.claude/skills/**/*.md',
+  'rust/**/*.md',
 ] as const
+
+export const HISTORICAL_ARCHIVE_RE =
+  /(?:^|\/)(?:journal\.md|changelog\.md|.*\b202\d-\d{2}-\d{2}\b.*|.*-outcome\.md|.*-plan\.md|.*-review.*\.md|survey-.*\.md|upstream-audit\.md|neural-planner-.*\.md|trained-has-planner\.md|docs\/repo\/perf\/review\.md)$/i
 
 const SHELL_LANGS = new Set(['bash', 'sh', 'shell', 'zsh'])
 const ALLOW_DIRECTIVE = /<!--\s*code-is-law:\s*allow-shell\s*-->/u
@@ -150,7 +157,12 @@ export function collectProseRecipeFiles(
   for (const pattern of patterns) {
     for (const file of globSync(pattern, { cwd: root })) {
       const normalized = normalizePath(file)
-      if (existsSync(path.join(root, normalized))) {
+      const abs = path.join(root, normalized)
+      if (
+        existsSync(abs) &&
+        statSync(abs).isFile() &&
+        !HISTORICAL_ARCHIVE_RE.test(normalized)
+      ) {
         found.add(normalized)
       }
     }

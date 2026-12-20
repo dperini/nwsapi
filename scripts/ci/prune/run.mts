@@ -1,13 +1,19 @@
 import { spawnSync } from 'node:child_process'
-import { object } from '@optique/core/constructs'
 import { message } from '@optique/core/message'
 import { optional, withDefault } from '@optique/core/modifiers'
 import { flag, option } from '@optique/core/primitives'
 import { integer, string } from '@optique/core/valueparser'
-import { HELP_SHOWN, runCli } from '../../lib/cli/parser.mts'
+import { runStandardEntrypoint } from '../../lib/cli/entrypoint.mts'
 import { REPO_ROOT } from '../../lib/paths.mts'
-import { createResult, emitResult } from '../../lib/result.mts'
+import { createResult } from '../../lib/result.mts'
 import { isMainModule } from '../../lib/run-node.mts'
+
+export const commandMeta = {
+  name: 'ci:prune',
+  category: 'ci',
+  description: 'Preview or prune old completed GitHub Actions workflow runs.',
+  dryRun: true,
+} as const
 
 export interface PrunableRun {
   databaseId: number
@@ -75,6 +81,19 @@ export function deleteWorkflowRuns(
     }
   }
   return { deleted, failed }
+}
+
+export function resolvePruneEnvSettings(
+  env: NodeJS.ProcessEnv = process.env,
+  fallbackKeep = 10,
+): { keep: number; apply: boolean } {
+  const parsed = Number.parseInt(env['KEEP_COUNT'] ?? '', 10)
+  const keep =
+    Number.isFinite(parsed) && parsed >= 1 && parsed <= 100
+      ? parsed
+      : fallbackKeep
+  const apply = (env['APPLY_PRUNE'] ?? '').toLowerCase() === 'true'
+  return { keep, apply }
 }
 
 export function pruneCiRuns(
@@ -145,37 +164,41 @@ export function pruneCiRuns(
   })
 }
 
-export function main(
+export async function main(
   args = process.argv.slice(2),
   root = REPO_ROOT,
   log: (line: string) => void = console.log,
-): number {
-  const values = runCli(
-    object({
-      keep: withDefault(option('--keep', integer({ min: 1, max: 100 })), 10),
-      branch: optional(option('--branch', string())),
-      apply: withDefault(flag('--apply'), false),
-      dryRun: withDefault(flag('--dry-run'), false),
-      json: withDefault(flag('--json'), false),
-    }),
-    'ci:prune',
-    args[0] === '--' ? args.slice(1) : args,
+): Promise<number> {
+  return await runStandardEntrypoint(
     {
+      name: 'ci:prune',
       brief: message`Preview or prune old completed GitHub Actions workflow runs.`,
+      description: commandMeta.description,
+      mutates: true,
+      extraParsers: {
+        keep: withDefault(option('--keep', integer({ min: 1, max: 100 })), 10),
+        branch: optional(option('--branch', string())),
+        apply: withDefault(flag('--apply'), false),
+        applyFromEnv: withDefault(flag('--apply-from-env'), false),
+      },
+      extraOptions: ['--keep', '--branch', '--apply', '--apply-from-env'],
     },
+    args,
+    values => {
+      const envSettings = values.applyFromEnv
+        ? resolvePruneEnvSettings(process.env, values.keep)
+        : { keep: values.keep, apply: values.apply }
+      return pruneCiRuns({
+        keep: envSettings.keep,
+        branch: values.branch,
+        apply: envSettings.apply && !values.dryRun,
+        root,
+      })
+    },
+    log,
   )
-  if (values === HELP_SHOWN) {
-    return 0
-  }
-  const result = pruneCiRuns({
-    keep: values.keep,
-    branch: values.branch,
-    apply: values.apply && !values.dryRun,
-    root,
-  })
-  return emitResult(result, values.json, log)
 }
 
 if (isMainModule(import.meta.url)) {
-  process.exitCode = main()
+  process.exitCode = await main()
 }

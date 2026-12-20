@@ -1,100 +1,48 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { object } from '@optique/core/constructs'
 import { message } from '@optique/core/message'
 import { withDefault } from '@optique/core/modifiers'
 import { flag } from '@optique/core/primitives'
-import { parse as parseTomlLines } from '../lib/toml-lite.mts'
-import { HELP_SHOWN, runCli } from '../lib/cli/parser.mts'
-import { REPO_ROOT } from '../lib/paths.mts'
-import { createResult, emitResult, type ResultFinding } from '../lib/result.mts'
-import { isMainModule } from '../lib/run-node.mts'
-import { DRY_RUN_ENTRIES } from '../run/contract.mts'
 import { ALL_TASKS, type Task } from '../develop/actions.mts'
 import type { CommandEntry, CommandRegistry } from '../develop/lookup/run.mts'
+import { runStandardEntrypoint } from '../lib/cli/entrypoint.mts'
+import { REPO_ROOT } from '../lib/paths.mts'
+import { createResult, type ResultFinding } from '../lib/result.mts'
+import { isMainModule } from '../lib/run-node.mts'
+import { parse as parseTomlLines } from '../lib/toml-lite.mts'
+import { loadDryRunEntries } from '../run/contract.mts'
+import {
+  COMMANDS_END_MARKER,
+  COMMANDS_START_MARKER,
+  GATES_END_MARKER,
+  GATES_START_MARKER,
+  PLAYBOOKS_END_MARKER,
+  PLAYBOOKS_START_MARKER,
+  SKILLS_END_MARKER,
+  SKILLS_START_MARKER,
+  renderAgentsCommandTable,
+  renderAgentsPlaybooksTable,
+  renderCodifyGatesTable,
+  renderSkillsTable,
+  syncAgentsCommandTable,
+  syncMarkedDocBlock,
+} from './render.mts'
 
-export const COMMANDS_START_MARKER = '<!-- commands:start -->'
-export const COMMANDS_END_MARKER = '<!-- commands:end -->'
-
-export function renderAgentsCommandTable(
-  commands: readonly CommandEntry[],
-): string {
-  const featured = commands
-    .filter(entry => entry.featured)
-    .toSorted(
-      (left, right) =>
-        left.category.localeCompare(right.category) ||
-        left.name.localeCompare(right.name),
-    )
-  const rows = featured.map(
-    entry =>
-      `| \`pnpm run ${entry.name}\` | ${entry.category} | ${entry.description} |`,
-  )
-  return [
-    COMMANDS_START_MARKER,
-    '',
-    '## Command routing (generated from `.config/commands.json`)',
-    '',
-    '| Command | Category | Purpose |',
-    '| --- | --- | --- |',
-    ...rows,
-    '',
-    'Use `pnpm run do "<intent>"` or `pnpm run wiz lookup <intent> --json` to search all declared commands.',
-    '',
-    COMMANDS_END_MARKER,
-  ].join('\n')
-}
-
-export function syncAgentsCommandTable(
-  root: string,
-  commands: readonly CommandEntry[],
-  write: boolean,
-): ResultFinding[] {
-  const agentsPath = path.join(root, 'AGENTS.md')
-  if (!existsSync(agentsPath)) {
-    return [
-      {
-        severity: 'error',
-        code: 'MISSING_AGENTS_MD',
-        file: 'AGENTS.md',
-        message: 'AGENTS.md is missing.',
-      },
-    ]
-  }
-  const current = readFileSync(agentsPath, 'utf8')
-  const start = current.indexOf(COMMANDS_START_MARKER)
-  const end = current.indexOf(COMMANDS_END_MARKER)
-  if (start === -1 || end === -1 || end < start) {
-    return [
-      {
-        severity: 'error',
-        code: 'MISSING_COMMAND_MARKERS',
-        file: 'AGENTS.md',
-        message: `AGENTS.md must include ${COMMANDS_START_MARKER} and ${COMMANDS_END_MARKER}.`,
-      },
-    ]
-  }
-  const expectedBlock = renderAgentsCommandTable(commands)
-  const updated =
-    current.slice(0, start) +
-    expectedBlock +
-    current.slice(end + COMMANDS_END_MARKER.length)
-  if (updated !== current) {
-    if (write) {
-      writeFileSync(agentsPath, updated, 'utf8')
-      return []
-    }
-    return [
-      {
-        severity: 'error',
-        code: 'STALE_AGENTS_COMMAND_TABLE',
-        file: 'AGENTS.md',
-        message:
-          'AGENTS.md command routing table is out of sync with .config/commands.json. Run node scripts/run.mts scripts/commands/check.mts --update.',
-      },
-    ]
-  }
-  return []
+export {
+  COMMANDS_END_MARKER,
+  COMMANDS_START_MARKER,
+  GATES_END_MARKER,
+  GATES_START_MARKER,
+  PLAYBOOKS_END_MARKER,
+  PLAYBOOKS_START_MARKER,
+  SKILLS_END_MARKER,
+  SKILLS_START_MARKER,
+  renderAgentsCommandTable,
+  renderAgentsPlaybooksTable,
+  renderCodifyGatesTable,
+  renderSkillsTable,
+  syncAgentsCommandTable,
+  syncMarkedDocBlock,
 }
 
 export function validatePackageScripts(
@@ -172,7 +120,7 @@ export function validateMiseTasks(
 export function validateDryRunContract(
   root: string,
   registry: CommandRegistry,
-  dryRunEntries: ReadonlySet<string> = DRY_RUN_ENTRIES,
+  dryRunEntries: ReadonlySet<string> = loadDryRunEntries(root),
 ): ResultFinding[] {
   const findings: ResultFinding[] = []
   const declaredDryRunEntries = new Set(
@@ -219,6 +167,14 @@ export function validateCommandEntries(
     })
   }
   for (const entry of registry.commands) {
+    if (typeof entry.mutates !== 'boolean') {
+      findings.push({
+        severity: 'error',
+        code: 'MISSING_MUTATES_FLAG',
+        file: '.config/commands.json',
+        message: `Command "${entry.name}" must declare a boolean \`mutates\` field.`,
+      })
+    }
     if (BOILERPLATE_DESCRIPTION_RE.test(entry.description.trim())) {
       findings.push({
         severity: 'error',
@@ -238,6 +194,14 @@ export function validateCommandEntries(
         code: 'MISSING_COMMAND_ENTRY',
         file: '.config/commands.json',
         message: `Command "${entry.name}" references missing entry file: ${entry.entry}`,
+      })
+    }
+    if (entry.testFile && !existsSync(path.join(root, entry.testFile))) {
+      findings.push({
+        severity: 'error',
+        code: 'MISSING_COMMAND_TEST_FILE',
+        file: '.config/commands.json',
+        message: `Command "${entry.name}" references missing testFile: ${entry.testFile}`,
       })
     }
   }
@@ -304,33 +268,33 @@ export function checkCommands(
     nextAction:
       findings.length === 0
         ? null
-        : 'Synchronize .config/commands.json, package.json, DRY_RUN_ENTRIES, and AGENTS.md.',
+        : 'Synchronize .config/commands.json, package.json, DRY_RUN_ENTRIES, AGENTS.md, agents/codify.md, and docs/repo/development/agent-guidance.md.',
   })
 }
 
-export function main(
+export async function main(
   args = process.argv.slice(2),
   root = REPO_ROOT,
   log: (line: string) => void = console.log,
-): number {
-  const values = runCli(
-    object({
-      update: withDefault(flag('--update'), false),
-      json: withDefault(flag('--json'), false),
-    }),
-    'commands:check',
-    args[0] === '--' ? args.slice(1) : args,
+): Promise<number> {
+  return await runStandardEntrypoint(
     {
-      brief: message`Validate .config/commands.json parity with package.json, mise.toml, DRY_RUN_ENTRIES, and AGENTS.md.`,
+      name: 'commands:check',
+      brief: message`Validate .config/commands.json parity with package.json, mise.toml, DRY_RUN_ENTRIES, and generated doc tables.`,
+      description:
+        'Validate .config/commands.json parity and generated Markdown tables.',
+      mutates: values => values.update,
+      extraParsers: {
+        update: withDefault(flag('--update'), false),
+      },
+      extraOptions: ['--update'],
     },
+    args,
+    values => checkCommands(root, { update: values.update }),
+    log,
   )
-  if (values === HELP_SHOWN) {
-    return 0
-  }
-  const result = checkCommands(root, { update: values.update })
-  return emitResult(result, values.json, log)
 }
 
 if (isMainModule(import.meta.url)) {
-  process.exitCode = main()
+  process.exitCode = await main()
 }

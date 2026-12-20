@@ -49,7 +49,13 @@ export function runStandardEntrypoint<
     name: string
     brief: Message
     description: string
-    mutates: boolean
+    mutates:
+      | boolean
+      | ((
+          values: StandardFlags & {
+            [K in keyof TExtra]: InferValue<TExtra[K]>
+          },
+        ) => boolean)
     extraParsers?: TExtra | undefined
     extraOptions?: string[] | undefined
   },
@@ -69,7 +75,13 @@ export async function executeStandardEntrypoint<
     name: string
     brief: Message
     description: string
-    mutates: boolean
+    mutates:
+      | boolean
+      | ((
+          values: StandardFlags & {
+            [K in keyof TExtra]: InferValue<TExtra[K]>
+          },
+        ) => boolean)
     extraParsers?: TExtra | undefined
     extraOptions?: string[] | undefined
   },
@@ -91,6 +103,10 @@ export async function executeStandardEntrypoint<
     [K in keyof TExtra]: InferValue<TExtra[K]>
   }
   if (typed.describe) {
+    const mutates =
+      typeof config.mutates === 'function'
+        ? config.mutates(typed)
+        : config.mutates
     const descriptor: EntrypointDescriptor = {
       schemaVersion: 1,
       type: 'command',
@@ -102,7 +118,7 @@ export async function executeStandardEntrypoint<
         '--dry-run',
         ...(config.extraOptions ?? []),
       ],
-      mutates: config.mutates,
+      mutates,
     }
     log(
       typed.json

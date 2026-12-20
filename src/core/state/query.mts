@@ -278,9 +278,11 @@ export interface QueryState {
     relative?: boolean | undefined,
     firstOnly?: boolean | undefined,
     existenceOnly?: boolean | undefined,
+    planOnly?: boolean | undefined,
   ) => {
     factory: Array<CompiledResolver | null>
     nodeset: string[]
+    optimized: string[]
     results: Element[]
   }
   hoverWanted: boolean

@@ -111,7 +111,7 @@ export function assertPackageFiles(files: readonly string[]) {
 if (isMainModule(import.meta.url)) {
   const options = runCli(
     object({ write: withDefault(flag('--write'), false) }),
-    'wpt-candidates:write',
+    'build:manifest',
     process.argv.slice(2),
     {
       brief: message`Generate the package manifest from the reviewed build mapping.`,

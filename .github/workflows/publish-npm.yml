@@ -52,7 +52,7 @@ jobs:
       - name: Install verified contributor tools
         run: node scripts/setup/tools.mts --github-path
       - name: Install dependencies and security tools
-        run: PATH="$(git --exec-path):$PATH" pnpm install --frozen-lockfile --prefer-offline
+        uses: ./.github/actions/repo/install-workspace
       - name: Build distribution artifacts
         run: pnpm run build
       - parallel:
@@ -63,10 +63,7 @@ jobs:
       - name: Install Chrome system dependencies
         uses: ./.github/actions/repo/setup-chrome-deps
       - name: Qualify release bytes
-        run: |
-          pnpm run cover
-          pnpm run test:package
-          pnpm run test:fuzz:replay
+        run: pnpm run release:qualify -- --release-bytes
       - name: Reserve artifacts and stage through OIDC
         env:
           GH_TOKEN: ${{ github.token }}

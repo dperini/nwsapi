@@ -457,5 +457,9 @@ export async function execute(argv = process.argv.slice(2)) {
 }
 
 if (isMainModule(import.meta.url)) {
-  void execute()
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/test/onboarding/run.mts [--help]')
+  } else {
+    void execute()
+  }
 }

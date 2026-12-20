@@ -131,5 +131,9 @@ export function delay(milliseconds: number) {
 }
 
 if (isMainModule(import.meta.url)) {
-  await ensureLocalCiDockerAvailable()
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/ci/local/docker.mts [--help]')
+  } else {
+    await ensureLocalCiDockerAvailable()
+  }
 }

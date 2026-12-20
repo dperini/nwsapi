@@ -6,6 +6,7 @@ import { withDefault } from '@optique/core/modifiers'
 import { flag } from '@optique/core/primitives'
 import { HELP_SHOWN, runCli } from '../lib/cli/parser.mts'
 import { parse } from 'acorn'
+import { createResult, type CommandResult } from '../lib/result.mts'
 import { isMainModule } from '../lib/run-node.mts'
 import { normalizePath, REPO_ROOT } from '../lib/paths.mts'
 
@@ -178,26 +179,8 @@ export function runnerTargets(command: string) {
   return targets
 }
 
-const STRICT_ENTRYPOINT_PREFIXES = [
-  'scripts/codify/',
-  'scripts/commands/',
-  'scripts/agents/',
-  'scripts/docs/',
-  'scripts/es5-helpers/',
-  'scripts/size/',
-  'scripts/play/',
-  'scripts/report/',
-  'scripts/worktree/',
-  'scripts/ci/',
-  'scripts/rust/',
-  'scripts/sync/',
-  'scripts/git/pr/',
-  'scripts/git/sync/',
-  'scripts/git/push-3-rs/',
-] as const
-
-export function requiresStrictEntrypointContract(file: string): boolean {
-  return STRICT_ENTRYPOINT_PREFIXES.some(prefix => file.startsWith(prefix))
+export function requiresStrictEntrypointContract(_file: string): boolean {
+  return true
 }
 
 export function scriptFiles(directory: string): string[] {
@@ -254,6 +237,36 @@ export function guardedFiles(root: string, errors: string[]) {
   return files
 }
 
+export function validateEntrypointContract(
+  file: string,
+  inspected: { guarded: boolean; help: boolean },
+  packageScripts: readonly string[],
+  strict: boolean,
+  errors: string[],
+): void {
+  if (!strict) {
+    return
+  }
+  if (packageScripts.length > 0) {
+    if (!inspected.guarded) {
+      errors.push(
+        `${file}: package script target must guard main execution with isMainModule().`,
+      )
+    }
+    if (!inspected.help) {
+      errors.push(
+        `${file}: package script target must expose structural --help.`,
+      )
+    }
+    return
+  }
+  if (strict && inspected.guarded && !inspected.help) {
+    errors.push(
+      `${file}: standalone CLI entrypoint must expose structural --help.`,
+    )
+  }
+}
+
 export function discoverScriptEntrypoints(
   root = REPO_ROOT,
   options: { strict?: boolean | undefined } = {},
@@ -280,21 +293,13 @@ export function discoverScriptEntrypoints(
     const packageScripts = (commands.get(file) || []).toSorted((a, b) =>
       a.localeCompare(b),
     )
-    if (
-      packageScripts.length > 0 &&
-      (options.strict || requiresStrictEntrypointContract(file))
-    ) {
-      if (!inspected.guarded) {
-        errors.push(
-          `${file}: package script target must guard main execution with isMainModule().`,
-        )
-      }
-      if (!inspected.help) {
-        errors.push(
-          `${file}: package script target must expose structural --help.`,
-        )
-      }
-    }
+    validateEntrypointContract(
+      file,
+      inspected,
+      packageScripts,
+      Boolean(options.strict),
+      errors,
+    )
     entrypoints.push({
       file,
       packageScripts,
@@ -302,6 +307,39 @@ export function discoverScriptEntrypoints(
     })
   }
   return { entrypoints, errors: errors.toSorted((a, b) => a.localeCompare(b)) }
+}
+
+export function checkScriptEntrypointsResult(
+  root = REPO_ROOT,
+  options: { strict?: boolean | undefined } = {},
+): CommandResult {
+  const startedAt = performance.now()
+  const report = discoverScriptEntrypoints(root, options)
+  const findings = report.errors.map(error => {
+    const colon = error.indexOf(': ')
+    const file = colon > 0 ? error.slice(0, colon) : undefined
+    return {
+      severity: 'error' as const,
+      code: 'SCRIPT_ENTRYPOINT_VIOLATION',
+      ...(file ? { file } : {}),
+      message: error,
+    }
+  })
+  return createResult({
+    command: 'script-entrypoints:check',
+    status: findings.length === 0 ? 'passed' : 'failed',
+    startedAt,
+    findings,
+    data: {
+      entrypoints: report.entrypoints.length,
+      packageTargets: report.entrypoints.filter(e => e.packageScripts.length)
+        .length,
+    },
+    nextAction:
+      findings.length === 0
+        ? null
+        : 'Fix the script entrypoint contract violations reported above.',
+  })
 }
 
 export function checkScriptEntrypoints(

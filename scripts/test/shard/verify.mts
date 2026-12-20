@@ -46,12 +46,16 @@ export function parseUnitShardVerifyArgs(args = process.argv.slice(2)) {
 }
 
 if (isMainModule(import.meta.url)) {
-  const values = parseUnitShardVerifyArgs()
-  if (values.help) {
-    console.log(
-      'Usage: node scripts/run.mts scripts/test/shard/verify.mts --directory <downloaded-reports>',
-    )
-    process.exit(0)
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/test/shard/verify.mts [--help]')
+  } else {
+    const values = parseUnitShardVerifyArgs()
+    if (values.help) {
+      console.log(
+        'Usage: node scripts/run.mts scripts/test/shard/verify.mts --directory <downloaded-reports>',
+      )
+      process.exit(0)
+    }
+    verifyUnitShardDirectory(path.resolve(REPO_ROOT, values.directory!))
   }
-  verifyUnitShardDirectory(path.resolve(REPO_ROOT, values.directory!))
 }

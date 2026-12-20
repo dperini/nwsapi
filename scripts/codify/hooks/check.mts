@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { message } from '@optique/core/message'
@@ -16,6 +17,83 @@ export const REQUIRED_HOOK_CONFIGS = [
   '.claude/settings.json',
   '.codex/hooks.json',
 ] as const
+
+export function probeBundledHookRuntime(root: string): ResultFinding[] {
+  const bundlePath = path.join(root, 'scripts/codify/hooks/dist.generated.mjs')
+  if (!existsSync(bundlePath)) {
+    return [
+      {
+        severity: 'error',
+        code: 'MISSING_HOOK_BUNDLE',
+        file: 'scripts/codify/hooks/dist.generated.mjs',
+        message:
+          'Bundled codify hook scripts/codify/hooks/dist.generated.mjs is missing. Run pnpm run build:codify.',
+      },
+    ]
+  }
+  const findings: ResultFinding[] = []
+  const runProbe = (args: string[]) =>
+    spawnSync(process.execPath, [bundlePath, ...args], {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+  const dirWrite = runProbe(['--path', 'assets/repo/bench/probe.svg', '--json'])
+  if (dirWrite.status !== 2 || !dirWrite.stdout.includes('"block"')) {
+    findings.push({
+      severity: 'error',
+      code: 'BUNDLED_HOOK_OUTPUT_DIR_PROBE_FAILED',
+      file: 'scripts/codify/hooks/dist.generated.mjs',
+      message:
+        'Bundled dist.generated.mjs did not block direct write to protected outputDirs SVG (check REPO_ROOT resolution in bundle).',
+    })
+  }
+  const shellDirWrite = runProbe([
+    '--command',
+    'echo "<svg/>" > assets/repo/bench/probe.svg',
+    '--json',
+  ])
+  if (shellDirWrite.status !== 2 || !shellDirWrite.stdout.includes('"block"')) {
+    findings.push({
+      severity: 'error',
+      code: 'BUNDLED_HOOK_SHELL_OUTPUT_DIR_PROBE_FAILED',
+      file: 'scripts/codify/hooks/dist.generated.mjs',
+      message:
+        'Bundled dist.generated.mjs did not block shell write to protected outputDirs SVG.',
+    })
+  }
+  const promptProbe = runProbe([
+    '--event',
+    'UserPromptSubmit',
+    '--prompt',
+    'run browser tests',
+  ])
+  if (
+    promptProbe.status !== 0 ||
+    !promptProbe.stdout.includes('additionalContext')
+  ) {
+    findings.push({
+      severity: 'error',
+      code: 'BUNDLED_HOOK_PROMPT_PROBE_FAILED',
+      file: 'scripts/codify/hooks/dist.generated.mjs',
+      message:
+        'Bundled dist.generated.mjs did not return canonical additionalContext for UserPromptSubmit.',
+    })
+  }
+  if (existsSync(path.join(root, 'rust/Cargo.toml'))) {
+    const rustProbe = runProbe(['--command', 'cargo test', '--json'])
+    if (rustProbe.status !== 2 || !rustProbe.stdout.includes('"block"')) {
+      findings.push({
+        severity: 'error',
+        code: 'BUNDLED_HOOK_RUST_REDIRECT_PROBE_FAILED',
+        file: 'scripts/codify/hooks/dist.generated.mjs',
+        message:
+          'Bundled dist.generated.mjs did not block raw `cargo test` on a Rust-enabled checkout.',
+      })
+    }
+  }
+  return findings
+}
 
 export function checkCodifyHooks(root = REPO_ROOT) {
   const startedAt = performance.now()
@@ -125,15 +203,19 @@ export function checkCodifyHooks(root = REPO_ROOT) {
       continue
     }
     const raw = readFileSync(abs, 'utf8')
-    if (!raw.includes('scripts/codify/hooks/run.mts')) {
+    if (
+      !raw.includes('scripts/codify/hooks/dist.generated.mjs') &&
+      !raw.includes('scripts/codify/hooks/run.mts')
+    ) {
       findings.push({
         severity: 'error',
         code: 'UNWIRED_CODIFY_HOOK',
         file: rel,
-        message: `Hook config "${rel}" does not wire scripts/codify/hooks/run.mts.`,
+        message: `Hook config "${rel}" does not wire scripts/codify/hooks/dist.generated.mjs (or run.mts).`,
       })
     }
   }
+  findings.push(...probeBundledHookRuntime(root))
   return createResult({
     command: 'codify:hooks:check',
     status: findings.length === 0 ? 'passed' : 'failed',

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { globSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { existsSync, globSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { runProcess } from '../develop/process.mts'
@@ -83,21 +83,28 @@ export function createStagedSnapshot(sourceRoot = REPO_ROOT) {
         ':(glob)src/external/*.js',
         ':(glob)src/**/*.d.ts',
         ':(glob)scripts/**/*.mts',
-        ':(glob)scripts/**/*.mts',
+        ':(glob)scripts/**/*.mjs',
+        ':(glob)scripts/**/*.py',
         ':(glob)test/repo/**/*.mts',
         ':(glob)docs/**/*.mts',
         ':(glob)docs/**/*.json',
         ':(glob)docs/**/*.md',
         ':(glob)docs/**/*.html',
-        ':(glob)assets/repo/model-guide/**/*.json',
-        ':(glob)assets/repo/bench/survey-2026-10-03/*.html',
+        ':(glob)assets/repo/**',
         ':(glob).config/*.mts',
         ':(glob).config/generated/*.mts',
         ':(glob).config/repo/**/*.mts',
         ':(glob).config/*.d.ts',
         ':(glob).config/*.json',
         ':(glob).config/repo/**/*.json',
-        ':(glob).github/**/*.mts',
+        ':(glob).github/**',
+        ':(glob).claude/**',
+        ':(glob).agents/**',
+        ':(glob).githooks/**',
+        ':(glob)agents/**',
+        'AGENTS.md',
+        'CLAUDE.md',
+        '.gitignore',
         'vitest.config.mts',
         'package.json',
         'README.md',
@@ -187,6 +194,31 @@ export async function checkStagedFormat(
   return 0
 }
 
+export async function checkStagedCodify(
+  files: readonly string[],
+  snapshot: string,
+) {
+  if (
+    files.length === 0 ||
+    !existsSync(path.join(snapshot, 'scripts/codify/run.mts')) ||
+    !existsSync(path.join(snapshot, '.config/commands.json'))
+  ) {
+    return 0
+  }
+  console.log('[commit] Checking scoped codify gates for staged paths.')
+  const result = await runNodeTool(
+    [
+      path.join(snapshot, 'scripts/run.mts'),
+      'scripts/codify/run.mts',
+      '--skip-artifacts',
+      '--files',
+      files.join(','),
+    ],
+    snapshot,
+  )
+  return result.code ?? 1
+}
+
 export async function checkStagedFiles(root = REPO_ROOT) {
   const stagedFiles = getStagedFiles(root)
   execFileSync('git', ['diff', '--cached', '--check'], {
@@ -234,6 +266,11 @@ export async function checkStagedFiles(root = REPO_ROOT) {
     const languageCode = await checkStagedTranslations(stagedFiles, snapshot)
     if (languageCode !== 0) {
       return languageCode
+    }
+
+    const codifyCode = await checkStagedCodify(stagedFiles, snapshot)
+    if (codifyCode !== 0) {
+      return codifyCode
     }
 
     console.log(

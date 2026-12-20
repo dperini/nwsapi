@@ -54,5 +54,9 @@ export function writeJsdomBenchmark() {
 }
 
 if (isMainModule(import.meta.url)) {
-  writeJsdomBenchmark()
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/gen/jsdom-benchmark.mts [--help]')
+  } else {
+    writeJsdomBenchmark()
+  }
 }

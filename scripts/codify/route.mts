@@ -1,4 +1,6 @@
 import { spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import path from 'node:path'
 import { object } from '@optique/core/constructs'
 import { message } from '@optique/core/message'
 import { multiple, withDefault } from '@optique/core/modifiers'
@@ -11,21 +13,25 @@ import { isMainModule } from '../lib/run-node.mts'
 import {
   applyIntentBonuses,
   buildDocumentTokens,
+  canExecAction,
   computeTermScore,
-  loadCommandRegistry,
+  loadRoutableCommands,
   normalizeIntentText,
   rankCommandIntent,
   tokenizeIntent,
+  type ExecGuardResult,
   type RoutedCommand,
 } from './intent.mts'
 
 export {
   applyIntentBonuses,
   buildDocumentTokens,
+  canExecAction,
   computeTermScore,
   normalizeIntentText,
   rankCommandIntent,
   tokenizeIntent,
+  type ExecGuardResult,
   type RoutedCommand,
 }
 
@@ -36,8 +42,8 @@ export function routeCommandIntent(
   const startedAt = performance.now()
   const root = options.root ?? REPO_ROOT
   const limit = options.limit ?? 8
-  const registry = loadCommandRegistry(root)
-  const matches = rankCommandIntent(registry.commands, intent, limit)
+  const commands = loadRoutableCommands(root)
+  const matches = rankCommandIntent(commands, intent, limit)
   const findings: ResultFinding[] =
     matches.length > 0
       ? []
@@ -60,7 +66,99 @@ export function routeCommandIntent(
   })
 }
 
-const ROUTE_FLAGS = new Set(['--exec', '--json', '--limit', '-h', '--help'])
+const ROUTE_FLAGS = new Set([
+  '--exec',
+  '--explain',
+  '--yes',
+  '--dry-run',
+  '--json',
+  '--limit',
+  '-h',
+  '--help',
+])
+
+export function probeCommandPreconditions(
+  root: string,
+  match: RoutedCommand,
+  preconditions: readonly string[] = [],
+): Array<{ check: string; met: boolean }> {
+  const checks: Array<{ check: string; met: boolean }> = [
+    {
+      check: 'package.json exists',
+      met: existsSync(path.join(root, 'package.json')),
+    },
+  ]
+  if (match.name.startsWith('rust:') || match.name.startsWith('sync:3-ts')) {
+    checks.push({
+      check: 'rust/Cargo.toml present',
+      met: existsSync(path.join(root, 'rust/Cargo.toml')),
+    })
+  }
+  if (match.name.includes('size') || match.name.includes('es5-helpers')) {
+    checks.push({
+      check: 'dist/nwsapi.js built',
+      met: existsSync(path.join(root, 'dist/nwsapi.js')),
+    })
+  }
+  for (const cond of preconditions) {
+    checks.push({
+      check: cond,
+      met: existsSync(path.join(root, cond)),
+    })
+  }
+  return checks
+}
+
+export function explainCommandIntent(
+  intent: string,
+  options: { root?: string; limit?: number | undefined } = {},
+) {
+  const startedAt = performance.now()
+  const root = options.root ?? REPO_ROOT
+  const limit = options.limit ?? 5
+  const commands = loadRoutableCommands(root)
+  const normalizedIntent = normalizeIntentText(intent)
+  const terms = [...new Set(tokenizeIntent(intent))]
+  const docs = commands.map(buildDocumentTokens)
+  const totalDocs = Math.max(docs.length, 1)
+  const idfByTerm = Object.fromEntries(
+    terms.map(term => {
+      const df = docs.filter(doc => doc.allTokens.has(term)).length
+      const idf = Number(Math.log(1 + totalDocs / (1 + df)).toFixed(3))
+      return [term, { df, idf }]
+    }),
+  )
+  const matches = rankCommandIntent(commands, intent, limit)
+  const top = matches[0]
+  const topEntry = top ? commands.find(c => c.name === top.name) : undefined
+  const preconditions = top
+    ? probeCommandPreconditions(root, top, topEntry?.preconditions)
+    : []
+  const guard = top ? canExecAction(top, { dryRun: top.dryRun }) : undefined
+  return createResult({
+    command: 'do --explain',
+    status: matches.length > 0 ? 'passed' : 'failed',
+    startedAt,
+    data: {
+      intent,
+      normalizedIntent,
+      tokens: terms,
+      idfByTerm,
+      topMatch: top ?? null,
+      preconditions,
+      safePreview: top
+        ? top.dryRun
+          ? `${top.invocation} --dry-run`
+          : top.mutates
+            ? `${top.invocation} (mutates — requires --yes with --exec)`
+            : top.invocation
+        : null,
+      execGuard: guard ?? null,
+      matches,
+    },
+    nextAction: top ? top.invocation : 'pnpm run wiz --list --json',
+  })
+}
 
 export function isRouteFlag(arg: string | undefined): boolean {
   if (!arg) {
@@ -95,10 +193,9 @@ export function executeTopMatch(
   spawn = spawnSync,
 ): number {
   const runner = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
+  const parts = match.name.split(/\s+/u)
   const runArgs =
-    extraArgs.length > 0
-      ? ['run', match.name, '--', ...extraArgs]
-      : ['run', match.name]
+    extraArgs.length > 0 ? ['run', ...parts, ...extraArgs] : ['run', ...parts]
   const result = spawn(runner, runArgs, {
     cwd: root,
     env: process.env,
@@ -118,6 +215,7 @@ export function executeRoutedIntent(
   json: boolean,
   log: (line: string) => void,
   exec: typeof executeTopMatch,
+  options: { yes?: boolean | undefined; dryRun?: boolean | undefined } = {},
 ): number {
   if (!intentText) {
     return emitResult(
@@ -131,7 +229,7 @@ export function executeRoutedIntent(
             message: 'Cannot run --exec without a non-empty intent.',
           },
         ],
-        nextAction: 'pnpm run do "<intent>" -- --exec',
+        nextAction: 'pnpm run do "<intent>" --exec',
       }),
       json,
       log,
@@ -141,7 +239,12 @@ export function executeRoutedIntent(
   if (!top) {
     return emitResult(routeCommandIntent(intentText, { root }), json, log)
   }
-  if (top.name === 'do') {
+  const guard = canExecAction(top, {
+    yes: options.yes,
+    dryRun: options.dryRun,
+    extraArgs,
+  })
+  if (!guard.allowed) {
     return emitResult(
       createResult({
         command: 'do',
@@ -149,17 +252,22 @@ export function executeRoutedIntent(
         findings: [
           {
             severity: 'error',
-            code: 'SELF_EXEC_BLOCKED',
-            message: 'Refusing to recursively execute "do" via --exec.',
+            code: guard.code ?? 'EXEC_BLOCKED',
+            message: guard.reason ?? `Execution of "${top.name}" is blocked.`,
           },
         ],
-        nextAction: 'Specify a more specific command intent.',
+        data: { command: top },
+        nextAction: guard.nextAction ?? null,
       }),
       json,
       log,
     )
   }
-  return exec(top, root, extraArgs)
+  const forwardedArgs =
+    options.dryRun && !extraArgs.includes('--dry-run')
+      ? [...extraArgs, '--dry-run']
+      : extraArgs
+  return exec(top, root, forwardedArgs)
 }
 
 export function main(
@@ -174,18 +282,28 @@ export function main(
       intent: multiple(argument(string())),
       limit: withDefault(option('--limit', integer({ min: 1, max: 50 })), 8),
       exec: withDefault(flag('--exec'), false),
+      explain: withDefault(flag('--explain'), false),
+      yes: withDefault(flag('--yes'), false),
+      dryRun: withDefault(flag('--dry-run'), false),
       json: withDefault(flag('--json'), false),
     }),
     'do',
     routerArgs,
     {
-      brief: message`Route a natural-language intent to canonical repository commands from .config/commands.json.`,
+      brief: message`Route a natural-language intent to canonical repository commands from .config/commands.json (--explain for IDF breakdown & preconditions, --exec to execute).`,
     },
   )
   if (values === HELP_SHOWN) {
     return 0
   }
   const intentText = values.intent.join(' ').trim()
+  if (values.explain) {
+    const explained = explainCommandIntent(intentText, {
+      root,
+      limit: values.limit,
+    })
+    return emitResult(explained, values.json, log)
+  }
   const result = routeCommandIntent(intentText, {
     root,
     limit: values.limit,
@@ -200,6 +318,7 @@ export function main(
       values.json,
       log,
       exec,
+      { yes: values.yes, dryRun: values.dryRun },
     )
   }
   if (!values.json && data.matches.length > 0) {

@@ -184,5 +184,9 @@ export async function runUpload(
 }
 
 if (isMainModule(import.meta.url)) {
-  await runUpload()
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/ci/artifact/upload.mts [--help]')
+  } else {
+    await runUpload()
+  }
 }

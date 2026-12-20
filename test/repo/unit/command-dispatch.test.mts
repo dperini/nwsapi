@@ -36,6 +36,18 @@ vi.mock('../../../scripts/schema/run.mts', () => ({
 }))
 vi.mock('../../../scripts/check/workflows.mts', () => ({
   checkInlineWorkflows: () => state.task('workflows'),
+  checkInlineWorkflowsResult: () => {
+    state.task('workflows')
+    return {
+      schemaVersion: 1,
+      command: 'workflows:check',
+      status: 'passed',
+      durationMs: 0,
+      findings: [],
+      artifacts: [],
+      nextAction: null,
+    }
+  },
 }))
 vi.mock('../../../scripts/lib/run-node.mts', () => ({
   isMainModule: (url: string) =>

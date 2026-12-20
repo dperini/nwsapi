@@ -1230,7 +1230,7 @@ input features, training data, and emitted implementation. Avoid treating an
 AI label as an explanation of performance.
 
 Acceptance: report values match the saved artifacts, links resolve, charts
-have the correct direction, and the user can identify what actually shipped.
+have the correct direction, and the user can identify what actually published.
 
 ## Commit sequence and final delivery
 

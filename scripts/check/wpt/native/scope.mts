@@ -259,37 +259,41 @@ export function classifyPool(pool: Pool, checkout: string) {
 }
 
 if (isMainModule(import.meta.url)) {
-  const { values } = parseArgs({
-    options: {
-      pool: { type: 'string' },
-      checkout: { type: 'string' },
-      output: { type: 'string' },
-    },
-  })
-  if (!values.pool || !values.checkout || !values.output) {
-    throw new Error(
-      'Usage: native-scope.mts --pool native-pool.json --checkout /full/wpt --output scoped.json',
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/check/wpt/native/scope.mts [--help]')
+  } else {
+    const { values } = parseArgs({
+      options: {
+        pool: { type: 'string' },
+        checkout: { type: 'string' },
+        output: { type: 'string' },
+      },
+    })
+    if (!values.pool || !values.checkout || !values.output) {
+      throw new Error(
+        'Usage: native-scope.mts --pool native-pool.json --checkout /full/wpt --output scoped.json',
+      )
+    }
+    const pool: Pool = JSON.parse(readFileSync(values.pool, 'utf8'))
+    const pins = nativePins()
+    if (
+      pool.scope !== 'candidate-native-passes' ||
+      pool.browser !== pins.browser ||
+      pool.revision !== pins.revision
+    ) {
+      throw new Error(
+        'Scope requires the complete candidate passing pool at current pins.',
+      )
+    }
+    const result = classifyPool(pool, values.checkout)
+    writeFileSync(values.output, JSON.stringify(result) + '\n')
+    console.log(
+      JSON.stringify({
+        nativePassing: pool.cases.length,
+        selected: result.selected.cases.length,
+        totals: result.totals,
+        finalized: result.finalized,
+      }),
     )
   }
-  const pool: Pool = JSON.parse(readFileSync(values.pool, 'utf8'))
-  const pins = nativePins()
-  if (
-    pool.scope !== 'candidate-native-passes' ||
-    pool.browser !== pins.browser ||
-    pool.revision !== pins.revision
-  ) {
-    throw new Error(
-      'Scope requires the complete candidate passing pool at current pins.',
-    )
-  }
-  const result = classifyPool(pool, values.checkout)
-  writeFileSync(values.output, JSON.stringify(result) + '\n')
-  console.log(
-    JSON.stringify({
-      nativePassing: pool.cases.length,
-      selected: result.selected.cases.length,
-      totals: result.totals,
-      finalized: result.finalized,
-    }),
-  )
 }

@@ -5,6 +5,7 @@ import type {
   QueryPlan,
 } from '../state/types.mts'
 import { selectCandidates } from './candidates.mts'
+import { runCallbackPlan } from './callback.mts'
 import { selectChainRoutes } from './chain/routes.mts'
 import { groupSelectors } from './group.mts'
 import { prepareBulkHas, selectBulkHas } from './has/match.mts'
@@ -60,11 +61,16 @@ function selectCompiled(
   context: EngineContext,
   callback: ElementCallback,
 ): Element[] | NodeListOf<Element> {
+  const hasCallback = typeof callback == 'function'
   const parsed = engine.parse(selectors, true) as string[]
   const resolver = engine.collect(
-    callback === undefined && parsed ? groupSelectors(engine, parsed) : parsed,
+    !hasCallback && parsed ? groupSelectors(engine, parsed) : parsed,
     context,
     callback,
+    undefined,
+    undefined,
+    undefined,
+    hasCallback,
   )
   let nodes = resolver.results
 
@@ -74,21 +80,19 @@ function selectCompiled(
   // selector stayed in the cache. What is kept here is context-free,
   // which also lets a plan be reused across contexts instead of only for
   // the one it was built against.
-  const plan: {
-    factory: typeof resolver.factory
-    nodeset: typeof resolver.nodeset
-    bulkHasSelector?: string
-  } = {
+  const plan: QueryPlan = {
     factory: resolver.factory,
     nodeset: resolver.nodeset,
+    optimized: resolver.optimized,
+    parsed: parsed,
   }
   if (typeof selectors == 'string' && engine.includes(selectors, ':has(')) {
     plan.bulkHasSelector = selectors
   }
   engine.selectResolvers.set(selectors, plan)
 
-  if (typeof callback == 'function') {
-    nodes = engine.concatCall(nodes, callback)
+  if (hasCallback) {
+    nodes = runCallbackPlan(engine, plan, context, callback)
   }
   return !engine.Config.NODE_LIST
     ? nodes
@@ -378,6 +382,14 @@ function runCachedResolvers(
       list,
       f = resolver.factory,
       n = resolver.nodeset
+    if (typeof callback == 'function') {
+      nodes = runCallbackPlan(engine, resolver, context, callback)
+      return !engine.Config.NODE_LIST
+        ? nodes
+        : engine.isInstanceOf(nodes)
+          ? nodes
+          : engine.toNodeList(nodes)
+    }
     if (n.length > 1) {
       for (i = 0, l = n.length; l > i; ++i) {
         start = nodes.length
@@ -400,9 +412,6 @@ function runCachedResolvers(
       }
     } else if (n.length) {
       nodes = runSingle(engine, resolver, context, callback)
-    }
-    if (typeof callback == 'function') {
-      nodes = engine.concatCall(nodes, callback)
     }
     return !engine.Config.NODE_LIST
       ? nodes

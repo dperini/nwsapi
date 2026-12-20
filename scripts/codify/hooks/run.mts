@@ -1,44 +1,65 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { REPO_ROOT } from '../../lib/paths.mts'
 import { isMainModule } from '../../lib/run-node.mts'
 import { loadCommandRegistry, rankCommandIntent } from '../intent.mts'
 import {
+  buildWriteRequest,
+  extractApplyPatchFileAdditions,
+  extractApplyPatchPaths,
+  parseAgentToolCall,
+  parseHookPayload,
+  pickStringField,
+  type HookProtocol,
+  type ParsedHookRequest,
+} from './payload.mts'
+import {
   evaluateShellRules,
   evaluateWriteRules,
+  matchesOutputDirRule,
   type CommandRedirectRule,
   type HookViolation,
+  type ProtectedOutputDirRule,
 } from './rules.mts'
 
-export type HookProtocol = 'agents' | 'claude' | 'codex' | 'cursor' | 'raw'
-
-export interface ParsedHookRequest {
-  protocol: HookProtocol
-  kind: 'shell' | 'write' | 'other'
-  command?: string | undefined
-  targetPath?: string | undefined
-  targetPaths?: string[] | undefined
+export {
+  buildWriteRequest,
+  extractApplyPatchFileAdditions,
+  extractApplyPatchPaths,
+  parseAgentToolCall,
+  parseHookPayload,
+  pickStringField,
+  type HookProtocol,
+  type ParsedHookRequest,
 }
+
+export function resolveHookRepoRoot(fromUrl = import.meta.url): string {
+  let current = path.dirname(fileURLToPath(fromUrl))
+  for (let depth = 0; depth < 8; depth += 1) {
+    if (
+      existsSync(path.join(current, 'package.json')) &&
+      existsSync(path.join(current, '.config/commands.json'))
+    ) {
+      return current
+    }
+    const parent = path.dirname(current)
+    if (parent === current) {
+      break
+    }
+    current = parent
+  }
+  return REPO_ROOT
+}
+
+export const HOOK_REPO_ROOT = resolveHookRepoRoot()
 
 export interface HookEvaluation {
   decision: 'allow' | 'block'
   violations: HookViolation[]
 }
 
-const WRITE_TOOLS = new Set([
-  'apply_patch',
-  'create_file',
-  'edit',
-  'edit_file',
-  'multi_replace_file_content',
-  'multiedit',
-  'replace_file_content',
-  'write',
-  'write_file',
-  'write_to_file',
-])
-
-export function loadProtectedOutputs(root = REPO_ROOT): string[] {
+export function loadProtectedOutputs(root = HOOK_REPO_ROOT): string[] {
   const manifestPath = path.join(root, '.config/script-outputs.json')
   if (!existsSync(manifestPath)) {
     return []
@@ -53,7 +74,37 @@ export function loadProtectedOutputs(root = REPO_ROOT): string[] {
   }
 }
 
-export function loadRegistryRedirects(root = REPO_ROOT): CommandRedirectRule[] {
+export type ProtectedOutputDir = ProtectedOutputDirRule
+
+export function loadProtectedOutputDirs(
+  root = HOOK_REPO_ROOT,
+): ProtectedOutputDir[] {
+  const manifestPath = path.join(root, '.config/script-outputs.json')
+  if (!existsSync(manifestPath)) {
+    return []
+  }
+  try {
+    const parsed = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
+      outputDirs?: ProtectedOutputDir[]
+    }
+    return (parsed.outputDirs ?? []).filter(
+      item => typeof item.dir === 'string' && typeof item.ext === 'string',
+    )
+  } catch {
+    return []
+  }
+}
+
+export function matchesProtectedOutputDir(
+  relPath: string,
+  dirs: readonly ProtectedOutputDir[],
+): boolean {
+  return matchesOutputDirRule(relPath, dirs)
+}
+
+export function loadRegistryRedirects(
+  root = HOOK_REPO_ROOT,
+): CommandRedirectRule[] {
   const regPath = path.join(root, '.config/commands.json')
   if (!existsSync(regPath)) {
     return []
@@ -77,7 +128,10 @@ export function loadRegistryRedirects(root = REPO_ROOT): CommandRedirectRule[] {
   }
 }
 
-export function normalizeTargetPath(target: string, root = REPO_ROOT): string {
+export function normalizeTargetPath(
+  target: string,
+  root = HOOK_REPO_ROOT,
+): string {
   const trimmed = target.trim().replace(/^['"]|['"]$/g, '')
   if (!trimmed) {
     return ''
@@ -88,131 +142,40 @@ export function normalizeTargetPath(target: string, root = REPO_ROOT): string {
   return trimmed.replace(/\\/g, '/').replace(/^\.\//, '')
 }
 
-export function pickStringField(
-  record: Record<string, unknown>,
-  keys: readonly string[],
-): string {
-  for (const key of keys) {
-    const val = record[key]
-    if (typeof val === 'string') {
-      return val
-    }
-  }
-  return ''
-}
-
-export function extractApplyPatchPaths(patchText: string): string[] {
-  const paths = new Set<string>()
-  for (const match of patchText.matchAll(
-    /^\*\*\*\s+(?:Update|Add|Delete)\s+File:\s*(.+)$|^\*\*\*\s+Move\s+to:\s*(.+)$/gmu,
-  )) {
-    const candidate = (match[1] ?? match[2] ?? '').trim()
-    if (candidate) {
-      paths.add(candidate)
-    }
-  }
-  return [...paths]
-}
-
-export function buildWriteRequest(
-  protocol: HookProtocol,
-  toolName: string,
-  primary: Record<string, unknown>,
-  fallback: Record<string, unknown>,
-  pathKeys: readonly string[],
-): ParsedHookRequest {
-  const patchText =
-    toolName === 'apply_patch'
-      ? pickStringField(primary, ['input', 'patch', 'content']) ||
-        pickStringField(fallback, ['input', 'patch'])
-      : ''
-  const patchPaths = patchText ? extractApplyPatchPaths(patchText) : []
-  const targetPath =
-    pickStringField(primary, pathKeys) ||
-    pickStringField(fallback, ['file_path']) ||
-    patchPaths[0] ||
-    ''
-  return {
-    protocol,
-    kind: 'write',
-    targetPath,
-    ...(patchPaths.length > 0 ? { targetPaths: patchPaths } : {}),
-  }
-}
-
-export function parseAgentToolCall(
-  call: Record<string, unknown>,
-): ParsedHookRequest {
-  const name = pickStringField(call, ['name']).toLowerCase()
-  const args = (call['args'] ?? {}) as Record<string, unknown>
-  if (WRITE_TOOLS.has(name)) {
-    return buildWriteRequest('agents', name, args, {}, [
-      'Path',
-      'TargetFile',
-      'file_path',
-    ])
-  }
-  return {
-    protocol: 'agents',
-    kind: 'shell',
-    command: pickStringField(args, ['CommandLine', 'command']),
-  }
-}
-
-export function parseHookPayload(rawInput: string): ParsedHookRequest {
-  const trimmed = rawInput.trim()
-  if (!trimmed.startsWith('{')) {
-    return { protocol: 'raw', kind: 'shell', command: trimmed }
-  }
-  try {
-    const payload = JSON.parse(trimmed) as Record<string, unknown>
-    if (payload['toolCall'] && typeof payload['toolCall'] === 'object') {
-      return parseAgentToolCall(payload['toolCall'] as Record<string, unknown>)
-    }
-    const toolName = pickStringField(payload, [
-      'tool_name',
-      'tool',
-    ]).toLowerCase()
-    const input = (payload['tool_input'] ?? payload['input'] ?? {}) as Record<
-      string,
-      unknown
-    >
-    const isCodex =
-      payload['rollout_path'] !== undefined ||
-      toolName === 'exec_command' ||
-      toolName === 'apply_patch'
-    const protocol: HookProtocol = isCodex ? 'codex' : 'claude'
-    if (WRITE_TOOLS.has(toolName)) {
-      return buildWriteRequest(protocol, toolName, input, payload, [
-        'file_path',
-        'path',
-      ])
-    }
-    return {
-      protocol,
-      kind: 'shell',
-      command:
-        pickStringField(input, ['command', 'cmd']) ||
-        pickStringField(payload, ['command']),
-    }
-  } catch {
-    return { protocol: 'raw', kind: 'shell', command: trimmed }
-  }
-}
-
 export function evaluatePreToolUse(
   request: ParsedHookRequest,
-  root = REPO_ROOT,
+  root = HOOK_REPO_ROOT,
 ): HookEvaluation {
   const scriptOutputs = loadProtectedOutputs(root)
+  const outputDirs = loadProtectedOutputDirs(root)
+  const hasRust = existsSync(path.join(root, 'rust/Cargo.toml'))
   if (request.kind === 'write') {
     const rawTargets =
       request.targetPaths && request.targetPaths.length > 0
         ? request.targetPaths
         : [request.targetPath ?? '']
-    const violations = rawTargets.flatMap(raw =>
-      evaluateWriteRules(normalizeTargetPath(raw, root), scriptOutputs),
-    )
+    const violations = rawTargets.flatMap(raw => {
+      const normalized = normalizeTargetPath(raw, root)
+      const fileContent =
+        request.contentByPath && raw in request.contentByPath
+          ? request.contentByPath[raw]
+          : request.content
+      const direct = evaluateWriteRules(normalized, scriptOutputs, fileContent)
+      if (direct.length > 0) {
+        return direct
+      }
+      if (normalized && matchesProtectedOutputDir(normalized, outputDirs)) {
+        return [
+          {
+            rule: 'script-output-write' as const,
+            message: `Direct edit/write to generated output "${normalized}" is blocked.`,
+            guidance:
+              'Update its owning .mts generator in .config/script-outputs.json and regenerate it.',
+          },
+        ]
+      }
+      return []
+    })
     return {
       decision: violations.length > 0 ? 'block' : 'allow',
       violations,
@@ -221,7 +184,9 @@ export function evaluatePreToolUse(
   if (request.kind === 'shell') {
     const violations = evaluateShellRules(request.command ?? '', {
       scriptOutputs,
+      outputDirs,
       extraRedirects: loadRegistryRedirects(root),
+      hasRust,
     })
     return {
       decision: violations.length > 0 ? 'block' : 'allow',
@@ -233,7 +198,7 @@ export function evaluatePreToolUse(
 
 export function evaluateUserPromptSubmit(
   rawPromptInput: string,
-  root = REPO_ROOT,
+  root = HOOK_REPO_ROOT,
   limit = 5,
 ): {
   decision: 'allow'
@@ -309,35 +274,21 @@ export function formatHookResponse(
       exitCode: 0,
     }
   }
-  if (protocol === 'codex') {
-    if (!blocked) {
-      return { exitCode: 0 }
-    }
-    return {
-      stdout: JSON.stringify({
-        hookSpecificOutput: {
-          hookEventName: 'PreToolUse',
-          permissionDecision: 'deny',
-          permissionDecisionReason: formatBlockReason(evaluation.violations),
-        },
-      }),
-      exitCode: 0,
-    }
-  }
-  if (protocol === 'claude') {
-    if (!blocked) {
-      return { exitCode: 0 }
-    }
-    return {
-      stdout: JSON.stringify({
-        hookSpecificOutput: {
-          hookEventName: 'PreToolUse',
-          permissionDecision: 'deny',
-          permissionDecisionReason: formatBlockReason(evaluation.violations),
-        },
-      }),
-      exitCode: 0,
-    }
+  if (protocol === 'codex' || protocol === 'claude') {
+    return blocked
+      ? {
+          stdout: JSON.stringify({
+            hookSpecificOutput: {
+              hookEventName: 'PreToolUse',
+              permissionDecision: 'deny',
+              permissionDecisionReason: formatBlockReason(
+                evaluation.violations,
+              ),
+            },
+          }),
+          exitCode: 0,
+        }
+      : { exitCode: 0 }
   }
   return {
     stdout: JSON.stringify(evaluation, null, 2),
@@ -376,7 +327,7 @@ export function resolveHookRequest(
 
 export function main(
   args = process.argv.slice(2),
-  root = REPO_ROOT,
+  root = HOOK_REPO_ROOT,
   stdinText?: string | undefined,
   log: (line: string) => void = console.log,
 ): number {

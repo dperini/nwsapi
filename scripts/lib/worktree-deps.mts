@@ -7,6 +7,7 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -267,31 +268,40 @@ export function releaseLeaseInsideLock(
   }
 }
 
+export function canonicalizeLeaseRoot(root: string): string {
+  const resolved = path.resolve(root)
+  try {
+    return realpathSync(resolved)
+  } catch {
+    return resolved
+  }
+}
+
 export function hasActiveLeaseEnv(root = REPO_ROOT): boolean {
   const value = process.env[WORKTREE_DEPS_LEASE_ENV]
   if (!value) {
     return false
   }
-  const resolved = path.resolve(root)
+  const resolved = canonicalizeLeaseRoot(root)
   if (value === '1') {
-    return resolved === path.resolve(REPO_ROOT)
+    return resolved === canonicalizeLeaseRoot(REPO_ROOT)
   }
   return value
     .split(path.delimiter)
     .filter(Boolean)
-    .some(entry => path.resolve(entry) === resolved)
+    .some(entry => canonicalizeLeaseRoot(entry) === resolved)
 }
 
 export function formatLeaseEnvValue(
   root = REPO_ROOT,
   existing = process.env[WORKTREE_DEPS_LEASE_ENV],
 ): string {
-  const resolved = path.resolve(root)
+  const resolved = canonicalizeLeaseRoot(root)
   if (!existing || existing === '1') {
     return resolved
   }
   const entries = existing.split(path.delimiter).filter(Boolean)
-  if (entries.some(entry => path.resolve(entry) === resolved)) {
+  if (entries.some(entry => canonicalizeLeaseRoot(entry) === resolved)) {
     return existing
   }
   return [...entries, resolved].join(path.delimiter)
