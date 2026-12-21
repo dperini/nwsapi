@@ -345,20 +345,21 @@
   // only define the toNodeList helper if explicitly enabled in Config,
   // a safety measure for headless hosts missing feature/implementation
   toNodeList =
-    Config.NODE_LIST == false ?
-    function(x) { return x; } :
     function() {
-      // create a DocumentFragment
-      var emptyNL = doc.createDocumentFragment().childNodes;
+      var emptyNL;
 
-      // this is returned from a self-executing function so that
-      // the DocumentFragment isn't repeatedly created
       return function(nodeArray) {
+        if (!Config.NODE_LIST) return nodeArray;
+
         // check if it is already a nodelist
         if (isInstanceOf(nodeArray)) return nodeArray;
 
         // if it's a single element, wrap it in a classic array
         if (!Array.isArray(nodeArray)) nodeArray = [nodeArray];
+
+        if (!emptyNL) {
+          emptyNL = doc.createDocumentFragment().childNodes;
+        }
 
         // base an object on emptyNL
         var fakeNL = Object.create(emptyNL, {
@@ -694,7 +695,6 @@
   compat = {
     '#': (c, n) => (e, f) => byId(n, c),
     '*': (c, n) => (e, f) => byTag(n, c),
-    '|': (c, n) => (e, f) => byTagNS(n, c),
     '.': (c, n) => (e, f) => byClass(n, c),
     },
 
@@ -741,12 +741,6 @@
 
       return byIdRaw(id, context);
     },
-
-  // wrapped up namespaced TagName api calls
-  byTagNS =
-    function(context, tag) {
-      return byTag(tag, context);
-  },
 
   // context agnostic getElementsByTagName
   tagCollection =
