@@ -10,6 +10,7 @@ import { asciiLower } from './snapshot.mts'
 import type { SoaRoot } from './types.mts'
 import { getDomHookVersion } from './hook-ring.mts'
 import { isDomHooksActive } from './dom-hooks.mts'
+import { allocComposedSlab, growComposedSlab } from './slab.mts'
 
 export interface ComposedSoaSnapshot {
   doc: Document
@@ -251,28 +252,15 @@ export function disposeComposedSnapshot(doc: Document): void {
   cells?.delete(doc)
 }
 
-interface BuildBuffers {
-  nodes: Element[]
-  parentIdx: number[]
-  composedParentIdx: number[]
-  shadowHostIdx: number[]
-  shadowSubtreeEnd: number[]
-  treeId: number[]
-  tagId: number[]
-  idId: number[]
-  classBits: number[]
-  classBitsHi: number[]
-  treeRoots: SoaRoot[]
-  treeHostIdx: number[]
-  treeStart: number[]
-  treeEnd: number[]
-  tagIds: Map<string, number>
-  idIds: Map<string, number>
-  classState: ClassInternState
-  nodeToIdx: WeakMap<Element, number>
-  rootToTreeId: WeakMap<SoaRoot, number>
-  hasShadowRoots: boolean
-  cell: ComposedDocCell | null
+interface ComposedFrame {
+  el: Element
+  d: number
+  treeId: number
+  hostIdx: number
+  sr: ShadowRoot | null
+  childTreeId: number
+  phase: 0 | 1
+  nextChild: Element | null
 }
 
 function internTagFast(ids: Map<string, number>, raw: string): number {
@@ -280,73 +268,25 @@ function internTagFast(ids: Map<string, number>, raw: string): number {
   return hit !== undefined ? hit : internName(ids, asciiLower(raw))
 }
 
-function visitComposedElement(
-  buf: BuildBuffers,
-  el: Element,
+function resolveSlottedParent(
+  child: Element,
   lightParent: number,
-  composedParent: number,
-  curTreeId: number,
-  curHostIdx: number,
-): void {
-  const d = buf.nodes.length
-  buf.nodes[d] = el
-  buf.nodeToIdx.set(el, d)
-  buf.parentIdx[d] = lightParent
-  buf.composedParentIdx[d] = composedParent
-  buf.shadowHostIdx[d] = curHostIdx
-  buf.treeId[d] = curTreeId
-  buf.tagId[d] = internTagFast(buf.tagIds, el.localName)
-  buf.idId[d] = internId(buf.idIds, el)
-  const rawClass = readClassString(el)
-  if (rawClass) {
-    buf.classBits[d] = internClassTokens(buf.classState, rawClass, d)
-    buf.classBitsHi[d] = lastInternClassHi
-  } else {
-    buf.classBits[d] = 0
-    buf.classBitsHi[d] = 0
-  }
-  buf.shadowSubtreeEnd[d] = d + 1
-
-  const sr = getOpenShadowRoot(el)
-  if (sr) {
-    buf.hasShadowRoots = true
-    if (buf.cell) {
-      observeRootOnce(buf.cell, sr)
+  nodeToIdx: WeakMap<Element, number>,
+): number {
+  const slot = getAssignedSlot(child)
+  if (slot) {
+    const slotIdx = nodeToIdx.get(slot)
+    if (slotIdx !== undefined) {
+      return slotIdx
     }
-    const childTreeId = buf.treeRoots.length
-    buf.treeRoots[childTreeId] = sr
-    buf.rootToTreeId.set(sr, childTreeId)
-    buf.treeHostIdx[childTreeId] = d
-    buf.treeStart[childTreeId] = buf.nodes.length
-    let srChild = sr.firstElementChild
-    while (srChild) {
-      visitComposedElement(buf, srChild, -1, d, childTreeId, d)
-      srChild = srChild.nextElementSibling
-    }
-    buf.treeEnd[childTreeId] = buf.nodes.length
   }
-
-  let child = el.firstElementChild
-  while (child) {
-    let compParent = d
-    if (sr) {
-      const slot = getAssignedSlot(child)
-      if (slot) {
-        const slotIdx = buf.nodeToIdx.get(slot)
-        if (slotIdx !== undefined) {
-          compParent = slotIdx
-        }
-      }
-    }
-    visitComposedElement(buf, child, d, compParent, curTreeId, curHostIdx)
-    child = child.nextElementSibling
-  }
-  buf.shadowSubtreeEnd[d] = buf.nodes.length
+  return lightParent
 }
 
 /**
  * Builds a single contiguous `ComposedSoaSnapshot` packing `doc` and all open
- * `ShadowRoot`s (including nested shadow trees) into one SoA slab.
+ * `ShadowRoot`s (including nested shadow trees) into one single-`ArrayBuffer`
+ * SoA slab using an iterative traversal.
  */
 export function buildComposedSoaSnapshot(
   doc: Document,
@@ -355,63 +295,144 @@ export function buildComposedSoaSnapshot(
   cell: ComposedDocCell | null = null,
   generation = 0,
 ): ComposedSoaSnapshot {
-  const buf: BuildBuffers = {
-    nodes: [],
-    parentIdx: [],
-    composedParentIdx: [],
-    shadowHostIdx: [],
-    shadowSubtreeEnd: [],
-    treeId: [],
-    tagId: [],
-    idId: [],
-    classBits: [],
-    classBitsHi: [],
-    treeRoots: [doc],
-    treeHostIdx: [-1],
-    treeStart: [0],
-    treeEnd: [0],
-    tagIds: new MapCtor<string, number>(),
-    idIds: new MapCtor<string, number>(),
-    classState: {
-      classIds: new MapCtor<string, number>(),
-      overflowLists: null,
-      MapCtor,
-      hasOverflow: false,
-    },
-    nodeToIdx: new WeakMapCtor<Element, number>(),
-    rootToTreeId: new WeakMapCtor<SoaRoot, number>(),
-    hasShadowRoots: false,
-    cell,
+  const nodes: Element[] = []
+  let slab = allocComposedSlab(128)
+  const treeRoots: SoaRoot[] = [doc]
+  const treeHostIdx: number[] = [-1]
+  const treeStart: number[] = [0]
+  const treeEnd: number[] = [0]
+  const tagIds = new MapCtor<string, number>()
+  const idIds = new MapCtor<string, number>()
+  const classState: ClassInternState = {
+    classIds: new MapCtor<string, number>(),
+    overflowLists: null,
+    MapCtor,
+    hasOverflow: false,
   }
-  buf.rootToTreeId.set(doc, 0)
+  const nodeToIdx = new WeakMapCtor<Element, number>()
+  const rootToTreeId = new WeakMapCtor<SoaRoot, number>()
+  let hasShadowRoots = false
+  rootToTreeId.set(doc, 0)
+
+  const stack: ComposedFrame[] = []
+  const pushNode = (
+    el: Element,
+    lightParent: number,
+    composedParent: number,
+    curTreeId: number,
+    curHostIdx: number,
+  ): void => {
+    const d = nodes.length
+    if (d >= slab.cap) {
+      slab = growComposedSlab(slab, d, slab.cap * 2)
+    }
+    nodes[d] = el
+    nodeToIdx.set(el, d)
+    slab.parentIdx[d] = lightParent
+    slab.composedParentIdx[d] = composedParent
+    slab.shadowHostIdx[d] = curHostIdx
+    slab.treeId[d] = curTreeId
+    slab.tagId[d] = internTagFast(tagIds, el.localName)
+    slab.idId[d] = internId(idIds, el)
+    const rawClass = readClassString(el)
+    if (rawClass) {
+      slab.classBits[d] = internClassTokens(classState, rawClass, d)
+      slab.classBitsHi[d] = lastInternClassHi
+    } else {
+      slab.classBits[d] = 0
+      slab.classBitsHi[d] = 0
+    }
+    slab.shadowSubtreeEnd[d] = d + 1
+    const sr = getOpenShadowRoot(el)
+    let childTreeId = -1
+    if (sr) {
+      hasShadowRoots = true
+      if (cell) {
+        observeRootOnce(cell, sr)
+      }
+      childTreeId = treeRoots.length
+      treeRoots[childTreeId] = sr
+      rootToTreeId.set(sr, childTreeId)
+      treeHostIdx[childTreeId] = d
+      treeStart[childTreeId] = nodes.length
+      stack[stack.length] = {
+        el,
+        d,
+        treeId: curTreeId,
+        hostIdx: curHostIdx,
+        sr,
+        childTreeId,
+        phase: 0,
+        nextChild: sr.firstElementChild,
+      }
+      return
+    }
+    stack[stack.length] = {
+      el,
+      d,
+      treeId: curTreeId,
+      hostIdx: curHostIdx,
+      sr: null,
+      childTreeId: -1,
+      phase: 1,
+      nextChild: el.firstElementChild,
+    }
+  }
+
   const docEl = doc.documentElement
   if (docEl) {
-    visitComposedElement(buf, docEl, -1, -1, 0, -1)
+    pushNode(docEl, -1, -1, 0, -1)
   }
-  buf.treeEnd[0] = buf.nodes.length
+  while (stack.length > 0) {
+    const top = stack[stack.length - 1]!
+    const child = top.nextChild
+    if (child !== null) {
+      top.nextChild = child.nextElementSibling
+      if (top.phase === 0) {
+        pushNode(child, -1, top.d, top.childTreeId, top.d)
+      } else {
+        const compParent =
+          top.sr !== null
+            ? resolveSlottedParent(child, top.d, nodeToIdx)
+            : top.d
+        pushNode(child, top.d, compParent, top.treeId, top.hostIdx)
+      }
+      continue
+    }
+    if (top.phase === 0) {
+      treeEnd[top.childTreeId] = nodes.length
+      top.phase = 1
+      top.nextChild = top.el.firstElementChild
+      continue
+    }
+    slab.shadowSubtreeEnd[top.d] = nodes.length
+    stack.pop()
+  }
+  const len = nodes.length
+  treeEnd[0] = len
 
   return {
     doc,
-    nodes: buf.nodes,
-    parentIdx: new Int32Array(buf.parentIdx),
-    composedParentIdx: new Int32Array(buf.composedParentIdx),
-    shadowHostIdx: new Int32Array(buf.shadowHostIdx),
-    shadowSubtreeEnd: new Int32Array(buf.shadowSubtreeEnd),
-    treeId: new Int32Array(buf.treeId),
-    treeRoots: buf.treeRoots,
-    treeHostIdx: new Int32Array(buf.treeHostIdx),
-    treeStart: new Int32Array(buf.treeStart),
-    treeEnd: new Int32Array(buf.treeEnd),
-    tagId: new Int32Array(buf.tagId),
-    idId: new Int32Array(buf.idId),
-    classBits: new Int32Array(buf.classBits),
-    classBitsHi: new Int32Array(buf.classBitsHi),
-    tagIds: buf.tagIds,
-    idIds: buf.idIds,
-    classIds: buf.classState.classIds,
-    nodeToIdx: buf.nodeToIdx,
-    rootToTreeId: buf.rootToTreeId,
-    hasShadowRoots: buf.hasShadowRoots,
+    nodes,
+    parentIdx: slab.parentIdx.subarray(0, len),
+    composedParentIdx: slab.composedParentIdx.subarray(0, len),
+    shadowHostIdx: slab.shadowHostIdx.subarray(0, len),
+    shadowSubtreeEnd: slab.shadowSubtreeEnd.subarray(0, len),
+    treeId: slab.treeId.subarray(0, len),
+    treeRoots,
+    treeHostIdx: new Int32Array(treeHostIdx),
+    treeStart: new Int32Array(treeStart),
+    treeEnd: new Int32Array(treeEnd),
+    tagId: slab.tagId.subarray(0, len),
+    idId: slab.idId.subarray(0, len),
+    classBits: slab.classBits.subarray(0, len),
+    classBitsHi: slab.classBitsHi.subarray(0, len),
+    tagIds,
+    idIds,
+    classIds: classState.classIds,
+    nodeToIdx,
+    rootToTreeId,
+    hasShadowRoots,
     generation,
   }
 }
@@ -429,6 +450,14 @@ export function getComposedSoaSnapshot(
   const cell = getOrCreateCell(doc)
   const hookActive = isDomHooksActive(doc)
   const hookVer = hookActive ? getDomHookVersion() : -1
+  if (
+    hookActive &&
+    hookVer === cell.lastHookVer &&
+    !cell.dirty &&
+    cell.snapshot !== null
+  ) {
+    return cell.snapshot
+  }
   if (cell.observer) {
     const pending = cell.observer.takeRecords()
     if (pending.length > 0) {

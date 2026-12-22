@@ -1,5 +1,10 @@
 import { getClassBucket, getTagBucket } from '../../../cache/soa/buckets.mts'
 import { lowerBoundByEnterKey } from '../../../cache/soa/euler/euler.mts'
+import {
+  PLAN_FLAG_BUCKET_DIRTY,
+  PLAN_FLAG_MATCHED_SHARED,
+  PLAN_FLAG_SPANS_NEED_REFRESH,
+} from '../../../cache/soa/evict/evict.mts'
 import { getNodeDense } from '../../../cache/soa/snapshot.mts'
 import type { SoaSnapshot } from '../../../cache/soa/snapshot.mts'
 import type { EngineState } from '../../../state/types.mts'
@@ -209,30 +214,36 @@ function patchSingleMatchedNode(
     return
   }
   if (nowMatches) {
-    if (!prepared.matchedNodesShared && matchedNodes !== EMPTY_NODES) {
+    if (
+      (prepared.flags & PLAN_FLAG_MATCHED_SHARED) === 0 &&
+      matchedNodes !== EMPTY_NODES
+    ) {
       matchedNodes.splice(pos, 0, snap.nodes[d]!)
       prepared.firstNode = matchedNodes[0]!
       snap.matchedDenseBytes += 8
     } else {
       const next = spliceMatchedSingle(matchedNodes, pos, snap.nodes[d]!)
       prepared.matchedNodes = next
-      prepared.matchedNodesShared = false
+      prepared.flags &= ~PLAN_FLAG_MATCHED_SHARED
       prepared.firstNode = next[0]!
       snap.matchedDenseBytes += 8
     }
   } else if (oldLen === 1) {
     prepared.matchedNodes = EMPTY_NODES
-    prepared.matchedNodesShared = false
+    prepared.flags &= ~PLAN_FLAG_MATCHED_SHARED
     prepared.firstNode = null
     snap.matchedDenseBytes = Math.max(0, snap.matchedDenseBytes - 8)
-  } else if (!prepared.matchedNodesShared && matchedNodes !== EMPTY_NODES) {
+  } else if (
+    (prepared.flags & PLAN_FLAG_MATCHED_SHARED) === 0 &&
+    matchedNodes !== EMPTY_NODES
+  ) {
     matchedNodes.splice(pos, 1)
     prepared.firstNode = matchedNodes[0]!
     snap.matchedDenseBytes = Math.max(0, snap.matchedDenseBytes - 8)
   } else {
     const next = spliceMatchedSingle(matchedNodes, pos, null)
     prepared.matchedNodes = next
-    prepared.matchedNodesShared = false
+    prepared.flags &= ~PLAN_FLAG_MATCHED_SHARED
     prepared.firstNode = next[0]!
     snap.matchedDenseBytes = Math.max(0, snap.matchedDenseBytes - 8)
   }
@@ -379,14 +390,24 @@ export function flushPreparedDirty(
   const lo = prepared.dirtyLo
   const hi = Math.min(prepared.dirtyHi, snap.nodes.length)
   const eulerSlots = prepared.dirtyEulerSlots
-  if (tailCut < 0 && hi <= lo && eulerSlots === null && !prepared.bucketDirty) {
+  if (
+    tailCut < 0 &&
+    hi <= lo &&
+    eulerSlots === null &&
+    (prepared.flags & PLAN_FLAG_BUCKET_DIRTY) === 0
+  ) {
     prepared.dirtyLo = 0
     prepared.dirtyHi = 0
-    prepared.spansNeedRefresh = false
+    prepared.flags &= ~PLAN_FLAG_SPANS_NEED_REFRESH
     return true
   }
   if (
-    !refreshModeBucket(engine, snap, prepared.mode, prepared.spansNeedRefresh)
+    !refreshModeBucket(
+      engine,
+      snap,
+      prepared.mode,
+      (prepared.flags & PLAN_FLAG_SPANS_NEED_REFRESH) !== 0,
+    )
   ) {
     return false
   }
@@ -395,8 +416,7 @@ export function flushPreparedDirty(
   prepared.dirtyLo = 0
   prepared.dirtyHi = 0
   prepared.dirtyEulerSlots = null
-  prepared.bucketDirty = false
-  prepared.spansNeedRefresh = false
+  prepared.flags &= ~(PLAN_FLAG_BUCKET_DIRTY | PLAN_FLAG_SPANS_NEED_REFRESH)
   if (tailCut >= 0) {
     applyTailCut(snap, prepared, tailCut)
   }

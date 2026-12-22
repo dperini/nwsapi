@@ -1,3 +1,4 @@
+import type * as NodeFs from 'node:fs'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import path from 'node:path'
 import {
@@ -15,10 +16,29 @@ const state = vi.hoisted(() => ({
   exists: true,
   argv: ['node', 'fixture.mts'],
 }))
-vi.mock('node:fs', async importOriginal => ({
-  ...(await importOriginal()),
-  existsSync: () => state.exists,
-}))
+vi.mock('node:fs', async importOriginal => {
+  const actual = await importOriginal<typeof NodeFs>()
+  return {
+    ...actual,
+    existsSync: () => state.exists,
+    readFileSync: ((filePath: unknown, ...rest: unknown[]) =>
+      typeof filePath === 'string' &&
+      filePath.endsWith('coverage-summary.json') &&
+      state.exists
+        ? JSON.stringify({
+            total: {
+              statements: { pct: 99.5 },
+              branches: { pct: 99.2 },
+              functions: { pct: 99.4 },
+              lines: { pct: 99.6 },
+            },
+          })
+        : (actual.readFileSync as (...args: unknown[]) => unknown)(
+            filePath,
+            ...rest,
+          )) as typeof actual.readFileSync,
+  }
+})
 vi.mock('../../../scripts/gen/ai/favicon.mts', () => ({
   generateAgentFavicon: (check: boolean) => state.task('ai/favicon', check),
 }))

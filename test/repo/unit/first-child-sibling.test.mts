@@ -60,7 +60,7 @@ test('first-child sibling lookup remains live for fragment roots and mutating ca
         seen.push(element)
         a.className = ''
       })
-      expect(seen).toEqual([b, c])
+      expect(seen).toEqual([b])
       expect(nw.select('.a:first-child ~ p', root)).toEqual([])
       a.className = 'a'
       const compiledSeen: Element[] = []

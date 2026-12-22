@@ -1,14 +1,21 @@
-import { collectLivePreorder } from '../../cache/soa/euler/euler.mts'
 import type { ResolvedHasRel, ResolvedStep } from './plan/plan.mts'
 import { matchesStepBase } from './match.mts'
 import type { SoaExecCtx } from './match.mts'
 
+const MAX_RETAINED_SCRATCH = 16384
 let hasStampBuf = new Uint32Array(256)
 let hasStampCur = 0
+let eulerWalkStack = new Int32Array(64)
 
 function nextHasStamp(minLen: number): Uint32Array {
+  if (minLen > MAX_RETAINED_SCRATCH) {
+    hasStampCur = 1
+    return new Uint32Array(minLen)
+  }
   if (hasStampBuf.length < minLen) {
-    hasStampBuf = new Uint32Array(Math.max(minLen, hasStampBuf.length * 2))
+    hasStampBuf = new Uint32Array(
+      Math.min(MAX_RETAINED_SCRATCH, Math.max(minLen, hasStampBuf.length * 2)),
+    )
     hasStampCur = 1
     return hasStampBuf
   }
@@ -121,13 +128,43 @@ function matchDescendantsForward(
     }
     return false
   }
-  const desc = collectLivePreorder(snap, cur, true)
-  for (let i = 0, len = desc.length; i < len; i++) {
-    if (matchHasChainForward(ctx, desc[i]!, steps, combs, nextStep)) {
+  const { firstChildIdx, nextSiblingIdx } = snap
+  let child = firstChildIdx[cur]!
+  if (child < 0) {
+    return false
+  }
+  let top = 0
+  let stack = eulerWalkStack
+  while (true) {
+    if (matchHasChainForward(ctx, child, steps, combs, nextStep)) {
       return true
     }
+    const nextSib = nextSiblingIdx[child]!
+    const fc = firstChildIdx[child]!
+    if (fc >= 0) {
+      if (nextSib >= 0) {
+        if (top >= stack.length) {
+          const grown = new Int32Array(stack.length * 2)
+          grown.set(stack)
+          stack = grown
+          if (grown.length <= MAX_RETAINED_SCRATCH) {
+            eulerWalkStack = grown
+          }
+        }
+        stack[top++] = nextSib
+      }
+      child = fc
+      continue
+    }
+    if (nextSib >= 0) {
+      child = nextSib
+      continue
+    }
+    if (top === 0) {
+      return false
+    }
+    child = stack[--top]!
   }
-  return false
 }
 
 function matchCombForward(

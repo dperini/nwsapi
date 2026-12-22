@@ -28,6 +28,25 @@ export function hasId(el: Element, id: string): boolean {
   return el.id === id
 }
 
+function isWs(c: number): boolean {
+  return c === 32 || c === 9 || c === 10 || c === 12 || c === 13
+}
+
+function scanToken(hay: string, needle: string): boolean {
+  const len = needle.length
+  let idx = hay.indexOf(needle)
+  while (idx !== -1) {
+    if (
+      (idx === 0 || isWs(hay.charCodeAt(idx - 1))) &&
+      (idx + len === hay.length || isWs(hay.charCodeAt(idx + len)))
+    ) {
+      return true
+    }
+    idx = hay.indexOf(needle, idx + 1)
+  }
+  return false
+}
+
 export function hasClass(el: Element, cls: string, quirks?: boolean): boolean {
   if (!quirks && el.classList) {
     return el.classList.contains(cls)
@@ -42,36 +61,19 @@ export function hasClass(el: Element, cls: string, quirks?: boolean): boolean {
   if (!str) {
     return false
   }
-  const hay = quirks ? str.toLowerCase() : str
-  const needle = quirks ? cls.toLowerCase() : cls
-  const len = needle.length
-  let idx = hay.indexOf(needle)
-  while (idx !== -1) {
-    const before = idx === 0 || hay.charCodeAt(idx - 1) <= 32
-    const after = idx + len === hay.length || hay.charCodeAt(idx + len) <= 32
-    if (before && after) {
-      return true
-    }
-    idx = hay.indexOf(needle, idx + 1)
-  }
-  return false
+  return scanToken(
+    quirks ? str.toLowerCase() : str,
+    quirks ? cls.toLowerCase() : cls,
+  )
 }
 
 export function hasAttr(el: Element, name: string): boolean {
   return el.hasAttribute(name)
 }
 
-function readAttr(
-  el: Element,
-  name: string,
-  val: string,
-  ci?: boolean,
-): [string, string] | null {
+function attrVal(el: Element, name: string, ci?: boolean): string | null {
   const raw = el.getAttribute(name)
-  if (raw === null) {
-    return null
-  }
-  return ci ? [raw.toLowerCase(), val.toLowerCase()] : [raw, val]
+  return raw === null ? null : ci ? raw.toLowerCase() : raw
 }
 
 export function attrEq(
@@ -80,8 +82,8 @@ export function attrEq(
   val: string,
   ci?: boolean,
 ): boolean {
-  const p = readAttr(el, name, val, ci)
-  return p !== null && p[0] === p[1]
+  const hay = attrVal(el, name, ci)
+  return hay !== null && hay === (ci ? val.toLowerCase() : val)
 }
 
 export function attrIncludes(
@@ -93,8 +95,8 @@ export function attrIncludes(
   if (!val || /[\t\n\f\r ]/.test(val)) {
     return false
   }
-  const p = readAttr(el, name, val, ci)
-  return p !== null && p[0].split(/[\t\n\f\r ]+/).indexOf(p[1]) !== -1
+  const hay = attrVal(el, name, ci)
+  return hay !== null && scanToken(hay, ci ? val.toLowerCase() : val)
 }
 
 export function attrDash(
@@ -103,8 +105,17 @@ export function attrDash(
   val: string,
   ci?: boolean,
 ): boolean {
-  const p = readAttr(el, name, val, ci)
-  return p !== null && (p[0] === p[1] || p[0].indexOf(p[1] + '-') === 0)
+  const hay = attrVal(el, name, ci)
+  if (hay === null) {
+    return false
+  }
+  const needle = ci ? val.toLowerCase() : val
+  return (
+    hay === needle ||
+    (hay.length > needle.length &&
+      hay.charCodeAt(needle.length) === 45 &&
+      hay.startsWith(needle))
+  )
 }
 
 export function attrPrefix(
@@ -113,8 +124,8 @@ export function attrPrefix(
   val: string,
   ci?: boolean,
 ): boolean {
-  const p = val ? readAttr(el, name, val, ci) : null
-  return p !== null && p[0].indexOf(p[1]) === 0
+  const hay = val ? attrVal(el, name, ci) : null
+  return hay !== null && hay.startsWith(ci ? val.toLowerCase() : val)
 }
 
 export function attrSuffix(
@@ -123,12 +134,8 @@ export function attrSuffix(
   val: string,
   ci?: boolean,
 ): boolean {
-  const p = val ? readAttr(el, name, val, ci) : null
-  return (
-    p !== null &&
-    p[0].length >= p[1].length &&
-    p[0].lastIndexOf(p[1]) === p[0].length - p[1].length
-  )
+  const hay = val ? attrVal(el, name, ci) : null
+  return hay !== null && hay.endsWith(ci ? val.toLowerCase() : val)
 }
 
 export function attrSubstr(
@@ -137,8 +144,8 @@ export function attrSubstr(
   val: string,
   ci?: boolean,
 ): boolean {
-  const p = val ? readAttr(el, name, val, ci) : null
-  return p !== null && p[0].indexOf(p[1]) !== -1
+  const hay = val ? attrVal(el, name, ci) : null
+  return hay !== null && hay.indexOf(ci ? val.toLowerCase() : val) !== -1
 }
 
 export function isEmpty(el: Element): boolean {
@@ -333,7 +340,7 @@ function walkSubtree(
   root: ParentNode,
   fn: AotMatcher,
   firstOnly: boolean,
-  out: Element[],
+  out: Element[] | null,
 ): Element | null {
   let cur: Element | null = root.firstElementChild
   while (cur) {
@@ -341,15 +348,19 @@ function walkSubtree(
       if (firstOnly) {
         return cur
       }
-      out[out.length] = cur
+      if (out !== null) {
+        out[out.length] = cur
+      }
     }
-    if (cur.firstElementChild) {
-      cur = cur.firstElementChild
+    const fc = cur.firstElementChild
+    if (fc) {
+      cur = fc
       continue
     }
     while (cur && cur !== (root as Node)) {
-      if (cur.nextElementSibling) {
-        cur = cur.nextElementSibling
+      const sib = cur.nextElementSibling
+      if (sib) {
+        cur = sib
         break
       }
       const p: Node | null = cur.parentNode
@@ -364,7 +375,7 @@ function runQuery(
   root: ParentNode,
   fn: AotMatcher,
   firstOnly: boolean,
-  out: Element[],
+  out: Element[] | null,
   seedKind?: 0 | 1 | 2 | 3,
   seedVal?: string,
 ): Element | null {
@@ -385,7 +396,9 @@ function runQuery(
         if (firstOnly) {
           return el
         }
-        out[out.length] = el
+        if (out !== null) {
+          out[out.length] = el
+        }
       }
     }
     return null
@@ -399,7 +412,7 @@ export function first(
   seedKind?: 0 | 1 | 2 | 3,
   seedVal?: string,
 ): Element | null {
-  return runQuery(root, fn, true, [], seedKind, seedVal)
+  return runQuery(root, fn, true, null, seedKind, seedVal)
 }
 
 export function select(
@@ -441,7 +454,7 @@ export function compileSet(matchers: readonly AotMatcher[]): AotSelectorSet {
           return false
         },
         false,
-        [],
+        null,
       )
       return buckets
     },

@@ -98,9 +98,9 @@ function helper(
     'function ' +
     prefix +
     index +
-    '(e,m){var n,o,original=e,map=m[' +
+    '(e,m){var n,o,hit,original=e,map=m[' +
     (index + 1) +
-    '],r=false;if(map&&map.has(e)){return map.get(e);}if(!map&&++m[0]>64){map=m[' +
+    '],r=false;if(map&&(hit=map.get(e))!==undefined){return hit;}if(!map&&++m[0]>64){map=m[' +
     (index + 1) +
     ']=s.createWeakMap();}' +
     predicate +

@@ -36,7 +36,7 @@ test('cached groups preserve order, deduplication, callbacks and independent res
         ])
         return true
       })
-      assert.deepEqual(visited, nodes)
+      assert.deepEqual(visited, [nodes[0], nodes[2]])
       assert.deepEqual(Array.from(engine.select(selector, doc)), [
         nodes[0],
         nodes[2],

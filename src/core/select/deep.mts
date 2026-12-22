@@ -2,6 +2,7 @@ import { getComposedSoaSnapshot } from '../cache/soa/composed.mts'
 import type { ComposedSoaSnapshot } from '../cache/soa/composed.mts'
 import { isShadowRoot } from '../cache/soa/snapshot.mts'
 import type { EngineContext, EngineState } from '../state/types.mts'
+import { compileComposedSegmentMatcher } from './composed-match.mts'
 
 interface DelimiterState {
   paren: number
@@ -212,8 +213,8 @@ function matchInRange(
   scopeTreeId: number,
 ): number[] {
   const matched: number[] = []
-  const nodes = snap.nodes
   const treeId = snap.treeId
+  const matcher = compileComposedSegmentMatcher(engine, snap, selector)
   for (let i = start; i < end; i++) {
     if (ancestorIdx >= 0 && !isComposedDescendant(snap, ancestorIdx, i)) {
       continue
@@ -225,7 +226,7 @@ function matchInRange(
     ) {
       continue
     }
-    if (engine.matchPublic(selector, nodes[i]!)) {
+    if (matcher(i)) {
       matched[matched.length] = i
     }
   }
@@ -278,80 +279,48 @@ function evalDeepArm(
     ancestorIdx,
     scopeTreeId,
   )
-  const nodes = snap.nodes
+  const nodeCount = snap.nodes.length
+  const composedParentIdx = snap.composedParentIdx
+  const ancMarks = new Uint8Array(nodeCount)
   for (let s = 1, sLen = segments.length; s < sLen; s++) {
     const cLen = current.length
     if (cLen === 0) {
       break
     }
-    const seg = segments[s]!
-    const seen = new Uint8Array(nodes.length)
-    let minHit = nodes.length
-    let maxHit = -1
+    const matcher = compileComposedSegmentMatcher(engine, snap, segments[s]!)
+    let minAnc = nodeCount
+    let maxLimit = 0
     for (let c = 0; c < cLen; c++) {
       const anc = current[c]!
-      const limit = composedScanLimit(snap, anc)
-      for (let d = anc + 1; d < limit; d++) {
-        if (seen[d] !== 0) {
-          continue
-        }
-        if (
-          isComposedDescendant(snap, anc, d) &&
-          engine.matchPublic(seg, nodes[d]!)
-        ) {
-          seen[d] = 1
-          if (d < minHit) {
-            minHit = d
-          }
-          if (d > maxHit) {
-            maxHit = d
-          }
-        }
+      ancMarks[anc] = 1
+      if (anc < minAnc) {
+        minAnc = anc
+      }
+      const lim = composedScanLimit(snap, anc)
+      if (lim > maxLimit) {
+        maxLimit = lim
       }
     }
     const nextMatched: number[] = []
-    for (let d = minHit; d <= maxHit; d++) {
-      if (seen[d] === 1) {
-        nextMatched[nextMatched.length] = d
+    for (let d = minAnc + 1; d < maxLimit; d++) {
+      const cp = composedParentIdx[d]!
+      const inherited = cp >= minAnc && ancMarks[cp] !== 0
+      if (inherited) {
+        if (ancMarks[d] === 0) {
+          ancMarks[d] = 2
+        }
+        if (matcher(d)) {
+          nextMatched[nextMatched.length] = d
+        }
       }
     }
+    ancMarks.fill(0, minAnc, maxLimit)
     current = nextMatched
   }
   return current
 }
 
-function collectSingleArmDeep(
-  engine: EngineState,
-  snap: ComposedSoaSnapshot,
-  arm: string,
-  start: number,
-  end: number,
-  ancestorIdx: number,
-  scopeTreeId: number,
-  callback?: (element: Element) => unknown,
-): Element[] {
-  const nodes = snap.nodes
-  const indices = evalDeepArm(
-    engine,
-    snap,
-    arm,
-    start,
-    end,
-    ancestorIdx,
-    scopeTreeId,
-  )
-  const out: Element[] = []
-  for (let i = 0, len = indices.length; i < len; i++) {
-    const el = nodes[indices[i]!]!
-    out[i] = el
-    if (callback && callback(el) === false) {
-      break
-    }
-  }
-  return out
-}
-
-function collectMultiArmDeep(
+function collectDeepArms(
   engine: EngineState,
   snap: ComposedSoaSnapshot,
   arms: string[],
@@ -362,6 +331,26 @@ function collectMultiArmDeep(
   callback?: (element: Element) => unknown,
 ): Element[] {
   const nodes = snap.nodes
+  const out: Element[] = []
+  if (arms.length === 1) {
+    const indices = evalDeepArm(
+      engine,
+      snap,
+      arms[0]!,
+      start,
+      end,
+      ancestorIdx,
+      scopeTreeId,
+    )
+    for (let i = 0, len = indices.length; i < len; i++) {
+      const el = nodes[indices[i]!]!
+      out[i] = el
+      if (callback && callback(el) === false) {
+        break
+      }
+    }
+    return out
+  }
   const bitmask = new Uint8Array(nodes.length)
   for (let a = 0, aLen = arms.length; a < aLen; a++) {
     const indices = evalDeepArm(
@@ -377,7 +366,6 @@ function collectMultiArmDeep(
       bitmask[indices[i]!] = 1
     }
   }
-  const out: Element[] = []
   for (let i = start; i < end; i++) {
     if (bitmask[i] === 1) {
       const el = nodes[i]!
@@ -431,27 +419,16 @@ export function selectDeep(
   const scopeTreeId = isShadowRoot(scope)
     ? snap.rootToTreeId.get(scope as ShadowRoot) || 0
     : 0
-  return arms.length === 1
-    ? collectSingleArmDeep(
-        engine,
-        snap,
-        arms[0]!,
-        start,
-        range.end,
-        range.ancestorIdx,
-        scopeTreeId,
-        callback,
-      )
-    : collectMultiArmDeep(
-        engine,
-        snap,
-        arms,
-        start,
-        range.end,
-        range.ancestorIdx,
-        scopeTreeId,
-        callback,
-      )
+  return collectDeepArms(
+    engine,
+    snap,
+    arms,
+    start,
+    range.end,
+    range.ancestorIdx,
+    scopeTreeId,
+    callback,
+  )
 }
 
 /**

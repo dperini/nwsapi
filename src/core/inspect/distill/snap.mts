@@ -16,15 +16,7 @@ export { isHiddenElement }
 
 interface SkeletonHandle {
   denseIdx: number
-  selector: string
-  tag: string
-  role: string | null
-  label: string | null
-  text: string
-  interactive: boolean
-  disabled: boolean
-  href: string | null
-  type: string | null
+  item: DistilledElement
 }
 
 interface DistillSkeletonCache {
@@ -71,18 +63,19 @@ function materializeCachedDistill(
   const elements: DistilledElement[] = []
   for (let i = 0; i < hLen; i++) {
     const h = handles[i]!
+    const item = h.item
     elements[i] = {
-      selector: h.selector,
-      tag: h.tag,
-      role: h.role,
-      label: h.label,
+      selector: item.selector,
+      tag: item.tag,
+      role: item.role,
+      label: item.label,
       text: reuseText
-        ? h.text
+        ? item.text
         : readBoundedText(nodes[h.denseIdx]!, maxTextLength),
-      interactive: h.interactive,
-      disabled: h.disabled,
-      href: h.href,
-      type: h.type,
+      interactive: item.interactive,
+      disabled: item.disabled,
+      href: item.href,
+      type: item.type,
     }
   }
   const res: DistillResult = {
@@ -157,8 +150,7 @@ function tryAppendDistilledNode(ctx: DistillPassCtx, i: number): void {
     tagNames,
   )
   const text = readBoundedText(el, ctx.maxTextLength)
-  ctx.handles[ctx.handles.length] = {
-    denseIdx: i,
+  const item: DistilledElement = {
     selector,
     tag,
     role,
@@ -169,17 +161,8 @@ function tryAppendDistilledNode(ctx: DistillPassCtx, i: number): void {
     href,
     type,
   }
-  ctx.elements[ctx.elements.length] = {
-    selector,
-    tag,
-    role,
-    label,
-    text,
-    interactive,
-    disabled,
-    href,
-    type,
-  }
+  ctx.handles[ctx.handles.length] = { denseIdx: i, item }
+  ctx.elements[ctx.elements.length] = item
 }
 
 function nextEulerPreorder(

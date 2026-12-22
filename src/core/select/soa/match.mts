@@ -25,6 +25,87 @@ export interface SoaExecCtx {
   formFlags: Uint8Array | null
 }
 
+let typeCountScratch = new Int32Array(64)
+
+function fillSiblingChainTypes(
+  firstChild: number,
+  nextSib: Int32Array,
+  tagId: Int32Array,
+  typeIndex: Int32Array,
+  typeCount: Int32Array,
+  counts: Int32Array,
+): void {
+  for (let c = firstChild; c >= 0; c = nextSib[c]!) {
+    const tid = tagId[c]!
+    const next = counts[tid]! + 1
+    counts[tid] = next
+    typeIndex[c] = next
+  }
+  for (let c = firstChild; c >= 0; c = nextSib[c]!) {
+    typeCount[c] = counts[tagId[c]!]!
+  }
+  for (let c = firstChild; c >= 0; c = nextSib[c]!) {
+    counts[tagId[c]!] = 0
+  }
+}
+
+function ensureTypeIndex(snap: SoaSnapshot): void {
+  const n = snap.nodes.length
+  if (
+    snap.typeIndex !== null &&
+    snap.typeCount !== null &&
+    snap.typeGen === snap.structureGen &&
+    snap.typeIndex.length >= n
+  ) {
+    return
+  }
+  const tagCap = snap.tagIds.size + 2
+  if (typeCountScratch.length < tagCap) {
+    typeCountScratch = new Int32Array(
+      Math.max(tagCap, typeCountScratch.length * 2),
+    )
+  }
+  const counts = typeCountScratch
+  const typeIndex =
+    snap.typeIndex !== null && snap.typeIndex.length >= n
+      ? snap.typeIndex
+      : new Int32Array(n)
+  const typeCount =
+    snap.typeCount !== null && snap.typeCount.length >= n
+      ? snap.typeCount
+      : new Int32Array(n)
+  const { firstChildIdx, nextSiblingIdx, tagId, slotAlive } = snap
+  if (snap.firstRootChild >= 0) {
+    fillSiblingChainTypes(
+      snap.firstRootChild,
+      nextSiblingIdx,
+      tagId,
+      typeIndex,
+      typeCount,
+      counts,
+    )
+  }
+  for (let i = 0; i < n; i++) {
+    if (slotAlive !== null && slotAlive[i] === 0) {
+      continue
+    }
+    const fc = firstChildIdx[i]!
+    if (fc >= 0) {
+      fillSiblingChainTypes(
+        fc,
+        nextSiblingIdx,
+        tagId,
+        typeIndex,
+        typeCount,
+        counts,
+      )
+    }
+  }
+  snap.typeIndex = typeIndex
+  snap.typeCount = typeCount
+  snap.typeGen = snap.structureGen
+}
+
 function countTypeSiblings(
   snap: SoaSnapshot,
   idx: number,
@@ -60,6 +141,20 @@ function hasTypeSibling(
   return false
 }
 
+function computeTypePos(
+  snap: SoaSnapshot,
+  idx: number,
+  fromEnd: boolean,
+): number {
+  if (!snap.hasForeignNs) {
+    ensureTypeIndex(snap)
+    return fromEnd
+      ? snap.typeCount![idx]! - snap.typeIndex![idx]! + 1
+      : snap.typeIndex![idx]!
+  }
+  return countTypeSiblings(snap, idx, fromEnd)
+}
+
 /**
  * Evaluates a `:nth-child` / `:nth-last-child` / `:only-child` /
  * `:nth-of-type` / `:nth-last-of-type` / `:only-of-type` positional spec.
@@ -77,6 +172,10 @@ export function matchesPos(
     return (p >= 0 ? snap.childCount[p]! : snap.rootChildCount) === 1
   }
   if (mode === 5) {
+    if (!snap.hasForeignNs) {
+      ensureTypeIndex(snap)
+      return snap.typeCount![idx] === 1
+    }
     return !hasTypeSibling(snap, idx, false) && !hasTypeSibling(snap, idx, true)
   }
   let n: number
@@ -87,7 +186,7 @@ export function matchesPos(
     const sibCount = p >= 0 ? snap.childCount[p]! : snap.rootChildCount
     n = sibCount - snap.childIndex[idx]! + 1
   } else {
-    n = countTypeSiblings(snap, idx, mode === 4)
+    n = computeTypePos(snap, idx, mode === 4)
   }
   if (a === 0) {
     return n === b
@@ -103,11 +202,14 @@ export function matchesPos(
 
 function matchesExtraTables(
   idx: number,
-  tables: Uint8Array[],
+  tables: Uint32Array[],
   expected: 0 | 1,
 ): boolean {
+  const word = idx >>> 5
+  const bit = 1 << (idx & 31)
   for (let i = 0, len = tables.length; i < len; i++) {
-    if (tables[i]![idx] !== expected) {
+    const present = (tables[i]![word]! & bit) !== 0
+    if (expected === 1 ? !present : present) {
       return false
     }
   }
@@ -158,8 +260,10 @@ function matchesNegAttrs(
   idx: number,
   idxs: ResolvedStep['negAttrIdxs'],
 ): boolean {
+  const word = idx >>> 5
+  const bit = 1 << (idx & 31)
   for (let i = 0, len = idxs!.length; i < len; i++) {
-    if (idxs![i]!.presence[idx] !== 0) {
+    if ((idxs![i]!.presenceBits[word]! & bit) !== 0) {
       return false
     }
   }
@@ -248,7 +352,7 @@ function matchesLinkPred(
   const tid = snap.tagId[idx]!
   return (
     (tid === s.linkATagId || tid === s.linkAreaTagId) &&
-    s.linkHrefIdx!.presence[idx] === 1
+    (s.linkHrefIdx!.presenceBits[idx >>> 5]! & (1 << (idx & 31))) !== 0
   )
 }
 

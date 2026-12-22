@@ -67,7 +67,7 @@ export async function main(args = process.argv.slice(2)) {
     args,
     {
       brief: message`Measure and verify coverage for repository scripts.`,
-      footer: message`Requires 98% of each coverage metric.`,
+      footer: message`Requires 99% of each coverage metric.`,
     },
   )
   if (values === HELP_SHOWN) {

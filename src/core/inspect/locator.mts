@@ -1,7 +1,9 @@
 import { asciiLower } from '../cache/soa/snapshot.mts'
-import { selectDeep } from '../select/deep.mts'
+import { selectReadonlyQuery } from '../select/batch.mts'
+import { firstDeep, selectDeep } from '../select/deep.mts'
 import type { EngineContext, EngineState } from '../state/types.mts'
 import { isHiddenElement } from './distill/hidden.mts'
+import { implicitRoleOf, ROLE_CANDIDATE_SELECTORS } from './roles.mts'
 import { readElementLabel } from './text.mts'
 
 export interface LocatorDescriptor {
@@ -61,55 +63,8 @@ interface InternalStep {
   visible?: boolean | undefined
 }
 
-const IMPLICIT_ROLE_BY_TAG: Record<string, string> = {
-  button: 'button',
-  nav: 'navigation',
-  main: 'main',
-  header: 'banner',
-  footer: 'contentinfo',
-  aside: 'complementary',
-  form: 'form',
-  select: 'combobox',
-  textarea: 'textbox',
-  h1: 'heading',
-  h2: 'heading',
-  h3: 'heading',
-  h4: 'heading',
-  h5: 'heading',
-  h6: 'heading',
-  dialog: 'dialog',
-  ul: 'list',
-  ol: 'list',
-  li: 'listitem',
-}
-
 function escapeAttrValue(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
-}
-
-function implicitRoleOf(el: Element): string | null {
-  const explicit = el.getAttribute('role')
-  if (explicit) {
-    return asciiLower(explicit)
-  }
-  const tag = asciiLower(el.localName)
-  if (tag === 'a') {
-    return el.hasAttribute('href') ? 'link' : null
-  }
-  if (tag === 'input') {
-    const type = asciiLower(el.getAttribute('type') || 'text')
-    if (type === 'checkbox') {
-      return 'checkbox'
-    }
-    if (type === 'radio') {
-      return 'radio'
-    }
-    if (type === 'button' || type === 'submit' || type === 'reset') {
-      return 'button'
-    }
-    return 'textbox'
-  }
-  return IMPLICIT_ROLE_BY_TAG[tag] || null
 }
 
 function matchesTextPattern(
@@ -128,6 +83,13 @@ function buildBaseSelector(step: InternalStep): string {
   }
   if (step.testId !== undefined) {
     return '[data-testid="' + escapeAttrValue(step.testId) + '"]'
+  }
+  if (step.role !== undefined) {
+    const lowerRole = asciiLower(step.role)
+    return (
+      ROLE_CANDIDATE_SELECTORS[lowerRole] ||
+      '[role="' + escapeAttrValue(lowerRole) + '" i]'
+    )
   }
   return '*'
 }
@@ -149,14 +111,18 @@ function getLocatorStepMap(): WeakMap<Locator, InternalStep[]> | null {
   return locatorStepMap
 }
 
-function elementMatchesQueryStep(el: Element, step: InternalStep): boolean {
+function elementMatchesQueryStep(
+  el: Element,
+  step: InternalStep,
+  roleLower: string | undefined,
+): boolean {
   if (
     step.testId !== undefined &&
     el.getAttribute('data-testid') !== step.testId
   ) {
     return false
   }
-  if (step.role !== undefined && implicitRoleOf(el) !== asciiLower(step.role)) {
+  if (roleLower !== undefined && implicitRoleOf(el) !== roleLower) {
     return false
   }
   if (
@@ -181,21 +147,24 @@ function queryCandidates(
 ): Element[] {
   const baseSelector = buildBaseSelector(step)
   const useDeep = step.pierceShadow || baseSelector.indexOf('>>>') !== -1
-  const raw = useDeep
-    ? selectDeep(engine, baseSelector, scope)
-    : (engine.select(baseSelector, scope) as Element[])
-  if (
-    step.role === undefined &&
-    step.label === undefined &&
-    step.text === undefined &&
-    !(step.selector && step.testId !== undefined)
-  ) {
-    return raw
+  const needsFilter =
+    step.role !== undefined ||
+    step.label !== undefined ||
+    step.text !== undefined ||
+    Boolean(step.selector && step.testId !== undefined)
+  if (!needsFilter) {
+    return useDeep
+      ? selectDeep(engine, baseSelector, scope)
+      : (engine.select(baseSelector, scope) as Element[])
   }
+  const raw: ArrayLike<Element> = useDeep
+    ? selectDeep(engine, baseSelector, scope)
+    : selectReadonlyQuery(engine, baseSelector, scope)
+  const roleLower = step.role !== undefined ? asciiLower(step.role) : undefined
   const out: Element[] = []
   for (let i = 0, len = raw.length; i < len; i++) {
     const el = raw[i]!
-    if (elementMatchesQueryStep(el, step)) {
+    if (elementMatchesQueryStep(el, step, roleLower)) {
       out[out.length] = el
     }
   }
@@ -263,11 +232,11 @@ function matchesHasFilter(
   pierceShadow: boolean,
 ): boolean {
   if (typeof has === 'string') {
-    const hits =
-      pierceShadow || has.indexOf('>>>') !== -1
-        ? selectDeep(engine, has, el)
-        : (engine.select(has, el) as Element[])
-    return hits.length > 0
+    return (
+      (pierceShadow || has.indexOf('>>>') !== -1
+        ? firstDeep(engine, has, el)
+        : engine.first(has, el)) !== null
+    )
   }
   const stepMap = getLocatorStepMap()
   const subSteps = stepMap ? stepMap.get(has) : undefined
@@ -277,11 +246,11 @@ function matchesHasFilter(
   }
   const subPlan = has.describe()
   const subSel = subPlan.selector || '*'
-  const hits =
-    pierceShadow || subPlan.pierceShadow || subSel.indexOf('>>>') !== -1
-      ? selectDeep(engine, subSel, el)
-      : (engine.select(subSel, el) as Element[])
-  return hits.length > 0
+  return (
+    (pierceShadow || subPlan.pierceShadow || subSel.indexOf('>>>') !== -1
+      ? firstDeep(engine, subSel, el)
+      : engine.first(subSel, el)) !== null
+  )
 }
 
 function applyFilterStep(

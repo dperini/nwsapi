@@ -29,11 +29,30 @@ vi.mock('../../../scripts/dependency/update.mts', () => ({
   updateDependencies: vi.fn(),
   updateReferences: vi.fn(),
 }))
-vi.mock('node:fs', async importOriginal => ({
-  ...(await importOriginal<typeof NodeFs>()),
-  globSync: () => ['.config/fixture.json'],
-  existsSync: () => state.coverage,
-}))
+vi.mock('node:fs', async importOriginal => {
+  const actual = await importOriginal<typeof NodeFs>()
+  return {
+    ...actual,
+    globSync: () => ['.config/fixture.json'],
+    existsSync: () => state.coverage,
+    readFileSync: ((filePath: unknown, ...rest: unknown[]) =>
+      typeof filePath === 'string' &&
+      filePath.endsWith('coverage-summary.json') &&
+      state.coverage
+        ? JSON.stringify({
+            total: {
+              statements: { pct: 99.5 },
+              branches: { pct: 99.2 },
+              functions: { pct: 99.4 },
+              lines: { pct: 99.6 },
+            },
+          })
+        : (actual.readFileSync as (...args: unknown[]) => unknown)(
+            filePath,
+            ...rest,
+          )) as typeof actual.readFileSync,
+  }
+})
 
 function argv(args: string[]) {
   vi.stubGlobal(

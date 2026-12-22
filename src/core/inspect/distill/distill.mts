@@ -89,15 +89,41 @@ function resolveDistillSnap(
   return sd !== undefined ? { snap, scopeDense: sd, domHooksActive } : null
 }
 
-let cachedDistillVer = -1
-let cachedDistillCfgGen = -1
-let cachedDistillEngine: EngineState | null = null
-let cachedDistillScope: EngineContext | null = null
-let cachedDistillInteractive = false
-let cachedDistillMax = 0
-let cachedDistillMaxText = 0
-let cachedDistillPierce = false
-let cachedDistillResult: DistillResult | null = null
+interface CachedDistillEntry {
+  ver: number
+  cfgGen: number
+  interactive: boolean
+  max: number
+  maxText: number
+  pierce: boolean
+  result: DistillResult
+}
+
+let cachedDistillByEngine: WeakMap<
+  EngineState,
+  WeakMap<EngineContext, CachedDistillEntry>
+> | null = null
+
+function getDistillScopeMap(
+  engine: EngineState,
+  create: boolean,
+): WeakMap<EngineContext, CachedDistillEntry> | null {
+  if (typeof WeakMap !== 'function') {
+    return null
+  }
+  if (cachedDistillByEngine === null) {
+    if (!create) {
+      return null
+    }
+    cachedDistillByEngine = new WeakMap()
+  }
+  let scopeMap = cachedDistillByEngine.get(engine)
+  if (!scopeMap && create) {
+    scopeMap = new WeakMap()
+    cachedDistillByEngine.set(engine, scopeMap)
+  }
+  return scopeMap ?? null
+}
 
 function tryGetCachedDistill(
   engine: EngineState,
@@ -112,18 +138,20 @@ function tryGetCachedDistill(
     return null
   }
   const ver = getDomHookVersion()
+  if (ver === -1) {
+    return null
+  }
+  const entry = getDistillScopeMap(engine, false)?.get(scope)
   if (
-    ver !== -1 &&
-    ver === cachedDistillVer &&
-    engine === cachedDistillEngine &&
-    engine.configGen === cachedDistillCfgGen &&
-    scope === cachedDistillScope &&
-    interactiveOnly === cachedDistillInteractive &&
-    maxElements === cachedDistillMax &&
-    maxTextLength === cachedDistillMaxText &&
-    pierceShadow === cachedDistillPierce
+    entry !== undefined &&
+    entry.ver === ver &&
+    entry.cfgGen === engine.configGen &&
+    entry.interactive === interactiveOnly &&
+    entry.max === maxElements &&
+    entry.maxText === maxTextLength &&
+    entry.pierce === pierceShadow
   ) {
-    return cachedDistillResult
+    return entry.result
   }
   return null
 }
@@ -138,16 +166,20 @@ function saveCachedDistill(
   result: DistillResult,
 ): void {
   const ver = getDomHookVersion()
-  if (ver !== -1) {
-    cachedDistillVer = ver
-    cachedDistillCfgGen = engine.configGen
-    cachedDistillEngine = engine
-    cachedDistillScope = scope
-    cachedDistillInteractive = interactiveOnly
-    cachedDistillMax = maxElements
-    cachedDistillMaxText = maxTextLength
-    cachedDistillPierce = pierceShadow
-    cachedDistillResult = result
+  if (ver === -1) {
+    return
+  }
+  const scopeMap = getDistillScopeMap(engine, true)
+  if (scopeMap !== null) {
+    scopeMap.set(scope, {
+      ver,
+      cfgGen: engine.configGen,
+      interactive: interactiveOnly,
+      max: maxElements,
+      maxText: maxTextLength,
+      pierce: pierceShadow,
+      result,
+    })
   }
 }
 

@@ -1,6 +1,40 @@
 import { MAX_CLASS_BITS, MAX_CLASS_BITS_TOTAL } from '../buckets.mts'
 import type { SoaSnapshot } from '../types.mts'
 import type { EvictablePlan } from './evict.mts'
+import {
+  PLAN_FLAG_DEP_ALL_CLASSES,
+  PLAN_FLAG_DEP_CLASS_OVERFLOW,
+  PLAN_FLAG_DEP_FORM,
+  PLAN_FLAG_DEP_HAS_CHILD,
+  PLAN_FLAG_DEP_HAS_SIB,
+  PLAN_FLAG_DEP_ID,
+  PLAN_FLAG_DEP_POS_END,
+  PLAN_FLAG_DEP_POS_START,
+  PLAN_FLAG_DEP_SIB_COMB,
+  PLAN_FLAG_DEP_UNKNOWN_CLASS,
+  PLAN_FLAG_DEP_UNKNOWN_TAG,
+  PLAN_FLAG_SUBJ_CLASS_UNKNOWN,
+  PLAN_FLAG_SUBJ_TAG_UNKNOWN,
+  PLAN_FLAG_SUBJ_WILDCARD,
+} from './flags.mts'
+
+const SIMPLE_SUBJ_TAG_DISALLOW_MASK =
+  PLAN_FLAG_DEP_POS_START |
+  PLAN_FLAG_DEP_POS_END |
+  PLAN_FLAG_DEP_SIB_COMB |
+  PLAN_FLAG_DEP_HAS_SIB |
+  PLAN_FLAG_SUBJ_WILDCARD |
+  PLAN_FLAG_SUBJ_TAG_UNKNOWN |
+  PLAN_FLAG_DEP_UNKNOWN_TAG |
+  PLAN_FLAG_SUBJ_CLASS_UNKNOWN |
+  PLAN_FLAG_DEP_UNKNOWN_CLASS |
+  PLAN_FLAG_DEP_HAS_CHILD |
+  PLAN_FLAG_DEP_FORM
+
+const CLASS_WILD_MASK =
+  PLAN_FLAG_DEP_ALL_CLASSES |
+  PLAN_FLAG_DEP_CLASS_OVERFLOW |
+  PLAN_FLAG_DEP_UNKNOWN_CLASS
 
 export interface PlanIndexEntry {
   key: string
@@ -106,17 +140,7 @@ function indexPlanAttrs(
 function isSimpleSubjTagPlan(plan: EvictablePlan): boolean {
   return (
     (plan.subjTagId ?? 0) > 0 &&
-    !plan.depPosStart &&
-    !plan.depPosEnd &&
-    !plan.depSibComb &&
-    !plan.depHasSib &&
-    !plan.subjWildcard &&
-    !plan.subjTagUnknown &&
-    !plan.depUnknownTag &&
-    !plan.subjClassUnknown &&
-    !plan.depUnknownClass &&
-    !plan.depHasChild &&
-    !plan.depForm
+    (plan.flags & SIMPLE_SUBJ_TAG_DISALLOW_MASK) === 0
   )
 }
 
@@ -168,13 +192,14 @@ export function registerPlanIndex(
   if ((plan.depClassHi ?? 0) !== 0) {
     addClassMaskEntries(idx.byClassBit, plan.depClassHi!, MAX_CLASS_BITS, entry)
   }
-  if (plan.depAllClasses || plan.depClassOverflow || plan.depUnknownClass) {
+  const f = plan.flags
+  if ((f & CLASS_WILD_MASK) !== 0) {
     idx.byClassWild[idx.byClassWild.length] = entry
   }
-  if (plan.depId) {
+  if ((f & PLAN_FLAG_DEP_ID) !== 0) {
     idx.byId[idx.byId.length] = entry
   }
-  if (plan.depForm) {
+  if ((f & PLAN_FLAG_DEP_FORM) !== 0) {
     idx.byForm[idx.byForm.length] = entry
   }
   indexPlanAttrs(idx, plan.depAttrs, entry)

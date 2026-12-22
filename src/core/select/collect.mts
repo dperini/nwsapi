@@ -20,12 +20,16 @@ export function collect(
     l: number,
     seen: Record<string, boolean> = {},
     token: string[] = ['', '*', '*'],
-    optimized = selectors.slice(),
+    optimized = Array<string>(selectors.length),
     factory = Array<CompiledResolver | null>(selectors.length),
     candidates: ArrayLike<Element>,
     nodeset = Array<string>(selectors.length),
     results: Element[] = [],
     type
+
+  for (i = 0, l = selectors.length; l > i; ++i) {
+    optimized[i] = selectors[i]!
+  }
 
   for (i = 0, l = selectors.length; l > i; ++i) {
     if (!seen[selectors[i]!] && (seen[selectors[i]!] = true)) {

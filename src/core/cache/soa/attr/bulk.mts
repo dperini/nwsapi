@@ -1,4 +1,5 @@
 import type { EngineState } from '../../../state/types.mts'
+import { bitsetWordCount } from '../bitset/bitset.mts'
 import type { AttrIndex } from './attr.mts'
 import { collectLivePreorder } from '../euler/euler.mts'
 import { getNodeDense } from '../snapshot.mts'
@@ -24,14 +25,16 @@ function recordAttrMatches(
   d: number,
   missingNames: string[],
   denseArrs: number[][],
-  presences: Uint8Array[],
+  presences: Uint32Array[],
   hasAttrOf: EngineState['hasAttrOf'] | null | undefined,
 ): void {
+  const word = d >>> 5
+  const bit = 1 << (d & 31)
   for (let m = 0, mLen = missingNames.length; m < mLen; m++) {
     const name = missingNames[m]!
     if (hasAttrOf ? hasAttrOf(el, name) : el.hasAttribute(name)) {
       denseArrs[m]![denseArrs[m]!.length] = d
-      presences[m]![d] = 1
+      presences[m]![word] = (presences[m]![word]! | bit) >>> 0
     }
   }
 }
@@ -44,7 +47,7 @@ function collectViaQuerySelectorAll(
   },
   missingNames: string[],
   denseArrs: number[][],
-  presences: Uint8Array[],
+  presences: Uint32Array[],
 ): void {
   let sel = ''
   for (let m = 0, mLen = missingNames.length; m < mLen; m++) {
@@ -71,7 +74,7 @@ function collectDenseOrdered(
   nodes: SoaSnapshot['nodes'],
   missingNames: string[],
   denseArrs: number[][],
-  presences: Uint8Array[],
+  presences: Uint32Array[],
   hasAttrOf: EngineState['hasAttrOf'] | null | undefined,
 ): void {
   for (let d = 0, len = nodes.length; d < len; d++) {
@@ -90,7 +93,7 @@ function collectPreorder(
   snap: SoaSnapshot,
   missingNames: string[],
   denseArrs: number[][],
-  presences: Uint8Array[],
+  presences: Uint32Array[],
   hasAttrOf: EngineState['hasAttrOf'] | null | undefined,
 ): void {
   const { nodes } = snap
@@ -137,12 +140,13 @@ export function getAttrIndices(
   }
   const { nodes } = snap
   const cap = Math.max(nodes.length, snap.capacity)
+  const words = bitsetWordCount(cap)
   const denseArrs: number[][] = []
-  const presences: Uint8Array[] = []
+  const presences: Uint32Array[] = []
   const missingNames: string[] = []
   for (let m = 0; m < mLen; m++) {
     denseArrs[m] = []
-    presences[m] = new Uint8Array(cap)
+    presences[m] = new Uint32Array(words)
     missingNames[m] = names[missingIdx[m]!]!
   }
   const hasAttrOf = engine.hasAttrOf
@@ -173,8 +177,7 @@ export function getAttrIndices(
   for (let m = 0; m < mLen; m++) {
     const created: AttrIndex = {
       dense: allocInt32WithHeadroom(denseArrs[m]!),
-      presence: presences[m]!,
-      presenceBitset: null,
+      presenceBits: presences[m]!,
       valuesByDense: null,
       byExact: null,
       byExactBitset: null,

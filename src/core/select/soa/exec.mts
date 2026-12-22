@@ -4,6 +4,7 @@ import {
   scanIntersectedBitsets,
   scanUnionBitsets,
 } from '../../cache/soa/bitset/bitset.mts'
+import { PLAN_FLAG_MATCHED_SHARED } from '../../cache/soa/evict/evict.mts'
 import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
 import type { EngineState } from '../../state/types.mts'
 import { pickSmallestBucket, scanHasChildBucket } from './match.mts'
@@ -57,7 +58,7 @@ function runBucketRangeMode(
     hit = scanAttrPresence1(
       exec,
       arm.steps[0]!,
-      mode.attr.presence,
+      mode.attr.presenceBits,
       bucket,
       lo,
       hi,
@@ -357,7 +358,7 @@ export function scanDocSoa(
       return matchedNodes.length > 0 ? matchedNodes[0]! : null
     }
     if (readonlyView) {
-      prepared.matchedNodesShared = true
+      prepared.flags |= PLAN_FLAG_MATCHED_SHARED
       return matchedNodes
     }
     return copyNodes(matchedNodes)
@@ -379,7 +380,7 @@ export function scanDocSoa(
   const cached = cacheMatchedResult(engine, snap, prepared, arr)
   if (readonlyView) {
     if (prepared.matchedNodes !== null) {
-      prepared.matchedNodesShared = true
+      prepared.flags |= PLAN_FLAG_MATCHED_SHARED
       return prepared.matchedNodes
     }
     return arr

@@ -156,6 +156,17 @@ function prefilterRuleWithBloom(
   return anyPossible
 }
 
+export function toElementArray(res: ArrayLike<Element>): Element[] {
+  if (Array.isArray(res)) {
+    return res
+  }
+  const out: Element[] = []
+  for (let i = 0, len = res.length; i < len; i++) {
+    out[i] = res[i]!
+  }
+  return out
+}
+
 /**
  * Shallow-clones match groups so callers receive independent arrays.
  */
@@ -278,7 +289,7 @@ export function evalSnapRuleSubsetFast(
         )
       : undefined
     matches[r] =
-      soaOut !== undefined ? soaOut : Array.from(engine.select(sel, scope))
+      soaOut !== undefined ? soaOut : toElementArray(engine.select(sel, scope))
   }
   return bloomPruned
 }
@@ -334,7 +345,7 @@ export function evalSnapRulesFast(
         )
       : undefined
     matches[r] =
-      soaOut !== undefined ? soaOut : Array.from(engine.select(sel, scope))
+      soaOut !== undefined ? soaOut : toElementArray(engine.select(sel, scope))
   }
   return bloomPruned
 }
@@ -382,26 +393,37 @@ export function evalSnapRulesFlat(
       continue
     }
     const sel = buckets.selectors[r]!
-    const list: ArrayLike<Element> =
-      (soaOk
-        ? evalRuleWithOwnPlan(
-            engine,
-            range.snap,
-            sel,
-            scope,
-            isDoc,
-            ownPlans,
-            r,
-            true,
-          )
-        : undefined) ?? engine.select(sel, scope)
-    const len = list.length
+    const soaList = soaOk
+      ? evalRuleWithOwnPlan(
+          engine,
+          range.snap,
+          sel,
+          scope,
+          isDoc,
+          ownPlans,
+          r,
+          true,
+        )
+      : undefined
+    if (soaList !== undefined) {
+      const len = soaList.length
+      counts[r] = len
+      if (len > 0) {
+        matchedRules++
+        for (let i = 0; i < len; i++) {
+          elements[cursor++] = soaList[i]!
+        }
+      }
+      continue
+    }
+    const before = cursor
+    engine.select(sel, scope, el => {
+      elements[cursor++] = el
+    })
+    const len = cursor - before
     counts[r] = len
     if (len > 0) {
       matchedRules++
-      for (let i = 0; i < len; i++) {
-        elements[cursor++] = list[i]!
-      }
     }
   }
   elements.length = cursor
@@ -422,9 +444,6 @@ export function countNonEmpty(matches: Element[][]): number {
   return count
 }
 
-/**
- * Allocates an empty match bucket array for each rule.
- */
 export function emptyMatchGroups(ruleCount: number): Element[][] {
   const matches: Element[][] = []
   for (let r = 0; r < ruleCount; r++) {

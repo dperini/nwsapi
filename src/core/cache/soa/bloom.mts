@@ -352,22 +352,22 @@ export function ensureAncestorBlooms(snap: SoaSnapshot): void {
   for (let d = 0; d < len; d++) {
     const tid = tagId[d]!
     const iid = idId[d]!
-    let lo = (tLo[tid]! | iLo[iid]!) >>> 0
-    let hi = (tHi[tid]! | iHi[iid]!) >>> 0
+    let lo = tLo[tid]! | iLo[iid]!
+    let hi = tHi[tid]! | iHi[iid]!
     let bits = classBits[d]!
     while (bits !== 0) {
       const lsb = bits & -bits
       const bit = 31 - Math.clz32(lsb)
-      lo = (lo | cLo[bit]!) >>> 0
-      hi = (hi | cHi[bit]!) >>> 0
+      lo |= cLo[bit]!
+      hi |= cHi[bit]!
       bits ^= lsb
     }
     let bitsHi = classBitsHi[d]! & ~OVERFLOW_CLASS_FLAG
     while (bitsHi !== 0) {
       const lsb = bitsHi & -bitsHi
       const bit = MAX_CLASS_BITS + (31 - Math.clz32(lsb))
-      lo = (lo | cLo[bit]!) >>> 0
-      hi = (hi | cHi[bit]!) >>> 0
+      lo |= cLo[bit]!
+      hi |= cHi[bit]!
       bitsHi ^= lsb
     }
     selfLo[d] = lo
@@ -381,21 +381,22 @@ export function ensureAncestorBlooms(snap: SoaSnapshot): void {
         const ovHi = cHi[cid]!
         for (let i = 0, bLen = bucket.length; i < bLen; i++) {
           const d = bucket[i]!
-          selfLo[d] = (selfLo[d]! | ovLo) >>> 0
-          selfHi[d] = (selfHi[d]! | ovHi) >>> 0
+          selfLo[d] = selfLo[d]! | ovLo
+          selfHi[d] = selfHi[d]! | ovHi
         }
       }
     })
   }
 
-  const backingLo = new Uint32Array(cap)
-  const backingHi = new Uint32Array(cap)
+  const bloomBuf = new ArrayBuffer(cap * 8)
+  const backingLo = new Uint32Array(bloomBuf, 0, cap)
+  const backingHi = new Uint32Array(bloomBuf, cap * 4, cap)
   if (snap.isDenseOrdered) {
     for (let d = 0; d < len; d++) {
       const p = parentIdx[d]!
       if (p >= 0) {
-        backingLo[d] = (backingLo[p]! | selfLo[p]!) >>> 0
-        backingHi[d] = (backingHi[p]! | selfHi[p]!) >>> 0
+        backingLo[d] = backingLo[p]! | selfLo[p]!
+        backingHi[d] = backingHi[p]! | selfHi[p]!
       }
     }
   } else {
@@ -404,8 +405,8 @@ export function ensureAncestorBlooms(snap: SoaSnapshot): void {
       const d = order[i]!
       const p = parentIdx[d]!
       if (p >= 0) {
-        backingLo[d] = (backingLo[p]! | selfLo[p]!) >>> 0
-        backingHi[d] = (backingHi[p]! | selfHi[p]!) >>> 0
+        backingLo[d] = backingLo[p]! | selfLo[p]!
+        backingHi[d] = backingHi[p]! | selfHi[p]!
       }
     }
   }
@@ -420,7 +421,7 @@ export function ensureAncestorBlooms(snap: SoaSnapshot): void {
 
 /**
  * Tests whether node `d`'s ancestor Bloom filter contains all bits of `(lo,
- * hi)`.
+ * hi)` using signed 32-bit bitwise ops (avoids unsigned heap-number boxing).
  */
 export function ancestorBloomMayMatch(
   ancestorBloomLo: Uint32Array,
@@ -429,10 +430,9 @@ export function ancestorBloomMayMatch(
   lo: number,
   hi: number,
 ): boolean {
-  const uLo = lo >>> 0
-  const uHi = hi >>> 0
+  const sLo = lo | 0
+  const sHi = hi | 0
   return (
-    (ancestorBloomLo[d]! & uLo) >>> 0 === uLo &&
-    (ancestorBloomHi[d]! & uHi) >>> 0 === uHi
+    (ancestorBloomLo[d]! & sLo) === sLo && (ancestorBloomHi[d]! & sHi) === sHi
   )
 }

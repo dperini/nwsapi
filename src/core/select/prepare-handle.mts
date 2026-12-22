@@ -1,3 +1,4 @@
+import { PLAN_FLAG_USES_SCOPE } from '../cache/soa/evict/evict.mts'
 import { getDomHookVersion } from '../cache/soa/hook-ring.mts'
 import {
   getNodeDense,
@@ -131,7 +132,11 @@ export function createPreparedQuery(
       return
     }
     const prepared = getPreparedForSnap(engine, snap, selector, true, doc)
-    if (prepared && !prepared.usesScope && prepared.formFlags === null) {
+    if (
+      prepared &&
+      (prepared.flags & PLAN_FLAG_USES_SCOPE) === 0 &&
+      prepared.formFlags === null
+    ) {
       matchSnap = snap
       matchPrepared = prepared
     }

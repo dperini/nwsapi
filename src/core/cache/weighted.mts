@@ -9,8 +9,68 @@ interface Entry<Value> {
   key: string
   value: Value
   bytes: number
+  visited: number
   previous: Entry<Value> | undefined
   next: Entry<Value> | undefined
+}
+
+const CMS_BYTES = 256
+const CMS_RESET_INTERVAL = 256
+
+function hashKey32(key: string): number {
+  let h = 2166136261
+  for (let i = 0, len = key.length; i < len; i++) {
+    h ^= key.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return h >>> 0
+}
+
+function cmsIncrementAndEst(sketch: Uint8Array, h1: number): number {
+  const h2 = (Math.imul(h1 ^ (h1 >>> 16), 0x85ebca6b) >>> 0) | 1
+  let minVal = 15
+  for (let row = 0; row < 4; row++) {
+    const slot = ((h1 + Math.imul(row, h2)) >>> 0) & 127
+    const byteIdx = (row << 6) | (slot >>> 1)
+    const cur = sketch[byteIdx]!
+    if ((slot & 1) === 0) {
+      const nib = cur & 15
+      const next = nib < 15 ? nib + 1 : 15
+      sketch[byteIdx] = (cur & 0xf0) | next
+      if (next < minVal) {
+        minVal = next
+      }
+    } else {
+      const nib = cur >>> 4
+      const next = nib < 15 ? nib + 1 : 15
+      sketch[byteIdx] = (cur & 0x0f) | (next << 4)
+      if (next < minVal) {
+        minVal = next
+      }
+    }
+  }
+  return minVal
+}
+
+function cmsEstimate(sketch: Uint8Array, h1: number): number {
+  const h2 = (Math.imul(h1 ^ (h1 >>> 16), 0x85ebca6b) >>> 0) | 1
+  let minVal = 15
+  for (let row = 0; row < 4; row++) {
+    const slot = ((h1 + Math.imul(row, h2)) >>> 0) & 127
+    const cur = sketch[(row << 6) | (slot >>> 1)]!
+    const nib = (slot & 1) === 0 ? cur & 15 : cur >>> 4
+    if (nib < minVal) {
+      minVal = nib
+    }
+  }
+  return minVal
+}
+
+function cmsHalve(sketch: Uint8Array): void {
+  for (let i = 0; i < CMS_BYTES; i++) {
+    const b = sketch[i]!
+    sketch[i] = (b >>> 1) & 0x77
+  }
 }
 
 export function createWeightedCache<Value>(
@@ -22,6 +82,10 @@ export function createWeightedCache<Value>(
   let fallback: Record<string, Entry<Value> | undefined> = {}
   let head: Entry<Value> | undefined
   let tail: Entry<Value> | undefined
+  let hand: Entry<Value> | undefined
+  let sketch: Uint8Array | null = null
+  let sketchOps = 0
+  let sketchEpoch = 1
   let size = 0
   let bytes = 0
   let capacity = limit === undefined ? engine.Config.CACHE_LIMIT : limit
@@ -29,17 +93,18 @@ export function createWeightedCache<Value>(
     ? (budget.bytes ?? engine.Config.CACHE_BYTES)
     : Infinity
   let initialized = false
-  let admission = 0x9e3779b9
 
   function clear() {
     map = undefined
     initialized = false
     fallback = {}
-    head = tail = undefined
+    head = tail = hand = undefined
+    sketch = null
+    sketchOps = 0
+    sketchEpoch = 1
     size = bytes = 0
     capacity = limit === undefined ? engine.Config.CACHE_LIMIT : limit
     byteLimit = budget ? (budget.bytes ?? engine.Config.CACHE_BYTES) : Infinity
-    admission = 0x9e3779b9
   }
 
   function lookup(key: string) {
@@ -47,6 +112,9 @@ export function createWeightedCache<Value>(
   }
 
   function unlink(entry: Entry<Value>) {
+    if (hand === entry) {
+      hand = entry.next
+    }
     if (entry.previous) {
       entry.previous.next = entry.next
     } else {
@@ -81,13 +149,46 @@ export function createWeightedCache<Value>(
     bytes -= entry.bytes
   }
 
-  function admit() {
-    // Sample overflow admissions to preserve residents during cyclic scans.
-    // A local sequence avoids fixed strides that align with stylesheet order.
-    admission ^= admission << 13
-    admission ^= admission >>> 17
-    admission ^= admission << 5
-    return (admission & 7) === 0
+  function peekSieveVictim(): Entry<Value> | undefined {
+    let cur = hand ?? head
+    const minFreshEpoch = sketchEpoch - 1
+    while (cur && cur.visited > 0 && cur.visited >= minFreshEpoch) {
+      cur.visited = 0
+      cur = cur.next ?? head
+    }
+    hand = cur
+    return cur
+  }
+
+  function findSieveVictim(): Entry<Value> | undefined {
+    const cur = peekSieveVictim()
+    if (cur) {
+      hand = cur.next
+    }
+    return cur
+  }
+
+  function recordSketch(key: string): number {
+    if (sketch === null) {
+      sketch = new Uint8Array(CMS_BYTES)
+    }
+    if (++sketchOps >= CMS_RESET_INTERVAL) {
+      sketchOps = 0
+      sketchEpoch++
+      cmsHalve(sketch)
+    }
+    return cmsIncrementAndEst(sketch, hashKey32(key))
+  }
+
+  function shouldAdmit(incomingFreq: number): boolean {
+    const victim = peekSieveVictim()
+    if (!victim || sketch === null) {
+      return true
+    }
+    if (victim.visited > 0 && sketchEpoch - victim.visited > 2) {
+      return true
+    }
+    return incomingFreq > cmsEstimate(sketch, hashKey32(victim.key))
   }
 
   function set(key: string, value: Value) {
@@ -99,20 +200,26 @@ export function createWeightedCache<Value>(
       }
       return value
     }
+    const incomingFreq = recordSketch(key)
     const overflow = size >= capacity || bytes + weight > byteLimit
-    if (!previous && overflow && !admit()) {
+    if (!previous && overflow && !shouldAdmit(incomingFreq)) {
       return value
     }
     if (previous) {
       remove(previous)
     }
     while (head && (size >= capacity || bytes + weight > byteLimit)) {
-      remove(head)
+      const victim = findSieveVictim()
+      if (!victim) {
+        break
+      }
+      remove(victim)
     }
-    const entry = {
+    const entry: Entry<Value> = {
       key,
       value,
       bytes: weight,
+      visited: 0,
       previous: undefined,
       next: undefined,
     }
@@ -144,11 +251,14 @@ export function createWeightedCache<Value>(
     },
     get(key) {
       const entry = lookup(key)
-      if (entry && entry !== tail) {
-        unlink(entry)
-        append(entry)
+      if (entry) {
+        entry.visited = sketchEpoch
+        if (sketch !== null) {
+          recordSketch(key)
+        }
+        return entry.value
       }
-      return entry?.value
+      return undefined
     },
     set(key, value) {
       if (typeof key !== 'string' || capacity === 0) {

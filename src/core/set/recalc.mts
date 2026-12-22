@@ -6,7 +6,7 @@ import type { SoaRoot, SoaSnapshot } from '../cache/soa/snapshot.mts'
 import type { PreparedSoa } from '../select/soa/select.mts'
 import type { EngineContext, EngineState } from '../state/types.mts'
 import type { CompiledRuleArm, CompiledRuleBuckets } from './compile.mts'
-import { cloneMatchGroups, evalSnapRuleSubsetFast } from './fast.mts'
+import { evalSnapRuleSubsetFast, toElementArray } from './fast.mts'
 import type { SelectorSetRecalcResult, SelectorSetResult } from './index.mts'
 import {
   buildRuleInvalidationIndex,
@@ -184,13 +184,20 @@ export function createRecalcRunner(
     scope: EngineContext,
     range: SnapRange | null,
   ) => SelectorSetResult,
-): (context?: EngineContext | null) => SelectorSetRecalcResult {
+): ((context?: EngineContext | null) => SelectorSetRecalcResult) & {
+  dispose: () => void
+} {
   const ruleCount = buckets.selectors.length
   const { deps } = buckets
-  const invalidationIdx = buildRuleInvalidationIndex(buckets.selectors)
+  let invalidationIdx: ReturnType<typeof buildRuleInvalidationIndex> | null =
+    null
+  const getInvalidationIdx = () =>
+    invalidationIdx ??
+    (invalidationIdx = buildRuleInvalidationIndex(buckets.selectors))
   const recalcStampBuf = new Uint32Array(ruleCount)
   let recalcStampCur = 0
   let recalcStates: WeakMap<EngineContext, RecalcScopeState> | null = null
+  const activeObservers = new Set<MutationObserver>()
 
   function tryIncremental(
     scope: EngineContext,
@@ -200,16 +207,14 @@ export function createRecalcRunner(
   ): SelectorSetRecalcResult | null {
     ensureRecalcObserver(engine, scope, prev, hooksActive)
     if (isRecalcClean(prev, hooksActive, hookVer)) {
-      return emptyRecalcResult(
-        cloneMatchGroups(prev.matches),
-        prev.matchedRuleCount,
-      )
+      return emptyRecalcResult(prev.matches.slice(), prev.matchedRuleCount)
     }
+    const idx = getInvalidationIdx()
     recalcStampCur = nextStamp(recalcStampBuf, recalcStampCur)
     const dirtyRules: number[] = []
     const canIncremental = hooksActive
       ? collectDirtyRulesFromHookRange(
-          invalidationIdx,
+          idx,
           prev.hookVer,
           hookVer,
           recalcStampBuf,
@@ -219,7 +224,7 @@ export function createRecalcRunner(
       : prev.observer !== null &&
         !prev.pendingOverflow &&
         collectDirtyRulesFromRecords(
-          invalidationIdx,
+          idx,
           prev.pendingRecords,
           recalcStampBuf,
           recalcStampCur,
@@ -234,10 +239,7 @@ export function createRecalcRunner(
     }
     if (dirtyRules.length === 0) {
       prev.hookVer = hookVer
-      return emptyRecalcResult(
-        cloneMatchGroups(prev.matches),
-        prev.matchedRuleCount,
-      )
+      return emptyRecalcResult(prev.matches.slice(), prev.matchedRuleCount)
     }
     sortNumberArray(dirtyRules)
     const range = resolveSnapRange(engine, scope)
@@ -261,7 +263,7 @@ export function createRecalcRunner(
     } else {
       for (let i = 0, len = dirtyRules.length; i < len; i++) {
         const r = dirtyRules[i]!
-        prev.matches[r] = Array.from(
+        prev.matches[r] = toElementArray(
           engine.select(buckets.selectors[r]!, scope),
         )
       }
@@ -273,7 +275,7 @@ export function createRecalcRunner(
     )
     prev.hookVer = hooksActive ? getDomHookVersion() : -1
     return {
-      matches: cloneMatchGroups(prev.matches),
+      matches: prev.matches.slice(),
       matchedRuleCount: prev.matchedRuleCount,
       recomputedRuleCount: dirtyRules.length,
       dirtyRules,
@@ -292,7 +294,7 @@ export function createRecalcRunner(
   ): SelectorSetRecalcResult {
     const range = resolveSnapRange(engine, scope)
     const full = computeMatchAll(scope, range)
-    const freshGroups = cloneMatchGroups(full.matches)
+    const freshGroups = full.matches
     const addedByRule = new Map<number, Element[]>()
     const removedByRule = new Map<number, Element[]>()
     const dirtyRules: number[] = []
@@ -328,11 +330,14 @@ export function createRecalcRunner(
     nextState.pendingRecords.length = 0
     nextState.pendingOverflow = false
     ensureRecalcObserver(engine, scope, nextState, hooksActive)
+    if (nextState.observer !== null) {
+      activeObservers.add(nextState.observer)
+    }
     if (prev === undefined) {
       recalcStates!.set(scope, nextState)
     }
     return {
-      matches: cloneMatchGroups(freshGroups),
+      matches: freshGroups.slice(),
       matchedRuleCount: full.matchedRuleCount,
       recomputedRuleCount: ruleCount,
       dirtyRules,
@@ -347,7 +352,7 @@ export function createRecalcRunner(
     }
   }
 
-  return function recalc(
+  const runner = function recalc(
     context?: EngineContext | null,
   ): SelectorSetRecalcResult {
     const scope: EngineContext = context || engine.doc
@@ -375,5 +380,15 @@ export function createRecalcRunner(
       }
     }
     return runFull(scope, prev, hooksActive)
+  } as ((context?: EngineContext | null) => SelectorSetRecalcResult) & {
+    dispose: () => void
   }
+  runner.dispose = () => {
+    activeObservers.forEach(obs => {
+      obs.disconnect()
+    })
+    activeObservers.clear()
+    recalcStates = null
+  }
+  return runner
 }

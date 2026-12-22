@@ -243,33 +243,39 @@ export function collectDirtyRulesFromHookRange(
   if (fromVer === toVer) {
     return true
   }
-  if (
-    !inspectHookRingRange(
-      fromVer,
-      toVer,
-      MAX_RING_RECORDS,
-      ringOpsBuf,
-      ringTargetsBuf,
-      ringArgsBuf,
-    )
-  ) {
-    return false
-  }
-  for (let i = 0, len = ringOpsBuf.length; i < len; i++) {
+  try {
     if (
-      !applySingleHookOp(
-        idx,
-        ringOpsBuf[i]!,
-        ringArgsBuf[i],
-        stampBuf,
-        stamp,
-        out,
+      !inspectHookRingRange(
+        fromVer,
+        toVer,
+        MAX_RING_RECORDS,
+        ringOpsBuf,
+        ringTargetsBuf,
+        ringArgsBuf,
       )
     ) {
       return false
     }
+    for (let i = 0, len = ringOpsBuf.length; i < len; i++) {
+      if (
+        !applySingleHookOp(
+          idx,
+          ringOpsBuf[i]!,
+          ringArgsBuf[i],
+          stampBuf,
+          stamp,
+          out,
+        )
+      ) {
+        return false
+      }
+    }
+    return true
+  } finally {
+    ringOpsBuf.length = 0
+    ringTargetsBuf.length = 0
+    ringArgsBuf.length = 0
   }
-  return true
 }
 
 function applyChildListRecord(
@@ -329,6 +335,42 @@ export function collectDirtyRulesFromRecords(
   return true
 }
 
+function diffSmallElementLists(
+  prev: readonly Element[],
+  next: readonly Element[],
+): { added: Element[]; removed: Element[] } | null {
+  const added: Element[] = []
+  const removed: Element[] = []
+  for (let i = 0, nLen = next.length; i < nLen; i++) {
+    const el = next[i]!
+    if (prev.indexOf(el) === -1) {
+      added[added.length] = el
+    }
+  }
+  for (let i = 0, pLen = prev.length; i < pLen; i++) {
+    const el = prev[i]!
+    if (next.indexOf(el) === -1) {
+      removed[removed.length] = el
+    }
+  }
+  return added.length > 0 || removed.length > 0 ? { added, removed } : null
+}
+
+function areElementListsEqual(
+  prev: readonly Element[],
+  next: readonly Element[],
+): boolean {
+  if (prev.length !== next.length) {
+    return false
+  }
+  for (let i = 0, len = prev.length; i < len; i++) {
+    if (prev[i] !== next[i]) {
+      return false
+    }
+  }
+  return true
+}
+
 /**
  * Computes added and removed elements between `prev` and `next` element lists.
  */
@@ -338,20 +380,8 @@ export function diffElementLists(
 ): { added: Element[]; removed: Element[] } | null {
   const pLen = prev.length
   const nLen = next.length
-  if (pLen === 0 && nLen === 0) {
+  if (areElementListsEqual(prev, next)) {
     return null
-  }
-  if (pLen === nLen) {
-    let same = true
-    for (let i = 0; i < pLen; i++) {
-      if (prev[i] !== next[i]) {
-        same = false
-        break
-      }
-    }
-    if (same) {
-      return null
-    }
   }
   if (pLen === 0) {
     return { added: next.slice(), removed: [] }
@@ -359,21 +389,22 @@ export function diffElementLists(
   if (nLen === 0) {
     return { added: [], removed: prev.slice() }
   }
-  const prevSet = new Set<Element>(prev)
-  const nextSet = new Set<Element>(next)
+  if (pLen <= 4 && nLen <= 4) {
+    return diffSmallElementLists(prev, next)
+  }
   const added: Element[] = []
   const removed: Element[] = []
+  const remaining = new Set<Element>(prev)
   for (let i = 0; i < nLen; i++) {
     const el = next[i]!
-    if (!prevSet.has(el)) {
+    if (!remaining.delete(el)) {
       added[added.length] = el
     }
   }
-  for (let i = 0; i < pLen; i++) {
-    const el = prev[i]!
-    if (!nextSet.has(el)) {
+  if (remaining.size > 0) {
+    remaining.forEach(el => {
       removed[removed.length] = el
-    }
+    })
   }
   return added.length > 0 || removed.length > 0 ? { added, removed } : null
 }

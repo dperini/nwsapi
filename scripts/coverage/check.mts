@@ -1,14 +1,44 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { object } from '@optique/core/constructs'
 import { message } from '@optique/core/message'
 import { withDefault } from '@optique/core/modifiers'
 import { flag } from '@optique/core/primitives'
+import { coverageThresholds } from '../../.config/coverage.config.mts'
 import { HELP_SHOWN, runCli } from '../lib/cli/parser.mts'
 import { REPO_ROOT } from '../lib/paths.mts'
-import { createResult, emitResult } from '../lib/result.mts'
+import { createResult, emitResult, type ResultFinding } from '../lib/result.mts'
 import { isMainModule, runNode } from '../lib/run-node.mts'
+
+type ThresholdMetric = keyof typeof coverageThresholds
+
+interface SummaryFile {
+  total?: Record<ThresholdMetric, { pct?: number | string }>
+}
+
+export function checkCoverageSummaryThresholds(
+  summary: SummaryFile,
+): ResultFinding[] {
+  const findings: ResultFinding[] = []
+  for (const metric of Object.keys(coverageThresholds) as ThresholdMetric[]) {
+    const actual = summary.total?.[metric]?.pct
+    const minimum = coverageThresholds[metric]
+    if (
+      typeof actual !== 'number' ||
+      !Number.isFinite(actual) ||
+      actual < minimum
+    ) {
+      findings.push({
+        severity: 'error',
+        code: 'COVERAGE_BELOW_THRESHOLD',
+        file: 'coverage/coverage-summary.json',
+        message: `Coverage ${metric} ${actual ?? 'missing'}% is below ${minimum}% threshold.`,
+      })
+    }
+  }
+  return findings
+}
 
 export function checkCoverage(
   options: {
@@ -39,6 +69,38 @@ export function checkCoverage(
       nextAction: 'pnpm run cover',
     })
   }
+  let summary: SummaryFile
+  try {
+    summary = JSON.parse(readFileSync(summaryPath, 'utf8')) as SummaryFile
+  } catch {
+    return createResult({
+      command: 'coverage:check',
+      status: 'failed',
+      startedAt,
+      findings: [
+        {
+          severity: 'error',
+          code: 'COVERAGE_SUMMARY_INVALID',
+          file: 'coverage/coverage-summary.json',
+          message:
+            'coverage/coverage-summary.json is not valid JSON. Run pnpm run cover to regenerate it.',
+        },
+      ],
+      artifacts: [{ path: 'coverage/coverage-summary.json', kind: 'report' }],
+      nextAction: 'pnpm run cover',
+    })
+  }
+  const findings = checkCoverageSummaryThresholds(summary)
+  if (findings.length > 0) {
+    return createResult({
+      command: 'coverage:check',
+      status: 'failed',
+      startedAt,
+      findings,
+      artifacts: [{ path: 'coverage/coverage-summary.json', kind: 'report' }],
+      nextAction: 'pnpm run cover',
+    })
+  }
   const run = options.run ?? runNode
   run(fileURLToPath(new URL('../gen/coverage-badge.mts', import.meta.url)), [
     '--check',
@@ -55,6 +117,11 @@ export function checkCoverage(
 export function main(
   args = process.argv.slice(2),
   log: (line: string) => void = console.log,
+  options: {
+    root?: string
+    run?: typeof runNode
+    errorLog?: (line: string) => void
+  } = {},
 ): number {
   const values = runCli(
     object({
@@ -70,7 +137,11 @@ export function main(
   if (values === HELP_SHOWN) {
     return 0
   }
-  const result = checkCoverage({ strict: values.strict })
+  const result = checkCoverage({
+    strict: values.strict,
+    ...(options.root !== undefined ? { root: options.root } : {}),
+    ...(options.run !== undefined ? { run: options.run } : {}),
+  })
   if (values.json) {
     return emitResult(result, true, log)
   }
@@ -79,7 +150,10 @@ export function main(
     return 0
   }
   if (result.status === 'failed') {
-    console.error(result.findings[0]!.message)
+    const errorLog = options.errorLog ?? console.error
+    for (const finding of result.findings) {
+      errorLog(finding.message)
+    }
     return 1
   }
   return 0

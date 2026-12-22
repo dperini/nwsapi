@@ -12,8 +12,10 @@ export type AttrOp = '' | '=' | '^=' | '$=' | '*=' | '~=' | '|='
 
 export interface AttrIndex {
   dense: Int32Array
-  presence: Uint8Array
-  presenceBitset: Uint32Array | null
+  /**
+   * Unified 1-bit-per-node dense presence bitset (`Uint32Array`).
+   */
+  presenceBits: Uint32Array
   valuesByDense: Array<string | null> | null
   byExact: Map<string, Int32Array> | null
   byExactBitset: Map<string, Uint32Array> | null
@@ -121,18 +123,15 @@ export function patchAttrIndexEntryWithVal(
     return true
   }
   const hasNow = newVal !== null
-  const hadBefore = idx.presence[d] === 1
+  const hadBefore = (idx.presenceBits[d >>> 5]! & (1 << (d & 31))) !== 0
   let changed = hasNow !== hadBefore
 
   if (changed) {
-    idx.presence[d] = hasNow ? 1 : 0
+    setBitsetBit(idx.presenceBits, d, hasNow)
     idx.dense =
       snap.enterKey !== null
         ? patchBucketByEnterKey(idx.dense, snap.enterKey, d, hasNow)
         : patchSortedInt32InPlace(idx.dense, d, hasNow)
-    if (idx.presenceBitset !== null) {
-      setBitsetBit(idx.presenceBitset, d, hasNow)
-    }
   }
 
   if (idx.valuesByDense === null) {
@@ -193,14 +192,16 @@ export function getAttrIndex(
   const { nodes } = snap
   const len = nodes.length
   const denseArr: number[] = []
-  const presence = new Uint8Array(Math.max(len, snap.capacity))
+  const presenceBits = new Uint32Array(
+    bitsetWordCount(Math.max(len, snap.capacity)),
+  )
   const hasAttrOf = engine.hasAttrOf
   if (snap.isDenseOrdered) {
     for (let d = 0; d < len; d++) {
       const el = nodes[d]!
       if (hasAttrOf ? hasAttrOf(el, name) : el.hasAttribute(name)) {
         denseArr[denseArr.length] = d
-        presence[d] = 1
+        presenceBits[d >>> 5] = (presenceBits[d >>> 5]! | (1 << (d & 31))) >>> 0
       }
     }
   } else {
@@ -210,14 +211,13 @@ export function getAttrIndex(
       const el = nodes[d]!
       if (hasAttrOf ? hasAttrOf(el, name) : el.hasAttribute(name)) {
         denseArr[denseArr.length] = d
-        presence[d] = 1
+        presenceBits[d >>> 5] = (presenceBits[d >>> 5]! | (1 << (d & 31))) >>> 0
       }
     }
   }
   const created: AttrIndex = {
     dense: allocInt32WithHeadroom(denseArr),
-    presence,
-    presenceBitset: null,
+    presenceBits,
     valuesByDense: null,
     byExact: null,
     byExactBitset: null,
@@ -231,24 +231,13 @@ export function getAttrIndex(
 }
 
 /**
- * Returns (lazily building) the dense bitset-of-32 for attribute presence.
+ * Returns the dense 1-bit presence bitset (`Uint32Array`) for `idx`.
  */
 export function getAttrPresenceBitset(
-  snap: SoaSnapshot,
+  _snap: SoaSnapshot,
   idx: AttrIndex,
 ): Uint32Array {
-  let bits = idx.presenceBitset
-  if (bits !== null) {
-    return bits
-  }
-  bits = new Uint32Array(bitsetWordCount(snap.capacity))
-  const { dense } = idx
-  for (let i = 0, len = dense.length; i < len; i++) {
-    const d = dense[i]!
-    bits[d >>> 5] = (bits[d >>> 5]! | (1 << (d & 31))) >>> 0
-  }
-  idx.presenceBitset = bits
-  return bits
+  return idx.presenceBits
 }
 
 export {
@@ -333,7 +322,7 @@ export function matchesResolvedAttrPredicate(
   forceCI = false,
 ): boolean {
   if (op === '') {
-    return attrIdx.presence[idx] === 1
+    return (attrIdx.presenceBits[idx >>> 5]! & (1 << (idx & 31))) !== 0
   }
   const actual = valuesByDense![idx]
   if (actual === null || actual === undefined) {
@@ -359,7 +348,7 @@ export function matchesAttrPredicate(
 ): boolean {
   if (op === '') {
     const attrIdx = getAttrIndex(engine, snap, name)
-    return attrIdx.presence[idx] === 1
+    return (attrIdx.presenceBits[idx >>> 5]! & (1 << (idx & 31))) !== 0
   }
   const { attrIdx, valuesByDense: values } = getAttrIndexWithValues(
     engine,

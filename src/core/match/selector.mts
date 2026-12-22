@@ -131,25 +131,32 @@ export function matchForgiving(
   return false
 }
 
-export function prepareForgiving(engine: EngineState, selectors: string[]) {
+function buildForgivingKey(engine: EngineState, selectors: string[]): string {
+  return JSON.stringify([
+    engine.selectorGeneration,
+    engine.Config.FORGIVING,
+    engine.Config.VERBOSITY,
+    engine.Config.LEGACY,
+    engine.HTML_DOCUMENT,
+    engine.QUIRKS_MODE,
+    engine.NAMESPACE,
+    selectors,
+  ])
+}
+
+function prepareForgivingWithKey(
+  engine: EngineState,
+  selectors: string[],
+  key: string,
+) {
+  var resolvers = engine.forgivingResolvers.get(key)
+  if (resolvers) {
+    return resolvers
+  }
   var selectVars = engine.S_VARS
   var matchVars = engine.M_VARS
   var nodeVars = engine.N_VARS
   var previousErrors = engine.errors
-  var key = JSON.stringify([
-      engine.selectorGeneration,
-      engine.Config.FORGIVING,
-      engine.Config.VERBOSITY,
-      engine.Config.LEGACY,
-      engine.HTML_DOCUMENT,
-      engine.QUIRKS_MODE,
-      engine.NAMESPACE,
-      selectors,
-    ]),
-    resolvers = engine.forgivingResolvers.get(key)
-  if (resolvers) {
-    return resolvers
-  }
   engine.S_VARS = []
   engine.M_VARS = []
   engine.N_VARS = []
@@ -186,6 +193,14 @@ export function prepareForgiving(engine: EngineState, selectors: string[]) {
   return engine.forgivingResolvers.set(key, resolvers)
 }
 
+export function prepareForgiving(engine: EngineState, selectors: string[]) {
+  return prepareForgivingWithKey(
+    engine,
+    selectors,
+    buildForgivingKey(engine, selectors),
+  )
+}
+
 export function matchPreparedForgiving(
   engine: EngineState,
   resolvers: Array<CompiledResolver[] | null>,
@@ -205,20 +220,9 @@ export function matchPreparedForgiving(
 }
 
 export function forgivingKey(engine: EngineState, selectors: string[]) {
-  var key = JSON.stringify([
-      engine.selectorGeneration,
-      engine.Config.FORGIVING,
-      engine.Config.VERBOSITY,
-      engine.Config.LEGACY,
-      engine.HTML_DOCUMENT,
-      engine.QUIRKS_MODE,
-      engine.NAMESPACE,
-      selectors,
-    ]),
-    resolvers = engine.forgivingResolvers.get(key)
-  if (!resolvers) {
-    resolvers = engine.prepareForgiving(selectors)
-    engine.forgivingResolvers.set(key, resolvers)
+  var key = buildForgivingKey(engine, selectors)
+  if (!engine.forgivingResolvers.get(key)) {
+    prepareForgivingWithKey(engine, selectors, key)
   }
   return key
 }

@@ -207,7 +207,7 @@ function resolveClassMasksForStep(
 ): {
   pos: { mask: number; maskHi: number; extra: number[] | null }
   neg: { mask: number; maskHi: number; extra: number[] | null }
-  extraPosTables: Uint8Array[] | null
+  extraPosTables: Uint32Array[] | null
 } | null {
   const pos = resolveClasses(s.posClasses, snap.classIds, true)
   if (pos === null) {

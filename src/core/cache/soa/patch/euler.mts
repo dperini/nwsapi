@@ -43,36 +43,21 @@ export function patchExactBitsetOne(
   setBitsetBit(newBits, d, true)
 }
 
-function growPresence(idx: AttrIndex, needed: number): Uint8Array {
-  if (idx.presence.length >= needed) {
-    return idx.presence
-  }
-  const next = new Uint8Array(needed)
-  next.set(idx.presence, 0)
-  idx.presence = next
-  return next
-}
-
-function ensureBitsetCap(
-  bits: Uint32Array | null,
-  needed: number,
-): Uint32Array | null {
-  if (bits === null) {
-    return null
-  }
+function growPresenceBits(idx: AttrIndex, needed: number): Uint32Array {
   const words = bitsetWordCount(needed)
-  if (bits.length >= words) {
-    return bits
+  if (idx.presenceBits.length >= words) {
+    return idx.presenceBits
   }
   const next = new Uint32Array(words)
-  next.set(bits, 0)
+  next.set(idx.presenceBits, 0)
+  idx.presenceBits = next
   return next
 }
 
 function insertEulerAttrWithVals(
   idx: AttrIndex,
   enterKey: Float64Array,
-  presence: Uint8Array,
+  presenceBits: Uint32Array,
   vals: Array<string | null>,
   d: number,
   el: Element,
@@ -82,14 +67,11 @@ function insertEulerAttrWithVals(
   const val = el.getAttribute(name)
   vals[d] = val
   if (val === null) {
-    presence[d] = 0
+    setBitsetBit(presenceBits, d, false)
     return
   }
-  presence[d] = 1
+  setBitsetBit(presenceBits, d, true)
   idx.dense = patchBucketByEnterKey(idx.dense, enterKey, d, true)
-  if (idx.presenceBitset !== null) {
-    setBitsetBit(idx.presenceBitset, d, true)
-  }
   if (idx.byExact !== null) {
     const existing = idx.byExact.get(val)
     if (existing !== undefined) {
@@ -107,7 +89,8 @@ function insertEulerAttrWithVals(
 
 /**
  * O(k) Euler-mode attribute index update on mid-tree insert (maintains
- * `enterKey`-sorted `dense`/`byExact` and slot-indexed `presence`/`bitsets`).
+ * `enterKey`-sorted `dense`/`byExact` and slot-indexed
+ * `presenceBits`/`bitsets`).
  */
 export function patchAttrIndexEulerInsert(
   snap: SoaSnapshot,
@@ -122,8 +105,7 @@ export function patchAttrIndexEulerInsert(
   const newLen = nodes.length
   const cap = Math.max(snap.capacity, newLen)
   map.forEach((idx, name) => {
-    const presence = growPresence(idx, cap)
-    idx.presenceBitset = ensureBitsetCap(idx.presenceBitset, cap)
+    const presenceBits = growPresenceBits(idx, cap)
     ensureExactBitsetMapCap(idx.byExactBitset, cap)
     const vals = idx.valuesByDense
     if (vals !== null && vals.length < newLen) {
@@ -133,15 +115,21 @@ export function patchAttrIndexEulerInsert(
       const d = slots[i]!
       const el = nodes[d]!
       if (vals !== null) {
-        insertEulerAttrWithVals(idx, enterKey, presence, vals, d, el, name, cap)
+        insertEulerAttrWithVals(
+          idx,
+          enterKey,
+          presenceBits,
+          vals,
+          d,
+          el,
+          name,
+          cap,
+        )
       } else if (el.hasAttribute(name)) {
-        presence[d] = 1
+        setBitsetBit(presenceBits, d, true)
         idx.dense = patchBucketByEnterKey(idx.dense, enterKey, d, true)
-        if (idx.presenceBitset !== null) {
-          setBitsetBit(idx.presenceBitset, d, true)
-        }
       } else {
-        presence[d] = 0
+        setBitsetBit(presenceBits, d, false)
       }
     }
   })
@@ -185,15 +173,12 @@ export function patchAttrIndexEulerRemove(
   }
   const enterKey = snap.enterKey!
   map.forEach(idx => {
-    const { presence, presenceBitset: pBits, valuesByDense: vals } = idx
+    const { presenceBits, valuesByDense: vals } = idx
     for (let i = 0, len = slots.length; i < len; i++) {
       const d = slots[i]!
-      if (presence[d] === 1) {
-        presence[d] = 0
+      if ((presenceBits[d >>> 5]! & (1 << (d & 31))) !== 0) {
+        setBitsetBit(presenceBits, d, false)
         idx.dense = patchBucketByEnterKey(idx.dense, enterKey, d, false)
-        if (pBits !== null) {
-          setBitsetBit(pBits, d, false)
-        }
         const oldVal = vals !== null ? vals[d] : null
         if (oldVal !== null && oldVal !== undefined) {
           removeEulerExact(idx, enterKey, d, oldVal)

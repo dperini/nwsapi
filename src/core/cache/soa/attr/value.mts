@@ -40,7 +40,7 @@ function scanAttrValuesDense(
   nodes: Element[],
   name: string,
   denseArr: number[],
-  presence: Uint8Array,
+  presenceBits: Uint32Array,
   valuesByDense: Array<string | null>,
 ): void {
   for (let d = 0, len = nodes.length; d < len; d++) {
@@ -50,7 +50,7 @@ function scanAttrValuesDense(
     valuesByDense[d] = val
     if (val !== null) {
       denseArr[denseArr.length] = d
-      presence[d] = 1
+      presenceBits[d >>> 5] = (presenceBits[d >>> 5]! | (1 << (d & 31))) >>> 0
     }
   }
 }
@@ -59,7 +59,7 @@ function scanAttrValuesEuler(
   snap: SoaSnapshot,
   name: string,
   denseArr: number[],
-  presence: Uint8Array,
+  presenceBits: Uint32Array,
   valuesByDense: Array<string | null>,
 ): void {
   const { nodes } = snap
@@ -75,7 +75,7 @@ function scanAttrValuesEuler(
     if (val !== null) {
       valuesByDense[d] = val
       denseArr[denseArr.length] = d
-      presence[d] = 1
+      presenceBits[d >>> 5] = (presenceBits[d >>> 5]! | (1 << (d & 31))) >>> 0
     }
   }
 }
@@ -110,17 +110,18 @@ export function getAttrIndexWithValues(
   }
   const len = snap.nodes.length
   const denseArr: number[] = []
-  const presence = new Uint8Array(Math.max(len, snap.capacity))
+  const presenceBits = new Uint32Array(
+    bitsetWordCount(Math.max(len, snap.capacity)),
+  )
   const valuesByDense: Array<string | null> = []
   if (snap.isDenseOrdered) {
-    scanAttrValuesDense(snap.nodes, name, denseArr, presence, valuesByDense)
+    scanAttrValuesDense(snap.nodes, name, denseArr, presenceBits, valuesByDense)
   } else {
-    scanAttrValuesEuler(snap, name, denseArr, presence, valuesByDense)
+    scanAttrValuesEuler(snap, name, denseArr, presenceBits, valuesByDense)
   }
   const created: AttrIndex = {
     dense: allocInt32WithHeadroom(denseArr),
-    presence,
-    presenceBitset: null,
+    presenceBits,
     valuesByDense,
     byExact: null,
     byExactBitset: null,

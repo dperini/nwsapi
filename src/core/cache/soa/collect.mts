@@ -211,6 +211,13 @@ function internTagFast(ids: Map<string, number>, el: Element): number {
   return hit !== undefined ? hit : internName(ids, asciiLower(raw))
 }
 
+function recordNodeTagAndNs(snap: SoaSnapshot, d: number, cur: Element): void {
+  snap._tagId[d] = internTagFast(snap.tagIds, cur)
+  if (!snap.hasForeignNs && cur.namespaceURI !== snap.rootNs) {
+    snap.hasForeignNs = true
+  }
+}
+
 export let lastTailOverflowLists: Map<number, number[]> | null = null
 
 function writeTailNodeBloom(
@@ -311,7 +318,7 @@ export function collectTailSubtreeDirect(
     if (openTop > 0) {
       snap._childCount[pAbs] = snap._childCount[pAbs]! + 1
     }
-    snap._tagId[d] = internTagFast(snap.tagIds, cur)
+    recordNodeTagAndNs(snap, d, cur)
     const rawId =
       typeof cur.id === 'string' ? cur.id : cur.getAttribute('id') || ''
     snap._idId[d] = rawId ? internName(snap.idIds, rawId) : 0

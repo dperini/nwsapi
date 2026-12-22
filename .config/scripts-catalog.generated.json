@@ -6919,7 +6919,7 @@
     },
     {
       "file": "scripts/coverage/check.mts",
-      "exports": ["checkCoverage", "main"],
+      "exports": ["checkCoverage", "checkCoverageSummaryThresholds", "main"],
       "hasCommandMeta": false,
       "flagCount": 2,
       "guarded": true,

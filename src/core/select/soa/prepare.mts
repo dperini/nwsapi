@@ -5,6 +5,7 @@ import {
 import { getClassBitset, getTagBitset } from '../../cache/soa/bitset/bitset.mts'
 import { ensureAncestorBlooms } from '../../cache/soa/bloom.mts'
 import { MAX_CLASS_BITS } from '../../cache/soa/buckets.mts'
+import { PLAN_FLAG_USES_SCOPE } from '../../cache/soa/evict/evict.mts'
 import { getFormFlags } from '../../cache/soa/form.mts'
 import { computeAncestorSpans } from '../../cache/soa/snapshot.mts'
 import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
@@ -419,10 +420,9 @@ export function buildPreparedSoa(
   return {
     mode,
     formFlags,
-    usesScope: plan.usesScope,
+    flags: deps.flags | (plan.usesScope ? PLAN_FLAG_USES_SCOPE : 0),
     matchedDense: null,
     matchedNodes: null,
-    matchedNodesShared: false,
     firstNode: undefined,
     lastElemCtx: null,
     lastElemNodes: null,
@@ -432,37 +432,18 @@ export function buildPreparedSoa(
     elemFirstCache: null,
     depClassLo: deps.depClassLo,
     depClassHi: deps.depClassHi,
-    depClassOverflow: deps.depClassOverflow,
-    depUnknownClass: deps.depUnknownClass,
-    depUnknownTag: deps.depUnknownTag,
-    depAllClasses: deps.depAllClasses,
     ancDepClassLo: deps.ancDepClassLo,
     ancDepClassHi: deps.ancDepClassHi,
-    ancDepClassOverflow: deps.ancDepClassOverflow,
-    ancDepUnknownClass: deps.ancDepUnknownClass,
-    ancDepAllClasses: deps.ancDepAllClasses,
     ancDepAttrs: deps.ancDepAttrs,
-    depId: deps.depId,
-    depForm: deps.depForm,
-    depPosStart: deps.depPosStart,
-    depPosEnd: deps.depPosEnd,
-    depHasChild: deps.depHasChild,
-    depHasSib: deps.depHasSib,
-    depSibComb: deps.depSibComb,
     depAttrs: deps.depAttrs,
     subjTagId: deps.subjTagId,
-    subjTagUnknown: deps.subjTagUnknown,
     subjClassLo: deps.subjClassLo,
     subjClassHi: deps.subjClassHi,
-    subjClassUnknown: deps.subjClassUnknown,
-    subjId: deps.subjId,
-    subjWildcard: deps.subjWildcard,
     combScope,
     dirtyLo: 0,
     dirtyHi: 0,
     dirtyTailCut: -1,
     dirtyEulerSlots: null,
-    bucketDirty: false,
-    spansNeedRefresh: false,
+    _idxEntry: null,
   }
 }

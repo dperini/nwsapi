@@ -61,22 +61,23 @@ const SHARED_STD = {
 const SHARED_PATTERNS: Record<string, RegExp> = {
   treestruct: /^:(nth(?:-last)?(?:-child|-of-type))\(/i,
   structural:
-    /^:(?:(scope|root|empty|(?:(?:first|last|only)(?:-child|\-of\-type)))\b)(.*)/i,
+    /^:(?:(scope|root|empty|(?:(?:first|last|only)(?:-child|\-of\-type)))(?![-\w]))(.*)/i,
   linguistic: /^:(?:(dir)(?:\x28\s?([-\w]{2,})\s?(?:\x29|$)))(.*)/i,
-  useraction: /^:(?:(hover|active|focus\-within|focus\-visible|focus)\b)(.*)/i,
+  useraction:
+    /^:(?:(hover|active|focus\-within|focus\-visible|focus)(?![-\w]))(.*)/i,
   inputstate:
-    /^:(?:(enabled|disabled|read\-only|read\-write|placeholder\-shown|default|autofill|-webkit\-autofill)\b)(.*)/i,
+    /^:(?:(enabled|disabled|read\-only|read\-write|placeholder\-shown|default|autofill|-webkit\-autofill)(?![-\w]))(.*)/i,
   inputvalue:
-    /^:(?:(checked|indeterminate|required|optional|valid|invalid|in\-range|out\-of\-range)\b)(.*)/i,
+    /^:(?:(checked|indeterminate|required|optional|valid|invalid|in\-range|out\-of\-range)(?![-\w]))(.*)/i,
   rsrc_state:
-    /^:(?:(playing|paused|seeking|buffering|stalled|muted|volume\-locked)\b)(.*)/i,
+    /^:(?:(playing|paused|seeking|buffering|stalled|muted|volume\-locked)(?![-\w]))(.*)/i,
   disp_state:
-    /^:(?:(open|closed|modal|fullscreen|picture\-in\-picture|popover\-open|popover)\b)(.*)/i,
-  time_state: /^:(?:(current|past|future)\b)(.*)/i,
-  locationpc: /^:(?:(any\-link|link|visited|target|defined)\b)(.*)/i,
+    /^:(?:(open|closed|modal|fullscreen|picture\-in\-picture|popover\-open|popover)(?![-\w]))(.*)/i,
+  time_state: /^:(?:(current|past|future)(?![-\w]))(.*)/i,
+  locationpc: /^:(?:(any\-link|link|visited|target|defined)(?![-\w]))(.*)/i,
   logicalsel:
     /^:(?:(is|where|matches|not|has)(?:\x28\s?([^()]*|.*)\s?(?:\x29|$)))(.*)/i,
-  pseudo_sng: /^:(?:(after|before|first\-letter|first\-line)\b)(.*)/i,
+  pseudo_sng: /^:(?:(after|before|first\-letter|first\-line)(?![-\w]))(.*)/i,
   children: /^[\x20\t\r\n\f]?\>[\x20\t\r\n\f]?(.*)/,
   adjacent: /^[\x20\t\r\n\f]?\+[\x20\t\r\n\f]?(.*)/,
   relative: /^[\x20\t\r\n\f]?\~[\x20\t\r\n\f]?(.*)/,

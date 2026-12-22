@@ -46,6 +46,13 @@ export function copyFlatInto(
   return out
 }
 
+export function cloneFlatResult(
+  src: SelectorSetFlatResult,
+  ruleCount: number,
+): SelectorSetFlatResult {
+  return copyFlatInto(src, emptyFlatResult(ruleCount), ruleCount)
+}
+
 export function buildSelectorSetFlatResult(
   res: SelectorSetResult,
 ): SelectorSetFlatResult {
@@ -224,13 +231,14 @@ export function createFlatEvaluator(
       )
     }
     const res = computeInto(scope, range, intoOut)
-    if (intoOut === null && !deps.usesDynamicPseudo && !engine.hasExtensions) {
+    if (!deps.usesDynamicPseudo && !engine.hasExtensions) {
+      const toCache = intoOut === null ? res : cloneFlatResult(res, ruleCount)
       cachedSnap = range.snap
       cachedScope = scope
       cachedCfgGen = engine.configGen
       cachedSig = captureGranularSig(range.snap, deps)
-      cachedRes = res
-      saveHookCache(ver, scope, res)
+      cachedRes = toCache
+      saveHookCache(ver, scope, toCache)
     }
     return res
   }

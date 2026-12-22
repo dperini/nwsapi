@@ -1,7 +1,7 @@
 export const coverageThresholds = {
-  statements: 98,
-  branches: 95.1,
-  functions: 98,
+  statements: 99,
+  branches: 99,
+  functions: 99,
   lines: 99,
 } as const
 

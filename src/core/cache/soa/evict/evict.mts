@@ -10,10 +10,46 @@ export {
   selectivelyClearPlansForAttr,
 } from './index-evict.mts'
 
+import {
+  PLAN_FLAG_ANC_ALL_CLASSES,
+  PLAN_FLAG_ANC_CLASS_OVERFLOW,
+  PLAN_FLAG_ANC_UNKNOWN_CLASS,
+  PLAN_FLAG_DEP_ALL_CLASSES,
+  PLAN_FLAG_DEP_CLASS_OVERFLOW,
+  PLAN_FLAG_DEP_FORM,
+  PLAN_FLAG_DEP_ID,
+  PLAN_FLAG_DEP_UNKNOWN_CLASS,
+  PLAN_FLAG_SPANS_NEED_REFRESH,
+} from './flags.mts'
+export {
+  PLAN_FLAG_ANC_ALL_CLASSES,
+  PLAN_FLAG_ANC_CLASS_OVERFLOW,
+  PLAN_FLAG_ANC_UNKNOWN_CLASS,
+  PLAN_FLAG_BUCKET_DIRTY,
+  PLAN_FLAG_DEP_ALL_CLASSES,
+  PLAN_FLAG_DEP_CLASS_OVERFLOW,
+  PLAN_FLAG_DEP_FORM,
+  PLAN_FLAG_DEP_HAS_CHILD,
+  PLAN_FLAG_DEP_HAS_SIB,
+  PLAN_FLAG_DEP_ID,
+  PLAN_FLAG_DEP_POS_END,
+  PLAN_FLAG_DEP_POS_START,
+  PLAN_FLAG_DEP_SIB_COMB,
+  PLAN_FLAG_DEP_UNKNOWN_CLASS,
+  PLAN_FLAG_DEP_UNKNOWN_TAG,
+  PLAN_FLAG_MATCHED_SHARED,
+  PLAN_FLAG_SPANS_NEED_REFRESH,
+  PLAN_FLAG_SUBJ_CLASS_UNKNOWN,
+  PLAN_FLAG_SUBJ_ID,
+  PLAN_FLAG_SUBJ_TAG_UNKNOWN,
+  PLAN_FLAG_SUBJ_WILDCARD,
+  PLAN_FLAG_USES_SCOPE,
+} from './flags.mts'
+
 export interface EvictablePlan {
   mode?: { kind: string; spansDirty?: boolean | undefined }
+  flags: number
   matchedNodes?: Element[] | null
-  matchedNodesShared?: boolean
   matchedDense?: Int32Array | null
   firstNode?: Element | null | undefined
   elemCache?: Map<number, Element[]> | null
@@ -24,38 +60,18 @@ export interface EvictablePlan {
   lastElemFirstNode?: Element | null | undefined
   depClassLo?: number
   depClassHi?: number
-  depClassOverflow?: boolean
-  depUnknownClass?: boolean
-  depUnknownTag?: boolean
-  depAllClasses?: boolean
   ancDepClassLo?: number
   ancDepClassHi?: number
-  ancDepClassOverflow?: boolean
-  ancDepUnknownClass?: boolean
-  ancDepAllClasses?: boolean
   ancDepAttrs?: string[] | null
-  depId?: boolean
-  depForm?: boolean
-  depPosStart?: boolean
-  depPosEnd?: boolean
-  depHasChild?: boolean
-  depHasSib?: boolean
-  depSibComb?: boolean
   depAttrs?: string[] | null
   subjTagId?: number
-  subjTagUnknown?: boolean
   subjClassLo?: number
   subjClassHi?: number
-  subjClassUnknown?: boolean
-  subjId?: boolean
-  subjWildcard?: boolean
   combScope?: 0 | 1 | 2
   dirtyLo?: number
   dirtyHi?: number
   dirtyTailCut?: number
   dirtyEulerSlots?: number[] | null
-  bucketDirty?: boolean
-  spansNeedRefresh?: boolean
   _idxEntry?: PlanIndexEntry | null
 }
 
@@ -149,7 +165,7 @@ function markPlanDirtyOrEvict(
     return true
   }
   if (ancAffected && p.mode?.kind === 'spanned') {
-    p.spansNeedRefresh = true
+    p.flags |= PLAN_FLAG_SPANS_NEED_REFRESH
   }
   return false
 }
@@ -203,7 +219,8 @@ function ancDependsOnClass(
   overflowChanged: boolean,
   newClassInterned: boolean,
 ): boolean {
-  if (p.ancDepAllClasses) {
+  const f = p.flags
+  if ((f & PLAN_FLAG_ANC_ALL_CLASSES) !== 0) {
     return true
   }
   if (((p.ancDepClassLo ?? 0) & diffLo) !== 0) {
@@ -212,10 +229,10 @@ function ancDependsOnClass(
   if (((p.ancDepClassHi ?? 0) & diffHi) !== 0) {
     return true
   }
-  if (overflowChanged && p.ancDepClassOverflow) {
+  if (overflowChanged && (f & PLAN_FLAG_ANC_CLASS_OVERFLOW) !== 0) {
     return true
   }
-  return Boolean(newClassInterned && p.ancDepUnknownClass)
+  return newClassInterned && (f & PLAN_FLAG_ANC_UNKNOWN_CLASS) !== 0
 }
 
 function ancDependsOnAttr(p: EvictablePlan, attrLower: string): boolean {
@@ -312,7 +329,8 @@ function planDependsOnClass(
     return false
   }
   const p = val as EvictablePlan
-  if (p.depAllClasses) {
+  const f = p.flags
+  if ((f & PLAN_FLAG_DEP_ALL_CLASSES) !== 0) {
     return true
   }
   if (((p.depClassLo ?? 0) & diffLo) !== 0) {
@@ -321,10 +339,10 @@ function planDependsOnClass(
   if (((p.depClassHi ?? 0) & diffHi) !== 0) {
     return true
   }
-  if (overflowChanged && p.depClassOverflow) {
+  if (overflowChanged && (f & PLAN_FLAG_DEP_CLASS_OVERFLOW) !== 0) {
     return true
   }
-  return Boolean(newClassInterned && p.depUnknownClass)
+  return newClassInterned && (f & PLAN_FLAG_DEP_UNKNOWN_CLASS) !== 0
 }
 
 function planDependsOnAttr(
@@ -337,10 +355,11 @@ function planDependsOnAttr(
     return false
   }
   const p = val as EvictablePlan
-  if (attrLower === 'id' && p.depId) {
+  const f = p.flags
+  if (attrLower === 'id' && (f & PLAN_FLAG_DEP_ID) !== 0) {
     return true
   }
-  if (affectsForm && p.depForm) {
+  if (affectsForm && (f & PLAN_FLAG_DEP_FORM) !== 0) {
     return true
   }
   const attrs = p.depAttrs

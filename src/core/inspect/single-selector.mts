@@ -147,7 +147,7 @@ function readCandidateAttrVal(
   if (snap !== undefined && denseIdx >= 0) {
     const idx = snap.attrIndex?.get(attr)
     if (idx !== undefined) {
-      if (idx.presence[denseIdx] !== 1) {
+      if ((idx.presenceBits[denseIdx >>> 5]! & (1 << (denseIdx & 31))) === 0) {
         return null
       }
       if (idx.valuesByDense !== null) {

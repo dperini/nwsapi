@@ -284,17 +284,19 @@ export function compactEulerToDense(snap: SoaSnapshot): void {
   }
   const nextCap = Math.max(64, newLen + Math.max(32, newLen >> 2))
   const nextNodes: Element[] = []
-  const nextParent = new Int32Array(nextCap)
-  const nextPrev = new Int32Array(nextCap)
-  const nextFirst = new Int32Array(nextCap)
-  const nextNext = new Int32Array(nextCap)
-  const nextSubtree = new Int32Array(nextCap)
-  const nextTag = new Int32Array(nextCap)
-  const nextId = new Int32Array(nextCap)
-  const nextCls = new Int32Array(nextCap)
-  const nextClsHi = new Int32Array(nextCap)
-  const nextChildIdx = new Int32Array(nextCap)
-  const nextChildCnt = new Int32Array(nextCap)
+  const slab = new ArrayBuffer(nextCap * 4 * 11)
+  const stride = nextCap * 4
+  const nextParent = new Int32Array(slab, 0, nextCap)
+  const nextPrev = new Int32Array(slab, stride, nextCap)
+  const nextFirst = new Int32Array(slab, stride * 2, nextCap)
+  const nextNext = new Int32Array(slab, stride * 3, nextCap)
+  const nextSubtree = new Int32Array(slab, stride * 4, nextCap)
+  const nextTag = new Int32Array(slab, stride * 5, nextCap)
+  const nextId = new Int32Array(slab, stride * 6, nextCap)
+  const nextCls = new Int32Array(slab, stride * 7, nextCap)
+  const nextClsHi = new Int32Array(slab, stride * 8, nextCap)
+  const nextChildIdx = new Int32Array(slab, stride * 9, nextCap)
+  const nextChildCnt = new Int32Array(slab, stride * 10, nextCap)
 
   for (let i = 0; i < newLen; i++) {
     const s = order[i]!

@@ -177,8 +177,11 @@ test('lazy per-attribute index operators, empty-value edge cases, and invalidati
   assert.equal(getSoaSnapshot(engine, doc), snap)
   // In-place single-node AttrIndex patching keeps the index warm without rebuilding all N nodes.
   assert.equal(snap.attrIndex?.has('data-k'), true)
+  const s1Dense = getNodeDense(snap, s1El)!
   assert.equal(
-    snap.attrIndex?.get('data-k')?.presence[getNodeDense(snap, s1El)!],
+    ((snap.attrIndex?.get('data-k')?.presenceBits[s1Dense >>> 5] ?? 0) >>>
+      (s1Dense & 31)) &
+      1,
     1,
   )
   eqIds(engine, '[data-k="alpha"]', doc, ['i2', 's1'])
@@ -286,9 +289,10 @@ test('Pass C: PreparedSoa cache, overflow tables, attr existence, and 3/4-step f
 
   const c30Id = snap.classIds.get('c30')!
   const mask30 = getOverflowMembership(snap, c30Id)
-  assert.ok(mask30 instanceof Uint8Array)
+  assert.ok(mask30 instanceof Uint32Array)
   assert.equal(getOverflowMembership(snap, 0), undefined)
-  assert.equal(mask30[getNodeDense(snap, doc.getElementById('card')!)!], 1)
+  const cardDense = getNodeDense(snap, doc.getElementById('card')!)!
+  assert.equal(((mask30[cardDense >>> 5] ?? 0) >>> (cardDense & 31)) & 1, 1)
 
   for (const [sel, expected] of [
     ['a[href]', ['a1', 'row-a1', 'a2', 'ua1']],

@@ -90,6 +90,7 @@ export interface SelectorSet {
     context?: EngineContext | null,
   ) => SelectorSetFlatResult
   recalc: (context?: EngineContext | null) => SelectorSetRecalcResult
+  dispose: () => void
 }
 
 function formatSetResult(
@@ -490,5 +491,6 @@ export function compileSelectorSet(
     matchAllFlat,
     matchAllFlatInto,
     recalc,
+    dispose: recalc.dispose,
   }
 }

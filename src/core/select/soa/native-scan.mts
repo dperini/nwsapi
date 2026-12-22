@@ -62,13 +62,19 @@ function getViewCache(): WeakMap<SoaSnapshot, CachedU32Views> | null {
   return viewCache
 }
 
+const MAX_NATIVE_SCRATCH = 16384
+const NATIVE_FIRST_CHUNK = 1024
+
 function getScratchOut(minLen: number): Uint32Array {
+  if (minLen > MAX_NATIVE_SCRATCH) {
+    return new Uint32Array(minLen)
+  }
   if (!scratchOut || scratchOut.length < minLen) {
     let cap = scratchOut && scratchOut.length ? scratchOut.length : 1024
     while (cap < minLen) {
       cap *= 2
     }
-    scratchOut = new Uint32Array(cap)
+    scratchOut = new Uint32Array(Math.min(cap, MAX_NATIVE_SCRATCH))
   }
   return scratchOut
 }
@@ -255,6 +261,52 @@ function collectNativeVerifiedMatches(
   return matched
 }
 
+function scanNativeFirstChunked(
+  ctx: SoaExecCtx,
+  arm: Arm<ResolvedStep>,
+  filter: NativeSoaV2Filter,
+  views: CachedU32Views,
+  bloomLo: Uint32Array,
+  bloomHi: Uint32Array,
+  start: number,
+  end: number,
+  wantTag: number,
+  wantClassLo: number,
+  wantClassHi: number,
+  wantBloomLo: number,
+  wantBloomHi: number,
+  simple: boolean,
+): Element | null {
+  const out = getScratchOut(NATIVE_FIRST_CHUNK)
+  for (let lo = start; lo < end; lo += NATIVE_FIRST_CHUNK) {
+    const hi = lo + NATIVE_FIRST_CHUNK < end ? lo + NATIVE_FIRST_CHUNK : end
+    const count = filter(
+      views.tagId,
+      views.classBits,
+      views.classBitsHi,
+      bloomLo,
+      bloomHi,
+      lo,
+      hi,
+      wantTag,
+      wantClassLo,
+      wantClassHi,
+      wantBloomLo,
+      wantBloomHi,
+      out,
+    )
+    if (count > 0) {
+      const hit = simple
+        ? collectNativeSimpleMatches(ctx.snap.nodes, out, count, true)
+        : collectNativeVerifiedMatches(ctx, arm, out, count, true)
+      if (hit !== null) {
+        return hit as Element
+      }
+    }
+  }
+  return null
+}
+
 /**
  * Attempts a zero-copy native SIMD scan over dense range `[start, end)` using
  * `filter_shared_soa_v2` directly over `SoaSnapshot`'s `ArrayBuffer` backing.
@@ -295,6 +347,25 @@ export function tryNativeSoaScanRange(
     snap.ancestorBloomLo.length >= end ? snap.ancestorBloomLo : views.tagId
   const bloomHi =
     snap.ancestorBloomHi.length >= end ? snap.ancestorBloomHi : views.tagId
+  const simple = isArmPureNativeSimple(arm, subject)
+  if (firstOnly && scanLen > NATIVE_FIRST_CHUNK) {
+    return scanNativeFirstChunked(
+      ctx,
+      arm,
+      filter,
+      views,
+      bloomLo,
+      bloomHi,
+      start,
+      end,
+      wantTag,
+      wantClassLo,
+      wantClassHi,
+      wantBloomLo,
+      wantBloomHi,
+      simple,
+    )
+  }
   const out = getScratchOut(scanLen)
   const count = filter(
     views.tagId,
@@ -311,7 +382,7 @@ export function tryNativeSoaScanRange(
     wantBloomHi,
     out,
   )
-  return isArmPureNativeSimple(arm, subject)
+  return simple
     ? collectNativeSimpleMatches(snap.nodes, out, count, firstOnly)
     : collectNativeVerifiedMatches(ctx, arm, out, count, firstOnly)
 }

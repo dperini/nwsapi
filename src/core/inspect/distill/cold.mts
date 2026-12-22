@@ -18,36 +18,110 @@ interface ColdStackFrame {
   el: Element
   tag: string
   childIndex: number
-  onlyChild: boolean
+  onlyChild: boolean | undefined
   uniqueAnchor: string | null | undefined
 }
 
-function isInteractiveElement(
-  el: Element,
-  tag: string,
-  role: string | null,
-  hasAttrs: boolean,
-): boolean {
+interface ScannedColdAttrs {
+  role: string | null
+  href: string | null
+  type: string | null
+  tabindex: string | null
+  contenteditable: string | null
+  disabled: boolean
+  ariaLabel: string | null
+  ariaLabelledBy: string | null
+  title: string | null
+  alt: string | null
+  placeholder: string | null
+}
+
+function assignColdAttr(
+  out: ScannedColdAttrs,
+  name: string,
+  val: string,
+): void {
+  switch (name) {
+    case 'role':
+      out.role = val ? asciiLower(val) : null
+      break
+    case 'href':
+      out.href = val
+      break
+    case 'type':
+      out.type = val
+      break
+    case 'tabindex':
+      out.tabindex = val
+      break
+    case 'contenteditable':
+      out.contenteditable = val
+      break
+    case 'disabled':
+      out.disabled = true
+      break
+    case 'aria-disabled':
+      if (val === 'true') {
+        out.disabled = true
+      }
+      break
+    case 'aria-label':
+      out.ariaLabel = val
+      break
+    case 'aria-labelledby':
+      out.ariaLabelledBy = val
+      break
+    case 'title':
+      out.title = val
+      break
+    case 'alt':
+      out.alt = val
+      break
+    case 'placeholder':
+      out.placeholder = val
+      break
+    default:
+      break
+  }
+}
+
+function scanColdElementAttrs(el: Element): ScannedColdAttrs {
+  const out: ScannedColdAttrs = {
+    role: null,
+    href: null,
+    type: null,
+    tabindex: null,
+    contenteditable: null,
+    disabled: false,
+    ariaLabel: null,
+    ariaLabelledBy: null,
+    title: null,
+    alt: null,
+    placeholder: null,
+  }
+  const attrs = el.attributes
+  if (!attrs) {
+    return out
+  }
+  for (let i = 0, len = attrs.length; i < len; i++) {
+    const a = attrs[i]!
+    assignColdAttr(out, a.name, a.value)
+  }
+  return out
+}
+
+function isInteractiveScanned(tag: string, a: ScannedColdAttrs): boolean {
   if (INTERACTIVE_TAGS.has(tag)) {
     if (tag === 'a') {
-      return hasAttrs && el.hasAttribute('href')
+      return a.href !== null
     }
-    return (
-      tag !== 'input' ||
-      !hasAttrs ||
-      asciiLower(el.getAttribute('type') || '') !== 'hidden'
-    )
+    return tag !== 'input' || asciiLower(a.type || '') !== 'hidden'
   }
-  if (role && INTERACTIVE_ROLES.has(role)) {
+  if (a.role && INTERACTIVE_ROLES.has(a.role)) {
     return true
   }
-  if (!hasAttrs) {
-    return false
-  }
-  const tabIndex = el.getAttribute('tabindex')
   return (
-    (tabIndex !== null && tabIndex !== '-1') ||
-    el.getAttribute('contenteditable') === 'true'
+    (a.tabindex !== null && a.tabindex !== '-1') || a.contenteditable === 'true'
   )
 }
 
@@ -118,6 +192,12 @@ function tryFastUniqueId(
 }
 
 function formatStackSegment(frame: ColdStackFrame): string {
+  if (frame.onlyChild === undefined) {
+    frame.onlyChild =
+      frame.childIndex === 1 &&
+      frame.el.previousElementSibling === null &&
+      frame.el.nextElementSibling === null
+  }
   return frame.onlyChild
     ? frame.tag
     : `${frame.tag}:nth-child(${frame.childIndex})`
@@ -172,30 +252,37 @@ function synthesizeColdSelector(
   return parts.join(' > ') || cur.tag
 }
 
-function readColdAttrFields(
-  el: Element,
-  tag: string,
-  hasAttrs: boolean,
-): {
-  label: string | null
-  disabled: boolean
-  href: string | null
-  type: string | null
-} {
-  if (!hasAttrs) {
-    return { label: null, disabled: false, href: null, type: null }
+function resolveColdLabel(el: Element, a: ScannedColdAttrs): string | null {
+  if (a.ariaLabel !== null && a.ariaLabel.trim()) {
+    return a.ariaLabel.trim()
   }
-  return {
-    label: readElementLabel(el),
-    disabled:
-      el.hasAttribute('disabled') ||
-      el.getAttribute('aria-disabled') === 'true',
-    href:
-      tag === 'a' || tag === 'area' || tag === 'link'
-        ? el.getAttribute('href')
-        : null,
-    type: tag === 'input' || tag === 'button' ? el.getAttribute('type') : null,
+  if (a.ariaLabelledBy !== null) {
+    return readElementLabel(el)
   }
+  if (a.alt !== null && a.alt.trim()) {
+    return a.alt.trim()
+  }
+  if (a.title !== null && a.title.trim()) {
+    return a.title.trim()
+  }
+  if (a.placeholder !== null && a.placeholder.trim()) {
+    return a.placeholder.trim()
+  }
+  return null
+}
+
+const EMPTY_SCANNED_ATTRS: ScannedColdAttrs = {
+  role: null,
+  href: null,
+  type: null,
+  tabindex: null,
+  contenteditable: null,
+  disabled: false,
+  ariaLabel: null,
+  ariaLabelledBy: null,
+  title: null,
+  alt: null,
+  placeholder: null,
 }
 
 function distillColdElement(
@@ -209,39 +296,33 @@ function distillColdElement(
   maxTextLength: number,
 ): DistilledElement | null {
   const hasAttrs = !el.hasAttributes || el.hasAttributes()
-  const roleAttr = hasAttrs ? el.getAttribute('role') : null
-  const role = roleAttr ? asciiLower(roleAttr) : null
-  const interactive = isInteractiveElement(el, tag, role, hasAttrs)
+  const attrs = hasAttrs ? scanColdElementAttrs(el) : EMPTY_SCANNED_ATTRS
+  const interactive = isInteractiveScanned(tag, attrs)
   if (
     (interactiveOnly && !interactive) ||
-    (!interactive && !LANDMARK_TAGS.has(tag) && !role)
+    (!interactive && !LANDMARK_TAGS.has(tag) && !attrs.role)
   ) {
     return null
   }
-  const fields = readColdAttrFields(el, tag, hasAttrs)
   return {
     selector: synthesizeColdSelector(engine, el, scope, stack, topIdx),
     tag,
-    role,
-    label: fields.label,
+    role: attrs.role,
+    label: hasAttrs ? resolveColdLabel(el, attrs) : null,
     text: readBoundedText(el, maxTextLength),
     interactive,
-    disabled: fields.disabled,
-    href: fields.href,
-    type: fields.type,
+    disabled: attrs.disabled,
+    href: tag === 'a' || tag === 'area' || tag === 'link' ? attrs.href : null,
+    type: tag === 'input' || tag === 'button' ? attrs.type : null,
   }
 }
 
 function createColdFrame(el: Element, childIndex: number): ColdStackFrame {
-  const onlyChild =
-    childIndex === 1 &&
-    el.previousElementSibling === null &&
-    el.nextElementSibling === null
   return {
     el,
     tag: asciiLower(el.localName || el.nodeName),
     childIndex,
-    onlyChild,
+    onlyChild: undefined,
     uniqueAnchor: undefined,
   }
 }
@@ -254,10 +335,7 @@ function resetColdFrame(
   frame.el = el
   frame.tag = asciiLower(el.localName || el.nodeName)
   frame.childIndex = childIndex
-  frame.onlyChild =
-    childIndex === 1 &&
-    el.previousElementSibling === null &&
-    el.nextElementSibling === null
+  frame.onlyChild = undefined
   frame.uniqueAnchor = undefined
 }
 

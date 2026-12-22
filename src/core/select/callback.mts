@@ -13,10 +13,14 @@ function runSingleCallbackPlan(
   callback: (element: Element) => unknown,
 ): Element[] {
   if (plan.callbackFactory === undefined) {
-    plan.callbackFactory =
-      plan.factory[0] === null
-        ? null
-        : engine.compile(plan.optimized![0]!, true, true, false, false)
+    engine.primordials.ObjectDefineProperty(plan, 'callbackFactory', {
+      value:
+        plan.factory[0] === null
+          ? null
+          : engine.compile(plan.optimized![0]!, true, true, false, false),
+      writable: true,
+      configurable: true,
+    })
   }
   const list = selectCandidates(
     engine,
@@ -44,57 +48,25 @@ function runSingleCallbackPlan(
   return results
 }
 
-function runFallbackMultiCallbackPlan(
-  engine: EngineState,
-  plan: QueryPlan,
-  context: EngineContext,
-  callback: (element: Element) => unknown,
-): Element[] {
-  let nodes: Element[] = []
-  let ends: number[] | undefined
-  for (let i = 0, len = plan.nodeset.length; i < len; ++i) {
-    const start = nodes.length
-    const resolver = plan.factory[i]
-    const list = selectCandidates(
-      engine,
-      plan.nodeset[i]!,
-      context,
-      resolver !== null,
-    )
-    if (resolver != null) {
-      resolver(list, callback, context, nodes)
-    } else {
-      engine.concatList(nodes, list)
-    }
-    if (start && nodes.length > start) {
-      if (ends) {
-        ends[ends.length] = nodes.length
-      } else {
-        ends = [0, start, nodes.length]
-      }
-    }
-  }
-  if (ends) {
-    nodes = engine.mergeResults(nodes, ends)
-  }
-  return engine.concatCall(nodes, callback)
-}
-
 function runMultiCallbackPlan(
   engine: EngineState,
   plan: QueryPlan,
   context: EngineContext,
   callback: (element: Element) => unknown,
 ): Element[] {
-  if (plan.matchFactories === undefined && plan.parsed) {
-    plan.matchFactories = plan.parsed.map(sel =>
-      engine.compile(sel, false, null, false)!,
-    )
+  if (plan.matchFactories === undefined) {
+    const parsed = plan.parsed!
+    const compiled = Array<CompiledResolver>(parsed.length)
+    for (let i = 0, len = parsed.length; i < len; ++i) {
+      compiled[i] = engine.compile(parsed[i]!, false, null, false)!
+    }
+    engine.primordials.ObjectDefineProperty(plan, 'matchFactories', {
+      value: compiled,
+      writable: true,
+      configurable: true,
+    })
   }
-  const matchFactories: CompiledResolver[] | undefined = plan.matchFactories
-  if (!matchFactories) {
-    return runFallbackMultiCallbackPlan(engine, plan, context, callback)
-  }
+  const matchFactories = plan.matchFactories!
   const all = selectCandidates(engine, '**', context, true)
   const results: Element[] = []
   for (let i = 0, len = all.length; i < len; ++i) {

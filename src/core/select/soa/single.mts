@@ -1,3 +1,7 @@
+import {
+  PLAN_FLAG_BUCKET_DIRTY,
+  PLAN_FLAG_USES_SCOPE,
+} from '../../cache/soa/evict/evict.mts'
 import { getDomHookVersion } from '../../cache/soa/hook-ring.mts'
 import {
   getNodeDense,
@@ -70,12 +74,11 @@ function tryFastDomHooksMatch(
   const prepared = lookupCachedPlan(snap, selector, false)
   if (
     !prepared ||
-    prepared.usesScope ||
+    (prepared.flags & (PLAN_FLAG_USES_SCOPE | PLAN_FLAG_BUCKET_DIRTY)) !== 0 ||
     prepared.formFlags !== null ||
     prepared.dirtyTailCut >= 0 ||
     prepared.dirtyHi > prepared.dirtyLo ||
-    prepared.dirtyEulerSlots !== null ||
-    prepared.bucketDirty
+    prepared.dirtyEulerSlots !== null
   ) {
     return undefined
   }
@@ -109,7 +112,7 @@ function matchSoaOtherRoot(
   }
   const activePrepared =
     prepared ?? getPreparedForSnap(engine, snap, selector, true, elRoot)
-  return activePrepared && !activePrepared.usesScope
+  return activePrepared && (activePrepared.flags & PLAN_FLAG_USES_SCOPE) === 0
     ? evalPreparedMatchAt(engine, snap, activePrepared, d)
     : undefined
 }
@@ -142,7 +145,8 @@ export function matchSoa(
       const activePrepared =
         getInlinePrepared() ??
         getPreparedForSnap(engine, snap, selector, true, doc)
-      return activePrepared && !activePrepared.usesScope
+      return activePrepared &&
+        (activePrepared.flags & PLAN_FLAG_USES_SCOPE) === 0
         ? evalPreparedMatchAt(engine, snap, activePrepared, d)
         : undefined
     }

@@ -94,7 +94,7 @@ test('each Python script requires measured lines and branches and may have no br
   ).toThrow(
     expect.objectContaining({
       code: 'ERR_SCRIPT_COVERAGE_PYTHON',
-      minimum: 98,
+      minimum: 99,
     }),
   )
 })

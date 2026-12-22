@@ -2,8 +2,24 @@ import {
   clearInlineSlotIfMatch,
   decrementBitsetCountIfMatch,
   planByteCost,
+  type EvictablePlan,
 } from './evict.mts'
-import type { EvictablePlan } from './evict.mts'
+import {
+  PLAN_FLAG_BUCKET_DIRTY,
+  PLAN_FLAG_DEP_FORM,
+  PLAN_FLAG_DEP_HAS_CHILD,
+  PLAN_FLAG_DEP_HAS_SIB,
+  PLAN_FLAG_DEP_POS_END,
+  PLAN_FLAG_DEP_POS_START,
+  PLAN_FLAG_DEP_SIB_COMB,
+  PLAN_FLAG_DEP_UNKNOWN_CLASS,
+  PLAN_FLAG_DEP_UNKNOWN_TAG,
+  PLAN_FLAG_SPANS_NEED_REFRESH,
+  PLAN_FLAG_SUBJ_CLASS_UNKNOWN,
+  PLAN_FLAG_SUBJ_ID,
+  PLAN_FLAG_SUBJ_TAG_UNKNOWN,
+  PLAN_FLAG_SUBJ_WILDCARD,
+} from './flags.mts'
 import { clearPlanElemCaches, hasPlanElemCaches } from './euler.mts'
 import {
   getPlanIndex,
@@ -21,13 +37,23 @@ function planHasStructuralEvictDep(
   p: EvictablePlan,
   isEuler: boolean,
 ): boolean {
-  if (p.depPosEnd || p.subjWildcard || (p.depForm && snap.formFlags === null)) {
+  const f = p.flags
+  if (
+    (f & (PLAN_FLAG_DEP_POS_END | PLAN_FLAG_SUBJ_WILDCARD)) !== 0 ||
+    ((f & PLAN_FLAG_DEP_FORM) !== 0 && snap.formFlags === null)
+  ) {
     return true
   }
-  if (isEuler && (p.depPosStart || p.depSibComb)) {
+  if (
+    isEuler &&
+    (f & (PLAN_FLAG_DEP_POS_START | PLAN_FLAG_DEP_SIB_COMB)) !== 0
+  ) {
     return true
   }
-  return Boolean(p.depHasChild && (isEuler || p.mode?.kind !== 'hasChild'))
+  return (
+    (f & PLAN_FLAG_DEP_HAS_CHILD) !== 0 &&
+    (isEuler || p.mode?.kind !== 'hasChild')
+  )
 }
 
 function planAlwaysEvictsSplice(
@@ -40,13 +66,18 @@ function planAlwaysEvictsSplice(
   if (planHasStructuralEvictDep(snap, p, isEuler)) {
     return 1
   }
+  const f = p.flags
   if (
-    (newTagInterned && (p.subjTagUnknown || p.depUnknownTag)) ||
-    (newClassInterned && (p.subjClassUnknown || p.depUnknownClass))
+    (newTagInterned &&
+      (f & (PLAN_FLAG_SUBJ_TAG_UNKNOWN | PLAN_FLAG_DEP_UNKNOWN_TAG)) !== 0) ||
+    (newClassInterned &&
+      (f & (PLAN_FLAG_SUBJ_CLASS_UNKNOWN | PLAN_FLAG_DEP_UNKNOWN_CLASS)) !== 0)
   ) {
     return 1
   }
-  return p.subjTagUnknown || p.subjClassUnknown ? -1 : 0
+  return (f & (PLAN_FLAG_SUBJ_TAG_UNKNOWN | PLAN_FLAG_SUBJ_CLASS_UNKNOWN)) !== 0
+    ? -1
+    : 0
 }
 
 function nodeMatchesSubjectFilter(
@@ -58,7 +89,7 @@ function nodeMatchesSubjectFilter(
   if (sTag > 0 && snap._tagId[d] !== sTag) {
     return false
   }
-  if (p.subjId && snap._idId[d] === 0) {
+  if ((p.flags & PLAN_FLAG_SUBJ_ID) !== 0 && snap._idId[d] === 0) {
     return false
   }
   const sLo = p.subjClassLo ?? 0
@@ -86,6 +117,12 @@ function hasTailAncestorsMatch(
   return false
 }
 
+const HAS_TAIL_DISALLOW_MASK =
+  PLAN_FLAG_DEP_HAS_SIB |
+  PLAN_FLAG_SUBJ_WILDCARD |
+  PLAN_FLAG_SUBJ_TAG_UNKNOWN |
+  PLAN_FLAG_SUBJ_CLASS_UNKNOWN
+
 function canHasTailDelta(
   snap: SoaSnapshot,
   p: EvictablePlan,
@@ -93,10 +130,7 @@ function canHasTailDelta(
 ): boolean {
   return (
     p.mode?.kind === 'hasChild' &&
-    !p.depHasSib &&
-    !p.subjWildcard &&
-    !p.subjTagUnknown &&
-    !p.subjClassUnknown &&
+    (p.flags & HAS_TAIL_DISALLOW_MASK) === 0 &&
     !hasTailAncestorsMatch(snap, p, rootIdx)
   )
 }
@@ -119,9 +153,11 @@ function tailRangeCouldMatchPlan(
   if (quick !== 0) {
     return quick === 1
   }
+  const f = p.flags
   if (
-    p.depHasChild &&
-    (p.depHasSib || hasTailAncestorsMatch(snap, p, startIdx))
+    (f & PLAN_FLAG_DEP_HAS_CHILD) !== 0 &&
+    ((f & PLAN_FLAG_DEP_HAS_SIB) !== 0 ||
+      hasTailAncestorsMatch(snap, p, startIdx))
   ) {
     return true
   }
@@ -184,7 +220,7 @@ function markRangeDirtyOrEvict(
   p.dirtyLo = nextLo
   p.dirtyHi = nextHi
   if (p.mode?.kind === 'spanned') {
-    p.spansNeedRefresh = true
+    p.flags |= PLAN_FLAG_SPANS_NEED_REFRESH
   }
   return false
 }
@@ -197,16 +233,17 @@ function canDeltaMarkTailInsert(
   newTagInterned: boolean,
   newClassInterned: boolean,
 ): boolean {
+  const f = p.flags
   if (
-    p.depPosEnd ||
+    (f & PLAN_FLAG_DEP_POS_END) !== 0 ||
     newTagInterned ||
     newClassInterned ||
     !p.matchedNodes ||
-    (p.depForm && snap.formFlags === null)
+    ((f & PLAN_FLAG_DEP_FORM) !== 0 && snap.formFlags === null)
   ) {
     return false
   }
-  const allowHasTail = Boolean(p.depHasChild)
+  const allowHasTail = (f & PLAN_FLAG_DEP_HAS_CHILD) !== 0
   if (allowHasTail && !canHasTailDelta(snap, p, startIdx)) {
     return false
   }
@@ -230,22 +267,26 @@ function canDeltaMarkTailRemove(
   p: EvictablePlan,
   removeStart: number,
 ): boolean {
+  const f = p.flags
   if (
-    p.depPosEnd ||
+    (f & PLAN_FLAG_DEP_POS_END) !== 0 ||
     p.mode?.kind === 'empty' ||
-    (p.depForm && snap.formFlags === null)
+    ((f & PLAN_FLAG_DEP_FORM) !== 0 && snap.formFlags === null)
   ) {
     return false
   }
-  if (p.depHasChild && !canHasTailDelta(snap, p, removeStart)) {
+  if (
+    (f & PLAN_FLAG_DEP_HAS_CHILD) !== 0 &&
+    !canHasTailDelta(snap, p, removeStart)
+  ) {
     return false
   }
   clampDirtyRangeAtCut(p, removeStart)
   const prevCut = p.dirtyTailCut ?? -1
   p.dirtyTailCut = prevCut < 0 || removeStart < prevCut ? removeStart : prevCut
-  p.bucketDirty = true
+  p.flags |= PLAN_FLAG_BUCKET_DIRTY
   if (p.mode?.kind === 'spanned') {
-    p.spansNeedRefresh = true
+    p.flags |= PLAN_FLAG_SPANS_NEED_REFRESH
   }
   return true
 }

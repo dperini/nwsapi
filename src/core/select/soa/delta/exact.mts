@@ -1,3 +1,4 @@
+import { PLAN_FLAG_MATCHED_SHARED } from '../../../cache/soa/evict/evict.mts'
 import { lowerBoundByEnterKey } from '../../../cache/soa/euler/euler.mts'
 import { getNodeDense } from '../../../cache/soa/snapshot.mts'
 import type { SoaSnapshot } from '../../../cache/soa/snapshot.mts'
@@ -90,7 +91,10 @@ export function patchSingleExactNode(
     if (bLen !== oldLen + 1 || pos >= bLen || bucket[pos] !== d) {
       return false
     }
-    if (!prepared.matchedNodesShared && matchedNodes !== EMPTY_NODES) {
+    if (
+      (prepared.flags & PLAN_FLAG_MATCHED_SHARED) === 0 &&
+      matchedNodes !== EMPTY_NODES
+    ) {
       matchedNodes.splice(pos, 0, snap.nodes[d]!)
       prepared.firstNode = matchedNodes[0]!
       snap.matchedDenseBytes += 8
@@ -98,7 +102,7 @@ export function patchSingleExactNode(
     }
     const next = insertPackedNode(matchedNodes, pos, snap.nodes[d]!)
     prepared.matchedNodes = next
-    prepared.matchedNodesShared = false
+    prepared.flags &= ~PLAN_FLAG_MATCHED_SHARED
     prepared.firstNode = next[0]!
     snap.matchedDenseBytes += 8
     return true
@@ -113,18 +117,21 @@ export function patchSingleExactNode(
   snap.matchedDenseBytes = Math.max(0, snap.matchedDenseBytes - 8)
   if (oldLen === 1) {
     prepared.matchedNodes = EMPTY_NODES
-    prepared.matchedNodesShared = false
+    prepared.flags &= ~PLAN_FLAG_MATCHED_SHARED
     prepared.firstNode = null
     return true
   }
-  if (!prepared.matchedNodesShared && matchedNodes !== EMPTY_NODES) {
+  if (
+    (prepared.flags & PLAN_FLAG_MATCHED_SHARED) === 0 &&
+    matchedNodes !== EMPTY_NODES
+  ) {
     matchedNodes.splice(pos, 1)
     prepared.firstNode = matchedNodes[0]!
     return true
   }
   const next = removePackedNode(matchedNodes, pos)
   prepared.matchedNodes = next
-  prepared.matchedNodesShared = false
+  prepared.flags &= ~PLAN_FLAG_MATCHED_SHARED
   prepared.firstNode = next[0]!
   return true
 }
@@ -156,12 +163,12 @@ export function patchRangeExactNodes(
   )
   if (bLen === 0) {
     prepared.matchedNodes = EMPTY_NODES
-    prepared.matchedNodesShared = false
+    prepared.flags &= ~PLAN_FLAG_MATCHED_SHARED
     prepared.firstNode = null
     return true
   }
   const { nodes } = snap
-  if (!prepared.matchedNodesShared) {
+  if ((prepared.flags & PLAN_FLAG_MATCHED_SHARED) === 0) {
     if (idxHi === oldLen) {
       for (let i = 0; i < deltaLen; i++) {
         matchedNodes[idxLo + i] = nodes[bucket[bLo + i]!]!
@@ -190,7 +197,7 @@ export function patchRangeExactNodes(
     next[tailOffset + (i - idxHi)] = matchedNodes[i]!
   }
   prepared.matchedNodes = next
-  prepared.matchedNodesShared = false
+  prepared.flags &= ~PLAN_FLAG_MATCHED_SHARED
   prepared.firstNode = next[0]!
   return true
 }
@@ -235,11 +242,14 @@ export function tryPureTailAppend(
   }
   if (oldLen === 0) {
     prepared.matchedNodes = delta
-    prepared.matchedNodesShared = false
+    prepared.flags &= ~PLAN_FLAG_MATCHED_SHARED
     prepared.firstNode = delta[0]!
     return true
   }
-  if (!prepared.matchedNodesShared && matchedNodes !== EMPTY_NODES) {
+  if (
+    (prepared.flags & PLAN_FLAG_MATCHED_SHARED) === 0 &&
+    matchedNodes !== EMPTY_NODES
+  ) {
     for (let i = 0; i < deltaLen; i++) {
       matchedNodes[oldLen + i] = delta[i]!
     }
@@ -254,7 +264,7 @@ export function tryPureTailAppend(
     next[oldLen + i] = delta[i]!
   }
   prepared.matchedNodes = next
-  prepared.matchedNodesShared = false
+  prepared.flags &= ~PLAN_FLAG_MATCHED_SHARED
   prepared.firstNode = next[0]!
   return true
 }
@@ -316,18 +326,21 @@ export function applyTailCut(
   )
   if (cutLen === 0) {
     prepared.matchedNodes = EMPTY_NODES
-    prepared.matchedNodesShared = false
+    prepared.flags &= ~PLAN_FLAG_MATCHED_SHARED
     prepared.firstNode = null
     return
   }
-  if (!prepared.matchedNodesShared && matchedNodes !== EMPTY_NODES) {
+  if (
+    (prepared.flags & PLAN_FLAG_MATCHED_SHARED) === 0 &&
+    matchedNodes !== EMPTY_NODES
+  ) {
     matchedNodes.length = cutLen
     prepared.firstNode = matchedNodes[0]!
     return
   }
   const next = matchedNodes.slice(0, cutLen)
   prepared.matchedNodes = next
-  prepared.matchedNodesShared = false
+  prepared.flags &= ~PLAN_FLAG_MATCHED_SHARED
   prepared.firstNode = next[0]!
 }
 
@@ -342,14 +355,14 @@ export function applyMatchedRangeUpdate(
 ): void {
   if (newLen === 0) {
     prepared.matchedNodes = EMPTY_NODES
-    prepared.matchedNodesShared = false
+    prepared.flags &= ~PLAN_FLAG_MATCHED_SHARED
     prepared.firstNode = null
     return
   }
   const deltaLen = delta.length
   const removedCount = idxHi - idxLo
   if (
-    !prepared.matchedNodesShared &&
+    (prepared.flags & PLAN_FLAG_MATCHED_SHARED) === 0 &&
     (idxHi === oldLen || deltaLen === removedCount)
   ) {
     for (let i = 0; i < deltaLen; i++) {
@@ -363,6 +376,6 @@ export function applyMatchedRangeUpdate(
   }
   const next = spliceMatchedRange(matchedNodes, idxLo, idxHi, delta)
   prepared.matchedNodes = next
-  prepared.matchedNodesShared = false
+  prepared.flags &= ~PLAN_FLAG_MATCHED_SHARED
   prepared.firstNode = next[0]!
 }

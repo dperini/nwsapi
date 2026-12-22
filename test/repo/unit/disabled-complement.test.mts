@@ -26,8 +26,9 @@ test('fieldset absence follows insertions, detached trees, and document changes'
     fieldset.append(a)
     expect(nw.match(':disabled', a)).toBe(true)
   })
-  // Callbacks receive the query's snapshot; a new query sees the mutation.
-  expect(seen).toEqual(['b', 'a'])
+  // Callbacks run live during traversal for true short-circuiting (#162), so
+  // disabling `a` during the first callback excludes `a` from the rest of the scan.
+  expect(seen).toEqual(['b'])
   expect(nw.select('input:enabled', document)).toEqual([b])
   const other = document.implementation.createHTMLDocument('other')
   other.body.innerHTML = '<fieldset disabled><input></fieldset>'

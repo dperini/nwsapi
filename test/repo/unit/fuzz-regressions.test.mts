@@ -51,14 +51,19 @@ test('CSS attribute name escapes cannot become JavaScript octal escapes', t => {
     expect(engine.match(selector, node)).toBe(true)
   }
   // Minimized by the coverage-guided byte fuzzer.
+  // Per CSS Syntax Level 3, escaped type selectors (`\\\\`) plus an EOF-closed
+  // attribute block (`[\3`) are valid CSS and must not emit JS octal escapes.
   const selector = String.fromCharCode(92, 92, 92, 92, 91, 92, 51)
-  expect(() => engine.select(selector, document)).toThrow(
+  expect(Array.from(engine.select(selector, document))).toEqual([])
+  expect(engine.first(selector, document)).toBeNull()
+  expect(engine.match(selector, node)).toBe(false)
+  // An actually invalid selector with a numeric escape still throws DOMException.
+  const invalid = String.fromCharCode(91, 92, 51, 93, 93)
+  expect(() => engine.select(invalid, document)).toThrow(
     dom.window.DOMException,
   )
-  expect(() => engine.first(selector, document)).toThrow(
-    dom.window.DOMException,
-  )
-  expect(() => engine.match(selector, node)).toThrow(dom.window.DOMException)
+  expect(() => engine.first(invalid, document)).toThrow(dom.window.DOMException)
+  expect(() => engine.match(invalid, node)).toThrow(dom.window.DOMException)
 })
 
 test('escaped type selectors compile as CSS identifiers, not JavaScript escapes', t => {

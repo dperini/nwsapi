@@ -2,37 +2,40 @@ import {
   MAX_CLASS_BITS,
   MAX_CLASS_BITS_TOTAL,
 } from '../../../cache/soa/buckets.mts'
+import {
+  PLAN_FLAG_ANC_ALL_CLASSES,
+  PLAN_FLAG_ANC_CLASS_OVERFLOW,
+  PLAN_FLAG_ANC_UNKNOWN_CLASS,
+  PLAN_FLAG_DEP_ALL_CLASSES,
+  PLAN_FLAG_DEP_CLASS_OVERFLOW,
+  PLAN_FLAG_DEP_FORM,
+  PLAN_FLAG_DEP_HAS_CHILD,
+  PLAN_FLAG_DEP_HAS_SIB,
+  PLAN_FLAG_DEP_ID,
+  PLAN_FLAG_DEP_POS_END,
+  PLAN_FLAG_DEP_POS_START,
+  PLAN_FLAG_DEP_SIB_COMB,
+  PLAN_FLAG_DEP_UNKNOWN_CLASS,
+  PLAN_FLAG_DEP_UNKNOWN_TAG,
+  PLAN_FLAG_SUBJ_CLASS_UNKNOWN,
+  PLAN_FLAG_SUBJ_ID,
+  PLAN_FLAG_SUBJ_TAG_UNKNOWN,
+  PLAN_FLAG_SUBJ_WILDCARD,
+} from '../../../cache/soa/evict/evict.mts'
 import type { SoaSnapshot } from '../../../cache/soa/snapshot.mts'
 import type { ParsedStep, SoaPlan } from './plan.mts'
 
 export interface PlanDeps {
+  flags: number
   depClassLo: number
   depClassHi: number
-  depClassOverflow: boolean
-  depUnknownClass: boolean
-  depUnknownTag: boolean
-  depAllClasses: boolean
   ancDepClassLo: number
   ancDepClassHi: number
-  ancDepClassOverflow: boolean
-  ancDepUnknownClass: boolean
-  ancDepAllClasses: boolean
   ancDepAttrs: string[] | null
-  depId: boolean
-  depForm: boolean
-  depPosStart: boolean
-  depPosEnd: boolean
-  depHasChild: boolean
-  depHasSib: boolean
-  depSibComb: boolean
   depAttrs: string[] | null
   subjTagId: number
-  subjTagUnknown: boolean
   subjClassLo: number
   subjClassHi: number
-  subjClassUnknown: boolean
-  subjId: boolean
-  subjWildcard: boolean
 }
 
 function addAttrName(list: string[] | null, name: string): string[] {
@@ -50,12 +53,11 @@ function addAttrName(list: string[] | null, name: string): string[] {
 
 function addDepAttr(deps: PlanDeps, name: string, isAnc: boolean): void {
   if (name === 'class') {
-    deps.depAllClasses = true
-    if (isAnc) {
-      deps.ancDepAllClasses = true
-    }
+    deps.flags |= isAnc
+      ? PLAN_FLAG_DEP_ALL_CLASSES | PLAN_FLAG_ANC_ALL_CLASSES
+      : PLAN_FLAG_DEP_ALL_CLASSES
   } else if (name === 'id') {
-    deps.depId = true
+    deps.flags |= PLAN_FLAG_DEP_ID
   }
   deps.depAttrs = addAttrName(deps.depAttrs, name)
   if (isAnc) {
@@ -72,10 +74,9 @@ function addDepClasses(
   for (let i = 0, len = classes.length; i < len; i++) {
     const id = classIds.get(classes[i]!)
     if (id === undefined) {
-      deps.depUnknownClass = true
-      if (isAnc) {
-        deps.ancDepUnknownClass = true
-      }
+      deps.flags |= isAnc
+        ? PLAN_FLAG_DEP_UNKNOWN_CLASS | PLAN_FLAG_ANC_UNKNOWN_CLASS
+        : PLAN_FLAG_DEP_UNKNOWN_CLASS
     } else if (id < MAX_CLASS_BITS) {
       const bit = 1 << id
       deps.depClassLo |= bit
@@ -89,10 +90,9 @@ function addDepClasses(
         deps.ancDepClassHi |= bit
       }
     } else {
-      deps.depClassOverflow = true
-      if (isAnc) {
-        deps.ancDepClassOverflow = true
-      }
+      deps.flags |= isAnc
+        ? PLAN_FLAG_DEP_CLASS_OVERFLOW | PLAN_FLAG_ANC_CLASS_OVERFLOW
+        : PLAN_FLAG_DEP_CLASS_OVERFLOW
     }
   }
 }
@@ -106,24 +106,23 @@ function collectStepPosAndHasDeps(
   if (step.pos !== null) {
     const mode = step.pos[0]
     if (mode === 0 || mode === 3) {
-      deps.depPosStart = true
+      deps.flags |= PLAN_FLAG_DEP_POS_START
     } else if (mode === 1 || mode === 4) {
-      deps.depPosEnd = true
+      deps.flags |= PLAN_FLAG_DEP_POS_END
     } else {
-      deps.depPosStart = true
-      deps.depPosEnd = true
+      deps.flags |= PLAN_FLAG_DEP_POS_START | PLAN_FLAG_DEP_POS_END
     }
   }
   if (step.hasChild === null) {
     return
   }
-  deps.depHasChild = true
+  deps.flags |= PLAN_FLAG_DEP_HAS_CHILD
   for (let i = 0, len = step.hasChild.length; i < len; i++) {
     const branches = step.hasChild[i]!
     for (let b = 0, bLen = branches.length; b < bLen; b++) {
       const rel = branches[b]!
       if (rel.leadComb >= 2) {
-        deps.depHasSib = true
+        deps.flags |= PLAN_FLAG_DEP_HAS_SIB
       }
       const relSteps = rel.steps
       for (let j = 0, sLen = relSteps.length; j < sLen; j++) {
@@ -139,13 +138,13 @@ function addDepTags(
   tagIds: Map<string, number>,
 ): void {
   if (step.tag !== null && !tagIds.has(step.tag)) {
-    deps.depUnknownTag = true
+    deps.flags |= PLAN_FLAG_DEP_UNKNOWN_TAG
   }
   const negTags = step.negTags
   if (negTags !== null) {
     for (let i = 0, len = negTags.length; i < len; i++) {
       if (!tagIds.has(negTags[i]!)) {
-        deps.depUnknownTag = true
+        deps.flags |= PLAN_FLAG_DEP_UNKNOWN_TAG
         break
       }
     }
@@ -183,15 +182,15 @@ function collectStepDeps(
 ): void {
   addDepTags(deps, step, tagIds)
   if (step.id !== null || step.negIds !== null) {
-    deps.depId = true
+    deps.flags |= PLAN_FLAG_DEP_ID
   }
   if (step.formMask !== 0 || step.negFormMask !== 0) {
-    deps.depForm = true
+    deps.flags |= PLAN_FLAG_DEP_FORM
   }
   if (step.isLink) {
     addDepAttr(deps, 'href', isAnc)
     if (!tagIds.has('a') || !tagIds.has('area')) {
-      deps.depUnknownTag = true
+      deps.flags |= PLAN_FLAG_DEP_UNKNOWN_TAG
     }
   }
   if (step.posClasses.length > 0) {
@@ -214,15 +213,17 @@ function populateSubjectDeps(
     if (tid !== undefined) {
       deps.subjTagId = tid
     } else {
-      deps.subjTagUnknown = true
+      deps.flags |= PLAN_FLAG_SUBJ_TAG_UNKNOWN
     }
   }
-  deps.subjId = last.id !== null
+  if (last.id !== null) {
+    deps.flags |= PLAN_FLAG_SUBJ_ID
+  }
   const { classIds } = snap
   for (let i = 0, len = last.posClasses.length; i < len; i++) {
     const cid = classIds.get(last.posClasses[i]!)
     if (cid === undefined) {
-      deps.subjClassUnknown = true
+      deps.flags |= PLAN_FLAG_SUBJ_CLASS_UNKNOWN
     } else if (cid < MAX_CLASS_BITS) {
       deps.subjClassLo |= 1 << cid
     } else if (cid < MAX_CLASS_BITS_TOTAL) {
@@ -233,33 +234,19 @@ function populateSubjectDeps(
 
 export function computePlanDeps(plan: SoaPlan, snap: SoaSnapshot): PlanDeps {
   const deps: PlanDeps = {
+    flags:
+      (plan.hasId ? PLAN_FLAG_DEP_ID : 0) |
+      (plan.usesForm ? PLAN_FLAG_DEP_FORM : 0) |
+      (plan.arms.length !== 1 ? PLAN_FLAG_SUBJ_WILDCARD : 0),
     depClassLo: 0,
     depClassHi: 0,
-    depClassOverflow: false,
-    depUnknownClass: false,
-    depUnknownTag: false,
-    depAllClasses: false,
     ancDepClassLo: 0,
     ancDepClassHi: 0,
-    ancDepClassOverflow: false,
-    ancDepUnknownClass: false,
-    ancDepAllClasses: false,
     ancDepAttrs: null,
-    depId: plan.hasId,
-    depForm: plan.usesForm,
-    depPosStart: false,
-    depPosEnd: false,
-    depHasChild: false,
-    depHasSib: false,
-    depSibComb: false,
     depAttrs: null,
     subjTagId: 0,
-    subjTagUnknown: false,
     subjClassLo: 0,
     subjClassHi: 0,
-    subjClassUnknown: false,
-    subjId: false,
-    subjWildcard: plan.arms.length !== 1,
   }
   const { arms } = plan
   const { tagIds, classIds } = snap
@@ -273,7 +260,7 @@ export function computePlanDeps(plan: SoaPlan, snap: SoaSnapshot): PlanDeps {
     const combs = arm.combs
     for (let j = 0, cLen = combs.length; j < cLen; j++) {
       if (combs[j]! >= 2) {
-        deps.depSibComb = true
+        deps.flags |= PLAN_FLAG_DEP_SIB_COMB
       }
     }
   }

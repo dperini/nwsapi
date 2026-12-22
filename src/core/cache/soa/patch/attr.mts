@@ -63,29 +63,14 @@ function popAttrBucketTail(bucket: Int32Array, minRemoved: number): Int32Array {
   return len === bucket.length ? bucket : bucket.subarray(0, len)
 }
 
-function growAttrPresence(idx: AttrIndex, needed: number): Uint8Array {
-  if (idx.presence.length >= needed) {
-    return idx.presence
-  }
-  const next = new Uint8Array(needed)
-  next.set(idx.presence, 0)
-  idx.presence = next
-  return next
-}
-
-function ensureAttrBitsetCap(
-  bits: Uint32Array | null,
-  needed: number,
-): Uint32Array | null {
-  if (bits === null) {
-    return null
-  }
+function growAttrPresenceBits(idx: AttrIndex, needed: number): Uint32Array {
   const words = bitsetWordCount(needed)
-  if (bits.length >= words) {
-    return bits
+  if (idx.presenceBits.length >= words) {
+    return idx.presenceBits
   }
   const next = new Uint32Array(words)
-  next.set(bits, 0)
+  next.set(idx.presenceBits, 0)
+  idx.presenceBits = next
   return next
 }
 
@@ -99,11 +84,10 @@ function patchTailInsertEntry(
   newLen: number,
   cap: number,
 ): void {
-  const presence = growAttrPresence(idx, cap)
-  const prevPresBits = idx.presenceBitset
-  idx.presenceBitset = ensureAttrBitsetCap(prevPresBits, cap)
+  const prevPresBits = idx.presenceBits
+  const presenceBits = growAttrPresenceBits(idx, cap)
   const exactGrew = ensureExactBitsetMapCap(idx.byExactBitset, cap)
-  if (idx.presenceBitset !== prevPresBits || exactGrew) {
+  if (presenceBits !== prevPresBits || exactGrew) {
     evictBitsetPlans(snap)
   }
   const vals = idx.valuesByDense
@@ -116,11 +100,8 @@ function patchTailInsertEntry(
       const val = el.getAttribute(name)
       vals[d] = val
       if (val !== null) {
-        presence[d] = 1
+        setBitsetBit(presenceBits, d, true)
         appendAttrDenseTail(idx, d)
-        if (idx.presenceBitset !== null) {
-          setBitsetBit(idx.presenceBitset, d, true)
-        }
         if (idx.byExact !== null) {
           appendExactTail(idx.byExact, val, d)
         }
@@ -128,16 +109,13 @@ function patchTailInsertEntry(
           patchExactBitsets(idx.byExactBitset, cap, d, val)
         }
       } else {
-        presence[d] = 0
+        setBitsetBit(presenceBits, d, false)
       }
     } else if (el.hasAttribute(name)) {
-      presence[d] = 1
+      setBitsetBit(presenceBits, d, true)
       appendAttrDenseTail(idx, d)
-      if (idx.presenceBitset !== null) {
-        setBitsetBit(idx.presenceBitset, d, true)
-      }
     } else {
-      presence[d] = 0
+      setBitsetBit(presenceBits, d, false)
     }
   }
 }
@@ -205,14 +183,11 @@ export function patchAttrIndexTailRemove(
     return
   }
   map.forEach(idx => {
-    const { presence, presenceBitset: pBits, valuesByDense: vals } = idx
+    const { presenceBits, valuesByDense: vals } = idx
     idx.dense = popAttrBucketTail(idx.dense, removeStart)
     for (let d = removeEnd - 1; d >= removeStart; d--) {
-      if (presence[d] === 1) {
-        presence[d] = 0
-        if (pBits !== null) {
-          setBitsetBit(pBits, d, false)
-        }
+      if ((presenceBits[d >>> 5]! & (1 << (d & 31))) !== 0) {
+        setBitsetBit(presenceBits, d, false)
         const oldVal = vals !== null ? vals[d] : null
         if (oldVal !== null && oldVal !== undefined) {
           removeTailExactEntry(idx, d, removeStart, oldVal)
@@ -320,7 +295,7 @@ function collectMidInsertedAttrs(
   snap: SoaSnapshot,
   idx: AttrIndex,
   name: string,
-  presence: Uint8Array,
+  presenceBits: Uint32Array,
   vals: Array<string | null> | null,
   pos: number,
   delta: number,
@@ -335,19 +310,19 @@ function collectMidInsertedAttrs(
       const v = el.getAttribute(name)
       vals[d] = v
       if (v !== null) {
-        presence[d] = 1
+        setBitsetBit(presenceBits, d, true)
         ;(addedDense || (addedDense = []))[addedDense.length] = d
         if (idx.byExact !== null) {
           recordAddedByVal(snap, byValRef, v, d)
         }
       } else {
-        presence[d] = 0
+        setBitsetBit(presenceBits, d, false)
       }
     } else if (el.hasAttribute(name)) {
-      presence[d] = 1
+      setBitsetBit(presenceBits, d, true)
       ;(addedDense || (addedDense = []))[addedDense.length] = d
     } else {
-      presence[d] = 0
+      setBitsetBit(presenceBits, d, false)
     }
   }
   return { addedDense, addedByVal: byValRef.cur }
@@ -425,20 +400,15 @@ export function patchAttrIndexMidSplice(
   const shiftFrom = isInsert ? pos : pos - delta
 
   map.forEach((idx, name) => {
-    const presence = growAttrPresence(idx, cap)
-    if (isInsert) {
-      presence.copyWithin(pos + delta, pos, oldLen)
-    } else {
-      presence.copyWithin(pos, remEnd, oldLen)
-      presence.fill(0, newLen, oldLen)
+    const prevPresBits = idx.presenceBits
+    const presenceBits = growAttrPresenceBits(idx, cap)
+    if (presenceBits !== prevPresBits) {
+      evictBitsetPlans(snap)
     }
-    if (idx.presenceBitset !== null) {
-      idx.presenceBitset = ensureAttrBitsetCap(idx.presenceBitset, cap)
-      if (isInsert) {
-        shiftBitsetInsert(idx.presenceBitset!, pos, delta, oldLen)
-      } else {
-        shiftBitsetRemove(idx.presenceBitset!, remStart, remEnd, oldLen)
-      }
+    if (isInsert) {
+      shiftBitsetInsert(presenceBits, pos, delta, oldLen)
+    } else {
+      shiftBitsetRemove(presenceBits, remStart, remEnd, oldLen)
     }
     idx.byExactBitset = null
     const vals = idx.valuesByDense
@@ -450,13 +420,8 @@ export function patchAttrIndexMidSplice(
       }
     }
     const inserted = isInsert
-      ? collectMidInsertedAttrs(snap, idx, name, presence, vals, pos, delta)
+      ? collectMidInsertedAttrs(snap, idx, name, presenceBits, vals, pos, delta)
       : { addedDense: null, addedByVal: null }
-    if (isInsert && idx.presenceBitset !== null && inserted.addedDense) {
-      for (let i = 0, len = inserted.addedDense.length; i < len; i++) {
-        setBitsetBit(idx.presenceBitset, inserted.addedDense[i]!, true)
-      }
-    }
     idx.dense = shiftSortedInt32Splice(
       idx.dense,
       shiftFrom,

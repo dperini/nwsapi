@@ -327,7 +327,6 @@ function fastChainKind(
   let allDirect = true
   let allDesc = true
   let allGenSib = true
-  let hasGenSib = false
   for (let i = 0, cLen = combs.length; i < cLen; i++) {
     const c = combs[i]!
     if (c !== 1 && c !== 2) {
@@ -338,15 +337,10 @@ function fastChainKind(
     }
     if (c !== 3) {
       allGenSib = false
-    } else {
-      hasGenSib = true
     }
   }
   if (allGenSib) {
     return len === 2 ? 0 : 3
-  }
-  if (len > 4 || hasGenSib) {
-    return -1
   }
   return allDirect ? 1 : allDesc ? 0 : 2
 }

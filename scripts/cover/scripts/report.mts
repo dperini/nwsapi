@@ -8,7 +8,7 @@ import { scriptInventory } from './inventory.mts'
 import { nativeScriptCoverage, unexecutedScriptCoverage } from './native.mts'
 import { mergeScriptCoverage } from './merge.mts'
 
-export const SCRIPT_COVERAGE_MINIMUM = 98
+export const SCRIPT_COVERAGE_MINIMUM = 99
 const metrics = ['lines', 'statements', 'functions', 'branches'] as const
 
 export async function collectScriptCoverage(root: string, directory: string) {

@@ -1,7 +1,22 @@
 import { lowerBoundByEnterKey } from '../euler/euler.mts'
 import { getNodeDense } from '../snapshot.mts'
 import type { EvictablePlan } from './evict.mts'
+import {
+  PLAN_FLAG_BUCKET_DIRTY,
+  PLAN_FLAG_DEP_FORM,
+  PLAN_FLAG_DEP_HAS_CHILD,
+  PLAN_FLAG_DEP_POS_END,
+  PLAN_FLAG_DEP_POS_START,
+  PLAN_FLAG_DEP_SIB_COMB,
+  PLAN_FLAG_MATCHED_SHARED,
+} from './flags.mts'
 import type { SoaSnapshot } from '../types.mts'
+
+const EULER_SINGLE_DISALLOW_MASK =
+  PLAN_FLAG_DEP_POS_START |
+  PLAN_FLAG_DEP_POS_END |
+  PLAN_FLAG_DEP_HAS_CHILD |
+  PLAN_FLAG_DEP_SIB_COMB
 
 const MIN_DELTA_SNAP_NODES = 32
 const EMPTY_NODES: Element[] = []
@@ -50,12 +65,10 @@ function canDeltaEulerSingle(
   ) {
     return false
   }
-  return !(
-    p.depPosStart ||
-    p.depPosEnd ||
-    p.depHasChild ||
-    p.depSibComb ||
-    (p.depForm && snap.formFlags === null)
+  const f = p.flags
+  return (
+    (f & EULER_SINGLE_DISALLOW_MASK) === 0 &&
+    ((f & PLAN_FLAG_DEP_FORM) === 0 || snap.formFlags !== null)
   )
 }
 
@@ -80,7 +93,7 @@ export function tryEulerSingleInsertDelta(
   }
   p.dirtyLo = slot
   p.dirtyHi = slot + 1
-  p.bucketDirty = true
+  p.flags |= PLAN_FLAG_BUCKET_DIRTY
   return true
 }
 
@@ -123,9 +136,9 @@ function removeMatchedAtPos(
   const oldLen = matchedNodes.length
   if (oldLen === 1) {
     p.matchedNodes = EMPTY_NODES
-    p.matchedNodesShared = false
+    p.flags &= ~PLAN_FLAG_MATCHED_SHARED
     p.firstNode = null
-  } else if (!p.matchedNodesShared) {
+  } else if ((p.flags & PLAN_FLAG_MATCHED_SHARED) === 0) {
     for (let i = pos + 1; i < oldLen; i++) {
       matchedNodes[i - 1] = matchedNodes[i]!
     }
@@ -140,7 +153,7 @@ function removeMatchedAtPos(
       next[i - 1] = matchedNodes[i]!
     }
     p.matchedNodes = next
-    p.matchedNodesShared = false
+    p.flags &= ~PLAN_FLAG_MATCHED_SHARED
     p.firstNode = next[0]!
   }
   snap.matchedDenseBytes = Math.max(0, snap.matchedDenseBytes - 8)
@@ -174,7 +187,7 @@ export function tryEulerSingleRemoveDelta(
     }
     p.dirtyLo = 0
     p.dirtyHi = 0
-    p.bucketDirty = true
+    p.flags |= PLAN_FLAG_BUCKET_DIRTY
     if (hasPlanElemCaches(p)) {
       clearPlanElemCaches(snap, p)
     }
@@ -195,7 +208,7 @@ export function tryEulerSingleRemoveDelta(
       removeMatchedAtPos(snap, p, matchedNodes, p.matchedDense, pos)
     }
   }
-  p.bucketDirty = true
+  p.flags |= PLAN_FLAG_BUCKET_DIRTY
   if (hasPlanElemCaches(p)) {
     clearPlanElemCaches(snap, p)
   }

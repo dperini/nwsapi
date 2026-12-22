@@ -41,7 +41,7 @@ test('collection merges Node subprocesses and both test tiers while retaining un
     ).map((item: { file: string }) => item.file),
   ).toEqual([unused])
   expect(() => checkScriptCoverage(coverage)).toThrow(
-    expect.objectContaining({ code: 'ERR_SCRIPT_COVERAGE', minimum: 98 }),
+    expect.objectContaining({ code: 'ERR_SCRIPT_COVERAGE', minimum: 99 }),
   )
   const second = path.join(input.root, 'scripts/unused2.mts')
   writeFileSync(second, 'export function unused2() { return 2 }\n')

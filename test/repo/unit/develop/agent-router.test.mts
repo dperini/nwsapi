@@ -1,4 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, test } from 'vitest'
@@ -7,7 +13,11 @@ import { checkForbiddenInlineCommands } from '../../../../scripts/check/workflow
 import { localCiInvocation } from '../../../../scripts/ci/local/run.mts'
 import { selectRunsToPrune } from '../../../../scripts/ci/prune/run.mts'
 import { queryCiStatus } from '../../../../scripts/ci/status/run.mts'
-import { checkCoverage } from '../../../../scripts/coverage/check.mts'
+import {
+  checkCoverage,
+  checkCoverageSummaryThresholds,
+  main as runCoverageCheck,
+} from '../../../../scripts/coverage/check.mts'
 import { lookupCommands } from '../../../../scripts/develop/lookup/run.mts'
 import {
   planVerifySteps,
@@ -61,11 +71,124 @@ test('wiz verify plans scopes and supports dry-run previews', () => {
   expect(preview.status).toBe('preview')
 })
 
-test('coverage:check --strict fails closed when coverage summary is absent', () => {
+test('coverage:check --strict fails closed when coverage summary is absent and enforces 99% thresholds', () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-coverage-strict-'))
   tempDirs.push(root)
+  expect(checkCoverage({ root }).status).toBe('skipped')
   expect(checkCoverage({ root, strict: false }).status).toBe('skipped')
   expect(checkCoverage({ root, strict: true }).status).toBe('failed')
+
+  mkdirSync(path.join(root, 'coverage'), { recursive: true })
+  writeFileSync(
+    path.join(root, 'coverage/coverage-summary.json'),
+    JSON.stringify({
+      total: {
+        statements: { pct: 99.5 },
+        branches: { pct: 98.4 },
+        functions: { pct: 99.1 },
+        lines: { pct: 99.2 },
+      },
+    }),
+  )
+  const below = checkCoverage({ root, strict: true, run: () => '' as never })
+  expect(below.status).toBe('failed')
+  expect(below.findings[0]?.code).toBe('COVERAGE_BELOW_THRESHOLD')
+
+  writeFileSync(
+    path.join(root, 'coverage/coverage-summary.json'),
+    JSON.stringify({
+      total: {
+        statements: { pct: 99.5 },
+        branches: { pct: 99.1 },
+        functions: { pct: 99.2 },
+        lines: { pct: 99.3 },
+      },
+    }),
+  )
+  const ok = checkCoverage({ root, strict: true, run: () => '' as never })
+  expect(ok.status).toBe('passed')
+
+  // Missing / non-finite metrics and invalid JSON report structured errors
+  expect(checkCoverageSummaryThresholds({})).toHaveLength(4)
+  expect(
+    checkCoverageSummaryThresholds({
+      total: {
+        statements: { pct: 'Unknown' },
+        branches: { pct: Number.NaN },
+        functions: { pct: 99 },
+        lines: { pct: 100 },
+      },
+    }).map(f => f.message),
+  ).toEqual([
+    'Coverage statements Unknown% is below 99% threshold.',
+    'Coverage branches NaN% is below 99% threshold.',
+  ])
+
+  writeFileSync(path.join(root, 'coverage/coverage-summary.json'), '{bad json')
+  const corrupt = checkCoverage({ root, strict: true, run: () => '' as never })
+  expect(corrupt.status).toBe('failed')
+  expect(corrupt.findings[0]?.code).toBe('COVERAGE_SUMMARY_INVALID')
+
+  // CLI main() branches: --json, skipped, failed (multiple findings), and passed
+  const missingRoot = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-cov-empty-'))
+  tempDirs.push(missingRoot)
+  const jsonLogs: string[] = []
+  expect(
+    runCoverageCheck(['--', '--json'], line => jsonLogs.push(line), {
+      root: missingRoot,
+    }),
+  ).toBe(0)
+  expect(JSON.parse(jsonLogs[0]!).status).toBe('skipped')
+
+  const skipLogs: string[] = []
+  expect(
+    runCoverageCheck([], line => skipLogs.push(line), { root: missingRoot }),
+  ).toBe(0)
+  expect(skipLogs[0]).toContain('skipped')
+
+  writeFileSync(
+    path.join(root, 'coverage/coverage-summary.json'),
+    JSON.stringify({
+      total: {
+        statements: { pct: 95 },
+        branches: { pct: 94 },
+        functions: { pct: 99 },
+        lines: { pct: 99 },
+      },
+    }),
+  )
+  const errLogs: string[] = []
+  expect(
+    runCoverageCheck(['--strict'], () => {}, {
+      root,
+      errorLog: line => errLogs.push(line),
+    }),
+  ).toBe(1)
+  expect(errLogs).toHaveLength(2)
+  const origConsoleError = console.error
+  const defaultErrs: string[] = []
+  console.error = (msg: string) => defaultErrs.push(msg)
+  try {
+    expect(runCoverageCheck(['--strict'], () => {}, { root })).toBe(1)
+  } finally {
+    console.error = origConsoleError
+  }
+  expect(defaultErrs).toHaveLength(2)
+
+  writeFileSync(
+    path.join(root, 'coverage/coverage-summary.json'),
+    JSON.stringify({
+      total: {
+        statements: { pct: 100 },
+        branches: { pct: 99.5 },
+        functions: { pct: 100 },
+        lines: { pct: 100 },
+      },
+    }),
+  )
+  expect(runCoverageCheck([], () => {}, { root, run: () => '' as never })).toBe(
+    0,
+  )
 })
 
 test('commit-msg hook enforces Conventional Commits', () => {

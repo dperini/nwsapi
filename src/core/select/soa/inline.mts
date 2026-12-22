@@ -1,4 +1,8 @@
 import {
+  PLAN_FLAG_BUCKET_DIRTY,
+  PLAN_FLAG_MATCHED_SHARED,
+} from '../../cache/soa/evict/evict.mts'
+import {
   getNodeDense,
   getOwnerDocumentForRoot,
   isShadowRoot,
@@ -38,11 +42,20 @@ let inlinePrepared: PreparedSoa | undefined
 let inlineIsDoc = false
 
 export function getInlineSnap(): SoaSnapshot | undefined {
-  return inlineSnap
+  const s = inlineSnap
+  inlineSnap = undefined
+  return s
 }
 
 export function getInlinePrepared(): PreparedSoa | undefined {
-  return inlinePrepared
+  const p = inlinePrepared
+  inlinePrepared = undefined
+  return p
+}
+
+export function clearInlineSlots(): void {
+  inlineSnap = undefined
+  inlinePrepared = undefined
 }
 
 export function getInlineIsDoc(): boolean {
@@ -86,7 +99,7 @@ function resolveInlinePrepared(
     (prepared.dirtyTailCut >= 0 ||
       prepared.dirtyHi > prepared.dirtyLo ||
       prepared.dirtyEulerSlots !== null ||
-      prepared.bucketDirty) &&
+      (prepared.flags & PLAN_FLAG_BUCKET_DIRTY) !== 0) &&
     !flushPreparedDirty(engine, snap, prepared)
   ) {
     evictSinglePlan(snap, sel, prepared, useElemMap)
@@ -159,7 +172,7 @@ export function getInlineCachedNodes(
   if (inlineIsDoc) {
     nodes = p.matchedNodes
     if (nodes !== null && readonly) {
-      p.matchedNodesShared = true
+      p.flags |= PLAN_FLAG_MATCHED_SHARED
     }
   } else {
     nodes = p.lastElemCtx === context ? p.lastElemNodes : null

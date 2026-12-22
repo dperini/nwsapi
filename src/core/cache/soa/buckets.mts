@@ -1,3 +1,4 @@
+import { bitsetWordCount } from './bitset/bitset.mts'
 import {
   buildBucketsFromOrder,
   buildClassBucketForOrder,
@@ -267,14 +268,14 @@ export function getClassBucket(
 }
 
 /**
- * Returns the dense membership mask for `classId >= 30` (fast 30..59 bitmask
- * classes or `>= 60` overflow classes), or `undefined` if `classId < 30` or
- * has no matching nodes.
+ * Returns the dense 1-bit membership bitset (`Uint32Array`) for
+ * `classId >= 30` (fast 30..59 bitmask classes or `>= 60` overflow classes),
+ * or `undefined` if `classId < 30` or has no matching nodes.
  */
 export function getOverflowMembership(
   snap: SoaSnapshot,
   classId: number,
-): Uint8Array | undefined {
+): Uint32Array | undefined {
   if (classId < MAX_CLASS_BITS) {
     return undefined
   }
@@ -285,12 +286,15 @@ export function getOverflowMembership(
     if (!bucket || bucket.length === 0) {
       return undefined
     }
-    mask = new Uint8Array(snap.nodes.length)
+    mask = new Uint32Array(
+      bitsetWordCount(Math.max(snap.nodes.length, snap.capacity)),
+    )
     for (let i = 0, len = bucket.length; i < len; i++) {
-      mask[bucket[i]!] = 1
+      const d = bucket[i]!
+      mask[d >>> 5] = (mask[d >>> 5]! | (1 << (d & 31))) >>> 0
     }
     if (!map) {
-      map = new snap.MapCtor<number, Uint8Array>()
+      map = new snap.MapCtor<number, Uint32Array>()
       snap.overflowMembership = map
     }
     map.set(classId, mask)
@@ -310,7 +314,7 @@ export function hasOverflowClass(
     return false
   }
   const mask = getOverflowMembership(snap, classId)
-  return mask !== undefined && mask[idx] === 1
+  return mask !== undefined && (mask[idx >>> 5]! & (1 << (idx & 31))) !== 0
 }
 
 /**
@@ -453,11 +457,11 @@ export function resolveOverflowTables(
   snap: SoaSnapshot,
   ids: number[] | null,
   requireAll: boolean,
-): Uint8Array[] | null | undefined {
+): Uint32Array[] | null | undefined {
   if (ids === null) {
     return null
   }
-  const tables: Uint8Array[] = []
+  const tables: Uint32Array[] = []
   for (let i = 0, len = ids.length; i < len; i++) {
     const table = getOverflowMembership(snap, ids[i]!)
     if (table) {

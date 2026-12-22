@@ -83,9 +83,17 @@ function selectCompiled(
   const plan: QueryPlan = {
     factory: resolver.factory,
     nodeset: resolver.nodeset,
-    optimized: resolver.optimized,
-    parsed: parsed,
   }
+  engine.primordials.ObjectDefineProperty(plan, 'optimized', {
+    value: resolver.optimized,
+    writable: true,
+    configurable: true,
+  })
+  engine.primordials.ObjectDefineProperty(plan, 'parsed', {
+    value: parsed,
+    writable: true,
+    configurable: true,
+  })
   if (typeof selectors == 'string' && engine.includes(selectors, ':has(')) {
     plan.bulkHasSelector = selectors
   }

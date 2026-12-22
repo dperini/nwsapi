@@ -1,4 +1,8 @@
 import {
+  PLAN_FLAG_BUCKET_DIRTY,
+  PLAN_FLAG_USES_SCOPE,
+} from '../../cache/soa/evict/evict.mts'
+import {
   getOwnerDocumentForRoot,
   getReadySoaSnapshotIfReady,
   getSoaSnapshot,
@@ -63,7 +67,7 @@ export function isPreparedDirty(prepared: PreparedSoa): boolean {
     prepared.dirtyTailCut >= 0 ||
     prepared.dirtyHi > prepared.dirtyLo ||
     prepared.dirtyEulerSlots !== null ||
-    prepared.bucketDirty
+    (prepared.flags & PLAN_FLAG_BUCKET_DIRTY) !== 0
   )
 }
 
@@ -73,7 +77,11 @@ export function isPreparedUsable(
   docRooted: boolean,
   ctx: EngineContext,
 ): prepared is PreparedSoa {
-  if (!prepared || (prepared.usesScope && (!docRooted || snap.isShadowRoot))) {
+  if (
+    !prepared ||
+    ((prepared.flags & PLAN_FLAG_USES_SCOPE) !== 0 &&
+      (!docRooted || snap.isShadowRoot))
+  ) {
     return false
   }
   if (prepared.formFlags !== null) {

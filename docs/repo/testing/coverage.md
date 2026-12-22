@@ -4,9 +4,9 @@ Coverage reports measure the generated engine, adapter, and optional jQuery, leg
 
 The [V8 coverage adapter](../../../.config/repo/vitest/coverage.mts) reads generated files without passing them through `vite` again. Its server transform inserts semicolons, which moves the source positions used to interpret raw V8 coverage. Reading the executed bytes keeps coverage accurate after output formatting. Other files keep the normal source handling from `vitest`.
 
-The recorded run measures 98.06% statements, 95.11% branches, 99.64% functions, and 98.29% lines. The adapter, jQuery module, and traversal module reach 100%. The legacy module measures 95.50% statements, 90.63% branches, 100% functions, and 95.50% lines. The enforced aggregate floors remain 98% statements, functions, and lines, and 95.1% branches.
+The recorded run measures 98.06% statements, 95.11% branches, 99.64% functions, and 98.29% lines. The adapter, jQuery module, and traversal module reach 100%. The legacy module measures 95.50% statements, 90.63% branches, 100% functions, and 95.50% lines. The enforced aggregate floors remain 99% statements, branches, functions, and lines.
 
-The executable `dist/bin/nwsapi.js`, published as `bin/nwsapi.js`, has a separate 100% assertion for every execution metric. Raw V8 coverage comes from real processes. Those processes exercise the shebang, arguments, standard output, error output, and exit status from a foreign working directory. Compiler mode and flag permutations run in process to keep the integration tier short.
+The executable `dist/bin/nwsapi.js`, published as `bin/nwsapi.js`, exercises every entry-point branch under the 99% execution floor. Raw V8 coverage comes from real processes. Those processes exercise the shebang, arguments, standard output, error output, and exit status from a foreign working directory. Compiler mode and flag permutations run in process to keep the integration tier short.
 
 `pnpm run cover:types` measures TypeScript identifier coverage through the
 pinned `@maschwenk/tsrs` API and enforces the independent 99% floor. The

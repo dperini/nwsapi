@@ -78,8 +78,8 @@ export interface ResolvedStep {
   negTagIds: number[] | null
   negIdIds: number[] | null
   extraPosClasses: number[] | null
-  extraPosTables: Uint8Array[] | null
-  extraNegTables: Uint8Array[] | null
+  extraPosTables: Uint32Array[] | null
+  extraNegTables: Uint32Array[] | null
   pos: PosSpec | null
   attrPreds: ResolvedAttrPred[] | null
   strippedAttrPred?: ResolvedAttrPred | undefined

@@ -32,7 +32,7 @@ function matchesExactAt(
   if (attrIdx !== undefined) {
     return mode.srcAttrExact !== undefined
       ? attrIdx.valuesByDense?.[d] === mode.srcAttrExact
-      : attrIdx.presence[d] === 1
+      : (attrIdx.presenceBits[d >>> 5]! & (1 << (d & 31))) !== 0
   }
   const b = mode.bucket
   const enterKey = snap.enterKey

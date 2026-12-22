@@ -19,29 +19,54 @@ export function compileSelector(
   ancestry?: CompilerAncestry,
   compiler?: CompilerContext,
 ) {
+  const initialAncestry = ancestry || { required: [], pending: [], walk: false }
+  const read = engine.Config.LEGACY
+    ? engine.legacyHooks!.read
+    : mode === false
+      ? engine.readGuarded
+      : engine.readDirect
   const state = {
     engine,
     expression,
     source,
     mode,
     callback,
-    ancestry,
+    ancestry: initialAncestry,
     compiler,
+    a: 0,
+    b: 0,
+    n: undefined as unknown as string[],
+    f: false,
+    k: 0,
+    previousErrors: engine.errors,
+    compat: '',
+    name: '',
+    NS: false,
+    attributeSource: '',
+    attributeGuard: '',
+    attributePattern: '',
+    expr: undefined,
+    value: '',
+    match: undefined,
+    pendingTag: '',
+    firstChildOnly: false,
+    classTests: undefined as unknown as string[],
+    classIndex: 0,
+    result: undefined as unknown as CompileState['result'],
+    status: false,
+    symbol: 0,
+    test: undefined,
+    type: '',
+    selector: expression,
+    shadow: expression.indexOf(':') >= 0 && engine.hasHost(expression),
+    pseudo: undefined as unknown as CompileState['pseudo'],
+    vars: undefined,
+    argument: null,
+    flag: '',
+    nested: '',
+    read,
   } as CompileState
-  state.k = 0
-  state.previousErrors = state.engine.errors
-  state.pendingTag = ''
-  state.firstChildOnly = false
-  state.selector = state.expression
-  state.shadow =
-    state.expression.indexOf(':') >= 0 && state.engine.hasHost(state.expression)
-  state.read = state.engine.Config.LEGACY
-    ? state.engine.legacyHooks!.read
-    : state.mode === false
-      ? state.engine.readGuarded
-      : state.engine.readDirect
   state.selector = state.engine.selectorComments(state.selector)
-  state.ancestry = state.ancestry || { required: [], pending: [], walk: false }
   state.selector = state.engine.normalizeCombinators(state.selector)
   state.selector = orderGuards(engine, state.selector)
   const mixed = compileMixed(state)

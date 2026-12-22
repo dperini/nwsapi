@@ -189,12 +189,12 @@ export function scanSimple1(
 }
 
 /**
- * Scans `bucket[lo..hi)` checking attribute `presence[d] === 1` inline.
+ * Scans `bucket[lo..hi)` checking 1-bit attribute `presenceBits` inline.
  */
 export function scanAttrPresence1(
   ctx: SoaExecCtx,
   s: ResolvedStep,
-  presence: Uint8Array,
+  presenceBits: Uint32Array,
   bucket: Int32Array,
   lo: number,
   hi: number,
@@ -212,7 +212,7 @@ export function scanAttrPresence1(
   for (let i = lo; i < hi; i++) {
     const d = bucket[i]!
     if (
-      presence[d] === 1 &&
+      (presenceBits[d >>> 5]! & (1 << (d & 31))) !== 0 &&
       (t === 0 || tagId[d] === t) &&
       (m === 0 || (classBits[d]! & m) === pm) &&
       (mH === 0 || (classBitsHi[d]! & mH) === pmH) &&

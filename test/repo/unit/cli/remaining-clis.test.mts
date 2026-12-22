@@ -78,7 +78,28 @@ test('git:pr supports view, checks, edit, and temp --body-file instead of raw --
 
 test('git:sync, git:ship, doctor, report:serve, size:update, moonshots:check, release:diagnose', async () => {
   expect(runGitSync({ root: REPO_ROOT, dryRun: true }).status).toBe('preview')
-  expect(runGitShip({ root: REPO_ROOT, dryRun: true }).status).toBe('preview')
+  expect(
+    runGitShip({
+      root: REPO_ROOT,
+      dryRun: true,
+      capture: (_cmd, args) => ({
+        status: 0,
+        stdout: args[0] === 'branch' ? 'feat/ship-preview\n' : '',
+        stderr: '',
+      }),
+    }).status,
+  ).toBe('preview')
+  expect(
+    runGitShip({
+      root: REPO_ROOT,
+      dryRun: true,
+      capture: (_cmd, args) => ({
+        status: 0,
+        stdout: args[0] === 'branch' ? 'prerelease/3-rs\n' : '',
+        stderr: '',
+      }),
+    }).status,
+  ).toBe('failed')
   const doctor = await runDoctor(REPO_ROOT)
   expect(doctor.command).toBe('wiz doctor')
 

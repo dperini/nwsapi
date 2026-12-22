@@ -771,6 +771,12 @@ const COMMAND_REDIRECT_RULES = [
 		requiresRust: true
 	},
 	{
+		pattern: /(?:^|[;&|]\s*)(?:cargo\s+llvm-cov|llvm-cov)\b/u,
+		canonicalCommand: "pnpm run rust:cover",
+		reason: "Use canonical `pnpm run rust:cover` instead of raw `cargo llvm-cov` or `llvm-cov`.",
+		requiresRust: true
+	},
+	{
 		pattern: /(?:^|[;&|]\s*)cargo\s+(?:build|check|clippy|test|fmt|tree)\b/u,
 		canonicalCommand: "pnpm run rust:check",
 		reason: "Use canonical `pnpm run rust:check`, `pnpm run rust:build`, or `pnpm run rust:budget:check` instead of raw `cargo`.",

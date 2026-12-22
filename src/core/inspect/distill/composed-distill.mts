@@ -40,55 +40,90 @@ function isInteractiveComposed(
   )
 }
 
-function intraTreeNthSegment(el: Element): string {
-  const tag = asciiLower(el.localName)
-  const parent = el.parentNode
-  if (!parent || (parent.nodeType !== 1 && parent.nodeType !== 11)) {
-    return tag
-  }
-  let idx = 1
-  let total = 0
-  let sib = (parent as ParentNode).firstElementChild
-  while (sib) {
-    total++
-    if (sib === el) {
-      idx = total
-    }
-    sib = sib.nextElementSibling
-  }
-  return total <= 1 ? tag : tag + ':nth-child(' + idx + ')'
+interface ComposedDistillIndex {
+  idCounts: Int32Array
+  childIndex: Int32Array
+  siblingCount: Int32Array
 }
 
-function readStableId(el: Element): string | null {
+function buildComposedDistillIndex(
+  snap: ComposedSoaSnapshot,
+): ComposedDistillIndex {
+  const n = snap.nodes.length
+  const idCounts = new Int32Array(snap.idIds.size + 1)
+  const childIndex = new Int32Array(n)
+  const siblingCount = new Int32Array(n)
+  const parentCounts = new Int32Array(n + snap.treeRoots.length)
+  const { idId, parentIdx, treeId } = snap
+  for (let i = 0; i < n; i++) {
+    const iid = idId[i]!
+    if (iid > 0) {
+      idCounts[iid] = idCounts[iid]! + 1
+    }
+    const p = parentIdx[i]!
+    const slot = p >= 0 ? p : n + treeId[i]!
+    const next = parentCounts[slot]! + 1
+    parentCounts[slot] = next
+    childIndex[i] = next
+  }
+  for (let i = 0; i < n; i++) {
+    const p = parentIdx[i]!
+    const slot = p >= 0 ? p : n + treeId[i]!
+    siblingCount[i] = parentCounts[slot]!
+  }
+  return { idCounts, childIndex, siblingCount }
+}
+
+function intraTreeNthSegmentFast(
+  snap: ComposedSoaSnapshot,
+  idx: number,
+  index: ComposedDistillIndex,
+): string {
+  const tag = asciiLower(snap.nodes[idx]!.localName)
+  return index.siblingCount[idx]! <= 1
+    ? tag
+    : tag + ':nth-child(' + index.childIndex[idx]! + ')'
+}
+
+function readUniqueStableId(
+  snap: ComposedSoaSnapshot,
+  idx: number,
+  idCounts: Int32Array,
+): string | null {
+  const iid = snap.idId[idx]!
+  if (iid <= 0 || idCounts[iid]! !== 1) {
+    return null
+  }
+  const el = snap.nodes[idx]!
   const id = typeof el.id === 'string' ? el.id : el.getAttribute('id') || ''
   return id && !VOLATILE_ID_RE.test(id) ? '#' + escapeIdent(id) : null
 }
 
-function intraTreeSelector(
-  el: Element,
-  stopAt: Node | null,
+function intraTreeSelectorFast(
+  snap: ComposedSoaSnapshot,
+  idx: number,
+  stopIdx: number,
   allowId: boolean,
+  index: ComposedDistillIndex,
 ): string {
   if (allowId) {
-    const idSel = readStableId(el)
+    const idSel = readUniqueStableId(snap, idx, index.idCounts)
     if (idSel) {
       return idSel
     }
   }
   const parts: string[] = []
-  let cur: Element | null = el
-  while (cur && cur !== stopAt) {
-    const idSel = allowId ? readStableId(cur) : null
+  let curIdx = idx
+  while (curIdx >= 0 && curIdx !== stopIdx) {
+    const idSel = allowId
+      ? readUniqueStableId(snap, curIdx, index.idCounts)
+      : null
     if (idSel) {
       parts[parts.length] = idSel
       break
     }
-    parts[parts.length] = intraTreeNthSegment(cur)
-    const parent: Node | null = cur.parentNode
-    if (!parent || parent.nodeType !== 1) {
-      break
-    }
-    cur = parent as Element
+    parts[parts.length] = intraTreeNthSegmentFast(snap, curIdx, index)
+    curIdx = snap.parentIdx[curIdx]!
   }
   const reversed: string[] = []
   for (let i = 0, len = parts.length; i < len; i++) {
@@ -97,45 +132,39 @@ function intraTreeSelector(
   return reversed.join(' > ')
 }
 
-function resolveScopeStopTree(
+function buildComposedChain(
   snap: ComposedSoaSnapshot,
+  idx: number,
   scope: EngineContext,
-): { shadowTreeId: number | undefined; elemTreeId: number | undefined } {
+  allowId: boolean,
+  index: ComposedDistillIndex,
+): string {
   const shadowTreeId = isShadowRoot(scope)
     ? snap.rootToTreeId.get(scope as ShadowRoot)
     : undefined
   const elemIdx =
     scope.nodeType === 1 ? snap.nodeToIdx.get(scope as Element) : undefined
   const elemTreeId = elemIdx !== undefined ? snap.treeId[elemIdx] : undefined
-  return { shadowTreeId, elemTreeId }
-}
-
-function buildComposedChain(
-  snap: ComposedSoaSnapshot,
-  idx: number,
-  scope: EngineContext,
-  allowId: boolean,
-): string {
-  const { shadowTreeId, elemTreeId } = resolveScopeStopTree(snap, scope)
   const isElemScope = scope.nodeType === 1
   const chain: string[] = []
   let curIdx = idx
   let guard = 0
   while (curIdx >= 0 && guard < 32) {
     guard++
-    const curEl = snap.nodes[curIdx]!
     const curTree = snap.treeId[curIdx]!
     const inElemScopeTree = isElemScope && curTree === elemTreeId
-    chain[chain.length] = intraTreeSelector(
-      curEl,
-      inElemScopeTree ? scope : null,
+    chain[chain.length] = intraTreeSelectorFast(
+      snap,
+      curIdx,
+      inElemScopeTree && elemIdx !== undefined ? elemIdx : -1,
       allowId,
+      index,
     )
     if (curTree === shadowTreeId || inElemScopeTree) {
       break
     }
     const hostIdx = snap.shadowHostIdx[curIdx]!
-    if (hostIdx < 0 || (isElemScope && snap.nodes[hostIdx] === scope)) {
+    if (hostIdx < 0 || (isElemScope && hostIdx === elemIdx)) {
       break
     }
     curIdx = hostIdx
@@ -152,17 +181,19 @@ function synthesizeComposedSelector(
   snap: ComposedSoaSnapshot,
   idx: number,
   scope: EngineContext,
+  index: ComposedDistillIndex,
 ): string {
-  const el = snap.nodes[idx]!
-  const candidate = buildComposedChain(snap, idx, scope, true)
-  if (firstDeep(engine, candidate, scope) === el) {
+  const candidate = buildComposedChain(snap, idx, scope, true, index)
+  if (!snap.hasShadowRoots || candidate.indexOf('#') !== -1) {
     return candidate
   }
-  const structural = buildComposedChain(snap, idx, scope, false)
-  if (firstDeep(engine, structural, scope) === el) {
-    return structural
+  if (firstDeep(engine, candidate, scope) === snap.nodes[idx]) {
+    return candidate
   }
-  return candidate
+  const structural = buildComposedChain(snap, idx, scope, false, index)
+  return firstDeep(engine, structural, scope) === snap.nodes[idx]
+    ? structural
+    : candidate
 }
 
 function resolveDoc(engine: EngineState, scope: EngineContext): Document {
@@ -206,6 +237,7 @@ function buildComposedDistillEntry(
   scope: EngineContext,
   interactiveOnly: boolean,
   maxTextLength: number,
+  index: ComposedDistillIndex,
 ): DistilledElement | null {
   const tag = asciiLower(el.localName)
   const rawRole = el.getAttribute('role')
@@ -216,7 +248,7 @@ function buildComposedDistillEntry(
     return null
   }
   return {
-    selector: synthesizeComposedSelector(engine, snap, i, scope),
+    selector: synthesizeComposedSelector(engine, snap, i, scope, index),
     tag,
     role,
     label: readElementLabel(el),
@@ -260,6 +292,7 @@ export function distillComposed(
   const nodes = snap.nodes
   const subtreeEnd = snap.shadowSubtreeEnd
   const elements: DistilledElement[] = []
+  let index: ComposedDistillIndex | null = null
   let totalElements = 0
 
   for (let i = start; i < end; i++) {
@@ -269,8 +302,8 @@ export function distillComposed(
       continue
     }
     totalElements++
-    if (elements.length >= maxElements) {
-      continue
+    if (index === null) {
+      index = buildComposedDistillIndex(snap)
     }
     const entry = buildComposedDistillEntry(
       engine,
@@ -280,11 +313,15 @@ export function distillComposed(
       scope,
       interactiveOnly,
       maxTextLength,
+      index,
     )
     if (entry !== null) {
       elements[elements.length] = entry
       if (outNodes !== undefined) {
         outNodes[outNodes.length] = el
+      }
+      if (elements.length >= maxElements) {
+        break
       }
     }
   }

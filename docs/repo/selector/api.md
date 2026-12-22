@@ -94,7 +94,7 @@ Calling `NW.Dom.install()` redirects native `querySelector()`, `querySelectorAll
 | Method | Result |
 | --- | --- |
 | [`install(all)`](../../../src/core/dom/install.mts#L53) | Replaces native selector methods. `querySelectorAll()` returns static NodeList-compatible snapshots. The `all` flag enables legacy iframe-load handling. |
-| [`uninstall()`](../../../src/core/dom/install.mts#L153) | Restores the native methods saved by `install()`. |
+| [`uninstall()`](../../../src/core/dom/install.mts#L158) | Restores the native methods saved by `install()`. |
 
 <details>
 <summary>Configuration</summary>
@@ -144,22 +144,22 @@ These exports support extensions and debugging. Prefer query methods and `config
 
 | Member | Purpose |
 | --- | --- |
-| [`CFG`](../../../src/core/initialize/runtime.mts#L192) | Contains the compiler syntax settings. |
-| [`Config`](../../../src/core/initialize/runtime.mts#L207) | Contains the active options. Use `configure()` to change them. |
+| [`CFG`](../../../src/core/initialize/runtime.mts#L193) | Contains the compiler syntax settings. |
+| [`Config`](../../../src/core/initialize/runtime.mts#L208) | Contains the active options. Use `configure()` to change them. |
 | [`M_BODY`](../../../src/core/initialize/matching.mts#L177) | Contains the matching resolver body template. |
 | [`M_TEST`](../../../src/core/initialize/matching.mts#L183) | Contains the matching resolver test template. |
 | [`matchLambdas`](../../../src/core/initialize/api.mts#L163) | Caches compiled matching functions, not DOM results. |
 | [`matchResolvers`](../../../src/core/initialize/api.mts#L170) | Caches matching plans, not DOM results. |
 | [`N_BODY`](../../../src/core/initialize/matching.mts#L177) | Exposes the matching resolver body template. |
 | [`N_TEST`](../../../src/core/initialize/matching.mts#L184) | Contains the alternate resolver test template. |
-| [`Operators`](../../../src/core/initialize/runtime.mts#L229) | Contains registered attribute operators. |
+| [`Operators`](../../../src/core/initialize/runtime.mts#L230) | Contains registered attribute operators. |
 | [`S_BODY`](../../../src/core/initialize/matching.mts#L176) | Contains the selection resolver body template. |
 | [`S_TEST`](../../../src/core/initialize/matching.mts#L182) | Contains the selection resolver test template. |
 | [`selectLambdas`](../../../src/core/initialize/api.mts#L166) | Caches compiled selection functions, not DOM results. |
-| [`Selectors`](../../../src/core/initialize/runtime.mts#L227) | Contains registered selector extensions. |
+| [`Selectors`](../../../src/core/initialize/runtime.mts#L228) | Contains registered selector extensions. |
 | [`selectResolvers`](../../../src/core/initialize/api.mts#L177) | Caches selection plans, not DOM results. |
 | [`Snapshot`](../../../src/core/initialize/api.mts#L183) | Contains the document state and helpers used by compiled selectors. |
-| [`Version`](../../../src/core/initialize/runtime.mts#L182) | Contains the engine version string. |
+| [`Version`](../../../src/core/initialize/runtime.mts#L183) | Contains the engine version string. |
 
 </details>
 

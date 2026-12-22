@@ -4,6 +4,7 @@ import {
   internName,
   lastInternClassHi,
   MAX_CLASS_BITS_TOTAL,
+  OVERFLOW_CLASS_FLAG,
   readClassString,
 } from './buckets.mts'
 import type { ClassInternState } from './buckets.mts'
@@ -89,12 +90,30 @@ function growBuildCols(
   return next
 }
 
-function internTagMissOnly(ids: Map<string, number>, raw: string): number {
+function internTagMissOnly(
+  ids: Map<string, number>,
+  raw: string,
+  aliasRef: { map: Map<string, number> | null },
+  MapCtor: MapConstructor,
+): number {
   const hit = ids.get(raw)
   if (hit !== undefined) {
     return hit
   }
-  return internName(ids, asciiLower(raw))
+  const aliasMap = aliasRef.map
+  if (aliasMap !== null) {
+    const aliasHit = aliasMap.get(raw)
+    if (aliasHit !== undefined) {
+      return aliasHit
+    }
+  }
+  const lower = asciiLower(raw)
+  const id = internName(ids, lower)
+  if (lower !== raw) {
+    const m = aliasMap ?? (aliasRef.map = new MapCtor<string, number>())
+    m.set(raw, id)
+  }
+  return id
 }
 
 function firstElementOfRoot(root: SoaRoot, isShadow: boolean): Element | null {
@@ -137,12 +156,11 @@ function internCachedClass(
       rawClassHiRef.map !== null ? (rawClassHiRef.map.get(rawClass) ?? 0) : 0
     return
   }
-  const hadOverflow = classState.hasOverflow
   const lo = internClassTokens(classState, rawClass, d)
   const hi = lastInternClassHi
   cols.classBits[d] = lo
   cols.classBitsHi[d] = hi
-  if (classState.hasOverflow === hadOverflow) {
+  if ((hi & OVERFLOW_CLASS_FLAG) === 0) {
     rawClassLo.set(rawClass, lo)
     if (hi !== 0) {
       let hiMap = rawClassHiRef.map
@@ -181,6 +199,25 @@ function canUseNodeSlot(allowNodeSlot?: boolean): boolean {
   return Boolean(allowNodeSlot) && NODE_SLOT_SYM !== null
 }
 
+function linkBuildSiblings(
+  cols: BuildCols,
+  d: number,
+  p: number,
+  depth: number,
+): void {
+  const prev = buildPrevSibStack[depth]!
+  cols.prevSib[d] = prev
+  if (prev >= 0) {
+    cols.nextSib[prev] = d
+  } else if (p >= 0) {
+    cols.firstChild[p] = d
+  }
+  buildPrevSibStack[depth] = d
+  const sibNum = buildChildCntStack[depth]! + 1
+  buildChildCntStack[depth] = sibNum
+  cols.childIndex[d] = sibNum
+}
+
 export function buildSoaSnapshot(
   root: SoaRoot,
   MapCtor: MapConstructor,
@@ -195,8 +232,11 @@ export function buildSoaSnapshot(
   const snapIdShift = allocSnapIdShift()
   let useNodeSlot = canUseNodeSlot(allowNodeSlot)
   const nodes: Element[] = []
-  let cols = allocBuildCols(INITIAL_BUILD_CAP)
+  let cols = allocBuildCols(isShadow ? 32 : INITIAL_BUILD_CAP)
+  const rootNs = firstRoot.namespaceURI
+  let hasForeignNs = false
   const tagIds = new MapCtor<string, number>()
+  const tagAliasRef: { map: Map<string, number> | null } = { map: null }
   const idIds = new MapCtor<string, number>()
   const classState: ClassInternState = {
     classIds: new MapCtor<string, number>(),
@@ -229,7 +269,13 @@ export function buildSoaSnapshot(
     if (p >= 0) {
       cols.childCount[p] = cols.childCount[p]! + 1
     }
-    cols.tagId[d] = internTagMissOnly(tagIds, cur.localName)
+    cols.tagId[d] = internTagMissOnly(
+      tagIds,
+      cur.localName,
+      tagAliasRef,
+      MapCtor,
+    )
+    hasForeignNs = hasForeignNs || cur.namespaceURI !== rootNs
     cols.idId[d] = internId(idIds, cur)
     internCachedClass(
       classState,
@@ -239,17 +285,7 @@ export function buildSoaSnapshot(
       d,
       readClassString(cur),
     )
-    const prev = buildPrevSibStack[depth]!
-    cols.prevSib[d] = prev
-    if (prev >= 0) {
-      cols.nextSib[prev] = d
-    } else if (p >= 0) {
-      cols.firstChild[p] = d
-    }
-    buildPrevSibStack[depth] = d
-    const sibNum = buildChildCntStack[depth]! + 1
-    buildChildCntStack[depth] = sibNum
-    cols.childIndex[d] = sibNum
+    linkBuildSiblings(cols, d, p, depth)
 
     const firstChild: Element | null = cur.firstElementChild
     if (firstChild) {
@@ -360,6 +396,11 @@ export function buildSoaSnapshot(
     formEditableReady: false,
     childIndex: _childIndex,
     childCount: _childCount,
+    rootNs,
+    hasForeignNs,
+    typeIndex: null,
+    typeCount: null,
+    typeGen: -1,
     nodeToDense: null,
     _spliceCount: 0,
     _splicePos: new Int32Array(8),

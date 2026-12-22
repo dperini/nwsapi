@@ -52,12 +52,17 @@ export interface SoaSnapshot {
   classIds: Map<string, number>
   classExact: boolean
   overflowClassNodes: Map<number, Int32Array> | null
-  overflowMembership: Map<number, Uint8Array> | null
+  overflowMembership: Map<number, Uint32Array> | null
   attrIndex: Map<string, AttrIndex> | null
   formFlags: Uint8Array | null
   formEditableReady: boolean
   childIndex: Int32Array
   childCount: Int32Array
+  rootNs: string | null
+  hasForeignNs: boolean
+  typeIndex: Int32Array | null
+  typeCount: Int32Array | null
+  typeGen: number
   nodeToDense: WeakMap<Element, number> | null
   _spliceCount: number
   _splicePos: Int32Array

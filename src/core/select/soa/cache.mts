@@ -1,6 +1,9 @@
 import type { AttrIndex } from '../../cache/soa/attr/attr.mts'
 import { getDomHookVersion } from '../../cache/soa/dom-hooks.mts'
-import { clearPlanCaches } from '../../cache/soa/evict/evict.mts'
+import {
+  clearPlanCaches,
+  PLAN_FLAG_MATCHED_SHARED,
+} from '../../cache/soa/evict/evict.mts'
 import {
   registerPlanIndex,
   tombstonePlanEntry,
@@ -54,10 +57,12 @@ export type PreparedMode =
 export interface PreparedSoa {
   mode: PreparedMode
   formFlags: Uint8Array | null
-  usesScope: boolean
+  /**
+   * Packed 22-bit Smi bitfield (`PLAN_FLAG_*` from `evict.mts`).
+   */
+  flags: number
   matchedDense: Int32Array | null
   matchedNodes: Element[] | null
-  matchedNodesShared: boolean
   firstNode: Element | null | undefined
   lastElemCtx: Element | null
   lastElemNodes: Element[] | null
@@ -67,38 +72,18 @@ export interface PreparedSoa {
   elemFirstCache: Map<number, Element | null> | null
   depClassLo: number
   depClassHi: number
-  depClassOverflow: boolean
-  depUnknownClass: boolean
-  depUnknownTag: boolean
-  depAllClasses: boolean
   ancDepClassLo: number
   ancDepClassHi: number
-  ancDepClassOverflow: boolean
-  ancDepUnknownClass: boolean
-  ancDepAllClasses: boolean
   ancDepAttrs: string[] | null
-  depId: boolean
-  depForm: boolean
-  depPosStart: boolean
-  depPosEnd: boolean
-  depHasChild: boolean
-  depHasSib: boolean
-  depSibComb: boolean
   depAttrs: string[] | null
   subjTagId: number
-  subjTagUnknown: boolean
   subjClassLo: number
   subjClassHi: number
-  subjClassUnknown: boolean
-  subjId: boolean
-  subjWildcard: boolean
   combScope: 0 | 1 | 2
   dirtyLo: number
   dirtyHi: number
   dirtyTailCut: number
   dirtyEulerSlots: number[] | null
-  bucketDirty: boolean
-  spansNeedRefresh: boolean
   _idxEntry?: PlanIndexEntry | null
 }
 
@@ -282,13 +267,13 @@ export function lookupFastHookNodes(
   }
   if (engine.soaFastSel1 === selector && engine.soaFastCtx1 === context) {
     if (readonly && engine.soaFastPlan1 !== null) {
-      ;(engine.soaFastPlan1 as PreparedSoa).matchedNodesShared = true
+      ;(engine.soaFastPlan1 as PreparedSoa).flags |= PLAN_FLAG_MATCHED_SHARED
     }
     return engine.soaFastNodes1
   }
   if (engine.soaFastSel2 === selector && engine.soaFastCtx2 === context) {
     if (readonly && engine.soaFastPlan2 !== null) {
-      ;(engine.soaFastPlan2 as PreparedSoa).matchedNodesShared = true
+      ;(engine.soaFastPlan2 as PreparedSoa).flags |= PLAN_FLAG_MATCHED_SHARED
     }
     return engine.soaFastNodes2
   }

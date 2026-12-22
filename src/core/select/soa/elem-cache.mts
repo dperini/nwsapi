@@ -188,6 +188,8 @@ function computeElemResult(
   }
 }
 
+const MAX_ELEM_FIRST_CACHE = 256
+
 function cacheElemFirstResult(
   snap: SoaSnapshot,
   prepared: PreparedSoa,
@@ -200,15 +202,16 @@ function cacheElemFirstResult(
   const cache =
     prepared.elemFirstCache ??
     (prepared.elemFirstCache = new snap.MapCtor<number, Element | null>())
+  if (cache.size >= MAX_ELEM_FIRST_CACHE && !cache.has(rootDense)) {
+    const oldest = cache.keys().next().value
+    if (oldest !== undefined) {
+      cache.delete(oldest)
+    }
+  }
   cache.set(rootDense, hit)
   registerPlanElemCache(snap, prepared)
 }
 
-/**
- * Zero-allocation count for an element-rooted `PreparedSoa`, returning `-1`
- * when full materialization is required or `undefined` when `ctx` is not in
- * `snap`.
- */
 export function countElemSoaFast(
   engine: EngineState,
   snap: SoaSnapshot,
@@ -324,7 +327,7 @@ function scanEulerBucketMode(
         ? scanAttrPresence1(
             exec,
             arm.steps[0]!,
-            mode.attr.presence,
+            mode.attr.presenceBits,
             bucket,
             lo,
             hi,

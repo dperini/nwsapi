@@ -1,3 +1,4 @@
+import { PLAN_FLAG_MATCHED_SHARED } from '../cache/soa/evict/evict.mts'
 import { getDomHookVersion } from '../cache/soa/hook-ring.mts'
 import {
   getNodeDense,
@@ -411,17 +412,15 @@ export function fastHookHitNodes(
   }
   if (engine.soaFastSel1 === selector && engine.soaFastCtx1 === scope) {
     if (readonly && engine.soaFastPlan1 !== null) {
-      ;(
-        engine.soaFastPlan1 as { matchedNodesShared: boolean }
-      ).matchedNodesShared = true
+      ;(engine.soaFastPlan1 as { flags: number }).flags |=
+        PLAN_FLAG_MATCHED_SHARED
     }
     return engine.soaFastNodes1
   }
   if (engine.soaFastSel2 === selector && engine.soaFastCtx2 === scope) {
     if (readonly && engine.soaFastPlan2 !== null) {
-      ;(
-        engine.soaFastPlan2 as { matchedNodesShared: boolean }
-      ).matchedNodesShared = true
+      ;(engine.soaFastPlan2 as { flags: number }).flags |=
+        PLAN_FLAG_MATCHED_SHARED
     }
     return engine.soaFastNodes2
   }
