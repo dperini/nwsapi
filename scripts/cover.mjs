@@ -7,7 +7,7 @@ const args = [
   '--test-coverage-include=src/nwsapi.js',
   '--test-coverage-lines=99',
   '--test-coverage-functions=99',
-  '--test-coverage-branches=92',
+  '--test-coverage-branches=99',
   'test/repo/integration/*.test.mjs',
   'test/repo/integration/fastpaths/*.test.mjs',
   'test/repo/integration/setup/*.test.mjs',
