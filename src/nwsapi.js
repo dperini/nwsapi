@@ -1788,9 +1788,9 @@
       }
       if (parts.length > 1) {
         if (callback) { return null; }
-        if (relation != ' ' && relation != '~') { return compileMixed(info, source, callback, seed); }
+        if (relation != ' ' && relation != '~') { return compileMixed(info, source, callback, seed, mode); }
         for (i = 1; i < info.relations.length; ++i) {
-          if (info.relations[i] != relation) { return compileMixed(info, source, callback, seed); }
+          if (info.relations[i] != relation) { return compileMixed(info, source, callback, seed, mode); }
         }
       }
       var condition = compoundExpression(parts[parts.length - 1].simple, state, facts);
@@ -1798,26 +1798,86 @@
       code = condition == 'true' ? '' : 'if(' + condition + '){';
       if (parts.length > 1) {
         step = relation == ' ' ? 'parentElement' : 'previousElementSibling';
-        if (mode === true && relation == '~' && parts.length == 2 && !callback) {
+        if (mode === true && relation == '~' && !callback) {
           var prefix = 'sp' + compilation.prelude.length + '_',
-            memo = prefix + 'Memo', leftState = { next: 0, vars: [] },
-            leftCondition = compoundExpression(parts[0].simple, leftState),
-            test = 'function ' + prefix + 'Test(e){' +
-              (leftState.vars.length ? 'var ' + leftState.vars.join(',') + ';' : '') +
-              'return ' + leftCondition + ';}',
-            cache = 'function ' + prefix + 'Get(m,e){var i;if(m.get)return m.get(e);' +
-              'for(i=m.length-2;i>=0;i-=2){if(m[i]===e)return m[i+1];}}' +
-              'function ' + prefix + 'Set(m,e,v){if(m.set)m.set(e,v);else m.push(e,v);}',
-            scan = 'function ' + prefix + '(node,m){var e=node,seen,v=false,x;' +
-              'if(!e)return false;x=' + prefix + 'Get(m,e);if(x!==undefined)return x;' +
-              'if(' + prefix + 'Test(e))return true;seen=[e];e=e.previousElementSibling;' +
-              'while(e){x=' + prefix + 'Get(m,e);if(x!==undefined){v=x;break;}' +
-              'seen.push(e);if(' + prefix + 'Test(e)){v=true;break;}' +
-              'e=e.previousElementSibling;}for(var i=0;i<seen.length;i++)' +
-              prefix + 'Set(m,seen[i],v);return v;}';
-          compilation.prelude.push(test + cache + scan);
-          S_VARS.push(memo + "=(typeof WeakMap==='function'?new WeakMap():[])");
-          code += 'if(' + prefix + '(e.previousElementSibling,' + memo + ')){' + source + '}';
+            stVar = prefix + 'S';
+          if (parts.length == 2) {
+            var leftState = { next: 0, vars: [] },
+              leftCondition = compoundExpression(parts[0].simple, leftState),
+              test = 'function ' + prefix + 'Test(e){' +
+                (leftState.vars.length ? 'var ' + leftState.vars.join(',') + ';' : '') +
+                'return ' + leftCondition + ';}',
+              scan = 'function ' + prefix + '(node,st){var e=node.previousElementSibling,p=node.parentNode,cur,entry,sp=st[3];' +
+                'if(!p||!e)return false;' +
+                'if(p===st[0]){' +
+                  'if(st[2])return true;' +
+                  'cur=e;' +
+                  'while(cur&&cur!==st[1]){if(' + prefix + 'Test(cur)){st[2]=true;return true;}cur=cur.previousElementSibling;}' +
+                  'st[1]=e;return false;' +
+                '}' +
+                'if(st[0]){' +
+                  "if(!sp)sp=st[3]=typeof WeakMap==='function'?new WeakMap():[];" +
+                  'if(sp.set)sp.set(st[0],st[2]?true:st[1]);' +
+                  'else sp.push(st[0],st[2]?true:st[1]);' +
+                '}' +
+                'st[0]=p;' +
+                'if(sp){' +
+                  'if(sp.get){entry=sp.get(p);}' +
+                  'else{for(var si=sp.length-2;si>=0;si-=2){if(sp[si]===p){entry=sp[si+1];break;}}}' +
+                  'if(entry===true){st[2]=true;st[1]=null;return true;}' +
+                '}' +
+                'st[2]=false;st[1]=entry||null;' +
+                'cur=e;' +
+                'while(cur&&cur!==st[1]){if(' + prefix + 'Test(cur)){st[2]=true;return true;}cur=cur.previousElementSibling;}' +
+                'st[1]=e;return false;}';
+            compilation.prelude.push(test + scan);
+            S_VARS.push(stVar + '=[null,null,false,null]');
+            code += 'if(' + prefix + '(e,' + stVar + ')){' + source + '}';
+            return (state.vars.length ? 'var ' + state.vars.join(',') + ';' : '') +
+              code + (condition == 'true' ? '' : '}');
+          }
+          // Multi-step (parts.length >= 3) pure '~' chain: forward monotonic stage cursor per parent.
+          var targetStage = parts.length - 1, stageTests = '', ti, tState, tCond;
+          for (ti = 0; ti < targetStage; ++ti) {
+            tState = { next: 0, vars: [] };
+            tCond = compoundExpression(parts[ti].simple, tState);
+            stageTests += 'function ' + prefix + 'T' + ti + '(e){' +
+              (tState.vars.length ? 'var ' + tState.vars.join(',') + ';' : '') +
+              'return ' + tCond + ';}';
+          }
+          var stageArr = prefix + 'TA',
+            mScan = 'var ' + stageArr + '=[';
+          for (ti = 0; ti < targetStage; ++ti) {
+            mScan += (ti ? ',' : '') + prefix + 'T' + ti;
+          }
+          mScan += '];function ' + prefix + '(node,st){var p=node.parentNode,cur,sg,entry,sp=st[3];' +
+            'if(!p)return false;' +
+            'if(p!==st[0]){' +
+              'if(st[0]){' +
+                "if(!sp)sp=st[3]=typeof WeakMap==='function'?new WeakMap():[];" +
+                'entry=[st[1],st[2]];' +
+                'if(sp.set)sp.set(st[0],entry);' +
+                'else sp.push(st[0],entry);' +
+              '}' +
+              'st[0]=p;entry=undefined;' +
+              'if(sp){' +
+                'if(sp.get){entry=sp.get(p);}' +
+                'else{for(var si=sp.length-2;si>=0;si-=2){if(sp[si]===p){entry=sp[si+1];break;}}}' +
+              '}' +
+              'if(entry){st[1]=entry[0];st[2]=entry[1];}' +
+              'else{st[1]=p.firstElementChild;st[2]=0;}' +
+            '}' +
+            'sg=st[2];if(sg===' + targetStage + ')return true;' +
+            'cur=st[1];' +
+            'while(cur&&cur!==node){' +
+              'if(sg<' + targetStage + '&&' + stageArr + '[sg](cur))++sg;' +
+              'cur=cur.nextElementSibling;' +
+            '}' +
+            'st[1]=cur;st[2]=sg;' +
+            'return sg===' + targetStage + ';}';
+          compilation.prelude.push(stageTests + mScan);
+          S_VARS.push(stVar + '=[null,null,0,null]');
+          code += 'if(' + prefix + '(e,' + stVar + ')){' + source + '}';
           return (state.vars.length ? 'var ' + state.vars.join(',') + ';' : '') +
             code + (condition == 'true' ? '' : '}');
         }
@@ -1834,23 +1894,29 @@
   // Mixed descendant/child paths otherwise revisit the same ancestors through
   // different backtracking paths. Small fixed paths keep the compact compiler.
   compileMixed =
-    function(info, source, callback, seed) {
-      var parts = info.compounds, count = 0, i, relation, step, condition, code,
-        state, prefix, declarations = '', greedy, saved;
-      if (!compilation || callback || parts.length < 4) { return null; }
+    function(info, source, callback, seed, mode) {
+      var parts = info.compounds, count = 0, hasSibling = false, i, relation, step, condition, code,
+        state, prefix, declarations = '', greedy, saved, last = parts.length - 1;
+      if (!compilation || callback || parts.length < 3) { return null; }
       for (i = 0; i < info.relations.length; ++i) {
+        if (info.relations[i] == '~') { hasSibling = true; }
         if (info.relations[i] == ' ' || info.relations[i] == '~') { ++count; }
       }
-      if (count < 2) { return null; }
+      if (!hasSibling && (parts.length < 4 || count < 2)) { return null; }
       prefix = 'p' + compilation.prelude.length + '_';
       for (i = 0; i < parts.length; ++i) {
         state = { next: 0, vars: [] };
         condition = compoundExpression(parts[i].simple, state);
         // Most hits finish before revisiting a state. Delay map allocation
         // until this invocation has performed enough work to amortize it.
-        code = 'var original=e,map=m[' + (i + 1) + '],r;' +
-          'if(map){r=map.get(e);if(r!==undefined)return r;}' +
-          'else if(++m[0]>64){map=m[' + (i + 1) + ']=new WeakMap();}r=false;';
+        // The outermost stage (i === last) is entered once per candidate.
+        if (i < last) {
+          code = 'var original=e,map=m[' + (i + 1) + '],r;' +
+            'if(map){r=map.get(e);if(r!==undefined)return r;}' +
+            'else if((' + (hasSibling && mode === true ? 'true' : '++m[0]>64') + ")&&typeof WeakMap==='function'){map=m[" + (i + 1) + ']=new WeakMap();}r=false;';
+        } else {
+          code = 'var r=false;';
+        }
         if (state.vars.length) { code += 'var ' + state.vars.join(',') + ';'; }
         code += 'if(' + condition + '){';
         if (!i) { code += 'r=true;'; }
@@ -1862,10 +1928,13 @@
             'r=!!e&&' + prefix + (i - 1) + '(e,m);' :
             'while(e){if(' + prefix + (i - 1) + '(e,m)){r=true;break;}e=e.' + step + ';}';
         }
-        declarations += 'function ' + prefix + i + '(e,m){' + code + '}if(map)map.set(original,r);return r;}';
+        declarations += 'function ' + prefix + i + '(e,m){' + code + '}' + (i < last ? 'if(map)map.set(original,r);' : '') + 'return r;}';
       }
       compilation.prelude.push(declarations);
       compilation.memo = true;
+      if (hasSibling) {
+        return 'if(' + prefix + (parts.length - 1) + '(e,memo||(memo=[0]))){' + source + '}';
+      }
       // A successful nearest-ancestor path needs no backtracking or maps.
       // Failure only rejects this speculative path, then the full matcher
       // retries every legal alternative with query-local memoization.
@@ -3320,7 +3389,7 @@
     function(chain, context, requiredParent) {
       var last = chain.length - 1,
         part = chain[last],
-        candidates, parents, results = [], parent, child, matched, i, l;
+        candidates, parents, parentCount = 0, results = [], parent, child, matched, i, l;
       if (!global.WeakSet || !context.getElementsByTagName) return null;
       candidates = part.cls
         ? context.getElementsByClassName(part.cls)
@@ -3331,6 +3400,7 @@
         if (!parent || parents.has(parent)) continue;
         parents.add(parent);
         if (requiredParent && !matchesSiblingPart(parent, requiredParent)) continue;
+        ++parentCount;
         matched = 0;
         child = parent.firstElementChild;
         while (child) {
@@ -3342,7 +3412,7 @@
           child = child.nextElementSibling;
         }
       }
-      return results.length > 1 ? results.sort(documentOrder) : results;
+      return parentCount > 1 && results.length > 1 ? results.sort(documentOrder) : results;
     },
 
   matchesSiblingPart =
@@ -3375,11 +3445,11 @@
           resolver.siblingChild = parsed && parsed.length == 1 ? parseSiblingChildChain(parsed[0]) : null;
           selectResolvers.set(selectors, resolver);
         }
-        if (!callback && resolver.chain && HTML_DOCUMENT && !QUIRKS_MODE && context.nodeType == 9) {
+        if (!callback && resolver.chain && HTML_DOCUMENT && !QUIRKS_MODE && (context.nodeType == 9 || context.nodeType == 1)) {
           siblingNodes = siblingChain(resolver.chain, context);
           if (siblingNodes !== null) { nodes = siblingNodes; }
         }
-        if (!callback && resolver.siblingChild && !siblingNodes && HTML_DOCUMENT && !QUIRKS_MODE && context.nodeType == 9) {
+        if (!callback && resolver.siblingChild && !siblingNodes && HTML_DOCUMENT && !QUIRKS_MODE && (context.nodeType == 9 || context.nodeType == 1)) {
           siblingChild = resolver.siblingChild;
           siblingNodes = siblingChain(siblingChild.chain, context, siblingChild.parent);
           if (siblingNodes !== null) { nodes = siblingNodes; }
