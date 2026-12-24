@@ -2434,11 +2434,8 @@
                     '){' + source + '};';
                   break;
                 case 'lang':
-                  expr = '(?:^|-)' + match[2] + '(?:-|$)';
-                  source = 'var p;if((' +
-                    '(e.isConnected&&(e.lang==""&&(p=s.ancestor("[lang]",e)))&&' +
-                    '(p.lang=="' + match[2] + '")||/'+ expr +'/i.test(e.lang)))' +
-                    '){' + source + '};';
+                  expr = '^' + match[2] + '(?:-|$)';
+                  source = 'if(/' + expr + '/i.test(s.language(e))){' + source + '};';
                   break;
               }
             }
@@ -2783,6 +2780,18 @@
         element = element.parentElement;
       }
       return element;
+    },
+
+  // language of an element, declared by the nearest xml:lang or lang attribute
+  language =
+    function(element) {
+      var value = null;
+      while (element && value === null) {
+        value = element.getAttributeNS('http://www.w3.org/XML/1998/namespace', 'lang');
+        if (value === null) { value = element.getAttribute('lang'); }
+        element = element.parentElement;
+      }
+      return value || '';
     },
 
   match_assert =
@@ -3661,6 +3670,7 @@
     select: select,
 
     ancestor: ancestor,
+    language: language,
 
     nthOfType: nthOfType,
     nthElement: nthElement,
