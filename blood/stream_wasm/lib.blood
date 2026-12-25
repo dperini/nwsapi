@@ -1,0 +1,20 @@
+pub fn stream_wasm_version() -> u32 {
+    1
+}
+
+pub fn stream_wasm_count(html: [u8], sel: [u8]) -> i64 {
+    match compile_selector(std.text.from_utf8_lossy(sel)) {
+        Result.Ok(c) => count_nfa_total(c.program, html).to_i64(),
+        Result.Err(_) => -1,
+    }
+}
+
+@export("nwsapi_stream_wasm_version")
+pub fn nwsapi_stream_wasm_version() -> u32 {
+    stream_wasm_version()
+}
+
+@export("nwsapi_stream_wasm_count")
+pub fn nwsapi_stream_wasm_count(html: [u8], sel: [u8]) -> i64 {
+    stream_wasm_count(html, sel)
+}

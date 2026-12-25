@@ -1,0 +1,2254 @@
+pub enum SelectorError {
+    EmptySelector,
+    InvalidSyntax(str),
+}
+
+pub enum AttrOpKind {
+    Exists,
+    Exact,
+    Includes,
+    DashMatch,
+    Prefix,
+    Suffix,
+    Substring,
+}
+
+pub struct AttrSelector {
+    pub name: str,
+    pub attr_id: u32,
+    pub op: AttrOpKind,
+    pub value: str,
+    pub case_insensitive: bool,
+}
+
+pub enum CombKind {
+    Descendant,
+    Child,
+    Adjacent,
+    GeneralSibling,
+}
+
+pub enum Pseudo {
+    FirstChild,
+    LastChild,
+    OnlyChild,
+    FirstOfType,
+    LastOfType,
+    OnlyOfType,
+    Empty,
+    Root,
+    Scope,
+    NthChild(i64, i64),
+    NthLastChild(i64, i64),
+    NthOfType(i64, i64),
+    Dir(str),
+    Lang(str),
+    Is(Vec<ComplexSelector>),
+    Where(Vec<ComplexSelector>),
+    Not(Vec<ComplexSelector>),
+    Has(Vec<ComplexSelector>),
+    Custom(str),
+}
+
+pub struct CompoundSelector {
+    pub tag: Option<str>,
+    pub tag_id: u32,
+    pub id: Option<str>,
+    pub classes: Vec<str>,
+    pub attrs: Vec<AttrSelector>,
+    pub pseudos: Vec<Pseudo>,
+}
+
+pub fn CompoundSelector.empty() -> CompoundSelector {
+    CompoundSelector {
+        tag: Option.None,
+        tag_id: NONE_SYM,
+        id: Option.None,
+        classes: Vec.new(),
+        attrs: Vec.new(),
+        pseudos: Vec.new(),
+    }
+}
+
+pub struct ComplexSelector {
+    pub parts: Vec<CompoundSelector>,
+    pub combinators: Vec<CombKind>,
+}
+
+pub enum FastPlan {
+    General,
+    IdOnly(str),
+    ClassOnly(str),
+    TagOnly(u32, str),
+    TagClass(u32, str, str),
+    TagAttrExists(u32, str, u32, str),
+    TagNthChild(u32, str, i64, i64),
+    TagNotClass(u32, str, str),
+    TagCombTag(u32, str, CombKind, u32, str),
+}
+
+pub struct CompiledSelector {
+    pub list: Vec<ComplexSelector>,
+    pub plan: FastPlan,
+    pub cache_key: u64,
+    pub raw: str,
+}
+
+fn classify_plan(list: Vec<ComplexSelector>) -> FastPlan {
+    if list.len() != 1u64 {
+        return FastPlan.General
+    }
+    let cx = list[0]
+    if cx.parts.len() == 1u64 {
+        let cp = cx.parts[0]
+        let has_tag = cp.tag.is_some()
+        let has_id = cp.id.is_some()
+        let n_cls = cp.classes.len()
+        let n_att = cp.attrs.len()
+        let n_ps = cp.pseudos.len()
+        if !has_tag && has_id && n_cls == 0u64 && n_att == 0u64 && n_ps == 0u64 {
+            match cp.id {
+                Option.Some(idv) => return FastPlan.IdOnly(idv.clone()),
+                Option.None => {}
+            }
+        }
+        if !has_tag && !has_id && n_cls == 1u64 && n_att == 0u64 && n_ps == 0u64 {
+            return FastPlan.ClassOnly(cp.classes[0].clone())
+        }
+        if has_tag && !has_id && n_cls == 0u64 && n_att == 0u64 && n_ps == 0u64 {
+            match cp.tag {
+                Option.Some(tv) => return FastPlan.TagOnly(cp.tag_id, tv.clone()),
+                Option.None => {}
+            }
+        }
+        if has_tag && !has_id && n_cls == 1u64 && n_att == 0u64 && n_ps == 0u64 {
+            match cp.tag {
+                Option.Some(tv) => return FastPlan.TagClass(cp.tag_id, tv.clone(), cp.classes[0].clone()),
+                Option.None => {}
+            }
+        }
+        if has_tag && !has_id && n_cls == 0u64 && n_att == 1u64 && n_ps == 0u64 {
+            let at = cp.attrs[0]
+            match at.op {
+                AttrOpKind.Exists => {
+                    match cp.tag {
+                        Option.Some(tv) => {
+                            return FastPlan.TagAttrExists(cp.tag_id, tv.clone(), at.attr_id, at.name.clone())
+                        }
+                        Option.None => {}
+                    }
+                }
+                _ => {}
+            }
+        }
+        if has_tag && !has_id && n_cls == 0u64 && n_att == 0u64 && n_ps == 1u64 {
+            match cp.pseudos[0] {
+                Pseudo.NthChild(a, b) => {
+                    match cp.tag {
+                        Option.Some(tv) => return FastPlan.TagNthChild(cp.tag_id, tv.clone(), a, b),
+                        Option.None => {}
+                    }
+                }
+                Pseudo.Not(nlist) => {
+                    if nlist.len() == 1u64 && nlist[0].parts.len() == 1u64 {
+                        let ncp = nlist[0].parts[0]
+                        if !ncp.tag.is_some() && !ncp.id.is_some() && ncp.classes.len() == 1u64
+                            && ncp.attrs.len() == 0u64 && ncp.pseudos.len() == 0u64
+                        {
+                            match cp.tag {
+                                Option.Some(tv) => {
+                                    return FastPlan.TagNotClass(cp.tag_id, tv.clone(), ncp.classes[0].clone())
+                                }
+                                Option.None => {}
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        return FastPlan.General
+    }
+    if cx.parts.len() == 2u64 {
+        let p0 = cx.parts[0]
+        let p1 = cx.parts[1]
+        if p0.tag.is_some() && !p0.id.is_some() && p0.classes.len() == 0u64
+            && p0.attrs.len() == 0u64 && p0.pseudos.len() == 0u64
+            && p1.tag.is_some() && !p1.id.is_some() && p1.classes.len() == 0u64
+            && p1.attrs.len() == 0u64 && p1.pseudos.len() == 0u64
+        {
+            match p0.tag {
+                Option.Some(t0) => {
+                    match p1.tag {
+                        Option.Some(t1) => {
+                            return FastPlan.TagCombTag(
+                                p0.tag_id,
+                                t0.clone(),
+                                cx.combinators[0],
+                                p1.tag_id,
+                                t1.clone(),
+                            )
+                        }
+                        Option.None => {}
+                    }
+                }
+                Option.None => {}
+            }
+        }
+    }
+    FastPlan.General
+}
+
+pub fn CompiledSelector.compile(selector: str) -> Result<CompiledSelector, SelectorError> {
+    let b: [u8] = selector
+    let trimmed = trim_bytes(b)
+    if trimmed.len() == 0u64 {
+        return Result.Err(SelectorError.EmptySelector)
+    }
+    let list = parse_selector_list(trimmed)
+    if list.len() == 0u64 {
+        return Result.Err(SelectorError.InvalidSyntax("empty selector list"))
+    }
+    let plan = classify_plan(list)
+    Result.Ok(CompiledSelector {
+        list: list,
+        plan: plan,
+        cache_key: next_cache_key(),
+        raw: selector.clone(),
+    })
+}
+
+@inline(always)
+@overflow(wrap)
+fn resolve_tid(tree: Tree, pre_tid: u32, name: str) -> u32 {
+    if pre_tid != NONE_SYM {
+        return pre_tid
+    }
+    tree.storage.tag_to_id.get(name) ?? NONE_SYM
+}
+
+@inline(always)
+@overflow(wrap)
+fn resolve_aid(tree: Tree, pre_aid: u32, name: str) -> u32 {
+    if pre_aid != NONE_SYM {
+        return pre_aid
+    }
+    tree.storage.attr_to_id.get(name) ?? NONE_SYM
+}
+
+@inline(always)
+@overflow(wrap)
+fn id_nodes_vec(tree: Tree, idv: str) -> Vec<u32> {
+    match tree.storage.id_to_sym.lookup(idv) {
+        Option.None => Vec.new(),
+        Option.Some(sym) => {
+            let first = tree.storage.id_first[sym.to_u64()]
+            if first == NONE_NODE {
+                return Vec.new()
+            }
+            match tree.storage.id_dups.lookup(sym) {
+                Option.Some(v) => v.clone(),
+                Option.None => {
+                    let out: Vec<u32> = Vec.with_capacity(1u64)
+                    out.push(first)
+                    out
+                }
+            }
+        }
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+fn select_fast(plan: FastPlan, tree: Tree) -> Option<Vec<u32>> {
+    let nodes: [NodeRec] = tree.storage.nodes
+    match plan {
+        FastPlan.General => Option.None,
+        FastPlan.IdOnly(idv) => Option.Some(id_nodes_vec(tree, idv)),
+        FastPlan.ClassOnly(cls) => {
+            match tree.storage.class_to_sym.lookup(cls) {
+                Option.Some(sym) => Option.Some(tree.storage.class_postings[sym.to_u64()].clone()),
+                Option.None => Option.Some(Vec.new()),
+            }
+        }
+        FastPlan.TagOnly(pre_tid, tname) => {
+            let tid = resolve_tid(tree, pre_tid, tname)
+            if tid == NONE_SYM {
+                return Option.Some(Vec.new())
+            }
+            Option.Some(tree.storage.tag_postings[tid.to_u64()].clone())
+        }
+        FastPlan.TagClass(pre_tid, tname, cls) => {
+            let tid = resolve_tid(tree, pre_tid, tname)
+            if tid == NONE_SYM {
+                return Option.Some(Vec.new())
+            }
+            match tree.storage.class_to_sym.lookup(cls) {
+                Option.None => Option.Some(Vec.new()),
+                Option.Some(csym) => {
+                    let cands: [u32] = tree.storage.class_postings[csym.to_u64()]
+                    let tpost: [u32] = tree.storage.tag_postings[tid.to_u64()]
+                    if cands.len() <= tpost.len() {
+                        let out: Vec<u32> = Vec.with_capacity(cands.len())
+                        let i: u64 = 0u64
+                        let n = cands.len()
+                        while i < n {
+                            let nid = cands[i]
+                            if nodes[nid.to_u64()].tag_id == tid {
+                                out.push(nid)
+                            }
+                            i = i + 1u64
+                        }
+                        Option.Some(out)
+                    } else {
+                        let out: Vec<u32> = Vec.with_capacity(tpost.len())
+                        let i: u64 = 0u64
+                        let n = tpost.len()
+                        while i < n {
+                            let nid = tpost[i]
+                            if tree.has_class_sym(nid, csym) {
+                                out.push(nid)
+                            }
+                            i = i + 1u64
+                        }
+                        Option.Some(out)
+                    }
+                }
+            }
+        }
+        FastPlan.TagAttrExists(pre_tid, tname, pre_aid, aname) => {
+            let tid = resolve_tid(tree, pre_tid, tname)
+            let aid = resolve_aid(tree, pre_aid, aname)
+            if tid == NONE_SYM || aid == NONE_SYM {
+                return Option.Some(Vec.new())
+            }
+            let tid_u = tid.to_u64()
+            let cands: [u32] = tree.storage.tag_postings[tid_u]
+            let n = cands.len()
+            if aid < 32u32 {
+                let bit = 1u32 << aid
+                if (tree.storage.tag_common_attrs[tid_u] & bit) != 0u32 {
+                    return Option.Some(tree.storage.tag_postings[tid_u].clone())
+                }
+                let abits: [u32] = tree.storage.tag_postings_abits[tid_u]
+                let out: Vec<u32> = Vec.with_capacity(n)
+                select_tag_attr_bits_into(cands, abits, bit, mut out)
+                return Option.Some(out)
+            }
+            let out: Vec<u32> = Vec.with_capacity(n)
+            let i: u64 = 0u64
+            while i < n {
+                let nid = cands[i]
+                if tree.has_attr_id(nid, aid) {
+                    out.push(nid)
+                }
+                i = i + 1u64
+            }
+            Option.Some(out)
+        }
+        FastPlan.TagNthChild(pre_tid, tname, a, b) => {
+            let tid = resolve_tid(tree, pre_tid, tname)
+            if tid == NONE_SYM {
+                return Option.Some(Vec.new())
+            }
+            let cands: [u32] = tree.storage.tag_postings[tid.to_u64()]
+            let n = cands.len()
+            let out: Vec<u32> = Vec.with_capacity(n)
+            let i: u64 = 0u64
+            if a == 2 && b == 1 {
+                while i < n {
+                    let nid = cands[i]
+                    if (nodes[nid.to_u64()].elem_child_idx & 1u32) == 1u32 {
+                        out.push(nid)
+                    }
+                    i = i + 1u64
+                }
+            } else if a == 2 && b == 0 {
+                while i < n {
+                    let nid = cands[i]
+                    let idx1 = nodes[nid.to_u64()].elem_child_idx
+                    if idx1 > 0u32 && (idx1 & 1u32) == 0u32 {
+                        out.push(nid)
+                    }
+                    i = i + 1u64
+                }
+            } else {
+                while i < n {
+                    let nid = cands[i]
+                    if match_nth(a, b, nodes[nid.to_u64()].elem_child_idx.to_i64()) {
+                        out.push(nid)
+                    }
+                    i = i + 1u64
+                }
+            }
+            Option.Some(out)
+        }
+        FastPlan.TagNotClass(pre_tid, tname, cls) => {
+            let tid = resolve_tid(tree, pre_tid, tname)
+            if tid == NONE_SYM {
+                return Option.Some(Vec.new())
+            }
+            let cands: [u32] = tree.storage.tag_postings[tid.to_u64()]
+            match tree.storage.class_to_sym.lookup(cls) {
+                Option.None => Option.Some(tree.storage.tag_postings[tid.to_u64()].clone()),
+                Option.Some(csym) => {
+                    let n = cands.len()
+                    let excl: [u32] = tree.storage.class_postings[csym.to_u64()]
+                    let out: Vec<u32> = Vec.with_capacity(n)
+                    select_tag_not_class_into(cands, excl, nodes, tree.storage.ids_in_preorder, mut out)
+                    Option.Some(out)
+                }
+            }
+        }
+        FastPlan.TagCombTag(anc_pre, anc_name, comb, sub_pre, sub_name) => {
+            let sub_tid = resolve_tid(tree, sub_pre, sub_name)
+            let anc_tid = resolve_tid(tree, anc_pre, anc_name)
+            if sub_tid == NONE_SYM || anc_tid == NONE_SYM {
+                return Option.Some(Vec.new())
+            }
+            let cands: [u32] = tree.storage.tag_postings[sub_tid.to_u64()]
+            let n = cands.len()
+            let out: Vec<u32> = Vec.with_capacity(n)
+            match comb {
+                CombKind.Child => {
+                    let i: u64 = 0u64
+                    if anc_tid < TAG_U16_ESCAPE_U32 {
+                        let ptids: [u16] = tree.storage.parent_tid
+                        let target16 = anc_tid.to_u16()
+                        while i < n {
+                            let nid = cands[i]
+                            if ptids[nid.to_u64()] == target16 {
+                                out.push(nid)
+                            }
+                            i = i + 1u64
+                        }
+                    } else {
+                        while i < n {
+                            let nid = cands[i]
+                            let p = nodes[nid.to_u64()].parent
+                            if p != NONE_NODE && nodes[p.to_u64()].tag_id == anc_tid {
+                                out.push(nid)
+                            }
+                            i = i + 1u64
+                        }
+                    }
+                }
+                CombKind.Descendant => {
+                    let bit = 1u64 << (anc_tid & 63u32).to_u64()
+                    let exact_bloom = anc_tid < 64u32 && (tree.storage.overflow_bloom_mask & bit) == 0u64
+                    let abloom: [u64] = tree.storage.ancestor_bloom
+                    let i: u64 = 0u64
+                    if exact_bloom {
+                        while i < n {
+                            let nid = cands[i]
+                            if (abloom[nid.to_u64()] & bit) != 0u64 {
+                                out.push(nid)
+                            }
+                            i = i + 1u64
+                        }
+                    } else {
+                        while i < n {
+                            let nid = cands[i]
+                            if (abloom[nid.to_u64()] & bit) != 0u64 {
+                                let p = nodes[nid.to_u64()].parent
+                                while p != NONE_NODE {
+                                    if nodes[p.to_u64()].tag_id == anc_tid {
+                                        out.push(nid)
+                                        break
+                                    }
+                                    p = nodes[p.to_u64()].parent
+                                }
+                            }
+                            i = i + 1u64
+                        }
+                    }
+                }
+                CombKind.Adjacent => {
+                    let i: u64 = 0u64
+                    if anc_tid < TAG_U16_ESCAPE_U32 {
+                        let stids: [u16] = tree.storage.prev_elem_tid
+                        let target16 = anc_tid.to_u16()
+                        while i < n {
+                            let nid = cands[i]
+                            if stids[nid.to_u64()] == target16 {
+                                out.push(nid)
+                            }
+                            i = i + 1u64
+                        }
+                    } else {
+                        while i < n {
+                            let nid = cands[i]
+                            let p = nodes[nid.to_u64()].prev_elem_sib
+                            if p != NONE_NODE && nodes[p.to_u64()].tag_id == anc_tid {
+                                out.push(nid)
+                            }
+                            i = i + 1u64
+                        }
+                    }
+                }
+                CombKind.GeneralSibling => {
+                    let bit = 1u64 << (anc_tid & 63u32).to_u64()
+                    let exact_bloom = anc_tid < 64u32 && (tree.storage.overflow_bloom_mask & bit) == 0u64
+                    let sbloom: [u64] = tree.storage.prev_sib_bloom
+                    let i: u64 = 0u64
+                    if exact_bloom {
+                        while i < n {
+                            let nid = cands[i]
+                            if (sbloom[nid.to_u64()] & bit) != 0u64 {
+                                out.push(nid)
+                            }
+                            i = i + 1u64
+                        }
+                    } else {
+                        while i < n {
+                            let nid = cands[i]
+                            if (sbloom[nid.to_u64()] & bit) != 0u64 {
+                                let p = nodes[nid.to_u64()].prev_elem_sib
+                                while p != NONE_NODE {
+                                    if nodes[p.to_u64()].tag_id == anc_tid {
+                                        out.push(nid)
+                                        break
+                                    }
+                                    p = nodes[p.to_u64()].prev_elem_sib
+                                }
+                            }
+                            i = i + 1u64
+                        }
+                    }
+                }
+            }
+            Option.Some(out)
+        }
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+fn first_fast(plan: FastPlan, tree: Tree) -> Option<Option<u32>> {
+    let nodes: [NodeRec] = tree.storage.nodes
+    match plan {
+        FastPlan.General => Option.None,
+        FastPlan.IdOnly(idv) => {
+            match tree.storage.id_to_sym.lookup(idv) {
+                Option.Some(sym) => {
+                    let first = tree.storage.id_first[sym.to_u64()]
+                    Option.Some(if first != NONE_NODE { Option.Some(first) } else { Option.None })
+                }
+                Option.None => Option.Some(Option.None),
+            }
+        }
+        FastPlan.ClassOnly(cls) => {
+            match tree.storage.class_to_sym.lookup(cls) {
+                Option.Some(sym) => {
+                    let v: [u32] = tree.storage.class_postings[sym.to_u64()]
+                    Option.Some(if v.len() > 0u64 { Option.Some(v[0]) } else { Option.None })
+                }
+                Option.None => Option.Some(Option.None),
+            }
+        }
+        FastPlan.TagOnly(pre_tid, tname) => {
+            let tid = resolve_tid(tree, pre_tid, tname)
+            if tid == NONE_SYM { return Option.Some(Option.None) }
+            let v: [u32] = tree.storage.tag_postings[tid.to_u64()]
+            Option.Some(if v.len() > 0u64 { Option.Some(v[0]) } else { Option.None })
+        }
+        FastPlan.TagClass(pre_tid, tname, cls) => {
+            let tid = resolve_tid(tree, pre_tid, tname)
+            if tid == NONE_SYM { return Option.Some(Option.None) }
+            match tree.storage.class_to_sym.lookup(cls) {
+                Option.None => Option.Some(Option.None),
+                Option.Some(csym) => {
+                    let cands: [u32] = tree.storage.class_postings[csym.to_u64()]
+                    let i: u64 = 0u64
+                    while i < cands.len() {
+                        let nid = cands[i]
+                        if nodes[nid.to_u64()].tag_id == tid {
+                            return Option.Some(Option.Some(nid))
+                        }
+                        i = i + 1u64
+                    }
+                    Option.Some(Option.None)
+                }
+            }
+        }
+        FastPlan.TagAttrExists(pre_tid, tname, pre_aid, aname) => {
+            let tid = resolve_tid(tree, pre_tid, tname)
+            let aid = resolve_aid(tree, pre_aid, aname)
+            if tid == NONE_SYM || aid == NONE_SYM { return Option.Some(Option.None) }
+            let cands: [u32] = tree.storage.tag_postings[tid.to_u64()]
+            let i: u64 = 0u64
+            if aid < 32u32 {
+                let bit = 1u32 << aid
+                while i < cands.len() {
+                    let nid = cands[i]
+                    if (nodes[nid.to_u64()].attr_bits & bit) != 0u32 {
+                        return Option.Some(Option.Some(nid))
+                    }
+                    i = i + 1u64
+                }
+            } else {
+                while i < cands.len() {
+                    let nid = cands[i]
+                    if tree.has_attr_id(nid, aid) {
+                        return Option.Some(Option.Some(nid))
+                    }
+                    i = i + 1u64
+                }
+            }
+            Option.Some(Option.None)
+        }
+        FastPlan.TagNthChild(pre_tid, tname, a, b) => {
+            let tid = resolve_tid(tree, pre_tid, tname)
+            if tid == NONE_SYM { return Option.Some(Option.None) }
+            let cands: [u32] = tree.storage.tag_postings[tid.to_u64()]
+            let i: u64 = 0u64
+            while i < cands.len() {
+                let nid = cands[i]
+                if match_nth(a, b, nodes[nid.to_u64()].elem_child_idx.to_i64()) {
+                    return Option.Some(Option.Some(nid))
+                }
+                i = i + 1u64
+            }
+            Option.Some(Option.None)
+        }
+        FastPlan.TagNotClass(pre_tid, tname, cls) => {
+            let tid = resolve_tid(tree, pre_tid, tname)
+            if tid == NONE_SYM { return Option.Some(Option.None) }
+            let cands: [u32] = tree.storage.tag_postings[tid.to_u64()]
+            match tree.storage.class_to_sym.lookup(cls) {
+                Option.None => Option.Some(if cands.len() > 0u64 { Option.Some(cands[0]) } else { Option.None }),
+                Option.Some(csym) => {
+                    let i: u64 = 0u64
+                    while i < cands.len() {
+                        let nid = cands[i]
+                        if !tree.has_class_sym(nid, csym) {
+                            return Option.Some(Option.Some(nid))
+                        }
+                        i = i + 1u64
+                    }
+                    Option.Some(Option.None)
+                }
+            }
+        }
+        FastPlan.TagCombTag(anc_pre, anc_name, comb, sub_pre, sub_name) => {
+            let sub_tid = resolve_tid(tree, sub_pre, sub_name)
+            let anc_tid = resolve_tid(tree, anc_pre, anc_name)
+            if sub_tid == NONE_SYM || anc_tid == NONE_SYM { return Option.Some(Option.None) }
+            let cands: [u32] = tree.storage.tag_postings[sub_tid.to_u64()]
+            match comb {
+                CombKind.Child => {
+                    let i: u64 = 0u64
+                    while i < cands.len() {
+                        let nid = cands[i]
+                        let p = nodes[nid.to_u64()].parent
+                        if p != NONE_NODE && nodes[p.to_u64()].tag_id == anc_tid {
+                            return Option.Some(Option.Some(nid))
+                        }
+                        i = i + 1u64
+                    }
+                }
+                CombKind.Descendant => {
+                    let bit = 1u64 << (anc_tid & 63u32).to_u64()
+                    let exact_bloom = anc_tid < 64u32 && (tree.storage.overflow_bloom_mask & bit) == 0u64
+                    let i: u64 = 0u64
+                    while i < cands.len() {
+                        let nid = cands[i]
+                        if (tree.storage.ancestor_bloom[nid.to_u64()] & bit) != 0u64 {
+                            if exact_bloom {
+                                return Option.Some(Option.Some(nid))
+                            }
+                            let p = nodes[nid.to_u64()].parent
+                            while p != NONE_NODE {
+                                if nodes[p.to_u64()].tag_id == anc_tid {
+                                    return Option.Some(Option.Some(nid))
+                                }
+                                p = nodes[p.to_u64()].parent
+                            }
+                        }
+                        i = i + 1u64
+                    }
+                }
+                CombKind.Adjacent => {
+                    let i: u64 = 0u64
+                    while i < cands.len() {
+                        let nid = cands[i]
+                        let p = nodes[nid.to_u64()].prev_elem_sib
+                        if p != NONE_NODE && nodes[p.to_u64()].tag_id == anc_tid {
+                            return Option.Some(Option.Some(nid))
+                        }
+                        i = i + 1u64
+                    }
+                }
+                CombKind.GeneralSibling => {
+                    let bit = 1u64 << (anc_tid & 63u32).to_u64()
+                    let exact_bloom = anc_tid < 64u32 && (tree.storage.overflow_bloom_mask & bit) == 0u64
+                    let i: u64 = 0u64
+                    while i < cands.len() {
+                        let nid = cands[i]
+                        if (tree.storage.prev_sib_bloom[nid.to_u64()] & bit) != 0u64 {
+                            if exact_bloom {
+                                return Option.Some(Option.Some(nid))
+                            }
+                            let p = nodes[nid.to_u64()].prev_elem_sib
+                            while p != NONE_NODE {
+                                if nodes[p.to_u64()].tag_id == anc_tid {
+                                    return Option.Some(Option.Some(nid))
+                                }
+                                p = nodes[p.to_u64()].prev_elem_sib
+                            }
+                        }
+                        i = i + 1u64
+                    }
+                }
+            }
+            Option.Some(Option.None)
+        }
+    }
+}
+
+@overflow(wrap)
+fn append_u32_slice(mut out: Vec<u32>, src: [u32]) {
+    let n = src.len()
+    if n > 0u64 {
+        let used = out.len()
+        out.items.reserve(n)
+        out.items.copy_from_slice(used, src, 0u64, n)
+    }
+}
+
+@inline(never)
+@overflow(wrap)
+fn select_tag_attr_bits_into(cands: [u32], abits: [u32], bit: u32, mut out: Vec<u32>) {
+    let clen = cands.len()
+    let alen = abits.len()
+    let n = if clen < alen { clen } else { alen }
+    let max_safe = (NONE_NODE >> 1u32).to_u64()
+    let safe8 = if n < max_safe { n & ~7u64 } else { 0u64 }
+    let i: u64 = 0u64
+    while i + 8u64 <= safe8 {
+        let a0 = abits[i]
+        let a1 = abits[i + 1u64]
+        let a2 = abits[i + 2u64]
+        let a3 = abits[i + 3u64]
+        let a4 = abits[i + 4u64]
+        let a5 = abits[i + 5u64]
+        let a6 = abits[i + 6u64]
+        let a7 = abits[i + 7u64]
+        if ((a0 & a1 & a2 & a3 & a4 & a5 & a6 & a7) & bit) != 0u32 {
+            let run_start = i
+            i = i + 8u64
+            while i + 8u64 <= safe8
+                && ((abits[i] & abits[i + 1u64] & abits[i + 2u64] & abits[i + 3u64]
+                    & abits[i + 4u64] & abits[i + 5u64] & abits[i + 6u64] & abits[i + 7u64]) & bit) != 0u32
+            {
+                i = i + 8u64
+            }
+            let run_len = i - run_start
+            let used = out.len()
+            out.items.copy_from_slice(used, cands, run_start, run_len)
+            continue
+        } else if ((a0 | a1 | a2 | a3 | a4 | a5 | a6 | a7) & bit) != 0u32 {
+            if (a0 & bit) != 0u32 { out.push(cands[i]) }
+            if (a1 & bit) != 0u32 { out.push(cands[i + 1u64]) }
+            if (a2 & bit) != 0u32 { out.push(cands[i + 2u64]) }
+            if (a3 & bit) != 0u32 { out.push(cands[i + 3u64]) }
+            if (a4 & bit) != 0u32 { out.push(cands[i + 4u64]) }
+            if (a5 & bit) != 0u32 { out.push(cands[i + 5u64]) }
+            if (a6 & bit) != 0u32 { out.push(cands[i + 6u64]) }
+            if (a7 & bit) != 0u32 { out.push(cands[i + 7u64]) }
+        }
+        i = i + 8u64
+    }
+    while i < n {
+        if (abits[i] & bit) != 0u32 {
+            out.push(cands[i])
+        }
+        i = i + 1u64
+    }
+}
+
+@inline(never)
+@overflow(wrap)
+fn select_tag_not_class_into(
+    cands: [u32],
+    excl: [u32],
+    nodes: [NodeRec],
+    ids_in_preorder: bool,
+    mut out: Vec<u32>,
+) {
+    let n = cands.len()
+    let en = excl.len()
+    let i: u64 = 0u64
+    let j: u64 = 0u64
+    if ids_in_preorder {
+        while i < n && j < en {
+            let ex = excl[j]
+            if ex < cands[i] {
+                j = j + 1u64
+                continue
+            }
+            let run_start = i
+            while i < n && cands[i] < ex {
+                i = i + 1u64
+            }
+            if i > run_start {
+                let run_len = i - run_start
+                let used = out.len()
+                out.items.copy_from_slice(used, cands, run_start, run_len)
+            }
+            if i < n && cands[i] == ex {
+                i = i + 1u64
+            }
+            j = j + 1u64
+        }
+        if i < n {
+            let run_len = n - i
+            let used = out.len()
+            out.items.copy_from_slice(used, cands, i, run_len)
+        }
+    } else {
+        while i < n {
+            let nid = cands[i]
+            let ntin = nodes[nid.to_u64()].tin
+            while j < en && nodes[excl[j].to_u64()].tin < ntin {
+                j = j + 1u64
+            }
+            if j < en && excl[j] == nid {
+                j = j + 1u64
+            } else {
+                out.push(nid)
+            }
+            i = i + 1u64
+        }
+    }
+}
+
+@overflow(wrap)
+fn select_fast_into(plan: FastPlan, tree: Tree, mut out: Vec<u32>) -> bool {
+    let nodes: [NodeRec] = tree.storage.nodes
+    match plan {
+        FastPlan.General => false,
+        FastPlan.IdOnly(idv) => {
+            match tree.storage.id_to_sym.lookup(idv) {
+                Option.None => {}
+                Option.Some(sym) => {
+                    let first = tree.storage.id_first[sym.to_u64()]
+                    if first != NONE_NODE {
+                        match tree.storage.id_dups.lookup(sym) {
+                            Option.Some(v) => append_u32_slice(mut out, v.view_of()),
+                            Option.None => out.push(first),
+                        }
+                    }
+                }
+            }
+            true
+        }
+        FastPlan.ClassOnly(cls) => {
+            match tree.storage.class_to_sym.lookup(cls) {
+                Option.Some(sym) => append_u32_slice(mut out, tree.storage.class_postings[sym.to_u64()].view_of()),
+                Option.None => {}
+            }
+            true
+        }
+        FastPlan.TagOnly(pre_tid, tname) => {
+            let tid = resolve_tid(tree, pre_tid, tname)
+            if tid != NONE_SYM {
+                append_u32_slice(mut out, tree.storage.tag_postings[tid.to_u64()].view_of())
+            }
+            true
+        }
+        FastPlan.TagClass(pre_tid, tname, cls) => {
+            let tid = resolve_tid(tree, pre_tid, tname)
+            if tid == NONE_SYM {
+                return true
+            }
+            match tree.storage.class_to_sym.lookup(cls) {
+                Option.None => {}
+                Option.Some(csym) => {
+                    let cands: [u32] = tree.storage.class_postings[csym.to_u64()]
+                    let tpost: [u32] = tree.storage.tag_postings[tid.to_u64()]
+                    if cands.len() <= tpost.len() {
+                        let i: u64 = 0u64
+                        let n = cands.len()
+                        while i < n {
+                            let nid = cands[i]
+                            if nodes[nid.to_u64()].tag_id == tid {
+                                out.push(nid)
+                            }
+                            i = i + 1u64
+                        }
+                    } else {
+                        let i: u64 = 0u64
+                        let n = tpost.len()
+                        while i < n {
+                            let nid = tpost[i]
+                            if tree.has_class_sym(nid, csym) {
+                                out.push(nid)
+                            }
+                            i = i + 1u64
+                        }
+                    }
+                }
+            }
+            true
+        }
+        FastPlan.TagAttrExists(pre_tid, tname, pre_aid, aname) => {
+            let tid = resolve_tid(tree, pre_tid, tname)
+            let aid = resolve_aid(tree, pre_aid, aname)
+            if tid == NONE_SYM || aid == NONE_SYM {
+                return true
+            }
+            let tid_u = tid.to_u64()
+            let cands: [u32] = tree.storage.tag_postings[tid_u]
+            let n = cands.len()
+            if aid < 32u32 {
+                let bit = 1u32 << aid
+                if (tree.storage.tag_common_attrs[tid_u] & bit) != 0u32 {
+                    append_u32_slice(mut out, cands)
+                    return true
+                }
+                let abits: [u32] = tree.storage.tag_postings_abits[tid_u]
+                out.items.reserve(n)
+                select_tag_attr_bits_into(cands, abits, bit, mut out)
+                return true
+            }
+            let i: u64 = 0u64
+            while i < n {
+                let nid = cands[i]
+                if tree.has_attr_id(nid, aid) {
+                    out.push(nid)
+                }
+                i = i + 1u64
+            }
+            true
+        }
+        FastPlan.TagNthChild(pre_tid, tname, a, b) => {
+            let tid = resolve_tid(tree, pre_tid, tname)
+            if tid == NONE_SYM {
+                return true
+            }
+            let cands: [u32] = tree.storage.tag_postings[tid.to_u64()]
+            let n = cands.len()
+            let i: u64 = 0u64
+            if a == 2 && b == 1 {
+                while i < n {
+                    let nid = cands[i]
+                    if (nodes[nid.to_u64()].elem_child_idx & 1u32) == 1u32 {
+                        out.push(nid)
+                    }
+                    i = i + 1u64
+                }
+            } else if a == 2 && b == 0 {
+                while i < n {
+                    let nid = cands[i]
+                    let idx1 = nodes[nid.to_u64()].elem_child_idx
+                    if idx1 > 0u32 && (idx1 & 1u32) == 0u32 {
+                        out.push(nid)
+                    }
+                    i = i + 1u64
+                }
+            } else {
+                while i < n {
+                    let nid = cands[i]
+                    if match_nth(a, b, nodes[nid.to_u64()].elem_child_idx.to_i64()) {
+                        out.push(nid)
+                    }
+                    i = i + 1u64
+                }
+            }
+            true
+        }
+        FastPlan.TagNotClass(pre_tid, tname, cls) => {
+            let tid = resolve_tid(tree, pre_tid, tname)
+            if tid == NONE_SYM {
+                return true
+            }
+            let cands: [u32] = tree.storage.tag_postings[tid.to_u64()]
+            match tree.storage.class_to_sym.lookup(cls) {
+                Option.None => append_u32_slice(mut out, cands),
+                Option.Some(csym) => {
+                    let n = cands.len()
+                    let excl: [u32] = tree.storage.class_postings[csym.to_u64()]
+                    out.items.reserve(n)
+                    select_tag_not_class_into(cands, excl, nodes, tree.storage.ids_in_preorder, mut out)
+                }
+            }
+            true
+        }
+        FastPlan.TagCombTag(anc_pre, anc_name, comb, sub_pre, sub_name) => {
+            let sub_tid = resolve_tid(tree, sub_pre, sub_name)
+            let anc_tid = resolve_tid(tree, anc_pre, anc_name)
+            if sub_tid == NONE_SYM || anc_tid == NONE_SYM {
+                return true
+            }
+            let cands: [u32] = tree.storage.tag_postings[sub_tid.to_u64()]
+            let n = cands.len()
+            match comb {
+                CombKind.Child => {
+                    let i: u64 = 0u64
+                    if anc_tid < TAG_U16_ESCAPE_U32 {
+                        let ptids: [u16] = tree.storage.parent_tid
+                        let target16 = anc_tid.to_u16()
+                        while i < n {
+                            let nid = cands[i]
+                            if ptids[nid.to_u64()] == target16 {
+                                out.push(nid)
+                            }
+                            i = i + 1u64
+                        }
+                    } else {
+                        while i < n {
+                            let nid = cands[i]
+                            let p = nodes[nid.to_u64()].parent
+                            if p != NONE_NODE && nodes[p.to_u64()].tag_id == anc_tid {
+                                out.push(nid)
+                            }
+                            i = i + 1u64
+                        }
+                    }
+                }
+                CombKind.Descendant => {
+                    let bit = 1u64 << (anc_tid & 63u32).to_u64()
+                    let exact_bloom = anc_tid < 64u32 && (tree.storage.overflow_bloom_mask & bit) == 0u64
+                    let abloom: [u64] = tree.storage.ancestor_bloom
+                    let i: u64 = 0u64
+                    if exact_bloom {
+                        while i < n {
+                            let nid = cands[i]
+                            if (abloom[nid.to_u64()] & bit) != 0u64 {
+                                out.push(nid)
+                            }
+                            i = i + 1u64
+                        }
+                    } else {
+                        while i < n {
+                            let nid = cands[i]
+                            if (abloom[nid.to_u64()] & bit) != 0u64 {
+                                let p = nodes[nid.to_u64()].parent
+                                while p != NONE_NODE {
+                                    if nodes[p.to_u64()].tag_id == anc_tid {
+                                        out.push(nid)
+                                        break
+                                    }
+                                    p = nodes[p.to_u64()].parent
+                                }
+                            }
+                            i = i + 1u64
+                        }
+                    }
+                }
+                CombKind.Adjacent => {
+                    let i: u64 = 0u64
+                    if anc_tid < TAG_U16_ESCAPE_U32 {
+                        let stids: [u16] = tree.storage.prev_elem_tid
+                        let target16 = anc_tid.to_u16()
+                        while i < n {
+                            let nid = cands[i]
+                            if stids[nid.to_u64()] == target16 {
+                                out.push(nid)
+                            }
+                            i = i + 1u64
+                        }
+                    } else {
+                        while i < n {
+                            let nid = cands[i]
+                            let p = nodes[nid.to_u64()].prev_elem_sib
+                            if p != NONE_NODE && nodes[p.to_u64()].tag_id == anc_tid {
+                                out.push(nid)
+                            }
+                            i = i + 1u64
+                        }
+                    }
+                }
+                CombKind.GeneralSibling => {
+                    let bit = 1u64 << (anc_tid & 63u32).to_u64()
+                    let exact_bloom = anc_tid < 64u32 && (tree.storage.overflow_bloom_mask & bit) == 0u64
+                    let sbloom: [u64] = tree.storage.prev_sib_bloom
+                    let i: u64 = 0u64
+                    if exact_bloom {
+                        while i < n {
+                            let nid = cands[i]
+                            if (sbloom[nid.to_u64()] & bit) != 0u64 {
+                                out.push(nid)
+                            }
+                            i = i + 1u64
+                        }
+                    } else {
+                        while i < n {
+                            let nid = cands[i]
+                            if (sbloom[nid.to_u64()] & bit) != 0u64 {
+                                let p = nodes[nid.to_u64()].prev_elem_sib
+                                while p != NONE_NODE {
+                                    if nodes[p.to_u64()].tag_id == anc_tid {
+                                        out.push(nid)
+                                        break
+                                    }
+                                    p = nodes[p.to_u64()].prev_elem_sib
+                                }
+                            }
+                            i = i + 1u64
+                        }
+                    }
+                }
+            }
+            true
+        }
+    }
+}
+
+@overflow(wrap)
+pub fn CompiledSelector.select_into_uncached(cs: CompiledSelector, tree: Tree, mut out: Vec<u32>) {
+    if select_fast_into(cs.plan, tree, mut out) {
+        return
+    }
+    let matched = cs.select_uncached(tree)
+    append_u32_slice(mut out, matched.view_of())
+}
+
+@overflow(wrap)
+pub fn CompiledSelector.select_uncached(cs: CompiledSelector, tree: Tree) -> Vec<u32> {
+    match select_fast(cs.plan, tree) {
+        Option.Some(v) => return v,
+        Option.None => {}
+    }
+    let out: Vec<u32> = Vec.new()
+    let st = SelectorState.default()
+    let cfg = SelectorConfig.default()
+    if cs.list.len() == 1u64 && cs.list[0].parts.len() > 0u64 {
+        let subj = cs.list[0].parts[cs.list[0].parts.len() - 1u64]
+        match subj.id {
+            Option.Some(idv) => {
+                let cands = id_nodes_vec(tree, idv)
+                let i: u64 = 0u64
+                while i < cands.len() {
+                    let nid = cands[i]
+                    if cs.matches_with(tree, nid, st, cfg) { out.push(nid) }
+                    i = i + 1u64
+                }
+                return out
+            }
+            Option.None => {}
+        }
+        if subj.classes.len() > 0u64 {
+            match tree.storage.class_to_sym.lookup(subj.classes[0]) {
+                Option.None => return out,
+                Option.Some(sym) => {
+                    let cands: [u32] = tree.storage.class_postings[sym.to_u64()]
+                    let i: u64 = 0u64
+                    while i < cands.len() {
+                        let nid = cands[i]
+                        if cs.matches_with(tree, nid, st, cfg) { out.push(nid) }
+                        i = i + 1u64
+                    }
+                    return out
+                }
+            }
+        }
+        match subj.tag {
+            Option.Some(tv) => {
+                let tid = resolve_tid(tree, subj.tag_id, tv)
+                if tid == NONE_SYM { return out }
+                let cands: [u32] = tree.storage.tag_postings[tid.to_u64()]
+                let i: u64 = 0u64
+                while i < cands.len() {
+                    let nid = cands[i]
+                    if cs.matches_with(tree, nid, st, cfg) { out.push(nid) }
+                    i = i + 1u64
+                }
+                return out
+            }
+            Option.None => {}
+        }
+    }
+    let n = tree.node_count()
+    let i: u64 = 1u64
+    while i < n {
+        let nid = i.to_u32()
+        if tree.is_element(nid) && cs.matches_with(tree, nid, st, cfg) {
+            out.push(nid)
+        }
+        i = i + 1u64
+    }
+    out
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn CompiledSelector.select(cs: CompiledSelector, mut tree: Tree) -> Vec<u32> {
+    let ver = tree.version
+    let key = cs.cache_key
+    if tree.qcache.initialized && tree.qcache.version == ver && key != 0u64 {
+        let slot = (key >> 1u64) & QCACHE_MASK
+        if tree.qcache.select_keys[slot] == key {
+            return tree.qcache.select_vals[slot].clone()
+        }
+    }
+    let res = cs.select_uncached(tree)
+    tree.qcache.put_select(ver, key, res)
+    res
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn CompiledSelector.first(cs: CompiledSelector, mut tree: Tree) -> Option<u32> {
+    let ver = tree.version
+    let key = cs.cache_key
+    if key != 0u64 && ((tree.qcache.l0_first_ver ^ ver) | (tree.qcache.l0_first_key ^ key)) == 0u64 {
+        let enc = tree.qcache.l0_first_val
+        return if enc == 0u64 { Option.None } else { Option.Some((enc - 1u64).to_u32()) }
+    }
+    let enc = tree.qcache.get_first_enc(ver, key)
+    if enc != QCACHE_FIRST_MISS {
+        return if enc == 0u64 { Option.None } else { Option.Some((enc - 1u64).to_u32()) }
+    }
+    let res = cs.first_uncached(tree)
+    tree.qcache.put_first(ver, key, res)
+    res
+}
+
+@overflow(wrap)
+pub fn CompiledSelector.first_uncached(cs: CompiledSelector, tree: Tree) -> Option<u32> {
+    match first_fast(cs.plan, tree) {
+        Option.Some(v) => return v,
+        Option.None => {}
+    }
+    let st = SelectorState.default()
+    let cfg = SelectorConfig.default()
+    if cs.list.len() == 1u64 && cs.list[0].parts.len() > 0u64 {
+        let subj = cs.list[0].parts[cs.list[0].parts.len() - 1u64]
+        match subj.id {
+            Option.Some(idv) => {
+                let cands = id_nodes_vec(tree, idv)
+                let i: u64 = 0u64
+                while i < cands.len() {
+                    let nid = cands[i]
+                    if cs.matches_with(tree, nid, st, cfg) { return Option.Some(nid) }
+                    i = i + 1u64
+                }
+                return Option.None
+            }
+            Option.None => {}
+        }
+        if subj.classes.len() > 0u64 {
+            match tree.storage.class_to_sym.lookup(subj.classes[0]) {
+                Option.None => return Option.None,
+                Option.Some(sym) => {
+                    let cands: [u32] = tree.storage.class_postings[sym.to_u64()]
+                    let i: u64 = 0u64
+                    while i < cands.len() {
+                        let nid = cands[i]
+                        if cs.matches_with(tree, nid, st, cfg) { return Option.Some(nid) }
+                        i = i + 1u64
+                    }
+                    return Option.None
+                }
+            }
+        }
+        match subj.tag {
+            Option.Some(tv) => {
+                let tid = resolve_tid(tree, subj.tag_id, tv)
+                if tid == NONE_SYM { return Option.None }
+                let cands: [u32] = tree.storage.tag_postings[tid.to_u64()]
+                let i: u64 = 0u64
+                while i < cands.len() {
+                    let nid = cands[i]
+                    if cs.matches_with(tree, nid, st, cfg) { return Option.Some(nid) }
+                    i = i + 1u64
+                }
+                return Option.None
+            }
+            Option.None => {}
+        }
+    }
+    let n = tree.node_count()
+    let i: u64 = 1u64
+    while i < n {
+        let nid = i.to_u32()
+        if tree.is_element(nid) && cs.matches_with(tree, nid, st, cfg) {
+            return Option.Some(nid)
+        }
+        i = i + 1u64
+    }
+    Option.None
+}
+
+@overflow(wrap)
+pub fn CompiledSelector.matches_with(
+    cs: CompiledSelector,
+    tree: Tree,
+    node: u32,
+    state: SelectorState,
+    cfg: SelectorConfig,
+) -> bool {
+    let i: u64 = 0u64
+    while i < cs.list.len() {
+        if match_complex(tree, node, cs.list[i], state, cfg) {
+            return true
+        }
+        i = i + 1u64
+    }
+    false
+}
+
+fn trim_bytes(b: [u8]) -> [u8] {
+    let s: u64 = 0u64
+    let e: u64 = b.len()
+    while s < e && is_ascii_ws(b[s]) { s += 1u64 }
+    while e > s && is_ascii_ws(b[e - 1u64]) { e -= 1u64 }
+    b[s..e]
+}
+
+fn split_top_level_commas(b: [u8]) -> Vec<[u8]> {
+    let out: Vec<[u8]> = Vec.new()
+    let depth_paren: u64 = 0u64
+    let depth_bracket: u64 = 0u64
+    let start: u64 = 0u64
+    let i: u64 = 0u64
+    while i < b.len() {
+        let c = b[i]
+        if c == 40u8 { depth_paren += 1u64 }
+        else if c == 41u8 && depth_paren > 0u64 { depth_paren -= 1u64 }
+        else if c == 91u8 { depth_bracket += 1u64 }
+        else if c == 93u8 && depth_bracket > 0u64 { depth_bracket -= 1u64 }
+        else if c == 44u8 && depth_paren == 0u64 && depth_bracket == 0u64 {
+            out.push(trim_bytes(b[start..i]))
+            start = i + 1u64
+        }
+        i += 1u64
+    }
+    if start <= b.len() {
+        let tail = trim_bytes(b[start..b.len()])
+        if tail.len() > 0u64 {
+            out.push(tail)
+        }
+    }
+    out
+}
+
+fn parse_selector_list(b: [u8]) -> Vec<ComplexSelector> {
+    let chunks = split_top_level_commas(b)
+    let out: Vec<ComplexSelector> = Vec.new()
+    let i: u64 = 0u64
+    while i < chunks.len() {
+        if chunks[i].len() > 0u64 {
+            out.push(parse_complex(chunks[i]))
+        }
+        i += 1u64
+    }
+    out
+}
+
+fn parse_complex(b: [u8]) -> ComplexSelector {
+    let parts: Vec<CompoundSelector> = Vec.new()
+    let combinators: Vec<CombKind> = Vec.new()
+    let i: u64 = 0u64
+    let pending: Option<CombKind> = Option.None
+
+    while i < b.len() {
+        while i < b.len() && is_ascii_ws(b[i]) { i += 1u64 }
+        if i >= b.len() { break }
+        if b[i] == 62u8 { pending = Option.Some(CombKind.Child); i += 1u64; continue }
+        if b[i] == 43u8 { pending = Option.Some(CombKind.Adjacent); i += 1u64; continue }
+        if b[i] == 126u8 { pending = Option.Some(CombKind.GeneralSibling); i += 1u64; continue }
+
+        let seg_start = i
+        let dp: u64 = 0u64
+        let db: u64 = 0u64
+        while i < b.len() {
+            let c = b[i]
+            if c == 40u8 { dp += 1u64 }
+            else if c == 41u8 && dp > 0u64 { dp -= 1u64 }
+            else if c == 91u8 { db += 1u64 }
+            else if c == 93u8 && db > 0u64 { db -= 1u64 }
+            else if dp == 0u64 && db == 0u64 && (is_ascii_ws(c) || c == 62u8 || c == 43u8 || c == 126u8) {
+                break
+            }
+            i += 1u64
+        }
+        if parts.len() > 0u64 {
+            let comb = match pending {
+                Option.Some(cb) => cb,
+                Option.None => CombKind.Descendant,
+            }
+            combinators.push(comb)
+            pending = Option.None
+        }
+        parts.push(parse_compound_sel(b[seg_start..i]))
+    }
+
+    ComplexSelector { parts: parts, combinators: combinators }
+}
+
+fn parse_compound_sel(b: [u8]) -> CompoundSelector {
+    let cs = CompoundSelector.empty()
+    let i: u64 = 0u64
+    let n = b.len()
+
+    if i < n && b[i] != 46u8 && b[i] != 35u8 && b[i] != 91u8 && b[i] != 58u8 {
+        let ts = i
+        while i < n && b[i] != 46u8 && b[i] != 35u8 && b[i] != 91u8 && b[i] != 58u8 {
+            i += 1u64
+        }
+        let t = lower_ascii_str(b[ts..i])
+        if !str_eq_dom(t, "*") {
+            let p = pack_lower_u64(b, ts, i)
+            cs.tag_id = if p != 0u64 { lookup_preinterned_tag_packed(p) } else { NONE_SYM }
+            cs.tag = Option.Some(t)
+        }
+    }
+
+    while i < n {
+        if b[i] == 35u8 {
+            i += 1u64
+            let is = i
+            while i < n && b[i] != 46u8 && b[i] != 35u8 && b[i] != 91u8 && b[i] != 58u8 { i += 1u64 }
+            cs.id = Option.Some(std.text.from_utf8_lossy(b[is..i]))
+        } else if b[i] == 46u8 {
+            i += 1u64
+            let cl_s = i
+            while i < n && b[i] != 46u8 && b[i] != 35u8 && b[i] != 91u8 && b[i] != 58u8 { i += 1u64 }
+            cs.classes.push(std.text.from_utf8_lossy(b[cl_s..i]))
+        } else if b[i] == 91u8 {
+            i += 1u64
+            let ae = i
+            while ae < n && b[ae] != 93u8 { ae += 1u64 }
+            cs.attrs.push(parse_attr_sel(trim_bytes(b[i..ae])))
+            i = if ae < n { ae + 1u64 } else { n }
+        } else if b[i] == 58u8 {
+            i += 1u64
+            if i < n && b[i] == 58u8 { i += 1u64 }
+            let ps = i
+            while i < n && b[i] != 46u8 && b[i] != 35u8 && b[i] != 91u8 && b[i] != 58u8 && b[i] != 40u8 {
+                i += 1u64
+            }
+            let pname = lower_ascii_str(b[ps..i])
+            if i < n && b[i] == 40u8 {
+                i += 1u64
+                let arg_s = i
+                let dp: u64 = 1u64
+                while i < n && dp > 0u64 {
+                    if b[i] == 40u8 { dp += 1u64 }
+                    else if b[i] == 41u8 { dp -= 1u64 }
+                    if dp > 0u64 { i += 1u64 }
+                }
+                let arg = trim_bytes(b[arg_s..i])
+                if i < n && b[i] == 41u8 { i += 1u64 }
+                cs.pseudos.push(parse_func_pseudo(pname, arg))
+            } else {
+                cs.pseudos.push(parse_simple_pseudo(pname))
+            }
+        } else {
+            i += 1u64
+        }
+    }
+    cs
+}
+
+fn parse_attr_sel(b: [u8]) -> AttrSelector {
+    let eq_pos: Option<u64> = Option.None
+    let i: u64 = 0u64
+    while i < b.len() {
+        if b[i] == 61u8 { eq_pos = Option.Some(i); break }
+        i += 1u64
+    }
+    match eq_pos {
+        Option.None => {
+            let p = pack_lower_u64(b, 0u64, b.len())
+            let aid = if p != 0u64 { lookup_preinterned_attr_packed(p) } else { NONE_SYM }
+            AttrSelector {
+                name: lower_ascii_str(b),
+                attr_id: aid,
+                op: AttrOpKind.Exists,
+                value: "",
+                case_insensitive: false,
+            }
+        }
+        Option.Some(ep) => {
+            let op = AttrOpKind.Exact
+            let name_end = ep
+            if ep > 0u64 && b[ep - 1u64] == 126u8 { op = AttrOpKind.Includes; name_end = ep - 1u64 }
+            else if ep > 0u64 && b[ep - 1u64] == 124u8 { op = AttrOpKind.DashMatch; name_end = ep - 1u64 }
+            else if ep > 0u64 && b[ep - 1u64] == 94u8 { op = AttrOpKind.Prefix; name_end = ep - 1u64 }
+            else if ep > 0u64 && b[ep - 1u64] == 36u8 { op = AttrOpKind.Suffix; name_end = ep - 1u64 }
+            else if ep > 0u64 && b[ep - 1u64] == 42u8 { op = AttrOpKind.Substring; name_end = ep - 1u64 }
+
+            let rhs = trim_bytes(b[ep + 1u64..b.len()])
+            let ci = false
+            if rhs.len() >= 2u64 && is_ascii_ws(rhs[rhs.len() - 2u64]) && (rhs[rhs.len() - 1u64] == 105u8 || rhs[rhs.len() - 1u64] == 73u8) {
+                ci = true
+                rhs = trim_bytes(rhs[0u64..rhs.len() - 2u64])
+            }
+            if rhs.len() >= 2u64 && ((rhs[0] == 34u8 && rhs[rhs.len() - 1u64] == 34u8) || (rhs[0] == 39u8 && rhs[rhs.len() - 1u64] == 39u8)) {
+                rhs = rhs[1u64..rhs.len() - 1u64]
+            }
+            let nb = trim_bytes(b[0u64..name_end])
+            let p = pack_lower_u64(nb, 0u64, nb.len())
+            let aid = if p != 0u64 { lookup_preinterned_attr_packed(p) } else { NONE_SYM }
+            AttrSelector {
+                name: lower_ascii_str(nb),
+                attr_id: aid,
+                op: op,
+                value: std.text.from_utf8_lossy(rhs),
+                case_insensitive: ci,
+            }
+        }
+    }
+}
+
+fn parse_simple_pseudo(name: str) -> Pseudo {
+    if str_eq_dom(name, "first-child") { return Pseudo.FirstChild }
+    if str_eq_dom(name, "last-child") { return Pseudo.LastChild }
+    if str_eq_dom(name, "only-child") { return Pseudo.OnlyChild }
+    if str_eq_dom(name, "first-of-type") { return Pseudo.FirstOfType }
+    if str_eq_dom(name, "last-of-type") { return Pseudo.LastOfType }
+    if str_eq_dom(name, "only-of-type") { return Pseudo.OnlyOfType }
+    if str_eq_dom(name, "empty") { return Pseudo.Empty }
+    if str_eq_dom(name, "root") { return Pseudo.Root }
+    if str_eq_dom(name, "scope") { return Pseudo.Scope }
+    Pseudo.Custom(name.clone())
+}
+
+fn parse_func_pseudo(name: str, arg: [u8]) -> Pseudo {
+    if str_eq_dom(name, "is") { return Pseudo.Is(parse_selector_list(arg)) }
+    if str_eq_dom(name, "where") { return Pseudo.Where(parse_selector_list(arg)) }
+    if str_eq_dom(name, "not") { return Pseudo.Not(parse_selector_list(arg)) }
+    if str_eq_dom(name, "has") { return Pseudo.Has(parse_selector_list(arg)) }
+    if str_eq_dom(name, "dir") { return Pseudo.Dir(lower_ascii_str(arg)) }
+    if str_eq_dom(name, "lang") { return Pseudo.Lang(lower_ascii_str(arg)) }
+    if str_eq_dom(name, "nth-child") {
+        let ab = parse_an_plus_b(arg)
+        return Pseudo.NthChild(ab.0, ab.1)
+    }
+    if str_eq_dom(name, "nth-last-child") {
+        let ab = parse_an_plus_b(arg)
+        return Pseudo.NthLastChild(ab.0, ab.1)
+    }
+    if str_eq_dom(name, "nth-of-type") {
+        let ab = parse_an_plus_b(arg)
+        return Pseudo.NthOfType(ab.0, ab.1)
+    }
+    Pseudo.Custom(name.clone())
+}
+
+fn parse_an_plus_b(b: [u8]) -> (i64, i64) {
+    let s = lower_ascii_str(b)
+    if str_eq_dom(s, "odd") { return (2, 1) }
+    if str_eq_dom(s, "even") { return (2, 0) }
+    let sb: [u8] = s
+    let n_pos: Option<u64> = Option.None
+    let i: u64 = 0u64
+    while i < sb.len() {
+        if sb[i] == 110u8 { n_pos = Option.Some(i); break }
+        i += 1u64
+    }
+    match n_pos {
+        Option.None => (0, parse_i64(sb)),
+        Option.Some(np) => {
+            let a: i64 = if np == 0u64 { 1 }
+                else if np == 1u64 && sb[0] == 45u8 { -1 }
+                else if np == 1u64 && sb[0] == 43u8 { 1 }
+                else { parse_i64(sb[0u64..np]) }
+            let rest = trim_bytes(sb[np + 1u64..sb.len()])
+            let bval: i64 = if rest.len() == 0u64 { 0 } else { parse_i64(rest) }
+            (a, bval)
+        }
+    }
+}
+
+fn parse_i64(b: [u8]) -> i64 {
+    let i: u64 = 0u64
+    let neg = false
+    if i < b.len() && b[i] == 45u8 { neg = true; i += 1u64 }
+    else if i < b.len() && b[i] == 43u8 { i += 1u64 }
+    let acc: i64 = 0
+    while i < b.len() {
+        let c = b[i]
+        if c >= 48u8 && c <= 57u8 {
+            acc = acc * 10 + (c - 48u8).to_i64()
+        }
+        i += 1u64
+    }
+    if neg { -acc } else { acc }
+}
+
+@overflow(wrap)
+fn match_complex(
+    tree: Tree,
+    node: u32,
+    cx: ComplexSelector,
+    state: SelectorState,
+    cfg: SelectorConfig,
+) -> bool {
+    if cx.parts.len() == 0u64 { return false }
+    let idx = cx.parts.len() - 1u64
+    if !match_compound(tree, node, cx.parts[idx], state, cfg) {
+        return false
+    }
+    match_complex_step(tree, node, cx, idx, state, cfg)
+}
+
+@overflow(wrap)
+fn match_complex_step(
+    tree: Tree,
+    node: u32,
+    cx: ComplexSelector,
+    idx: u64,
+    state: SelectorState,
+    cfg: SelectorConfig,
+) -> bool {
+    if idx == 0u64 { return true }
+    let comb = cx.combinators[idx - 1u64]
+    let prev_idx = idx - 1u64
+    match comb {
+        CombKind.Child => {
+            let p = tree.storage.nodes[node.to_u64()].parent
+            if p == NONE_NODE || !tree.is_element(p) { return false }
+            if !match_compound(tree, p, cx.parts[prev_idx], state, cfg) { return false }
+            match_complex_step(tree, p, cx, prev_idx, state, cfg)
+        }
+        CombKind.Descendant => {
+            let prev_part = cx.parts[prev_idx]
+            match prev_part.tag {
+                Option.Some(t) => {
+                    let anc_tid = resolve_tid(tree, prev_part.tag_id, t)
+                    if anc_tid == NONE_SYM { return false }
+                    let bit = 1u64 << (anc_tid & 63u32).to_u64()
+                    if (tree.storage.ancestor_bloom[node.to_u64()] & bit) == 0u64 {
+                        return false
+                    }
+                }
+                Option.None => {}
+            }
+            let p = tree.storage.nodes[node.to_u64()].parent
+            while p != NONE_NODE && tree.is_element(p) {
+                if match_compound(tree, p, prev_part, state, cfg) {
+                    if match_complex_step(tree, p, cx, prev_idx, state, cfg) {
+                        return true
+                    }
+                }
+                p = tree.storage.nodes[p.to_u64()].parent
+            }
+            false
+        }
+        CombKind.Adjacent => {
+            let prev = tree.storage.nodes[node.to_u64()].prev_elem_sib
+            if prev == NONE_NODE { return false }
+            if !match_compound(tree, prev, cx.parts[prev_idx], state, cfg) { return false }
+            match_complex_step(tree, prev, cx, prev_idx, state, cfg)
+        }
+        CombKind.GeneralSibling => {
+            let prev = tree.storage.nodes[node.to_u64()].prev_elem_sib
+            while prev != NONE_NODE {
+                if match_compound(tree, prev, cx.parts[prev_idx], state, cfg) {
+                    if match_complex_step(tree, prev, cx, prev_idx, state, cfg) {
+                        return true
+                    }
+                }
+                prev = tree.storage.nodes[prev.to_u64()].prev_elem_sib
+            }
+            false
+        }
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+fn next_elem_sibling(tree: Tree, node: u32) -> u32 {
+    let cur = tree.storage.nodes[node.to_u64()].next_sibling
+    while cur != NONE_NODE {
+        if tree.storage.nodes[cur.to_u64()].tag_id >= 2u32 { return cur }
+        cur = tree.storage.nodes[cur.to_u64()].next_sibling
+    }
+    NONE_NODE
+}
+
+@overflow(wrap)
+fn match_compound(
+    tree: Tree,
+    node: u32,
+    cp: CompoundSelector,
+    state: SelectorState,
+    cfg: SelectorConfig,
+) -> bool {
+    match cp.tag {
+        Option.Some(t) => {
+            let tid = resolve_tid(tree, cp.tag_id, t)
+            if tid == NONE_SYM || tree.storage.nodes[node.to_u64()].tag_id != tid { return false }
+        }
+        Option.None => {}
+    }
+    match cp.id {
+        Option.Some(tid) => {
+            let sym = tree.storage.nodes[node.to_u64()].id_id
+            if sym == NONE_SYM || !str_eq_dom(tree.storage.id_names_table[sym.to_u64()], tid) {
+                return false
+            }
+        }
+        Option.None => {}
+    }
+    let ci: u64 = 0u64
+    while ci < cp.classes.len() {
+        if !tree.has_class(node, cp.classes[ci]) { return false }
+        ci = ci + 1u64
+    }
+    let ai: u64 = 0u64
+    while ai < cp.attrs.len() {
+        if !match_attr(tree, node, cp.attrs[ai]) { return false }
+        ai = ai + 1u64
+    }
+    let pi: u64 = 0u64
+    while pi < cp.pseudos.len() {
+        if !match_pseudo(tree, node, cp.pseudos[pi], state, cfg) { return false }
+        pi = pi + 1u64
+    }
+    true
+}
+
+@overflow(wrap)
+fn match_attr(tree: Tree, node: u32, at: AttrSelector) -> bool {
+    let aid = resolve_aid(tree, at.attr_id, at.name)
+    if aid == NONE_SYM {
+        return false
+    }
+    match at.op {
+        AttrOpKind.Exists => return tree.has_attr_id(node, aid),
+        _ => {}
+    }
+    match tree.attr_by_id(node, aid) {
+        Option.None => false,
+        Option.Some(val) => {
+            let v = if at.case_insensitive {
+                let vb: [u8] = val
+                lower_ascii_str(vb)
+            } else {
+                val
+            }
+            let target = if at.case_insensitive {
+                let tb: [u8] = at.value
+                lower_ascii_str(tb)
+            } else {
+                at.value
+            }
+            match at.op {
+                AttrOpKind.Exists => true,
+                AttrOpKind.Exact => str_eq_dom(v, target),
+                AttrOpKind.Prefix => {
+                    let vb: [u8] = v
+                    let tb: [u8] = target
+                    if vb.len() < tb.len() { return false }
+                    let i: u64 = 0u64
+                    while i < tb.len() { if vb[i] != tb[i] { return false }; i = i + 1u64 }
+                    true
+                }
+                AttrOpKind.Suffix => {
+                    let vb: [u8] = v
+                    let tb: [u8] = target
+                    if vb.len() < tb.len() { return false }
+                    let off = vb.len() - tb.len()
+                    let i: u64 = 0u64
+                    while i < tb.len() { if vb[off + i] != tb[i] { return false }; i = i + 1u64 }
+                    true
+                }
+                AttrOpKind.Substring => v.contains(target),
+                AttrOpKind.Includes => v.contains(target),
+                AttrOpKind.DashMatch => {
+                    if str_eq_dom(v, target) { return true }
+                    let vb: [u8] = v
+                    let tb: [u8] = target
+                    if vb.len() <= tb.len() { return false }
+                    if vb[tb.len()] != 45u8 { return false }
+                    let i: u64 = 0u64
+                    while i < tb.len() { if vb[i] != tb[i] { return false }; i = i + 1u64 }
+                    true
+                }
+            }
+        }
+    }
+}
+
+@inline(always)
+fn match_nth(a: i64, b: i64, idx1: i64) -> bool {
+    if a == 0 {
+        return idx1 == b
+    }
+    let diff = idx1 - b
+    if a > 0 {
+        diff >= 0 && (diff % a) == 0
+    } else {
+        diff <= 0 && (diff % a) == 0
+    }
+}
+
+@inline(always)
+fn elem_index_in_parent(tree: Tree, node: u32) -> i64 {
+    tree.storage.nodes[node.to_u64()].elem_child_idx.to_i64()
+}
+
+fn elem_index_from_end(tree: Tree, node: u32) -> i64 {
+    let idx: i64 = 1
+    let cur = next_elem_sibling(tree, node)
+    while cur != NONE_NODE {
+        idx += 1
+        cur = next_elem_sibling(tree, cur)
+    }
+    idx
+}
+
+@overflow(wrap)
+fn match_pseudo(
+    tree: Tree,
+    node: u32,
+    p: Pseudo,
+    state: SelectorState,
+    cfg: SelectorConfig,
+) -> bool {
+    match p {
+        Pseudo.FirstChild => tree.storage.nodes[node.to_u64()].elem_child_idx == 1u32,
+        Pseudo.LastChild => next_elem_sibling(tree, node) == NONE_NODE,
+        Pseudo.OnlyChild => tree.storage.nodes[node.to_u64()].elem_child_idx == 1u32 && next_elem_sibling(tree, node) == NONE_NODE,
+        Pseudo.FirstOfType => {
+            let tid = tree.storage.nodes[node.to_u64()].tag_id
+            let cur = tree.storage.nodes[node.to_u64()].prev_elem_sib
+            while cur != NONE_NODE {
+                if tree.storage.nodes[cur.to_u64()].tag_id == tid { return false }
+                cur = tree.storage.nodes[cur.to_u64()].prev_elem_sib
+            }
+            true
+        }
+        Pseudo.LastOfType => {
+            let tid = tree.storage.nodes[node.to_u64()].tag_id
+            let cur = next_elem_sibling(tree, node)
+            while cur != NONE_NODE {
+                if tree.storage.nodes[cur.to_u64()].tag_id == tid { return false }
+                cur = next_elem_sibling(tree, cur)
+            }
+            true
+        }
+        Pseudo.OnlyOfType => {
+            match_pseudo(tree, node, Pseudo.FirstOfType, state, cfg) && match_pseudo(tree, node, Pseudo.LastOfType, state, cfg)
+        }
+        Pseudo.Empty => tree.storage.nodes[node.to_u64()].first_child == NONE_NODE,
+        Pseudo.Root => tree.storage.nodes[node.to_u64()].parent == 0u32,
+        Pseudo.Scope => node == state.scope_node,
+        Pseudo.NthChild(a, b) => match_nth(a, b, elem_index_in_parent(tree, node)),
+        Pseudo.NthLastChild(a, b) => match_nth(a, b, elem_index_from_end(tree, node)),
+        Pseudo.NthOfType(a, b) => {
+            let tid = tree.storage.nodes[node.to_u64()].tag_id
+            let idx: i64 = 1
+            let cur = tree.storage.nodes[node.to_u64()].prev_elem_sib
+            while cur != NONE_NODE {
+                if tree.storage.nodes[cur.to_u64()].tag_id == tid { idx += 1 }
+                cur = tree.storage.nodes[cur.to_u64()].prev_elem_sib
+            }
+            match_nth(a, b, idx)
+        }
+        Pseudo.Dir(d) => {
+            match tree.attr_by_id(node, AID_DIR) {
+                Option.Some(v) => {
+                    let vb: [u8] = v
+                    str_eq_dom(lower_ascii_str(vb), d)
+                }
+                Option.None => false,
+            }
+        }
+        Pseudo.Lang(l) => {
+            match tree.attr_by_id(node, AID_LANG) {
+                Option.Some(v) => {
+                    let vb: [u8] = v
+                    str_eq_dom(lower_ascii_str(vb), l)
+                }
+                Option.None => false,
+            }
+        }
+        Pseudo.Is(list) => {
+            let i: u64 = 0u64
+            while i < list.len() {
+                if match_complex(tree, node, list[i], state, cfg) { return true }
+                i = i + 1u64
+            }
+            false
+        }
+        Pseudo.Where(list) => {
+            let i: u64 = 0u64
+            while i < list.len() {
+                if match_complex(tree, node, list[i], state, cfg) { return true }
+                i = i + 1u64
+            }
+            false
+        }
+        Pseudo.Not(list) => {
+            let i: u64 = 0u64
+            while i < list.len() {
+                if match_complex(tree, node, list[i], state, cfg) { return false }
+                i = i + 1u64
+            }
+            true
+        }
+        Pseudo.Has(list) => {
+            let n = tree.node_count()
+            let i: u64 = 1u64
+            while i < n {
+                let cand = i.to_u32()
+                if cand != node && tree.is_element(cand) && tree.contains(node, cand) {
+                    let j: u64 = 0u64
+                    while j < list.len() {
+                        if match_complex(tree, cand, list[j], state, cfg) { return true }
+                        j = j + 1u64
+                    }
+                }
+                i = i + 1u64
+            }
+            false
+        }
+        Pseudo.Custom(name) => {
+            if cfg.enable_jquery_pseudos {
+                match_jquery_pseudo(tree, node, name)
+            } else {
+                false
+            }
+        }
+    }
+}
+
+test "Tree.parse compile_selector select first and CSS4 pseudos" {
+    let html = "<div id=\"root\" class=\"wrap\"><ul class=\"list\"><li class=\"a\" data-role=\"nav-item\">1</li><li class=\"b\" data-role=\"CARD\">2</li><li class=\"c\"><span>inner</span></li></ul></div>"
+    let tree = Tree.parse(html)
+
+    let first_li = match tree.first("ul.list > li.a") {
+        Result.Ok(o) => o,
+        Result.Err(_) => { assert(false); return }
+    }
+    assert(first_li.is_some())
+
+    let nth = match tree.select("li:nth-child(2)") {
+        Result.Ok(v) => v,
+        Result.Err(_) => { assert(false); return }
+    }
+    assert(nth.len() == 1)
+    assert(tree.has_class(nth[0], "b"))
+
+    let has_span = match tree.select("li:has(span)") {
+        Result.Ok(v) => v,
+        Result.Err(_) => { assert(false); return }
+    }
+    assert(has_span.len() == 1)
+    assert(tree.has_class(has_span[0], "c"))
+
+    let not_a = match tree.select("li:not(.a)") {
+        Result.Ok(v) => v,
+        Result.Err(_) => { assert(false); return }
+    }
+    assert(not_a.len() == 2)
+
+    let is_ab = match tree.select(":is(.a, .b)") {
+        Result.Ok(v) => v,
+        Result.Err(_) => { assert(false); return }
+    }
+    assert(is_ab.len() == 2)
+
+    let where_c = match tree.select(":where(.c)") {
+        Result.Ok(v) => v,
+        Result.Err(_) => { assert(false); return }
+    }
+    assert(where_c.len() == 1)
+
+    let attr_ci = match tree.select("[data-role=card i]") {
+        Result.Ok(v) => v,
+        Result.Err(_) => { assert(false); return }
+    }
+    assert(attr_ci.len() == 1)
+
+    let attr_dash = match tree.select("[data-role|=nav]") {
+        Result.Ok(v) => v,
+        Result.Err(_) => { assert(false); return }
+    }
+    assert(attr_dash.len() == 1)
+}
+
+test "Tree.parse edge cases: EOF unclosed tag, dup classes/ids, stray close, comments, rawtext, bloom overflow" {
+    // 1. Unclosed tag at EOF must not leave dangling postings
+    let t_eof = Tree.parse("<div class=\"ok\">1</div><span id=\"bad\" class=\"ok ghost\"")
+    let ok_hits = match t_eof.select(".ok") { Result.Ok(v) => v, Result.Err(_) => { assert(false); return } }
+    assert(ok_hits.len() == 1)
+    let ghost_hits = match t_eof.select(".ghost") { Result.Ok(v) => v, Result.Err(_) => { assert(false); return } }
+    assert(ghost_hits.len() == 0)
+    let bad_id = match t_eof.select("#bad") { Result.Ok(v) => v, Result.Err(_) => { assert(false); return } }
+    assert(bad_id.len() == 0)
+
+    // 2. Duplicate class tokens & duplicate/empty IDs
+    let t_dup = Tree.parse("<div id=\"\" class=\"dup dup a b\">0</div><div id=\"same\" id=\"ignored\" class=\"dup\">1</div><span id=\"same\">2</span>")
+    let dup_cls = match t_dup.select(".dup") { Result.Ok(v) => v, Result.Err(_) => { assert(false); return } }
+    assert(dup_cls.len() == 2)
+    let div_dup = match t_dup.select("div.dup") { Result.Ok(v) => v, Result.Err(_) => { assert(false); return } }
+    assert(div_dup.len() == 2)
+    let same_ids = match t_dup.select("#same") { Result.Ok(v) => v, Result.Err(_) => { assert(false); return } }
+    assert(same_ids.len() == 2)
+    let ign_ids = match t_dup.select("#ignored") { Result.Ok(v) => v, Result.Err(_) => { assert(false); return } }
+    assert(ign_ids.len() == 0)
+
+    // 3. Stray closing tag, comment with '>', rawtext <script> containing '<' and '</div>'
+    let t_mal = Tree.parse("<div></span><!-- a > b --><script>if (a < b) { var s = \"</div>\"; }</script><p>hi</p></div>")
+    let div_p = match t_mal.select("div > p") { Result.Ok(v) => v, Result.Err(_) => { assert(false); return } }
+    assert(div_p.len() == 1)
+
+    // 4. tag_common_attrs exactness: all <a> with href vs partial <a> with href
+    let t_all_a = Tree.parse("<div><a href=\"1\">1</a><a href=\"2\">2</a></div>")
+    let a_all = match t_all_a.select("a[href]") { Result.Ok(v) => v, Result.Err(_) => { assert(false); return } }
+    assert(a_all.len() == 2)
+    let t_part_a = Tree.parse("<div><a href=\"1\">1</a><a>2</a></div>")
+    let a_part = match t_part_a.select("a[href]") { Result.Ok(v) => v, Result.Err(_) => { assert(false); return } }
+    assert(a_part.len() == 1)
+
+    // 5. >64 distinct tags forcing overflow_bloom_mask bit collisions
+    let t_ov = Tree.parse("<x0><x1><x2><x3><x4><x5><x6><x7><x8><x9><x10><x11><x12><x13><x14><x15><x16><x17><x18><x19><x20><x21><x22><x23><x24><x25><x26><x27><x28><x29><x30><x31><x32><x33><x34><x35><x36><x37><x38><x39><x40><x41><x42><x43><x44><x45><x46><x47><x48><x49><x50><x51><x52><x53><x54><x55><x56><x57><x58><x59><x60><x61><x62><x63><x64><x65><x66><x67><x68><x69><p>in</p></x69></x68></x67></x66></x65></x64></x63></x62></x61></x60></x59></x58></x57></x56></x55></x54></x53></x52></x51></x50></x49></x48></x47></x46></x45></x44></x43></x42></x41></x40></x39></x38></x37></x36></x35></x34></x33></x32></x31></x30></x29></x28></x27></x26></x25></x24></x23></x22></x21></x20></x19></x18></x17></x16></x15></x14></x13></x12></x11></x10></x9></x8></x7></x6></x5></x4></x3></x2></x1></x0><x68><p>only-x68</p></x68>")
+    let x68_p = match t_ov.select("x68 p") { Result.Ok(v) => v, Result.Err(_) => { assert(false); return } }
+    assert(x68_p.len() == 2)
+    let div_ov = match t_ov.select("div p") { Result.Ok(v) => v, Result.Err(_) => { assert(false); return } }
+    assert(div_ov.len() == 0)
+}
+
+test "warm query cache: hits, L0/L1 promotion, invalidation, version-zero, clone isolation, eviction" {
+    let t = Tree.parse("<div id=\"box\" class=\"keep\"><p class=\"note\">one</p><span>two</span></div>")
+    let cs_keep = match CompiledSelector.compile(".keep") { Result.Ok(c) => c, Result.Err(_) => { assert(false); return } }
+    let cs_p = match CompiledSelector.compile("div > p") { Result.Ok(c) => c, Result.Err(_) => { assert(false); return } }
+    let cs_gen = match CompiledSelector.compile("div:has(span)") { Result.Ok(c) => c, Result.Err(_) => { assert(false); return } }
+    let cs_none = match CompiledSelector.compile(".missing") { Result.Ok(c) => c, Result.Err(_) => { assert(false); return } }
+
+    let sels: Vec<str> = [".keep", "div > p"]
+    let sset = match SelectorSet.compile(sels.view_of()) { Result.Ok(s) => s, Result.Err(_) => { assert(false); return } }
+
+    // 1. Warm hits + Cold parity for select, first (L0 + L1 promotion), SelectorSet, Tree.select, Tree.first
+    let cold_keep = cs_keep.select_uncached(t)
+    let warm1 = cs_keep.select(mut t)
+    let warm2 = cs_keep.select(mut t)
+    assert(cold_keep.len() == 1 && warm1.len() == 1 && warm2.len() == 1)
+    assert(warm1[0] == cold_keep[0] && warm2[0] == cold_keep[0])
+
+    let gen1 = cs_gen.select(mut t)
+    let gen2 = cs_gen.select(mut t)
+    assert(gen1.len() == 1 && gen2.len() == 1 && gen1[0] == gen2[0])
+
+    // Negative / empty result caching
+    assert(cs_none.select(mut t).len() == 0)
+    assert(cs_none.select(mut t).len() == 0)
+    assert(!cs_none.first(mut t).is_some())
+    assert(!cs_none.first(mut t).is_some())
+
+    // L0 hit and L1 promotion across alternating selectors
+    let f_keep1 = cs_keep.first(mut t)
+    let f_keep2 = cs_keep.first(mut t) // L0 hit
+    let f_p1 = cs_p.first(mut t)       // replaces L0
+    let f_keep3 = cs_keep.first(mut t) // L1 hit -> promotes back to L0
+    let f_keep_cold = cs_keep.first_uncached(t)
+    assert(f_keep1.is_some() && f_keep2.is_some() && f_p1.is_some() && f_keep3.is_some() && f_keep_cold.is_some())
+    assert((f_keep1 ?? 0u32) == (f_keep3 ?? 999u32))
+    assert((f_keep1 ?? 0u32) == (f_keep_cold ?? 999u32))
+
+    // String-level Tree.select / Tree.first warm hits + invalid selector error path
+    let ts1 = match t.select(".keep") { Result.Ok(v) => v, Result.Err(_) => { assert(false); return } }
+    let ts2 = match t.select(".keep") { Result.Ok(v) => v, Result.Err(_) => { assert(false); return } }
+    assert(ts1.len() == 1 && ts2.len() == 1)
+    let tf1 = match t.first("div > p") { Result.Ok(v) => v, Result.Err(_) => { assert(false); return } }
+    let tf2 = match t.first("div > p") { Result.Ok(v) => v, Result.Err(_) => { assert(false); return } }
+    assert(tf1.is_some() && tf2.is_some())
+    match t.select("") { Result.Err(_) => {}, Result.Ok(_) => assert(false) }
+    match t.first("") { Result.Err(_) => {}, Result.Ok(_) => assert(false) }
+
+    // SelectorSet warm hit + cold parity
+    let ss_cold = sset.match_tree_uncached(t)
+    let ss1 = sset.match_tree(mut t)
+    let ss2 = sset.match_tree(mut t)
+    assert(ss_cold.len() == 2 && ss1.len() == 2 && ss2.len() == 2)
+
+    // Key == 0 defensive checks (both get_* and put_* must be no-ops without evicting valid entries)
+    let saved_l0_key = t.qcache.l0_first_key
+    let saved_set_key = t.qcache.set_key
+    assert(saved_l0_key != 0u64 && saved_set_key != 0u64)
+    assert(!t.qcache.get_select(t.version, 0u64).is_some())
+    assert(!t.qcache.get_first(t.version, 0u64).is_some())
+    assert(!t.qcache.get_set(t.version, 0u64).is_some())
+    let dummy_v: Vec<u32> = Vec.new()
+    dummy_v.push(999u32)
+    t.qcache.put_select(t.version, 0u64, dummy_v)
+    t.qcache.put_first(t.version, 0u64, Option.Some(999u32))
+    let dummy_offsets: Vec<u32> = Vec.new()
+    dummy_offsets.push(0u32)
+    dummy_offsets.push(1u32)
+    let dummy_handles: Vec<u32> = Vec.new()
+    dummy_handles.push(999u32)
+    let dummy_set = SelectorSetResult { offsets: dummy_offsets, handles: dummy_handles, total_matches: 1u64 }
+    t.qcache.put_set(t.version, 0u64, dummy_set)
+    assert(t.qcache.l0_first_key == saved_l0_key)
+    assert(t.qcache.set_key == saved_set_key)
+    assert(!t.qcache.get_select(t.version, 0u64).is_some())
+    assert(!t.qcache.get_first(t.version, 0u64).is_some())
+    assert(!t.qcache.get_set(t.version, 0u64).is_some())
+
+    // Caller mutation of returned Vecs must never corrupt cached entries
+    let mut_sel = cs_keep.select(mut t)
+    mut_sel.push(12345u32)
+    assert(cs_keep.select(mut t).len() == 1)
+    let mut_ts = match t.select(".keep") { Result.Ok(v) => v, Result.Err(_) => { assert(false); return } }
+    mut_ts.push(12345u32)
+    let ts_check = match t.select(".keep") { Result.Ok(v) => v, Result.Err(_) => { assert(false); return } }
+    assert(ts_check.len() == 1)
+    let mut_ss = sset.match_tree(mut t)
+    mut_ss.handles.push(12345u32)
+    let ss_check = sset.match_tree(mut t)
+    assert(ss_check.len() == 2 && ss_check.matches_for(0u64).len() == 1 && ss_check.matches_for(1u64).len() == 1)
+
+    // 2. Mutation + rebuild_indexes invalidates every cached route
+    let keep_nid = f_keep1 ?? 0u32
+    t.storage.nodes[keep_nid.to_u64()].class_len = 0u16
+    t.storage.class_bloom[keep_nid.to_u64()] = 0u64
+    t.rebuild_indexes()
+    assert(cs_keep.select(mut t).len() == 0)
+    assert(!cs_keep.first(mut t).is_some())
+    let ts_after = match t.select(".keep") { Result.Ok(v) => v, Result.Err(_) => { assert(false); return } }
+    assert(ts_after.len() == 0)
+    let tf_after = match t.first(".keep") { Result.Ok(v) => v, Result.Err(_) => { assert(false); return } }
+    assert(!tf_after.is_some())
+    assert(sset.match_tree(mut t).len() == 1) // only div > p remains
+
+    // 3. rejected/version-zero-cache-sentinel: version == 0 must cache and invalidate cleanly
+    let tz = Tree.parse("<div class=\"z\"><p>hi</p></div>")
+    tz.version = 0u64
+    tz.storage.version = 0u64
+    tz.clear_cache()
+    let cs_z = match CompiledSelector.compile(".z") { Result.Ok(c) => c, Result.Err(_) => { assert(false); return } }
+    assert(cs_z.select(mut tz).len() == 1)
+    assert(tz.qcache.initialized && tz.qcache.version == 0u64)
+    assert(cs_z.select(mut tz).len() == 1) // warm hit at version 0
+    assert(cs_z.first(mut tz).is_some())
+    assert(cs_z.first(mut tz).is_some()) // L0 hit at version 0
+    // Key == 0 on CompiledSelector.first must never falsely hit L0 at version == 0 or after clear_cache()
+    let cs_z_zero = match CompiledSelector.compile(".z") { Result.Ok(c) => c, Result.Err(_) => { assert(false); return } }
+    cs_z_zero.cache_key = 0u64
+    let cs_p_zero = match CompiledSelector.compile("p") { Result.Ok(c) => c, Result.Err(_) => { assert(false); return } }
+    cs_p_zero.cache_key = 0u64
+    tz.clear_cache()
+    let z0_hit = cs_z_zero.first(mut tz)
+    let p0_hit = cs_p_zero.first(mut tz)
+    assert(z0_hit.is_some() && p0_hit.is_some() && (z0_hit ?? 0u32) != (p0_hit ?? 0u32))
+    assert(cs_z.first(mut tz).is_some()) // re-warm L0
+    let z_nid = cs_z.first(mut tz) ?? 0u32
+    tz.storage.nodes[z_nid.to_u64()].class_len = 0u16
+    tz.storage.class_bloom[z_nid.to_u64()] = 0u64
+    tz.rebuild_indexes() // version 0 -> 1
+    assert(tz.version == 1u64)
+    assert(cs_z.select(mut tz).len() == 0)
+    assert(!cs_z.first(mut tz).is_some())
+
+    // Wrap-around from u64::MAX -> 0
+    tz.version = QCACHE_FIRST_MISS
+    tz.storage.version = QCACHE_FIRST_MISS
+    tz.clear_cache()
+    let cs_zp = match CompiledSelector.compile("p") { Result.Ok(c) => c, Result.Err(_) => { assert(false); return } }
+    assert(cs_zp.select(mut tz).len() == 1)
+    assert(cs_zp.first(mut tz).is_some())
+    tz.bump_version()
+    assert(tz.version == 0u64)
+    assert(cs_zp.select(mut tz).len() == 1)
+    assert(cs_zp.first(mut tz).is_some())
+
+    // 4. rejected/cloned-tree-cache-poisoning: Tree.clone_tree isolates tree_id, version, and qcache
+    let tc1 = Tree.parse("<div class=\"keep\"><p>one</p></div>")
+    let tc2 = tc1.clone_tree()
+    assert(tc1.tree_id != tc2.tree_id)
+    assert(tc1.version != tc2.version)
+    assert(sset.match_tree(mut tc1).len() == 2)
+    assert(sset.match_tree(mut tc2).len() == 2)
+    let c1_keep = cs_keep.first(mut tc1) ?? 0u32
+    tc1.storage.nodes[c1_keep.to_u64()].class_len = 0u16
+    tc1.storage.class_bloom[c1_keep.to_u64()] = 0u64
+    tc1.rebuild_indexes()
+    tc2.bump_version()
+    assert(sset.match_tree(mut tc1).len() == 1)
+    assert(sset.match_tree(mut tc2).len() == 2)
+    assert(cs_keep.select(mut tc1).len() == 0)
+    assert(cs_keep.select(mut tc2).len() == 1)
+
+    // 5. Direct-mapped 32-slot FULL utilization (all 32 slots reachable) + eviction correctness
+    let tev = Tree.parse("<div><p>1</p><span>2</span><a>3</a></div>")
+    let batch: Vec<CompiledSelector> = Vec.with_capacity(QCACHE_SLOTS)
+    let k: u64 = 0u64
+    while k < QCACHE_SLOTS {
+        let sel_str = if (k & 1u64) == 0u64 { "p" } else { "span" }
+        let ck = match CompiledSelector.compile(sel_str) { Result.Ok(c) => c, Result.Err(_) => { assert(false); return } }
+        let r1 = ck.select(mut tev)
+        let f1 = ck.first(mut tev)
+        assert(r1.len() == 1 && f1.is_some() && (f1 ?? 0u32) == r1[0])
+        batch.push(ck)
+        k = k + 1u64
+    }
+    // Every single one of the 32 slots (both even and odd) must be occupied with zero collisions
+    let slot_i: u64 = 0u64
+    while slot_i < QCACHE_SLOTS {
+        assert(tev.qcache.select_keys[slot_i] != 0u64)
+        assert(tev.qcache.first_keys[slot_i] != 0u64)
+        slot_i = slot_i + 1u64
+    }
+    // All 32 selectors hit cleanly without eviction
+    let b_i: u64 = 0u64
+    while b_i < QCACHE_SLOTS {
+        let ck = batch[b_i]
+        assert(tev.qcache.get_select(tev.version, ck.cache_key).is_some())
+        assert(tev.qcache.get_first(tev.version, ck.cache_key).is_some())
+        b_i = b_i + 1u64
+    }
+    // 33rd selector evicts cleanly and still returns accurate results
+    let ck33 = match CompiledSelector.compile("a") { Result.Ok(c) => c, Result.Err(_) => { assert(false); return } }
+    let r33 = ck33.select(mut tev)
+    let f33 = ck33.first(mut tev)
+    assert(r33.len() == 1 && f33.is_some() && (f33 ?? 0u32) == r33[0])
+
+    // clear_cache() must also clear select_vals contents so stale vectors aren't retained
+    tev.clear_cache()
+    let sv_chk: u64 = 0u64
+    while sv_chk < QCACHE_SLOTS {
+        assert(tev.qcache.select_vals[sv_chk].len() == 0u64)
+        sv_chk = sv_chk + 1u64
+    }
+
+    // 6. Bounded string cache cap (Tree.select / Tree.first never grow unboundedly)
+    let tcap = Tree.parse("<div><p class=\"x\">1</p></div>")
+    let si: u64 = 0u64
+    while si < QCACHE_MAX_STR_ENTRIES + 16u64 {
+        let q = ".missing-${si}"
+        let sr = match tcap.select(q) { Result.Ok(v) => v, Result.Err(_) => { assert(false); return } }
+        let fr = match tcap.first(q) { Result.Ok(v) => v, Result.Err(_) => { assert(false); return } }
+        assert(sr.len() == 0u64 && !fr.is_some())
+        si = si + 1u64
+    }
+    assert(tcap.qcache.str_select.len() <= QCACHE_MAX_STR_ENTRIES)
+    assert(tcap.qcache.str_first.len() <= QCACHE_MAX_STR_ENTRIES)
+}
+
+test "p:not(.note) on non-allocation-order DOM after rebuild_indexes" {
+    let t = Tree.new()
+    let empty_cls: Vec<str> = Vec.new()
+    let note_cls: Vec<str> = ["note"]
+    let empty_attrs: Vec<(str, str)> = Vec.new()
+    let body = t.storage.alloc_elem("body", Option.None, empty_cls, empty_attrs)
+    t.storage.append_child(0u32, body)
+    // Allocate p1 (lower nid, class="note") BEFORE p2 (higher nid, no class),
+    // then append p2 FIRST so document preorder is [p2, p1] (non-monotonic nid).
+    let p1 = t.storage.alloc_elem("p", Option.None, note_cls, empty_attrs)
+    let p2 = t.storage.alloc_elem("p", Option.None, empty_cls, empty_attrs)
+    t.storage.append_child(body, p2)
+    t.storage.append_child(body, p1)
+    t.rebuild_indexes()
+    let cs = match CompiledSelector.compile("p:not(.note)") {
+        Result.Ok(c) => c,
+        Result.Err(_) => { assert(false); return }
+    }
+    let m1 = cs.select_uncached(t)
+    assert(m1.len() == 1u64 && m1[0u64] == p2)
+    let sels: Vec<str> = ["p:not(.note)"]
+    let sset = match SelectorSet.compile(sels.view_of()) {
+        Result.Ok(s) => s,
+        Result.Err(_) => { assert(false); return }
+    }
+    let sr = sset.match_tree_uncached(t)
+    assert(sr.matches_for(0u64).len() == 1u64 && sr.matches_for(0u64)[0u64] == p2)
+}

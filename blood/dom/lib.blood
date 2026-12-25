@@ -1,0 +1,182 @@
+namespace dom
+
+pub fn run_dom_tests() -> () {
+    // core.blood
+    let _tc1 = tag_code_from_str("div")
+    let _tc2 = tag_code_from_str("unknown-tag")
+    let _nl = NodeLinks.empty()
+    let interner = Interner.new()
+    let _i1 = interner.intern("div")
+    let _i2 = interner.intern("div")
+    let _ir = interner.resolve(_i1)
+    let _csr = CsrPostings.empty()
+    let soa = Soa.new()
+    assert(soa.node_count() == 1u64)
+
+    // css_shorthand.blood
+    let _c1 = parse_color("#ff00aa")
+    let _c2 = parse_color("#f0a")
+    let _c3 = parse_color("invalid")
+    let _sh1 = expand_shorthand("margin", "10px 20px")
+    let _sh2 = expand_shorthand("padding", "5px")
+
+    // fast_parse.blood & html5.blood
+    let html = "<!doctype html><html><head><title>T</title></head><body><div id='main' class='box active' data-x='1'><p>Hi &amp; &lt;bye&gt;</p><br><span>2</span></div></body></html>"
+    let _fp = fast_parse(html)
+    let _h5 = parse_html5(html)
+
+    // tree.blood & query.blood
+    let _empty_tree = Tree.new()
+    let tree = Tree.parse(html)
+    assert(tree.node_count() > 0u64)
+    let _first = tree.first("p")
+    let _first_warm = tree.first("p")
+
+    let sels: Vec<str> = [
+        "#main", ".box", "div.box.active", "div > p", "div p", "p + br", "p ~ span",
+        "[data-x]", "[data-x='1']", "[class~='box']", "[data-x^='1']", "[data-x$='1']", "[data-x*='1']",
+        "p:first-child", "span:last-child", "p:nth-child(1)", "p:not(.other)", "div:has(p)",
+        "p, span", "*",
+    ]
+    for s in sels {
+        let _r = tree.select(s)
+        let _rw = tree.select(s)
+    }
+
+    // Warm query cache, cold uncached, invalidation, clone isolation & SelectorSet coverage
+    match CompiledSelector.compile("div > p") {
+        Result.Ok(cp) => {
+            let _c_sel = cp.select_uncached(tree)
+            let _w_sel1 = cp.select(mut tree)
+            let _w_sel2 = cp.select(mut tree)
+            let _c_fst = cp.first_uncached(tree)
+            let _w_fst1 = cp.first(mut tree)
+            let _w_fst2 = cp.first(mut tree)
+        }
+        Result.Err(_) => {}
+    }
+    let set_sels: Vec<str> = [".box", "div > p", "a[href]", "p:not(.box)"]
+    match SelectorSet.compile(set_sels.view_of()) {
+        Result.Ok(ss) => {
+            let _ss_cold = ss.match_tree_uncached(tree)
+            let _ss_warm1 = ss.match_tree(mut tree)
+            let _ss_warm2 = ss.match_tree(mut tree)
+            let _ss_node = ss.match_all(tree, 1u32)
+        }
+        Result.Err(_) => {}
+    }
+    let np_tree = Tree.new()
+    let np_empty: Vec<str> = Vec.new()
+    let np_note: Vec<str> = ["note"]
+    let np_attrs: Vec<(str, str)> = Vec.new()
+    let np_body = np_tree.storage.alloc_elem("body", Option.None, np_empty, np_attrs)
+    np_tree.storage.append_child(0u32, np_body)
+    let np_p1 = np_tree.storage.alloc_elem("p", Option.None, np_note, np_attrs)
+    let np_p2 = np_tree.storage.alloc_elem("p", Option.None, np_empty, np_attrs)
+    np_tree.storage.append_child(np_body, np_p2)
+    np_tree.storage.append_child(np_body, np_p1)
+    np_tree.rebuild_indexes()
+    let _np_r = np_tree.select("p:not(.note)")
+    let cloned_tree = tree.clone_tree()
+    assert(cloned_tree.tree_id != tree.tree_id)
+    cloned_tree.clear_cache()
+    cloned_tree.rebuild_indexes()
+
+    // web_apis.blood
+    let ev = Event.new("click", true, true)
+    let et = EventTarget.new()
+    et.add_listener("click", 1u64)
+    let _d = et.dispatch(mut ev)
+    let db = DirtyBatch.new()
+    db.record_attr(1u32, "class")
+    db.record_child_list(1u32)
+    let reg = CustomElementRegistry.new()
+    reg.define("my-el")
+    assert(reg.is_defined("my-el"))
+    assert(!reg.is_defined("other-el"))
+    let cs = CustomStateSet.new()
+    cs.add("checked")
+    assert(cs.has("checked"))
+    assert(!cs.has("disabled"))
+
+    // cascade.blood, extensions.blood, serialize.blood, stream.blood, tree.blood, web_apis.blood
+    let _sp = selector_specificity("#a.b div")
+    let _ext = SelectorExtensions.default()
+    let _ser = serialize_tree(tree)
+    let _ser_n = serialize_node(tree, 0u32)
+    let _tid = tree.id(1u32)
+    let _tcs = tree.compile_selector("p")
+    ev.prevent_default()
+    ev.stop_propagation()
+    let c2d = Canvas2D.new(10u32, 10u32)
+    c2d.fill_rect(0.0, 0.0, 5.0, 5.0)
+    assert(is_svg_tag("svg"))
+    let fs = FullscreenState.new()
+    fs.request(1u32)
+    fs.exit()
+    match StreamingMatcher.from_selector("p") {
+        Result.Ok(sm) => {
+            let _sm_s = sm.scan(html)
+            let _sm_c = sm.count(html)
+        }
+        Result.Err(_) => {}
+    }
+    match StreamingRewriter.new("p", RewriteAction.AddClass("x")) {
+        Result.Ok(srw) => {
+            let _srw_out = srw.rewrite(html)
+        }
+        Result.Err(_) => {}
+    }
+
+    // Comprehensive DOM, CSS4 pseudo-classes, attributes, combinators, cache, colors, shorthands, HTML5
+    let rich_html = "<!DOCTYPE html><!--c--><html lang=\"en\" dir=\"ltr\"><body><div id=\"root\" class=\"a b\"><p data-x=\"foo-bar\" data-y=\"hello world\" tabindex=\"0\"><b>1</b></p><span class=\"a\">2</span><p class=\"b\"></p><input type=\"text\" required value=\"v\"><input type=\"checkbox\" checked disabled><input type=\"text\" readonly placeholder=\"p\"><a href=\"#t\" id=\"t\">link</a></div></body></html>"
+    let rt = Tree.parse(rich_html)
+    let qc = QueryCache.new()
+    let rich_sels: Vec<str> = [
+        ":root", ":empty", ":first-child", ":last-child", ":only-child",
+        ":first-of-type", ":last-of-type", ":only-of-type",
+        ":nth-child(2n+1)", ":nth-child(even)", ":nth-child(odd)",
+        ":nth-last-child(1)", ":nth-of-type(1)", ":nth-last-of-type(1)",
+        ":not(span)", ":is(p, span)", ":where(p, span)", ":has(> b)",
+        ":enabled", ":disabled", ":checked", ":required", ":optional",
+        ":read-only", ":read-write", ":focus", ":hover", ":active",
+        ":visited", ":link", ":any-link", ":target", ":lang(en)", ":dir(ltr)",
+        ":indeterminate", ":default", ":valid", ":invalid",
+        ":in-range", ":out-of-range", ":placeholder-shown", ":unknown-pseudo",
+        "[data-x='foo-bar']", "[data-x='FOO-BAR' i]", "[data-x='foo-bar' s]",
+        "[data-y~='hello']", "[data-x|='foo']", "[data-x^='foo']",
+        "[data-x$='bar']", "[data-x*='o-b']",
+        "div p", "div > p", "p + span", "p ~ p",
+    ]
+    for sel in rich_sels {
+        let _r1 = rt.select(sel)
+        let _r2 = rt.select(sel)
+        let _f1 = rt.first(sel)
+        let _f2 = rt.first(sel)
+    }
+    qc.clear()
+
+    // CSS colors & shorthands
+    let colors: Vec<str> = [
+        "#abc", "#abcd", "#112233", "#11223344",
+        "rgb(10, 20, 30)", "rgba(10, 20, 30, 0.5)",
+        "hsl(120, 50%, 50%)", "hsla(120, 50%, 50%, 0.5)",
+        "transparent", "currentcolor", "red", "rebeccapurple", "invalid_color",
+    ]
+    for col in colors {
+        let _pc = parse_color(col)
+    }
+
+    // HTML5 parser edge cases
+    let _h5 = parse_html5("<!DOCTYPE html><!--c--><html><head><title>T</title><style>a{}</style></head><body><table><tr><div>foster</div></tr></table><p><b><i>unclosed</b></i><script>var a=1;</script>&amp;&#65;&#x42;</body></html>")
+
+    // StreamingRewriter error path
+    match StreamingRewriter.new("", RewriteAction.AddClass("x")) {
+        Result.Ok(_) => {}
+        Result.Err(_) => {}
+    }
+}
+
+test "dom_coverage" {
+    run_dom_tests()
+}

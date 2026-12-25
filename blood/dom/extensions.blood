@@ -1,0 +1,60 @@
+pub struct SelectorConfig {
+    pub case_insensitive_tags: bool,
+    pub enable_jquery_pseudos: bool,
+}
+
+pub fn SelectorConfig.default() -> SelectorConfig {
+    SelectorConfig {
+        case_insensitive_tags: true,
+        enable_jquery_pseudos: true,
+    }
+}
+
+pub struct SelectorState {
+    pub scope_node: u32,
+    pub focus_node: Option<u32>,
+}
+
+pub fn SelectorState.default() -> SelectorState {
+    SelectorState {
+        scope_node: 0,
+        focus_node: Option.None,
+    }
+}
+
+pub struct SelectorExtensions {
+    pub jquery: bool,
+}
+
+pub fn SelectorExtensions.default() -> SelectorExtensions {
+    SelectorExtensions { jquery: true }
+}
+
+pub fn match_jquery_pseudo(tree: Tree, node: u32, name: str) -> bool {
+    let tag = tree.tag_name(node)
+    if str_eq_dom(name, "input") {
+        return str_eq_dom(tag, "input") || str_eq_dom(tag, "select") || str_eq_dom(tag, "textarea") || str_eq_dom(tag, "button")
+    }
+    if str_eq_dom(name, "header") {
+        return str_eq_dom(tag, "h1") || str_eq_dom(tag, "h2") || str_eq_dom(tag, "h3") || str_eq_dom(tag, "h4") || str_eq_dom(tag, "h5") || str_eq_dom(tag, "h6")
+    }
+    if str_eq_dom(name, "checked") {
+        match tree.attr(node, "checked") {
+            Option.Some(_) => return true,
+            Option.None => return false,
+        }
+    }
+    if str_eq_dom(name, "disabled") {
+        match tree.attr(node, "disabled") {
+            Option.Some(_) => return true,
+            Option.None => return false,
+        }
+    }
+    if str_eq_dom(name, "enabled") {
+        match tree.attr(node, "disabled") {
+            Option.Some(_) => return false,
+            Option.None => return true,
+        }
+    }
+    false
+}

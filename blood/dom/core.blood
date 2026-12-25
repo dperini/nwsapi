@@ -1,0 +1,310 @@
+pub const NONE_NODE: u32 = has.NO_NODE
+pub const NONE_SYM: u32 = has.NO_NODE
+pub const TAG_U16_ESCAPE: u16 = has.TAG_U16_ESCAPE
+pub const TAG_U16_ESCAPE_U32: u32 = has.TAG_U16_ESCAPE_U32
+
+pub const TAG_UNKNOWN: u8 = 0
+pub const TAG_DIV: u8 = 1
+pub const TAG_SPAN: u8 = 2
+pub const TAG_A: u8 = 3
+pub const TAG_P: u8 = 4
+pub const TAG_UL: u8 = 5
+pub const TAG_OL: u8 = 6
+pub const TAG_LI: u8 = 7
+pub const TAG_SECTION: u8 = 8
+pub const TAG_ARTICLE: u8 = 9
+pub const TAG_HEADER: u8 = 10
+pub const TAG_FOOTER: u8 = 11
+pub const TAG_MAIN: u8 = 12
+pub const TAG_NAV: u8 = 13
+pub const TAG_H1: u8 = 14
+pub const TAG_H2: u8 = 15
+pub const TAG_H3: u8 = 16
+pub const TAG_INPUT: u8 = 17
+pub const TAG_BUTTON: u8 = 18
+pub const TAG_FORM: u8 = 19
+pub const TAG_IMG: u8 = 20
+pub const TAG_SCRIPT: u8 = 21
+pub const TAG_STYLE: u8 = 22
+pub const TAG_TEXT: u8 = 254
+pub const TAG_DOCUMENT: u8 = 255
+
+@inline(always)
+@overflow(wrap)
+fn str_eq_dom(a: str, b: str) -> bool {
+    let ab: [u8] = a
+    let bb: [u8] = b
+    if ab.len() != bb.len() {
+        return false
+    }
+    let i: u64 = 0u64
+    while i < ab.len() {
+        if ab[i] != bb[i] {
+            return false
+        }
+        i = i + 1u64
+    }
+    true
+}
+
+@inline(always)
+@overflow(wrap)
+fn pack_lower_u64(data: [u8], start: u64, end: u64) -> u64 {
+    has.pack_lower_u64(data, start, end)
+}
+
+@inline(always)
+@overflow(wrap)
+fn pack_lower_str(s: str) -> u64 {
+    let b: [u8] = s
+    pack_lower_u64(b, 0u64, b.len())
+}
+
+@inline(always)
+@overflow(wrap)
+fn lower_ascii_fast(data: [u8], start: u64, end: u64) -> str {
+    let i = start
+    while i < end {
+        let b = data[i]
+        if b >= 65u8 && b <= 90u8 {
+            return lower_ascii_str(data[start..end])
+        }
+        i = i + 1u64
+    }
+    std.text.from_utf8_lossy(data[start..end])
+}
+
+// Pre-interned tag & attribute IDs used in dom (canonical source: has/engine_constants.blood)
+pub const TID_DOCUMENT: u32 = has.TID_DOCUMENT
+pub const TID_TEXT: u32 = has.TID_TEXT
+pub const TID_DIV: u32 = has.TID_DIV
+pub const TID_P: u32 = has.TID_P
+pub const TID_A: u32 = has.TID_A
+pub const TID_SPAN: u32 = has.TID_SPAN
+pub const TID_LI: u32 = has.TID_LI
+pub const TID_CODE: u32 = has.TID_CODE
+pub const TID_IMG: u32 = has.TID_IMG
+pub const TID_BR: u32 = has.TID_BR
+pub const TID_HR: u32 = has.TID_HR
+pub const TID_META: u32 = has.TID_META
+pub const TID_LINK: u32 = has.TID_LINK
+pub const TID_STYLE: u32 = has.TID_STYLE
+pub const TID_SCRIPT: u32 = has.TID_SCRIPT
+pub const TID_INPUT: u32 = has.TID_INPUT
+pub const TID_COL: u32 = has.TID_COL
+pub const TID_AREA: u32 = has.TID_AREA
+pub const TID_BASE: u32 = has.TID_BASE
+pub const TID_WBR: u32 = has.TID_WBR
+pub const TID_EMBED: u32 = has.TID_EMBED
+pub const TID_PARAM: u32 = has.TID_PARAM
+pub const TID_SOURCE: u32 = has.TID_SOURCE
+pub const TID_TRACK: u32 = has.TID_TRACK
+pub const PREINTERNED_TAG_COUNT: u64 = has.PREINTERNED_TAG_COUNT
+
+pub const AID_ID: u32 = has.AID_ID
+pub const AID_CLASS: u32 = has.AID_CLASS
+pub const AID_DIR: u32 = has.AID_DIR
+pub const AID_LANG: u32 = has.AID_LANG
+pub const PREINTERNED_ATTR_COUNT: u64 = has.PREINTERNED_ATTR_COUNT
+
+@inline(always)
+@overflow(wrap)
+fn lookup_preinterned_tag_packed(p: u64) -> u32 {
+    has.lookup_preinterned_tag_packed(p)
+}
+
+@inline(always)
+@overflow(wrap)
+fn is_void_tid(tid: u32) -> bool {
+    has.is_void_tid(tid)
+}
+
+@inline(always)
+@overflow(wrap)
+fn lookup_preinterned_attr_packed(p: u64) -> u32 {
+    has.lookup_preinterned_attr_packed(p)
+}
+
+pub fn tag_code_from_str(tag: str) -> u8 {
+    let p = pack_lower_str(tag)
+    if p == has.PTAG_DIV { return TAG_DIV }
+    if p == has.PTAG_SPAN { return TAG_SPAN }
+    if p == has.PTAG_A { return TAG_A }
+    if p == has.PTAG_P { return TAG_P }
+    if p == has.PTAG_UL { return TAG_UL }
+    if p == has.PTAG_OL { return TAG_OL }
+    if p == has.PTAG_LI { return TAG_LI }
+    if p == has.PTAG_SECTION { return TAG_SECTION }
+    if p == has.PTAG_ARTICLE { return TAG_ARTICLE }
+    if p == has.PTAG_HEADER { return TAG_HEADER }
+    if p == has.PTAG_FOOTER { return TAG_FOOTER }
+    if p == has.PTAG_MAIN { return TAG_MAIN }
+    if p == has.PTAG_NAV { return TAG_NAV }
+    if p == has.PTAG_H1 { return TAG_H1 }
+    if p == has.PTAG_H2 { return TAG_H2 }
+    if p == has.PTAG_H3 { return TAG_H3 }
+    if p == has.PTAG_INPUT { return TAG_INPUT }
+    if p == has.PTAG_BUTTON { return TAG_BUTTON }
+    if p == has.PTAG_FORM { return TAG_FORM }
+    if p == has.PTAG_IMG { return TAG_IMG }
+    if p == has.PTAG_SCRIPT { return TAG_SCRIPT }
+    if p == has.PTAG_STYLE { return TAG_STYLE }
+    TAG_UNKNOWN
+}
+
+pub struct NodeLinks {
+    pub parent: u32,
+    pub first_child: u32,
+    pub last_child: u32,
+    pub prev_sibling: u32,
+    pub next_sibling: u32,
+}
+
+pub fn NodeLinks.empty() -> NodeLinks {
+    NodeLinks {
+        parent: NONE_NODE,
+        first_child: NONE_NODE,
+        last_child: NONE_NODE,
+        prev_sibling: NONE_NODE,
+        next_sibling: NONE_NODE,
+    }
+}
+
+pub struct EulerInterval {
+    pub tin: u32,
+    pub tout: u32,
+}
+
+pub struct Interner {
+    pub strings: Vec<str>,
+}
+
+pub fn Interner.new() -> Interner {
+    Interner { strings: Vec.new() }
+}
+
+pub fn Interner.intern(mut interner: Interner, s: str) -> u32 {
+    let i: u64 = 0
+    while i < interner.strings.len() {
+        if str_eq_dom(interner.strings[i], s) {
+            return i.to_u32()
+        }
+        i += 1
+    }
+    let id = interner.strings.len().to_u32()
+    interner.strings.push(s.clone())
+    id
+}
+
+pub fn Interner.resolve(interner: Interner, sym: u32) -> Option<str> {
+    let idx = sym.to_u64()
+    if idx < interner.strings.len() {
+        Option.Some(interner.strings[idx].clone())
+    } else {
+        Option.None
+    }
+}
+
+pub struct CsrPostings {
+    pub offsets: Vec<u32>,
+    pub entries: Vec<u32>,
+}
+
+pub fn CsrPostings.empty() -> CsrPostings {
+    CsrPostings {
+        offsets: Vec.new(),
+        entries: Vec.new(),
+    }
+}
+
+pub struct Soa {
+    pub links: Vec<NodeLinks>,
+    pub tag_codes: Vec<u8>,
+    pub tag_syms: Vec<u32>,
+    pub id_syms: Vec<u32>,
+    pub class_lists: Vec<Vec<u32>>,
+    pub attrs: Vec<Vec<(u32, str)>>,
+    pub text_content: Vec<str>,
+    pub euler: Vec<EulerInterval>,
+    pub interner: Interner,
+    pub tag_postings: CsrPostings,
+}
+
+pub fn Soa.new() -> Soa {
+    let soa = Soa {
+        links: Vec.new(),
+        tag_codes: Vec.new(),
+        tag_syms: Vec.new(),
+        id_syms: Vec.new(),
+        class_lists: Vec.new(),
+        attrs: Vec.new(),
+        text_content: Vec.new(),
+        euler: Vec.new(),
+        interner: Interner.new(),
+        tag_postings: CsrPostings.empty(),
+    }
+    // Node 0 is Document root
+    soa.links.push(NodeLinks.empty())
+    soa.tag_codes.push(TAG_DOCUMENT)
+    soa.tag_syms.push(NONE_SYM)
+    soa.id_syms.push(NONE_SYM)
+    soa.class_lists.push(Vec.new())
+    soa.attrs.push(Vec.new())
+    soa.text_content.push("")
+    soa.euler.push(EulerInterval { tin: 0, tout: 0 })
+    soa
+}
+
+pub fn Soa.node_count(soa: Soa) -> u64 {
+    soa.links.len()
+}
+
+pub fn Soa.append_child(mut soa: Soa, parent: u32, child: u32) {
+    let p_idx = parent.to_u64()
+    let c_idx = child.to_u64()
+    soa.links[c_idx].parent = parent
+    let last = soa.links[p_idx].last_child
+    if last == NONE_NODE {
+        soa.links[p_idx].first_child = child
+        soa.links[p_idx].last_child = child
+    } else {
+        soa.links[last.to_u64()].next_sibling = child
+        soa.links[c_idx].prev_sibling = last
+        soa.links[p_idx].last_child = child
+    }
+}
+
+pub fn Soa.compute_euler(mut soa: Soa) {
+    // Iterative Euler tour from root 0
+    let timer: u32 = 0
+    let stack_node: Vec<u32> = Vec.new()
+    let stack_state: Vec<u8> = Vec.new()
+    stack_node.push(0)
+    stack_state.push(0)
+
+    while stack_node.len() > 0 {
+        let top_idx = stack_node.len() - 1
+        let node = stack_node[top_idx]
+        let st = stack_state[top_idx]
+        if st == 0 {
+            soa.euler[node.to_u64()].tin = timer
+            timer += 1
+            stack_state[top_idx] = 1
+            let fc = soa.links[node.to_u64()].first_child
+            if fc != NONE_NODE {
+                stack_node.push(fc)
+                stack_state.push(0)
+            }
+        } else {
+            soa.euler[node.to_u64()].tout = timer
+            timer += 1
+            let _ = stack_node.pop() ?? 0
+            let _ = stack_state.pop() ?? 0
+            let ns = soa.links[node.to_u64()].next_sibling
+            if ns != NONE_NODE {
+                stack_node.push(ns)
+                stack_state.push(0)
+            }
+        }
+    }
+}

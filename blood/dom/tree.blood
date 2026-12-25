@@ -1,0 +1,1096 @@
+pub const QCACHE_SLOTS: u64 = has.QCACHE_SLOTS
+pub const QCACHE_MASK: u64 = has.QCACHE_MASK
+pub const QCACHE_MAX_STR_ENTRIES: u64 = has.QCACHE_MAX_STR_ENTRIES
+pub const QCACHE_FIRST_MISS: u64 = has.QCACHE_FIRST_MISS
+
+@inline(always)
+@overflow(wrap)
+fn next_cache_key() -> u64 {
+    (std.sync.next_unique_id() << 1u64) | 1u64
+}
+
+@inline(always)
+@overflow(wrap)
+fn next_tree_version_base() -> u64 {
+    (std.sync.next_unique_id() & has.TREE_VERSION_ID_MASK) << has.TREE_VERSION_SHIFT
+}
+
+pub struct QueryCache {
+    pub initialized: bool,
+    pub version: u64,
+    pub l0_first_key: u64,
+    pub l0_first_ver: u64,
+    pub l0_first_val: u64,
+    // engine-floor-excuse-start(array-size-literal): Blood 0.0.19 requires integer literals in [T; N] array type syntax; verified against QCACHE_SLOTS by checkBloodInvariants
+    pub first_keys: [u64; 32],
+    pub first_vals: [u64; 32],
+    pub select_keys: [u64; 32],
+    pub select_vals: [Vec<u32>; 32],
+    // engine-floor-excuse-end(array-size-literal)
+    pub set_key: u64,
+    pub set_total: u64,
+    pub set_offsets: Vec<u32>,
+    pub set_handles: Vec<u32>,
+    pub str_select: std.Map<str, Vec<u32>>,
+    pub str_first: std.Map<str, Option<u32>>,
+}
+
+pub fn QueryCache.new() -> QueryCache {
+    QueryCache {
+        initialized: false,
+        version: 0u64,
+        l0_first_key: 0u64,
+        l0_first_ver: 0u64,
+        l0_first_val: 0u64,
+        first_keys: [0u64; 32],
+        first_vals: [0u64; 32],
+        select_keys: [0u64; 32],
+        select_vals: [
+            Vec.new(), Vec.new(), Vec.new(), Vec.new(),
+            Vec.new(), Vec.new(), Vec.new(), Vec.new(),
+            Vec.new(), Vec.new(), Vec.new(), Vec.new(),
+            Vec.new(), Vec.new(), Vec.new(), Vec.new(),
+            Vec.new(), Vec.new(), Vec.new(), Vec.new(),
+            Vec.new(), Vec.new(), Vec.new(), Vec.new(),
+            Vec.new(), Vec.new(), Vec.new(), Vec.new(),
+            Vec.new(), Vec.new(), Vec.new(), Vec.new(),
+        ],
+        set_key: 0u64,
+        set_total: 0u64,
+        set_offsets: Vec.new(),
+        set_handles: Vec.new(),
+        str_select: std.Map.new(),
+        str_first: std.Map.new(),
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn QueryCache.clear(mut qc: QueryCache) {
+    qc.initialized = false
+    qc.l0_first_key = 0u64
+    qc.set_key = 0u64
+    qc.set_total = 0u64
+    qc.set_offsets.clear()
+    qc.set_handles.clear()
+    let i: u64 = 0u64
+    while i < QCACHE_SLOTS {
+        qc.first_keys[i] = 0u64
+        qc.select_keys[i] = 0u64
+        if qc.select_vals[i].len() != 0u64 {
+            qc.select_vals[i].clear()
+        }
+        i = i + 1u64
+    }
+    if !qc.str_select.is_empty() {
+        qc.str_select.clear()
+    }
+    if !qc.str_first.is_empty() {
+        qc.str_first.clear()
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn QueryCache.ensure_version(mut qc: QueryCache, ver: u64) {
+    if !qc.initialized || qc.version != ver {
+        qc.clear()
+        qc.initialized = true
+        qc.version = ver
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn QueryCache.get_select(qc: QueryCache, ver: u64, key: u64) -> Option<Vec<u32>> {
+    if !qc.initialized || qc.version != ver || key == 0u64 {
+        return Option.None
+    }
+    let slot = (key >> 1u64) & QCACHE_MASK
+    if qc.select_keys[slot] == key {
+        return Option.Some(qc.select_vals[slot].clone())
+    }
+    Option.None
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn QueryCache.put_select(mut qc: QueryCache, ver: u64, key: u64, val: Vec<u32>) {
+    if key == 0u64 {
+        return
+    }
+    qc.ensure_version(ver)
+    let slot = (key >> 1u64) & QCACHE_MASK
+    qc.select_keys[slot] = key
+    qc.select_vals[slot] = val.clone()
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn QueryCache.get_first_enc(mut qc: QueryCache, ver: u64, key: u64) -> u64 {
+    if key == 0u64 {
+        return QCACHE_FIRST_MISS
+    }
+    if ((qc.l0_first_ver ^ ver) | (qc.l0_first_key ^ key)) == 0u64 {
+        return qc.l0_first_val
+    }
+    if !qc.initialized || qc.version != ver {
+        return QCACHE_FIRST_MISS
+    }
+    let slot = (key >> 1u64) & QCACHE_MASK
+    if qc.first_keys[slot] == key {
+        let enc = qc.first_vals[slot]
+        qc.l0_first_key = key
+        qc.l0_first_ver = ver
+        qc.l0_first_val = enc
+        return enc
+    }
+    QCACHE_FIRST_MISS
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn QueryCache.get_first(mut qc: QueryCache, ver: u64, key: u64) -> Option<Option<u32>> {
+    let enc = qc.get_first_enc(ver, key)
+    if enc == QCACHE_FIRST_MISS {
+        return Option.None
+    }
+    Option.Some(if enc == 0u64 { Option.None } else { Option.Some((enc - 1u64).to_u32()) })
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn QueryCache.put_first(mut qc: QueryCache, ver: u64, key: u64, val: Option<u32>) {
+    if key == 0u64 {
+        return
+    }
+    qc.ensure_version(ver)
+    let enc = match val {
+        Option.Some(nid) => nid.to_u64() + 1u64,
+        Option.None => 0u64,
+    }
+    let slot = (key >> 1u64) & QCACHE_MASK
+    qc.first_keys[slot] = key
+    qc.first_vals[slot] = enc
+    qc.l0_first_key = key
+    qc.l0_first_ver = ver
+    qc.l0_first_val = enc
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn QueryCache.get_set(qc: QueryCache, ver: u64, key: u64) -> Option<SelectorSetResult> {
+    if qc.initialized && qc.version == ver && qc.set_key == key && key != 0u64 {
+        return Option.Some(SelectorSetResult {
+            offsets: qc.set_offsets.clone(),
+            handles: qc.set_handles.clone(),
+            total_matches: qc.set_total,
+        })
+    }
+    Option.None
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn QueryCache.put_set(mut qc: QueryCache, ver: u64, key: u64, val: SelectorSetResult) {
+    if key == 0u64 {
+        return
+    }
+    qc.ensure_version(ver)
+    qc.set_key = key
+    qc.set_total = val.total_matches
+    qc.set_offsets = val.offsets.clone()
+    qc.set_handles = val.handles.clone()
+}
+
+pub struct Tree {
+    pub storage: Storage,
+    pub tree_id: u64,
+    pub version: u64,
+    pub qcache: QueryCache,
+}
+
+pub fn Tree.from_storage(move st: Storage) -> Tree {
+    let ver = next_tree_version_base()
+    st.version = ver
+    Tree {
+        storage: st,
+        tree_id: next_cache_key(),
+        version: ver,
+        qcache: QueryCache.new(),
+    }
+}
+
+pub fn Tree.new() -> Tree {
+    Tree.from_storage(move Storage.new())
+}
+
+pub fn Tree.clone_tree(tree: Tree) -> Tree {
+    let cloned = tree.storage.clone()
+    Tree.from_storage(move cloned)
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn Tree.bump_version(mut tree: Tree) {
+    let next = tree.version + 1u64
+    tree.version = next
+    tree.storage.version = next
+    tree.qcache.l0_first_key = 0u64
+}
+
+@inline(always)
+pub fn Tree.clear_cache(mut tree: Tree) {
+    tree.qcache.clear()
+}
+
+pub fn Tree.rebuild_indexes(mut tree: Tree) {
+    tree.storage.compute_euler_and_bloom()
+    tree.bump_version()
+}
+
+struct ParseFrame {
+    node: u32,
+    tid: u32,
+    packed: u64,
+    last_child: u32,
+    last_elem: u32,
+    last_elem_tid: u16,
+    elem_cnt: u32,
+    bloom: u64,
+    sib_bloom: u64,
+}
+
+@inline(always)
+@overflow(wrap)
+fn scan_comment_end(data: [u8], start: u64, n: u64) -> u64 {
+    let p = start
+    while p < n {
+        let gt = std.bytes.find_byte(data, p, n, 62u8)
+        if gt >= n {
+            return n
+        }
+        if gt >= start + 2u64 && data[gt - 1u64] == 45u8 && data[gt - 2u64] == 45u8 {
+            return gt
+        }
+        p = gt + 1u64
+    }
+    n
+}
+
+@inline(never)
+@overflow(wrap)
+fn scan_rawtext_close(data: [u8], start: u64, n: u64, is_script: bool) -> (u64, u64) {
+    let p = start
+    let tlen: u64 = if is_script { 6u64 } else { 5u64 }
+    while p < n {
+        let lt = std.bytes.find_byte(data, p, n, 60u8)
+        if lt + 2u64 + tlen >= n {
+            return (n, n)
+        }
+        if data[lt + 1u64] == 47u8 {
+            let ok = if is_script {
+                to_ascii_lower(data[lt + 2u64]) == 115u8
+                    && to_ascii_lower(data[lt + 3u64]) == 99u8
+                    && to_ascii_lower(data[lt + 4u64]) == 114u8
+                    && to_ascii_lower(data[lt + 5u64]) == 105u8
+                    && to_ascii_lower(data[lt + 6u64]) == 112u8
+                    && to_ascii_lower(data[lt + 7u64]) == 116u8
+            } else {
+                to_ascii_lower(data[lt + 2u64]) == 115u8
+                    && to_ascii_lower(data[lt + 3u64]) == 116u8
+                    && to_ascii_lower(data[lt + 4u64]) == 121u8
+                    && to_ascii_lower(data[lt + 5u64]) == 108u8
+                    && to_ascii_lower(data[lt + 6u64]) == 101u8
+            }
+            if ok {
+                let k = lt + 2u64 + tlen
+                while k < n && is_ascii_ws(data[k]) {
+                    k = k + 1u64
+                }
+                if k < n && data[k] == 62u8 {
+                    return (lt, k + 1u64)
+                }
+            }
+        }
+        p = lt + 1u64
+    }
+    (n, n)
+}
+
+@inline(always)
+@overflow(wrap)
+fn pack_exact_u64(data: [u8], start: u64, end: u64) -> u64 {
+    has.pack_u64(data, start, end)
+}
+
+@inline(always)
+@overflow(wrap)
+fn parse_elem_attrs_until_gt(
+    mut st: Storage,
+    eid: u32,
+    data: [u8],
+    start: u64,
+    n: u64,
+    // engine-floor-excuse-start(array-size-literal): Blood 0.0.19 requires integer literals in [T; N] array type syntax; verified against FAST_PARSE_CLASS_VAL_CACHE_SLOTS by checkBloodInvariants
+    mut cls_cache_k: [u64; 256],
+    mut cls_cache_v: [u32; 256],
+    // engine-floor-excuse-end(array-size-literal)
+) -> (u64, bool, u32, u32, u16, u64, u32, u16, u32) {
+    let id_sym: u32 = NONE_SYM
+    let c_start = st.class_pool.len().to_u32()
+    let c_count: u64 = 0u64
+    let c_bloom: u64 = 0u64
+    let a_start = st.attr_name_ids.len().to_u32()
+    let a_count: u64 = 0u64
+    let a_bits: u32 = 0u32
+    let self_closing = false
+    let seen_class = false
+
+    let i = start
+    while i < n {
+        while i < n && (is_ascii_ws(data[i]) || data[i] == 47u8) {
+            if data[i] == 47u8 && i + 1u64 < n && data[i + 1u64] == 62u8 {
+                self_closing = true
+            }
+            i = i + 1u64
+        }
+        if i >= n {
+            break
+        }
+        if data[i] == 62u8 {
+            return (i, self_closing, id_sym, c_start, c_count.to_u16(), c_bloom, a_start, a_count.to_u16(), a_bits)
+        }
+        let ns = i
+        while i < n && stream.DISTILL_ONESHOT_NAME_END[data[i].to_u64()] == 0u8 {
+            i = i + 1u64
+        }
+        if i == ns {
+            i = i + 1u64
+            continue
+        }
+        let aid = st.intern_attr_bytes(data, ns, i)
+        while i < n && is_ascii_ws(data[i]) {
+            i = i + 1u64
+        }
+        let vs: u64 = 0u64
+        let ve: u64 = 0u64
+        if i < n && data[i] == 61u8 {
+            i = i + 1u64
+            while i < n && is_ascii_ws(data[i]) {
+                i = i + 1u64
+            }
+            if i < n && (data[i] == 34u8 || data[i] == 39u8) {
+                let q = data[i]
+                i = i + 1u64
+                vs = i
+                i = std.bytes.find_byte(data, i, n, q)
+                ve = i
+                if i < n {
+                    i = i + 1u64
+                }
+            } else {
+                vs = i
+                while i < n && data[i] != 62u8 && !is_ascii_ws(data[i]) {
+                    i = i + 1u64
+                }
+                ve = i
+            }
+        }
+
+        st.attr_name_ids.push(aid)
+        st.attr_val_starts.push(vs.to_u32())
+        st.attr_val_ends.push(ve.to_u32())
+        a_count = a_count + 1u64
+        if aid < 32u32 {
+            a_bits = a_bits | (1u32 << aid)
+        }
+
+        if aid == AID_ID {
+            if id_sym == NONE_SYM && ve > vs {
+                id_sym = st.record_id_bytes(data[vs..ve], eid)
+            }
+        } else if aid == AID_CLASS && !seen_class {
+            seen_class = true
+            let ci = vs
+            while ci < ve {
+                while ci < ve && is_ascii_ws(data[ci]) {
+                    ci = ci + 1u64
+                }
+                if ci >= ve {
+                    break
+                }
+                let cs = ci
+                while ci < ve && !is_ascii_ws(data[ci]) {
+                    ci = ci + 1u64
+                }
+                let pk = pack_exact_u64(data, cs, ci)
+                let csym = if pk != 0u64 {
+                    let slot = ((pk * has.FAST_PARSE_CACHE_HASH_MUL) >> has.FAST_PARSE_CLASS_VAL_CACHE_SHIFT) & has.FAST_PARSE_CLASS_VAL_CACHE_MASK
+                    if cls_cache_k[slot] == pk {
+                        cls_cache_v[slot]
+                    } else {
+                        let s = st.intern_class_bytes(data[cs..ci])
+                        cls_cache_k[slot] = pk
+                        cls_cache_v[slot] = s
+                        s
+                    }
+                } else {
+                    st.intern_class_bytes(data[cs..ci])
+                }
+                let pvec = st.class_postings[csym.to_u64()]
+                if pvec.len() == 0u64 || pvec[pvec.len() - 1u64] != eid {
+                    st.class_postings[csym.to_u64()].push(eid)
+                    st.class_pool.push(csym)
+                    c_bloom = c_bloom | (1u64 << (csym & 63u32).to_u64())
+                    c_count = c_count + 1u64
+                }
+            }
+        }
+    }
+
+    // EOF inside unclosed start tag: rollback eagerly recorded postings so no dangling eid exists.
+    let rc: u64 = 0u64
+    while rc < c_count {
+        let csym = st.class_pool[c_start.to_u64() + rc].to_u64()
+        let pvec = st.class_postings[csym]
+        if pvec.len() > 0u64 && pvec[pvec.len() - 1u64] == eid {
+            let _ = st.class_postings[csym].pop() ?? 0u32
+        }
+        rc = rc + 1u64
+    }
+    if id_sym != NONE_SYM {
+        let isym_u = id_sym.to_u64()
+        if st.id_first[isym_u] == eid {
+            st.id_first[isym_u] = NONE_NODE
+        } else {
+            match st.id_dups.lookup(id_sym) {
+                Option.Some(v) => {
+                    if v.len() > 0u64 && v[v.len() - 1u64] == eid {
+                        let next = v.clone()
+                        let _ = next.pop() ?? 0u32
+                        st.id_dups.insert(id_sym, move next)
+                    }
+                }
+                Option.None => {}
+            }
+        }
+    }
+    (n, self_closing, NONE_SYM, c_start, 0u16, 0u64, a_start, 0u16, 0u32)
+}
+
+@overflow(wrap)
+pub fn Tree.parse(html: str) -> Tree {
+    let data: [u8] = html
+    let n = data.len()
+    let est_nodes = if n > 512u64 { n / 21u64 } else { 32u64 }
+    let est_attrs = if n > 512u64 { n / 52u64 } else { 32u64 }
+    let st = Storage.with_capacity(move html.clone(), est_nodes, est_attrs)
+    // engine-floor-excuse-start(array-size-literal): Blood 0.0.19 requires integer literals in [T; N] array type syntax; verified against FAST_PARSE_CLASS_VAL_CACHE_SLOTS by checkBloodInvariants
+    let cls_cache_k: [u64; 256] = [0u64; 256]
+    let cls_cache_v: [u32; 256] = [0u32; 256]
+    // engine-floor-excuse-end(array-size-literal)
+
+    let stack: Vec<ParseFrame> = Vec.with_capacity(64u64)
+    stack.push(ParseFrame {
+        node: 0u32,
+        tid: TID_DOCUMENT,
+        packed: 0u64,
+        last_child: NONE_NODE,
+        last_elem: NONE_NODE,
+        last_elem_tid: TAG_U16_ESCAPE,
+        elem_cnt: 0u32,
+        bloom: 0u64,
+        sib_bloom: 0u64,
+    })
+
+    let timer: u32 = 1u32
+    let pos: u64 = 0u64
+    let last_pos: u64 = 0u64
+
+    while pos < n {
+        let lt = std.bytes.find_byte(data, pos, n, 60u8)
+        if lt >= n {
+            break
+        }
+        if lt > last_pos {
+            let top = stack.len() - 1u64
+            let parent = stack[top].node
+            let prev_c = stack[top].last_child
+            let tid = st.nodes.len().to_u32()
+            st.nodes.push(NodeRec {
+                tag_id: TID_TEXT,
+                parent: parent,
+                prev_elem_sib: NONE_NODE,
+                elem_child_idx: 0u32,
+                attr_bits: 0u32,
+                first_child: NONE_NODE,
+                last_child: NONE_NODE,
+                prev_sibling: prev_c,
+                next_sibling: NONE_NODE,
+                id_id: NONE_SYM,
+                payload_a: last_pos.to_u32(),
+                payload_b: lt.to_u32(),
+                tin: timer,
+                tout: timer + 1u32,
+                class_len: 0u16,
+                attr_len: 0u16,
+            })
+            st.parent_tid.push(TAG_U16_ESCAPE)
+            st.prev_elem_tid.push(TAG_U16_ESCAPE)
+            st.class_bloom.push(0u64)
+            st.ancestor_bloom.push(stack[top].bloom)
+            st.prev_sib_bloom.push(0u64)
+            timer = timer + 2u32
+            if prev_c == NONE_NODE {
+                st.nodes[parent.to_u64()].first_child = tid
+            } else {
+                st.nodes[prev_c.to_u64()].next_sibling = tid
+            }
+            stack[top].last_child = tid
+        }
+        if lt + 1u64 >= n {
+            last_pos = n
+            break
+        }
+        let next = data[lt + 1u64]
+        if next == 47u8 {
+            let end_ns = lt + 2u64
+            let end_ne = end_ns
+            while end_ne < n && data[end_ne] != 62u8 && !is_ascii_ws(data[end_ne]) {
+                end_ne = end_ne + 1u64
+            }
+            let te = if end_ne < n && data[end_ne] == 62u8 {
+                end_ne
+            } else {
+                std.bytes.find_byte(data, end_ne, n, 62u8)
+            }
+            if te >= n {
+                last_pos = n
+                break
+            }
+            pos = te + 1u64
+            last_pos = te + 1u64
+            if stack.len() > 1u64 && end_ne > end_ns {
+                let top = stack.len() - 1u64
+                let p_close = pack_lower_u64(data, end_ns, end_ne)
+                if p_close != 0u64 && p_close == stack[top].packed {
+                    let fr = stack.pop() ?? ParseFrame {
+                        node: 0u32, tid: 0u32, packed: 0u64, last_child: NONE_NODE, last_elem: NONE_NODE,
+                        last_elem_tid: TAG_U16_ESCAPE, elem_cnt: 0u32, bloom: 0u64, sib_bloom: 0u64,
+                    }
+                    let pidx = fr.node.to_u64()
+                    st.nodes[pidx].last_child = fr.last_child
+                    st.nodes[pidx].tout = timer
+                    timer = timer + 1u32
+                    continue
+                }
+                let close_tid = if p_close != 0u64 {
+                    let pre = lookup_preinterned_tag_packed(p_close)
+                    if pre != NONE_SYM {
+                        pre
+                    } else {
+                        st.tag_to_id.lookup_bytes(data[end_ns..end_ne]) ?? NONE_SYM
+                    }
+                } else {
+                    st.tag_to_id.lookup_bytes(data[end_ns..end_ne]) ?? NONE_SYM
+                }
+                if close_tid == stack[top].tid {
+                    let fr = stack.pop() ?? ParseFrame {
+                        node: 0u32, tid: 0u32, packed: 0u64, last_child: NONE_NODE, last_elem: NONE_NODE,
+                        last_elem_tid: TAG_U16_ESCAPE, elem_cnt: 0u32, bloom: 0u64, sib_bloom: 0u64,
+                    }
+                    let pidx = fr.node.to_u64()
+                    st.nodes[pidx].last_child = fr.last_child
+                    st.nodes[pidx].tout = timer
+                    timer = timer + 1u32
+                } else if close_tid != NONE_SYM {
+                    // Search down stack for matching open tag; ignore stray unmatched closing tags.
+                    let scan = top
+                    let match_idx: u64 = 0u64
+                    while scan > 1u64 {
+                        scan = scan - 1u64
+                        if stack[scan].tid == close_tid {
+                            match_idx = scan
+                            break
+                        }
+                    }
+                    if match_idx > 0u64 {
+                        while stack.len() > match_idx {
+                            let fr = stack.pop() ?? ParseFrame {
+                                node: 0u32, tid: 0u32, packed: 0u64, last_child: NONE_NODE, last_elem: NONE_NODE,
+                                last_elem_tid: TAG_U16_ESCAPE, elem_cnt: 0u32, bloom: 0u64, sib_bloom: 0u64,
+                            }
+                            let pidx = fr.node.to_u64()
+                            st.nodes[pidx].last_child = fr.last_child
+                            st.nodes[pidx].tout = timer
+                            timer = timer + 1u32
+                        }
+                    }
+                }
+            }
+            continue
+        }
+        if next == 33u8 || next == 63u8 {
+            if next == 33u8 && lt + 3u64 < n && data[lt + 2u64] == 45u8 && data[lt + 3u64] == 45u8 {
+                let te = scan_comment_end(data, lt + 4u64, n)
+                if te >= n {
+                    last_pos = n
+                    break
+                }
+                pos = te + 1u64
+                last_pos = te + 1u64
+                continue
+            }
+            match scan_tag_end(data, lt + 2u64) {
+                Option.Some(te) => {
+                    pos = te + 1u64
+                    last_pos = te + 1u64
+                }
+                Option.None => {
+                    last_pos = n
+                    break
+                }
+            }
+            continue
+        }
+        let name_end = lt + 1u64
+        while name_end < n && data[name_end] != 62u8 && !is_ascii_ws(data[name_end]) && data[name_end] != 47u8 {
+            name_end = name_end + 1u64
+        }
+        if name_end >= n {
+            last_pos = n
+            break
+        }
+        if name_end == lt + 1u64 {
+            let te_skip = std.bytes.find_byte(data, name_end, n, 62u8)
+            if te_skip >= n {
+                last_pos = n
+                break
+            }
+            pos = te_skip + 1u64
+            last_pos = te_skip + 1u64
+            continue
+        }
+
+        let eid = st.nodes.len().to_u32()
+        let self_closing = false
+        let id_sym: u32 = NONE_SYM
+        let c_start: u32 = 0u32
+        let c_len: u16 = 0u16
+        let c_bloom: u64 = 0u64
+        let a_start: u32 = 0u32
+        let a_len: u16 = 0u16
+        let a_bits: u32 = 0u32
+        let te: u64 = name_end
+
+        if data[name_end] != 62u8 {
+            let res = parse_elem_attrs_until_gt(mut st, eid, data, name_end, n, mut cls_cache_k, mut cls_cache_v)
+            te = res.0
+            if te >= n {
+                last_pos = n
+                break
+            }
+            self_closing = res.1
+            id_sym = res.2
+            c_start = res.3
+            c_len = res.4
+            c_bloom = res.5
+            a_start = res.6
+            a_len = res.7
+            a_bits = res.8
+        }
+
+        let top = stack.len() - 1u64
+        let parent = stack[top].node
+        let parent_tid_u32 = stack[top].tid
+        let parent_tid_u16 = if parent_tid_u32 < TAG_U16_ESCAPE_U32 { parent_tid_u32.to_u16() } else { TAG_U16_ESCAPE }
+        let anc_bloom = stack[top].bloom
+        let prev_c = stack[top].last_child
+        let prev_el = stack[top].last_elem
+        let prev_el_tid = stack[top].last_elem_tid
+        let prev_sbloom = stack[top].sib_bloom
+        let el_idx = stack[top].elem_cnt + 1u32
+        stack[top].elem_cnt = el_idx
+        stack[top].last_elem = eid
+
+        let tag_packed = pack_lower_u64(data, lt + 1u64, name_end)
+        let tid = if tag_packed != 0u64 {
+            let pre = lookup_preinterned_tag_packed(tag_packed)
+            if pre != NONE_SYM {
+                pre
+            } else {
+                st.intern_tag_bytes(data, lt + 1u64, name_end)
+            }
+        } else {
+            st.intern_tag_bytes(data, lt + 1u64, name_end)
+        }
+        stack[top].last_elem_tid = if tid < TAG_U16_ESCAPE_U32 { tid.to_u16() } else { TAG_U16_ESCAPE }
+        if tid >= 64u32 {
+            st.overflow_bloom_mask = st.overflow_bloom_mask | (1u64 << (tid & 63u32).to_u64())
+        }
+        stack[top].sib_bloom = prev_sbloom | (1u64 << (tid & 63u32).to_u64())
+
+        pos = te + 1u64
+        last_pos = te + 1u64
+
+        let tin = timer
+        timer = timer + 1u32
+        let void_or_sc = self_closing || is_void_tid(tid)
+        let tout: u32 = 0u32
+        if void_or_sc {
+            tout = timer
+            timer = timer + 1u32
+        }
+
+        st.nodes.push(NodeRec {
+            tag_id: tid,
+            parent: parent,
+            prev_elem_sib: prev_el,
+            elem_child_idx: el_idx,
+            attr_bits: a_bits,
+            first_child: NONE_NODE,
+            last_child: NONE_NODE,
+            prev_sibling: prev_c,
+            next_sibling: NONE_NODE,
+            id_id: id_sym,
+            payload_a: a_start,
+            payload_b: c_start,
+            tin: tin,
+            tout: tout,
+            class_len: c_len,
+            attr_len: a_len,
+        })
+        st.parent_tid.push(parent_tid_u16)
+        st.prev_elem_tid.push(prev_el_tid)
+        st.class_bloom.push(c_bloom)
+        st.ancestor_bloom.push(anc_bloom)
+        st.prev_sib_bloom.push(prev_sbloom)
+
+        if prev_c == NONE_NODE {
+            st.nodes[parent.to_u64()].first_child = eid
+        } else {
+            st.nodes[prev_c.to_u64()].next_sibling = eid
+        }
+        stack[top].last_child = eid
+        let tid_u = tid.to_u64()
+        st.tag_postings[tid_u].push(eid)
+        st.tag_postings_abits[tid_u].push(a_bits)
+        st.tag_common_attrs[tid_u] = st.tag_common_attrs[tid_u] & a_bits
+
+        if !void_or_sc {
+            if tid == TID_SCRIPT || tid == TID_STYLE {
+                let raw_res = scan_rawtext_close(data, pos, n, tid == TID_SCRIPT)
+                let raw_end = raw_res.0
+                let after_close = raw_res.1
+                if raw_end > pos {
+                    let t_nid = st.nodes.len().to_u32()
+                    let child_bloom = anc_bloom | (1u64 << (tid & 63u32).to_u64())
+                    st.nodes.push(NodeRec {
+                        tag_id: TID_TEXT,
+                        parent: eid,
+                        prev_elem_sib: NONE_NODE,
+                        elem_child_idx: 0u32,
+                        attr_bits: 0u32,
+                        first_child: NONE_NODE,
+                        last_child: NONE_NODE,
+                        prev_sibling: NONE_NODE,
+                        next_sibling: NONE_NODE,
+                        id_id: NONE_SYM,
+                        payload_a: pos.to_u32(),
+                        payload_b: raw_end.to_u32(),
+                        tin: timer,
+                        tout: timer + 1u32,
+                        class_len: 0u16,
+                        attr_len: 0u16,
+                    })
+                    st.parent_tid.push(TAG_U16_ESCAPE)
+                    st.prev_elem_tid.push(TAG_U16_ESCAPE)
+                    st.class_bloom.push(0u64)
+                    st.ancestor_bloom.push(child_bloom)
+                    st.prev_sib_bloom.push(0u64)
+                    timer = timer + 2u32
+                    st.nodes[eid.to_u64()].first_child = t_nid
+                    st.nodes[eid.to_u64()].last_child = t_nid
+                }
+                st.nodes[eid.to_u64()].tout = timer
+                timer = timer + 1u32
+                pos = after_close
+                last_pos = after_close
+            } else {
+                let child_bloom = anc_bloom | (1u64 << (tid & 63u32).to_u64())
+                stack.push(ParseFrame {
+                    node: eid,
+                    tid: tid,
+                    packed: tag_packed,
+                    last_child: NONE_NODE,
+                    last_elem: NONE_NODE,
+                    last_elem_tid: TAG_U16_ESCAPE,
+                    elem_cnt: 0u32,
+                    bloom: child_bloom,
+                    sib_bloom: 0u64,
+                })
+            }
+        }
+    }
+
+    if last_pos < n {
+        let top = stack.len() - 1u64
+        let parent = stack[top].node
+        let prev_c = stack[top].last_child
+        let tid = st.nodes.len().to_u32()
+        st.nodes.push(NodeRec {
+            tag_id: TID_TEXT,
+            parent: parent,
+            prev_elem_sib: NONE_NODE,
+            elem_child_idx: 0u32,
+            attr_bits: 0u32,
+            first_child: NONE_NODE,
+            last_child: NONE_NODE,
+            prev_sibling: prev_c,
+            next_sibling: NONE_NODE,
+            id_id: NONE_SYM,
+            payload_a: last_pos.to_u32(),
+            payload_b: n.to_u32(),
+            tin: timer,
+            tout: timer + 1u32,
+            class_len: 0u16,
+            attr_len: 0u16,
+        })
+        st.parent_tid.push(TAG_U16_ESCAPE)
+        st.prev_elem_tid.push(TAG_U16_ESCAPE)
+        st.class_bloom.push(0u64)
+        st.ancestor_bloom.push(stack[top].bloom)
+        st.prev_sib_bloom.push(0u64)
+        timer = timer + 2u32
+        if prev_c == NONE_NODE {
+            st.nodes[parent.to_u64()].first_child = tid
+        } else {
+            st.nodes[prev_c.to_u64()].next_sibling = tid
+        }
+        stack[top].last_child = tid
+    }
+
+    while stack.len() > 0u64 {
+        let fr = stack.pop() ?? ParseFrame {
+            node: 0u32, tid: 0u32, packed: 0u64, last_child: NONE_NODE, last_elem: NONE_NODE,
+            last_elem_tid: TAG_U16_ESCAPE, elem_cnt: 0u32, bloom: 0u64, sib_bloom: 0u64,
+        }
+        let pidx = fr.node.to_u64()
+        st.nodes[pidx].last_child = fr.last_child
+        st.nodes[pidx].tout = timer
+        timer = timer + 1u32
+    }
+
+    Tree.from_storage(move st)
+}
+
+fn parse_tree_attrs(
+    data: [u8],
+    start: u64,
+    end: u64,
+    mut id_out: Option<str>,
+    mut cls_out: Vec<str>,
+    mut at_out: Vec<(str, str)>,
+) {
+    let i = start
+    while i < end {
+        while i < end && (is_ascii_ws(data[i]) || data[i] == 47u8) { i += 1u64 }
+        if i >= end { break }
+        let ns = i
+        while i < end && !is_ascii_ws(data[i]) && data[i] != 61u8 && data[i] != 47u8 { i += 1u64 }
+        if i == ns { i += 1u64; continue }
+        let aname = lower_ascii_str(data[ns..i])
+        while i < end && is_ascii_ws(data[i]) { i += 1u64 }
+        let aval = ""
+        if i < end && data[i] == 61u8 {
+            i += 1u64
+            while i < end && is_ascii_ws(data[i]) { i += 1u64 }
+            if i < end && (data[i] == 34u8 || data[i] == 39u8) {
+                let q = data[i]
+                i += 1u64
+                let vs = i
+                while i < end && data[i] != q { i += 1u64 }
+                aval = std.text.from_utf8_lossy(data[vs..i])
+                if i < end { i += 1u64 }
+            } else {
+                let vs = i
+                while i < end && !is_ascii_ws(data[i]) { i += 1u64 }
+                aval = std.text.from_utf8_lossy(data[vs..i])
+            }
+        }
+        at_out.push((aname.clone(), aval.clone()))
+        if str_eq_dom(aname, "id") {
+            id_out = Option.Some(aval.clone())
+        } else if str_eq_dom(aname, "class") {
+            let vb: [u8] = aval
+            let ci: u64 = 0u64
+            while ci < vb.len() {
+                while ci < vb.len() && is_ascii_ws(vb[ci]) { ci += 1u64 }
+                if ci >= vb.len() { break }
+                let cs = ci
+                while ci < vb.len() && !is_ascii_ws(vb[ci]) { ci += 1u64 }
+                cls_out.push(std.text.from_utf8_lossy(vb[cs..ci]))
+            }
+        }
+    }
+}
+
+@inline(always)
+pub fn Tree.node_count(tree: Tree) -> u64 {
+    tree.storage.nodes.len()
+}
+
+@inline(always)
+pub fn Tree.is_element(tree: Tree, node: u32) -> bool {
+    let idx = node.to_u64()
+    if idx >= tree.storage.nodes.len() {
+        return false
+    }
+    tree.storage.nodes[idx].tag_id >= 2u32
+}
+
+@inline(always)
+pub fn Tree.contains(tree: Tree, anc: u32, desc: u32) -> bool {
+    let a = tree.storage.nodes[anc.to_u64()]
+    let d = tree.storage.nodes[desc.to_u64()]
+    a.tin <= d.tin && d.tout <= a.tout
+}
+
+@inline(always)
+pub fn Tree.tag_name(tree: Tree, node: u32) -> str {
+    tree.storage.tag_name_of(node)
+}
+
+@inline(always)
+pub fn Tree.id(tree: Tree, node: u32) -> Option<str> {
+    let sym = tree.storage.nodes[node.to_u64()].id_id
+    if sym == NONE_SYM {
+        Option.None
+    } else {
+        Option.Some(tree.storage.id_names_table[sym.to_u64()].clone())
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn Tree.has_class_sym(tree: Tree, node: u32, csym: u32) -> bool {
+    let bit = 1u64 << (csym & 63u32).to_u64()
+    if (tree.storage.class_bloom[node.to_u64()] & bit) == 0u64 {
+        return false
+    }
+    let rec = tree.storage.nodes[node.to_u64()]
+    let cs = rec.payload_b.to_u64()
+    let cl = rec.class_len.to_u64()
+    let i: u64 = 0u64
+    while i < cl {
+        if tree.storage.class_pool[cs + i] == csym {
+            return true
+        }
+        i = i + 1u64
+    }
+    false
+}
+
+@inline(always)
+pub fn Tree.has_class(tree: Tree, node: u32, cls: str) -> bool {
+    match tree.storage.class_to_sym.lookup(cls) {
+        Option.Some(csym) => tree.has_class_sym(node, csym),
+        Option.None => false,
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn Tree.has_attr_id(tree: Tree, node: u32, aid: u32) -> bool {
+    let rec = tree.storage.nodes[node.to_u64()]
+    if aid < 32u32 {
+        return (rec.attr_bits & (1u32 << aid)) != 0u32
+    }
+    let as_ = rec.payload_a.to_u64()
+    let al = rec.attr_len.to_u64()
+    let i: u64 = 0u64
+    while i < al {
+        if tree.storage.attr_name_ids[as_ + i] == aid {
+            return true
+        }
+        i = i + 1u64
+    }
+    false
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn Tree.attr_by_id(tree: Tree, node: u32, aid: u32) -> Option<str> {
+    let rec = tree.storage.nodes[node.to_u64()]
+    if aid < 32u32 && (rec.attr_bits & (1u32 << aid)) == 0u32 {
+        return Option.None
+    }
+    let as_ = rec.payload_a.to_u64()
+    let al = rec.attr_len.to_u64()
+    let i: u64 = 0u64
+    while i < al {
+        if tree.storage.attr_name_ids[as_ + i] == aid {
+            return Option.Some(tree.storage.attr_val_at(as_ + i))
+        }
+        i = i + 1u64
+    }
+    Option.None
+}
+
+@inline(always)
+pub fn Tree.attr(tree: Tree, node: u32, name: str) -> Option<str> {
+    let aid = tree.storage.lookup_attr_id(name)
+    if aid == NONE_SYM {
+        return Option.None
+    }
+    tree.attr_by_id(node, aid)
+}
+
+pub fn Tree.compile_selector(tree: Tree, selector: str) -> Result<CompiledSelector, SelectorError> {
+    CompiledSelector.compile(selector)
+}
+
+pub fn Tree.select(mut tree: Tree, selector: str) -> Result<Vec<u32>, SelectorError> {
+    let ver = tree.version
+    if tree.qcache.initialized && tree.qcache.version == ver {
+        match tree.qcache.str_select.lookup_str(selector) {
+            Option.Some(v) => return Result.Ok(v),
+            Option.None => {}
+        }
+    }
+    match CompiledSelector.compile(selector) {
+        Result.Ok(c) => {
+            let res = c.select_uncached(tree)
+            tree.qcache.ensure_version(ver)
+            if tree.qcache.str_select.len() >= QCACHE_MAX_STR_ENTRIES {
+                tree.qcache.str_select.clear()
+            }
+            tree.qcache.str_select.insert(selector.clone(), res.clone())
+            Result.Ok(res)
+        }
+        Result.Err(e) => Result.Err(e),
+    }
+}
+
+pub fn Tree.first(mut tree: Tree, selector: str) -> Result<Option<u32>, SelectorError> {
+    let ver = tree.version
+    if tree.qcache.initialized && tree.qcache.version == ver {
+        match tree.qcache.str_first.lookup_str(selector) {
+            Option.Some(v) => return Result.Ok(v),
+            Option.None => {}
+        }
+    }
+    match CompiledSelector.compile(selector) {
+        Result.Ok(c) => {
+            let res = c.first_uncached(tree)
+            tree.qcache.ensure_version(ver)
+            if tree.qcache.str_first.len() >= QCACHE_MAX_STR_ENTRIES {
+                tree.qcache.str_first.clear()
+            }
+            tree.qcache.str_first.insert(selector.clone(), res)
+            Result.Ok(res)
+        }
+        Result.Err(e) => Result.Err(e),
+    }
+}

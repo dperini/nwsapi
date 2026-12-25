@@ -1,0 +1,41 @@
+namespace cover
+
+pub fn main() -> () needs { std.sys.Stdio } {
+    let html_buf = std.bytes.of_str("<div><p id='a'>hi</p></div>")
+    let html = html_buf.view_of()
+    let sel_pa_buf = std.bytes.of_str("p#a")
+    let sel_pa = sel_pa_buf.view_of()
+    let sel_p_buf = std.bytes.of_str("p")
+    let sel_p = sel_p_buf.view_of()
+    let sel_empty_buf = std.bytes.of_str("")
+    let sel_empty = sel_empty_buf.view_of()
+
+    // node
+    let _v1 = blood_version()
+    let _p1 = blood_tree_parse(html)
+    let _s1 = blood_select_count(html, sel_pa)
+    let _s2 = blood_select_count(html, sel_empty)
+    let _c1 = blood_stream_count(html, sel_p)
+    let _c2 = blood_stream_count(html, sel_empty)
+
+    // wasm
+    let _v2 = wasm_version()
+    let _w1 = wasm_select_count(html, sel_pa)
+    let _w2 = wasm_select_count(html, sel_empty)
+
+    // stream_wasm
+    let _v3 = stream_wasm_version()
+    let _sw1 = stream_wasm_count(html, sel_p)
+    let _sw2 = stream_wasm_count(html, sel_empty)
+
+    // has
+    has.run_has_tests()
+
+    // stream
+    stream.run_stream_tests()
+
+    // dom
+    dom.run_dom_tests()
+
+    std.sys.Stdio.eprintln("cover: ok")
+}

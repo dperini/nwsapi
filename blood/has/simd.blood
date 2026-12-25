@@ -1,0 +1,577 @@
+namespace has
+
+@derive(Copy, Eq)
+pub struct SoaFilterPredicate {
+    pub tag_id: u32,
+    pub class_mask: u32,
+    pub bloom_lo: u32,
+    pub bloom_hi: u32,
+}
+
+pub struct SoaColumns {
+    pub tag_id: [u32],
+    pub class_bits: [u32],
+    pub bloom_lo: [u32],
+    pub bloom_hi: [u32],
+}
+
+pub struct SoaColumnsCompact {
+    pub tag_id_u8: [u8],
+    pub class_bits: [u32],
+    pub bloom_lo: [u32],
+    pub bloom_hi: [u32],
+}
+
+pub struct SimdBenchFixture {
+    pub tag_id: Vec<u32>,
+    pub tag_id_u8: Vec<u8>,
+    pub class_bits: Vec<u32>,
+    pub bloom_lo: Vec<u32>,
+    pub bloom_hi: Vec<u32>,
+    pub pred: SoaFilterPredicate,
+}
+
+@overflow(wrap)
+pub fn SimdBenchFixture.build() -> SimdBenchFixture {
+    let len: u64 = SIMD_BENCH_LEN
+    let tag_id: Vec<u32> = Vec.with_capacity(len)
+    let tag_id_u8: Vec<u8> = Vec.with_capacity(len)
+    let class_bits: Vec<u32> = Vec.with_capacity(len)
+    let bloom_lo: Vec<u32> = Vec.with_capacity(len)
+    let bloom_hi: Vec<u32> = Vec.with_capacity(len)
+    let k: u64 = 0u64
+    while k < len {
+        let tid = ((k % SIMD_BENCH_TAG_MOD) + 1u64).to_u32()
+        tag_id.push(tid)
+        tag_id_u8.push(tid.to_u8())
+        class_bits.push(if (k % SIMD_BENCH_CLASS_MOD) == 0u64 { SIMD_BENCH_CLASS_MATCH } else { SIMD_BENCH_CLASS_DEFAULT })
+        bloom_lo.push(if (k % SIMD_BENCH_BLOOM_LO_MOD) == 0u64 { SIMD_BENCH_BLOOM_LO_MATCH } else { 0u32 })
+        bloom_hi.push(SIMD_BENCH_BLOOM_HI)
+        k = k + 1u64
+    }
+    SimdBenchFixture {
+        tag_id: tag_id,
+        tag_id_u8: tag_id_u8,
+        class_bits: class_bits,
+        bloom_lo: bloom_lo,
+        bloom_hi: bloom_hi,
+        pred: SoaFilterPredicate {
+            tag_id: SIMD_BENCH_PRED_TAG,
+            class_mask: SIMD_BENCH_CLASS_MATCH,
+            bloom_lo: SIMD_BENCH_BLOOM_LO_MATCH,
+            bloom_hi: SIMD_BENCH_BLOOM_HI,
+        },
+    }
+}
+
+@overflow(wrap)
+fn fnv1a_32(input: str, ascii_lower: bool) -> u32 {
+    let bytes: [u8] = input
+    let hash: u32 = FNV1A_32_OFFSET
+    for b0 in bytes {
+        let b = if ascii_lower && b0 >= 65u8 && b0 <= 90u8 { b0 + 32u8 } else { b0 }
+        hash = (hash ^ b.to_u32()) * FNV1A_32_PRIME
+    }
+    hash
+}
+
+@overflow(wrap)
+pub fn class_bloom_bits(class: str) -> u64 {
+    let h = fnv1a_32(class, false)
+    (1u64 << (h & 63u32).to_u64()) | (1u64 << ((h >> 6u32) & 63u32).to_u64())
+}
+
+@overflow(wrap)
+pub fn attr_bloom_bits(name: str) -> u64 {
+    let h = fnv1a_32(name, true)
+    (1u64 << (h & 63u32).to_u64()) | (1u64 << ((h >> 6u32) & 63u32).to_u64())
+}
+
+@overflow(wrap)
+pub fn bloom_hash_token(prefix: u8, token: str) -> u64 {
+    let fnv_offset: u32 = FNV1A_32_OFFSET
+    let fnv_prime: u32 = FNV1A_32_PRIME
+    let h1: u32 = (fnv_offset ^ prefix.to_u32()) * fnv_prime
+    let h2: u32 = BLOOM_H2_SEED ^ prefix.to_u32()
+    let bytes: [u8] = token
+    let i: u64 = 0u64
+    while i < bytes.len() {
+        let b = bytes[i]
+        if b >= 0x80u8 {
+            // Decode UTF-8 to UTF-16 code units for JS bloom.mts parity
+            let dec = std.text.decode_char(token, i)
+            let cp = dec.c
+            if cp < UNICODE_SMP_BASE {
+                h1 = (h1 ^ cp) * fnv_prime
+                h2 = (h2 ^ cp) * BLOOM_H2_PRIME
+            } else {
+                let adj = cp - UNICODE_SMP_BASE
+                let hi = UTF16_SURROGATE_START + (adj >> 10u32)
+                let lo = UTF16_LOW_SURROGATE_START + (adj & 0x3ffu32)
+                h1 = (h1 ^ hi) * fnv_prime
+                h2 = (h2 ^ hi) * BLOOM_H2_PRIME
+                h1 = (h1 ^ lo) * fnv_prime
+                h2 = (h2 ^ lo) * BLOOM_H2_PRIME
+            }
+            i = i + dec.len
+        } else {
+            h1 = (h1 ^ b.to_u32()) * fnv_prime
+            h2 = (h2 ^ b.to_u32()) * BLOOM_H2_PRIME
+            i = i + 1u64
+        }
+    }
+    h1 = h1 ^ (h1 >> BLOOM_H1_SHIFT)
+    h2 = h2 ^ (h2 >> BLOOM_H2_SHIFT)
+    (1u64 << (h1 & 63u32).to_u64()) | (1u64 << (h2 & 63u32).to_u64())
+}
+
+@inline(always)
+@overflow(wrap)
+fn min_u64(a: u64, b: u64) -> u64 {
+    if a < b { a } else { b }
+}
+
+@inline(never)
+@overflow(wrap)
+pub fn filter_soa_scalar_into(
+    cols: SoaColumns,
+    start: u64,
+    end: u64,
+    pred: SoaFilterPredicate,
+    mut out: [u32],
+) -> u64 {
+    let limit = min_u64(
+        end,
+        min_u64(
+            cols.tag_id.len(),
+            min_u64(
+                cols.class_bits.len(),
+                min_u64(cols.bloom_lo.len(), cols.bloom_hi.len()),
+            ),
+        ),
+    )
+    let max_out = out.len()
+    if start >= limit || max_out == 0u64 {
+        return 0u64
+    }
+    let tag = pred.tag_id
+    let cls = pred.class_mask
+    let blo = pred.bloom_lo
+    let bhi = pred.bloom_hi
+    let tag_s = cols.tag_id[start..limit]
+    let cls_s = cols.class_bits[start..limit]
+    let blo_s = cols.bloom_lo[start..limit]
+    let bhi_s = cols.bloom_hi[start..limit]
+    let len = limit - start
+    let count: u64 = 0u64
+    let k: u64 = 0u64
+
+    if tag != 0u32 && cls != 0u32 && blo != 0u32 && bhi != 0u32 {
+        let safe4 = if max_out >= len { len & ~3u64 } else { 0u64 }
+        while k + 4u64 <= safe4 {
+            if ((tag_s[k] ^ tag) | (cls & ~cls_s[k])) == 0u32
+                && (blo_s[k] & blo) == blo
+                && (bhi_s[k] & bhi) == bhi
+            {
+                out[count] = (start + k).to_u32()
+                count = count + 1u64
+            }
+            if ((tag_s[k + 1u64] ^ tag) | (cls & ~cls_s[k + 1u64])) == 0u32
+                && (blo_s[k + 1u64] & blo) == blo
+                && (bhi_s[k + 1u64] & bhi) == bhi
+            {
+                out[count] = (start + k + 1u64).to_u32()
+                count = count + 1u64
+            }
+            if ((tag_s[k + 2u64] ^ tag) | (cls & ~cls_s[k + 2u64])) == 0u32
+                && (blo_s[k + 2u64] & blo) == blo
+                && (bhi_s[k + 2u64] & bhi) == bhi
+            {
+                out[count] = (start + k + 2u64).to_u32()
+                count = count + 1u64
+            }
+            if ((tag_s[k + 3u64] ^ tag) | (cls & ~cls_s[k + 3u64])) == 0u32
+                && (blo_s[k + 3u64] & blo) == blo
+                && (bhi_s[k + 3u64] & bhi) == bhi
+            {
+                out[count] = (start + k + 3u64).to_u32()
+                count = count + 1u64
+            }
+            k = k + 4u64
+        }
+        while k < len && count < max_out {
+            if ((tag_s[k] ^ tag) | (cls & ~cls_s[k])) == 0u32
+                && (blo_s[k] & blo) == blo
+                && (bhi_s[k] & bhi) == bhi
+            {
+                out[count] = (start + k).to_u32()
+                count = count + 1u64
+            }
+            k = k + 1u64
+        }
+        return count
+    }
+
+    while k < len && count < max_out {
+        if (tag == 0u32 || tag_s[k] == tag)
+            && (cls == 0u32 || (cls_s[k] & cls) == cls)
+            && (blo == 0u32 || (blo_s[k] & blo) == blo)
+            && (bhi == 0u32 || (bhi_s[k] & bhi) == bhi)
+        {
+            out[count] = (start + k).to_u32()
+            count = count + 1u64
+        }
+        k = k + 1u64
+    }
+    count
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn filter_soa_into(
+    cols: SoaColumns,
+    start: u64,
+    end: u64,
+    pred: SoaFilterPredicate,
+    mut out: [u32],
+) -> u64 {
+    let limit = min_u64(
+        end,
+        min_u64(
+            cols.tag_id.len(),
+            min_u64(
+                cols.class_bits.len(),
+                min_u64(cols.bloom_lo.len(), cols.bloom_hi.len()),
+            ),
+        ),
+    )
+    let max_out = out.len()
+    if start >= limit || max_out == 0u64 {
+        return 0u64
+    }
+    let tag = pred.tag_id
+    let cls = pred.class_mask
+    let blo = pred.bloom_lo
+    let bhi = pred.bloom_hi
+    let tag_s = cols.tag_id[start..limit]
+    let cls_s = cols.class_bits[start..limit]
+    let blo_s = cols.bloom_lo[start..limit]
+    let bhi_s = cols.bloom_hi[start..limit]
+    let len = limit - start
+    let count: u64 = 0u64
+    let k: u64 = 0u64
+
+    if tag != 0u32 && cls != 0u32 {
+        let v_tag = std.simd.u32x4.splat(tag)
+        let v_cls = std.simd.u32x4.splat(cls)
+        let v_zero = std.simd.u32x4.splat(0u32)
+        if blo != 0u32 && bhi != 0u32 {
+            let v_tag8 = std.simd.u32x8.splat(tag)
+            let v_cls8 = std.simd.u32x8.splat(cls)
+            let v_zero8 = std.simd.u32x8.splat(0u32)
+            let safe32 = if max_out >= len { len & ~31u64 } else { 0u64 }
+            while k + 32u64 <= safe32 {
+                let d0 = (std.simd.u32x8.load_slice(tag_s, k) ^ v_tag8)
+                    | (v_cls8 & ~std.simd.u32x8.load_slice(cls_s, k))
+                let d1 = (std.simd.u32x8.load_slice(tag_s, k + 8u64) ^ v_tag8)
+                    | (v_cls8 & ~std.simd.u32x8.load_slice(cls_s, k + 8u64))
+                let d2 = (std.simd.u32x8.load_slice(tag_s, k + 16u64) ^ v_tag8)
+                    | (v_cls8 & ~std.simd.u32x8.load_slice(cls_s, k + 16u64))
+                let d3 = (std.simd.u32x8.load_slice(tag_s, k + 24u64) ^ v_tag8)
+                    | (v_cls8 & ~std.simd.u32x8.load_slice(cls_s, k + 24u64))
+                let mn = std.simd.u32x8.min(
+                    std.simd.u32x8.min(d0, d1),
+                    std.simd.u32x8.min(d2, d3),
+                )
+                if std.simd.u32x8.reduce_min(mn) == 0u32 {
+                    let mask: u32 = (d0 == v_zero8).bitmask()
+                        | ((d1 == v_zero8).bitmask() << 8u32)
+                        | ((d2 == v_zero8).bitmask() << 16u32)
+                        | ((d3 == v_zero8).bitmask() << 24u32)
+                    let m: u32 = mask
+                    while m != 0u32 {
+                        let tz = (m.trailing_zeros() & 31u32).to_u64()
+                        let idx = k + tz
+                        if (blo_s[idx] & blo) == blo && (bhi_s[idx] & bhi) == bhi {
+                            out[count] = (start + idx).to_u32()
+                            count = count + 1u64
+                        }
+                        m = m & (m - 1u32)
+                    }
+                }
+                k = k + 32u64
+            }
+            while k + 16u64 <= len && count + 16u64 <= max_out {
+                let d0 = (std.simd.u32x4.load_slice(tag_s, k) ^ v_tag)
+                    | (v_cls & ~std.simd.u32x4.load_slice(cls_s, k))
+                let d1 = (std.simd.u32x4.load_slice(tag_s, k + 4u64) ^ v_tag)
+                    | (v_cls & ~std.simd.u32x4.load_slice(cls_s, k + 4u64))
+                let d2 = (std.simd.u32x4.load_slice(tag_s, k + 8u64) ^ v_tag)
+                    | (v_cls & ~std.simd.u32x4.load_slice(cls_s, k + 8u64))
+                let d3 = (std.simd.u32x4.load_slice(tag_s, k + 12u64) ^ v_tag)
+                    | (v_cls & ~std.simd.u32x4.load_slice(cls_s, k + 12u64))
+                let mn = std.simd.u32x4.min(
+                    std.simd.u32x4.min(d0, d1),
+                    std.simd.u32x4.min(d2, d3),
+                )
+                if std.simd.u32x4.reduce_min(mn) == 0u32 {
+                    let mask: u32 = (d0 == v_zero).bitmask()
+                        | ((d1 == v_zero).bitmask() << 4u32)
+                        | ((d2 == v_zero).bitmask() << 8u32)
+                        | ((d3 == v_zero).bitmask() << 12u32)
+                    let m: u32 = mask
+                    while m != 0u32 {
+                        let tz = (m.trailing_zeros() & 15u32).to_u64()
+                        let idx = k + tz
+                        if (blo_s[idx] & blo) == blo && (bhi_s[idx] & bhi) == bhi {
+                            out[count] = (start + idx).to_u32()
+                            count = count + 1u64
+                        }
+                        m = m & (m - 1u32)
+                    }
+                }
+                k = k + 16u64
+            }
+        } else {
+            while k + 16u64 <= len && count + 16u64 <= max_out {
+                let d0 = (std.simd.u32x4.load_slice(tag_s, k) ^ v_tag)
+                    | (v_cls & ~std.simd.u32x4.load_slice(cls_s, k))
+                let d1 = (std.simd.u32x4.load_slice(tag_s, k + 4u64) ^ v_tag)
+                    | (v_cls & ~std.simd.u32x4.load_slice(cls_s, k + 4u64))
+                let d2 = (std.simd.u32x4.load_slice(tag_s, k + 8u64) ^ v_tag)
+                    | (v_cls & ~std.simd.u32x4.load_slice(cls_s, k + 8u64))
+                let d3 = (std.simd.u32x4.load_slice(tag_s, k + 12u64) ^ v_tag)
+                    | (v_cls & ~std.simd.u32x4.load_slice(cls_s, k + 12u64))
+                let mn = std.simd.u32x4.min(
+                    std.simd.u32x4.min(d0, d1),
+                    std.simd.u32x4.min(d2, d3),
+                )
+                if std.simd.u32x4.reduce_min(mn) == 0u32 {
+                    let mask: u32 = (d0 == v_zero).bitmask()
+                        | ((d1 == v_zero).bitmask() << 4u32)
+                        | ((d2 == v_zero).bitmask() << 8u32)
+                        | ((d3 == v_zero).bitmask() << 12u32)
+                    let m: u32 = mask
+                    while m != 0u32 {
+                        let tz = (m.trailing_zeros() & 15u32).to_u64()
+                        let idx = k + tz
+                        if (blo == 0u32 || (blo_s[idx] & blo) == blo)
+                            && (bhi == 0u32 || (bhi_s[idx] & bhi) == bhi)
+                        {
+                            out[count] = (start + idx).to_u32()
+                            count = count + 1u64
+                        }
+                        m = m & (m - 1u32)
+                    }
+                }
+                k = k + 16u64
+            }
+        }
+    } else if tag != 0u32 {
+        let v_tag = std.simd.u32x8.splat(tag)
+        while k + 16u64 <= len && count + 16u64 <= max_out {
+            let m0 = std.simd.u32x8.load_slice(tag_s, k) == v_tag
+            let m1 = std.simd.u32x8.load_slice(tag_s, k + 8u64) == v_tag
+            if (m0 | m1).any() {
+                let m: u32 = m0.bitmask() | (m1.bitmask() << 8u32)
+                while m != 0u32 {
+                    let tz = m.trailing_zeros().to_u64()
+                    let idx = k + tz
+                    if (blo == 0u32 || (blo_s[idx] & blo) == blo)
+                        && (bhi == 0u32 || (bhi_s[idx] & bhi) == bhi)
+                    {
+                        out[count] = (start + idx).to_u32()
+                        count = count + 1u64
+                    }
+                    m = m & (m - 1u32)
+                }
+            }
+            k = k + 16u64
+        }
+    } else {
+        let v_cls = std.simd.u32x4.splat(cls)
+        let v_blo = std.simd.u32x4.splat(blo)
+        let v_bhi = std.simd.u32x4.splat(bhi)
+        let v_all = std.simd.boolx4.splat(true)
+        while k + 4u64 <= len && count + 4u64 <= max_out {
+            let m_cls = if cls != 0u32 {
+                (std.simd.u32x4.load_slice(cls_s, k) & v_cls) == v_cls
+            } else { v_all }
+            let m_blo = if blo != 0u32 {
+                (std.simd.u32x4.load_slice(blo_s, k) & v_blo) == v_blo
+            } else { v_all }
+            let m_bhi = if bhi != 0u32 {
+                (std.simd.u32x4.load_slice(bhi_s, k) & v_bhi) == v_bhi
+            } else { v_all }
+            let m = m_cls & m_blo & m_bhi
+            if m.any() {
+                let bits = m.bitmask()
+                let base = (start + k).to_u32()
+                if (bits & 1u32) != 0u32 { out[count] = base; count = count + 1u64 }
+                if (bits & 2u32) != 0u32 { out[count] = base + 1u32; count = count + 1u64 }
+                if (bits & 4u32) != 0u32 { out[count] = base + 2u32; count = count + 1u64 }
+                if (bits & 8u32) != 0u32 { out[count] = base + 3u32; count = count + 1u64 }
+            }
+            k = k + 4u64
+        }
+    }
+
+    while k < len && count < max_out {
+        if (tag == 0u32 || tag_s[k] == tag)
+            && (cls == 0u32 || (cls_s[k] & cls) == cls)
+            && (blo == 0u32 || (blo_s[k] & blo) == blo)
+            && (bhi == 0u32 || (bhi_s[k] & bhi) == bhi)
+        {
+            out[count] = (start + k).to_u32()
+            count = count + 1u64
+        }
+        k = k + 1u64
+    }
+    count
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn filter_soa_compact_into(
+    cols: SoaColumnsCompact,
+    start: u64,
+    end: u64,
+    pred: SoaFilterPredicate,
+    mut out: [u32],
+) -> u64 {
+    let limit = min_u64(
+        end,
+        min_u64(
+            cols.tag_id_u8.len(),
+            min_u64(
+                cols.class_bits.len(),
+                min_u64(cols.bloom_lo.len(), cols.bloom_hi.len()),
+            ),
+        ),
+    )
+    let max_out = out.len()
+    if start >= limit || max_out == 0u64 {
+        return 0u64
+    }
+    let tag_s = cols.tag_id_u8[start..limit]
+    let cls_s = cols.class_bits[start..limit]
+    let blo_s = cols.bloom_lo[start..limit]
+    let bhi_s = cols.bloom_hi[start..limit]
+    let len = limit - start
+    let count: u64 = 0u64
+    let k: u64 = 0u64
+    let tag = pred.tag_id.to_u8()
+    let cls = pred.class_mask
+    let blo = pred.bloom_lo
+    let bhi = pred.bloom_hi
+    let has_tag = pred.tag_id != 0u32 && pred.tag_id < 255u32
+
+    if has_tag {
+        let tag_splat = std.simd.u8x64.splat(tag)
+        if cls != 0u32 && blo != 0u32 && bhi != 0u32 {
+            let safe_end = if max_out >= len { len } else { 0u64 }
+            while k + 128u64 <= safe_end {
+                let m0: u64 = (std.simd.u8x64.load(tag_s, k) == tag_splat).bitmask()
+                let m1: u64 = (std.simd.u8x64.load(tag_s, k + 64u64) == tag_splat).bitmask()
+                while m0 != 0u64 {
+                    let tz = m0.trailing_zeros() & 63u64
+                    m0 = m0 & (m0 - 1u64)
+                    let idx = k + tz
+                    if (cls_s[idx] & cls) == cls
+                        && (blo_s[idx] & blo) == blo
+                        && (bhi_s[idx] & bhi) == bhi
+                    {
+                        out[count] = (start + idx).to_u32()
+                        count = count + 1u64
+                    }
+                }
+                let k1 = k + 64u64
+                while m1 != 0u64 {
+                    let tz = m1.trailing_zeros() & 63u64
+                    m1 = m1 & (m1 - 1u64)
+                    let idx = k1 + tz
+                    if (cls_s[idx] & cls) == cls
+                        && (blo_s[idx] & blo) == blo
+                        && (bhi_s[idx] & bhi) == bhi
+                    {
+                        out[count] = (start + idx).to_u32()
+                        count = count + 1u64
+                    }
+                }
+                k = k + 128u64
+            }
+            while k + 64u64 <= len && count + 64u64 <= max_out {
+                let m: u64 = (std.simd.u8x64.load(tag_s, k) == tag_splat).bitmask()
+                while m != 0u64 {
+                    let tz = m.trailing_zeros() & 63u64
+                    m = m & (m - 1u64)
+                    let idx = k + tz
+                    if (cls_s[idx] & cls) == cls
+                        && (blo_s[idx] & blo) == blo
+                        && (bhi_s[idx] & bhi) == bhi
+                    {
+                        out[count] = (start + idx).to_u32()
+                        count = count + 1u64
+                    }
+                }
+                k = k + 64u64
+            }
+        } else {
+            while k + 64u64 <= len && count + 64u64 <= max_out {
+                let chunk = std.simd.u8x64.load(tag_s, k)
+                let m: u64 = (chunk == tag_splat).bitmask()
+                while m != 0u64 {
+                    let tz = m.trailing_zeros() & 63u64
+                    let idx = k + tz
+                    if (cls == 0u32 || (cls_s[idx] & cls) == cls)
+                        && (blo == 0u32 || (blo_s[idx] & blo) == blo)
+                        && (bhi == 0u32 || (bhi_s[idx] & bhi) == bhi)
+                    {
+                        out[count] = (start + idx).to_u32()
+                        count = count + 1u64
+                    }
+                    m = m & (m - 1u64)
+                }
+                k = k + 64u64
+            }
+        }
+    }
+
+    while k < len && count < max_out {
+        if (!has_tag || tag_s[k] == tag)
+            && (cls == 0u32 || (cls_s[k] & cls) == cls)
+            && (blo == 0u32 || (blo_s[k] & blo) == blo)
+            && (bhi == 0u32 || (bhi_s[k] & bhi) == bhi)
+        {
+            out[count] = (start + k).to_u32()
+            count = count + 1u64
+        }
+        k = k + 1u64
+    }
+    count
+}
+
+test "simd_prefilter_parity" {
+    let tag_id: Vec<u32> = [3u32, 1u32, 3u32, 3u32, 2u32, 3u32, 3u32, 3u32]
+    let class_bits: Vec<u32> = [5u32, 5u32, 1u32, 5u32, 5u32, 5u32, 5u32, 5u32]
+    let bloom_lo: Vec<u32> = [15u32, 15u32, 15u32, 0u32, 15u32, 15u32, 15u32, 15u32]
+    let bloom_hi: Vec<u32> = [1u32, 1u32, 1u32, 1u32, 1u32, 1u32, 1u32, 1u32]
+    let cols = SoaColumns {
+        tag_id: tag_id.view_of(),
+        class_bits: class_bits.view_of(),
+        bloom_lo: bloom_lo.view_of(),
+        bloom_hi: bloom_hi.view_of(),
+    }
+    let pred = SoaFilterPredicate {
+        tag_id: 3u32,
+        class_mask: 5u32,
+        bloom_lo: 15u32,
+        bloom_hi: 1u32,
+    }
+    let out_simd: Vec<u32> = [0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32]
+    let out_scalar: Vec<u32> = [0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32]
+    let n1 = filter_soa_into(cols, 0u64, 8u64, pred, mut out_simd.slice_mut(0u64, 8u64))
+    let n2 = filter_soa_scalar_into(cols, 0u64, 8u64, pred, mut out_scalar.slice_mut(0u64, 8u64))
+    assert(n1 == n2 && n1 == 4u64)
+    assert(out_simd[0] == 0u32 && out_simd[1] == 5u32 && out_simd[2] == 6u32 && out_simd[3] == 7u32)
+}

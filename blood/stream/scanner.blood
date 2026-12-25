@@ -1,0 +1,100 @@
+pub struct StructBlockScanner {
+    pos: u64,
+    len: u64,
+}
+
+@inline(always)
+pub fn StructBlockScanner.new(len: u64) -> StructBlockScanner {
+    StructBlockScanner { pos: 0, len: len }
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn StructBlockScanner.scan_lt(mut s: StructBlockScanner, data: [u8]) -> Option<u64> {
+    let n = s.len
+    let p = s.pos
+    if p >= n {
+        return Option.None
+    }
+    let idx = std.bytes.find_byte(data, p, n, 60u8)
+    if idx < n {
+        s.pos = idx + 1u64
+        Option.Some(idx)
+    } else {
+        s.pos = n
+        Option.None
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn is_ascii_ws(b: u8) -> bool {
+    stream.HTML_WS_LUT[b.to_u64()] != 0u8
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn to_ascii_lower(b: u8) -> u8 {
+    if b >= 65u8 && b <= 90u8 {
+        b + 32u8
+    } else {
+        b
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn scan_tag_end(data: [u8], start: u64) -> Option<u64> {
+    let i = start
+    let n = data.len()
+    let quote: u8 = 0u8
+    while i < n {
+        let b = data[i]
+        if quote == 0u8 {
+            if b == 62u8 {
+                return Option.Some(i)
+            }
+            if b == 34u8 || b == 39u8 {
+                quote = b
+            }
+        } else if b == quote {
+            quote = 0u8
+        }
+        i = i + 1u64
+    }
+    Option.None
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn eq_ignore_ascii_case(a: [u8], b: [u8]) -> bool {
+    if a.len() != b.len() {
+        return false
+    }
+    let i: u64 = 0u64
+    while i < a.len() {
+        if to_ascii_lower(a[i]) != to_ascii_lower(b[i]) {
+            return false
+        }
+        i = i + 1u64
+    }
+    true
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn is_rawtext_tag(tag_lower: [u8]) -> bool {
+    stream.is_rawtext_core_packed(stream.pack_lower_u64(tag_lower, 0u64, tag_lower.len()))
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn is_void_packed(packed: u64) -> bool {
+    stream.is_void_packed(packed)
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn is_void_tag_bytes(b: [u8]) -> bool {
+    stream.is_void_packed(stream.pack_lower_u64(b, 0u64, b.len()))
+}

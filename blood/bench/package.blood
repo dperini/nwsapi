@@ -1,0 +1,9 @@
+Package {
+    name: "bench"
+    entry: "bench.main"
+    deps: [
+        Dep { name: "has" }
+        Dep { name: "stream" }
+        Dep { name: "dom" }
+    ]
+}

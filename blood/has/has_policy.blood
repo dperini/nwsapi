@@ -1,0 +1,79 @@
+namespace has
+
+@derive(Copy, Eq)
+pub enum Route {
+    Forward,
+    Inverse,
+}
+
+@derive(Copy, Eq)
+pub enum Host {
+    Chromium,
+    Jsdom,
+}
+
+@derive(Copy, Eq)
+pub struct HostFeatures {
+    pub anchors: u32,
+    pub witnesses: u32,
+    pub attributes: u8,
+    pub dense_inverse: bool,
+}
+
+pub fn choose_host(host: Host, features: HostFeatures) -> Route {
+    if !host_features_supported(features) {
+        return Route.Inverse
+    }
+    let anchors = features.anchors.to_f64()
+    let witnesses = features.witnesses.to_f64()
+    let dense = if features.dense_inverse { 1.0 } else { 0.0 }
+    let ratio = witnesses / anchors
+    let forward = match host {
+        Host.Chromium => chromium_host_model(anchors, witnesses, features.attributes, dense, ratio),
+        Host.Jsdom => jsdom_host_model(anchors, witnesses, features.attributes, dense, ratio),
+    }
+    if forward { Route.Forward } else { Route.Inverse }
+}
+
+fn host_features_supported(features: HostFeatures) -> bool {
+    let anchors = features.anchors
+    let witnesses = features.witnesses
+    let dense = features.dense_inverse
+    let attrs = features.attributes
+    let attr_ok = (attrs == 0u8 && dense) || (attrs >= 1u8 && attrs <= HAS_POLICY_MAX_ATTRS && !dense)
+    let ratio = witnesses.to_f64() / anchors.to_f64()
+    attr_ok
+        && witnesses > anchors.saturating_mul(HAS_POLICY_MIN_WITNESS_MUL)
+        && (!dense || anchors > HAS_POLICY_MAX_ANCHORS || witnesses > anchors.saturating_mul(HAS_POLICY_DENSE_WITNESS_MUL))
+        && anchors >= HAS_POLICY_MIN_ANCHORS && anchors <= HAS_POLICY_MAX_ANCHORS
+        && witnesses >= HAS_POLICY_MIN_WITNESSES && witnesses <= HAS_POLICY_MAX_WITNESSES
+        && attrs <= HAS_POLICY_MAX_ATTRS
+        && ratio >= HAS_POLICY_MIN_RATIO && ratio <= HAS_POLICY_MAX_RATIO
+}
+
+fn fmax0(x: f64) -> f64 {
+    if x > 0.0 { x } else { 0.0 }
+}
+
+fn dot7(w: [f64; 7], anchors: f64, witnesses: f64, a_hi: f64, a_lo: f64, dense: f64, ratio: f64) -> f64 {
+    w[0] + w[1] * anchors + w[2] * witnesses + w[3] * a_hi + w[4] * a_lo + w[5] * dense + w[6] * ratio
+}
+
+fn chromium_host_model(anchors: f64, witnesses: f64, attrs: u8, dense: f64, ratio: f64) -> bool {
+    let a_hi = (attrs >> 1).to_f64()
+    let a_lo = (attrs & 1u8).to_f64()
+    let h0 = fmax0(dot7(HAS_POLICY_CHROMIUM_H0, anchors, witnesses, a_hi, a_lo, dense, ratio))
+    let h1 = fmax0(dot7(HAS_POLICY_CHROMIUM_H1, anchors, witnesses, a_hi, a_lo, dense, ratio))
+    let h2 = fmax0(dot7(HAS_POLICY_CHROMIUM_H2, anchors, witnesses, a_hi, a_lo, dense, ratio))
+    let h3 = fmax0(dot7(HAS_POLICY_CHROMIUM_H3, anchors, witnesses, a_hi, a_lo, dense, ratio))
+    let out = HAS_POLICY_CHROMIUM_OUT
+    let value = out[0] + out[1] * h0 + out[2] * h1 + out[3] * h2 + out[4] * h3
+    value > HAS_POLICY_CHROMIUM_THRESHOLD
+}
+
+fn jsdom_host_model(anchors: f64, witnesses: f64, attrs: u8, dense: f64, ratio: f64) -> bool {
+    let a_hi = (attrs >> 1).to_f64()
+    let a_lo = (attrs & 1u8).to_f64()
+    let value = dot7(HAS_POLICY_JSDOM_W, anchors, witnesses, a_hi, a_lo, dense, ratio)
+    value > HAS_POLICY_JSDOM_THRESHOLD
+}

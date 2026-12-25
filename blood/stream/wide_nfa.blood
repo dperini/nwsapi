@@ -1,0 +1,43 @@
+pub struct WideMask {
+    // engine-floor-excuse-next(array-size-literal): Blood 0.0.19 requires integer literals in [T; N] array type syntax; verified against WIDE_NFA_WORDS by checkBloodInvariants
+    pub words: [u64; 4],
+}
+
+pub fn WideMask.zero() -> WideMask {
+    WideMask { words: [0, 0, 0, 0] }
+}
+
+pub fn WideMask.with_bit(bit: u64) -> WideMask {
+    let m = WideMask.zero()
+    m.set_bit(bit)
+    m
+}
+
+pub fn WideMask.set_bit(mut m: WideMask, bit: u64) {
+    let w = bit / 64
+    let b = bit % 64
+    if w < stream.WIDE_NFA_WORDS {
+        m.words[w] = m.words[w] | (1 << b)
+    }
+}
+
+pub fn WideMask.has_bit(m: WideMask, bit: u64) -> bool {
+    let w = bit / 64
+    let b = bit % 64
+    if w < stream.WIDE_NFA_WORDS {
+        (m.words[w] & (1 << b)) != 0
+    } else {
+        false
+    }
+}
+
+pub fn WideMask.bit_or(a: WideMask, b: WideMask) -> WideMask {
+    WideMask {
+        words: [
+            a.words[0] | b.words[0],
+            a.words[1] | b.words[1],
+            a.words[2] | b.words[2],
+            a.words[3] | b.words[3],
+        ],
+    }
+}

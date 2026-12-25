@@ -1,0 +1,103 @@
+pub struct Color {
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+    pub a: u8,
+}
+
+fn hex_val(c: u8) -> Option<u8> {
+    if c >= 48 && c <= 57 { return Option.Some(c - 48) }
+    if c >= 97 && c <= 102 { return Option.Some(c - 87) }
+    if c >= 65 && c <= 70 { return Option.Some(c - 55) }
+    Option.None
+}
+
+pub fn parse_color(input: str) -> Option<Color> {
+    let b = std.bytes.of_str(input)
+    let tb = trim_bytes_html5(b.view_of())
+    let s = lower_ascii_str(tb)
+    if str_eq_dom(s, "black") { return Option.Some(Color { r: 0, g: 0, b: 0, a: 255 }) }
+    if str_eq_dom(s, "white") { return Option.Some(Color { r: 255, g: 255, b: 255, a: 255 }) }
+    if str_eq_dom(s, "red") { return Option.Some(Color { r: 255, g: 0, b: 0, a: 255 }) }
+    if str_eq_dom(s, "green") { return Option.Some(Color { r: 0, g: 128, b: 0, a: 255 }) }
+    if str_eq_dom(s, "blue") { return Option.Some(Color { r: 0, g: 0, b: 255, a: 255 }) }
+    if str_eq_dom(s, "transparent") { return Option.Some(Color { r: 0, g: 0, b: 0, a: 0 }) }
+
+    let sb = std.bytes.of_str(s)
+    if sb.len() > 0 && sb[0] == 35 {
+        if sb.len() == 4 {
+            let r = hex_val(sb[1]) ?? 0
+            let g = hex_val(sb[2]) ?? 0
+            let bl = hex_val(sb[3]) ?? 0
+            return Option.Some(Color { r: r * 17, g: g * 17, b: bl * 17, a: 255 })
+        }
+        if sb.len() == 7 {
+            let r = (hex_val(sb[1]) ?? 0) * 16 + (hex_val(sb[2]) ?? 0)
+            let g = (hex_val(sb[3]) ?? 0) * 16 + (hex_val(sb[4]) ?? 0)
+            let bl = (hex_val(sb[5]) ?? 0) * 16 + (hex_val(sb[6]) ?? 0)
+            return Option.Some(Color { r: r, g: g, b: bl, a: 255 })
+        }
+    }
+    Option.None
+}
+
+pub struct CssDeclaration {
+    pub prop: str,
+    pub value: str,
+    pub important: bool,
+}
+
+fn split_ws_tokens(s: str) -> Vec<str> {
+    let b = std.bytes.of_str(s)
+    let out: Vec<str> = Vec.new()
+    let i: u64 = 0
+    while i < b.len() {
+        while i < b.len() && is_ascii_ws(b[i]) { i += 1 }
+        if i >= b.len() { break }
+        let start = i
+        while i < b.len() && !is_ascii_ws(b[i]) { i += 1 }
+        out.push(std.text.from_utf8_lossy(b[start..i]))
+    }
+    out
+}
+
+pub fn expand_shorthand(prop: str, value: str) -> Vec<(str, str)> {
+    let p = lower_ascii_str(std.bytes.of_str(prop).view_of())
+    let out: Vec<(str, str)> = Vec.new()
+    if str_eq_dom(p, "margin") || str_eq_dom(p, "padding") {
+        let toks = split_ws_tokens(value)
+        if toks.len() == 1 {
+            let v = toks[0]
+            out.push((concat_prop(p, "-top"), v.clone()))
+            out.push((concat_prop(p, "-right"), v.clone()))
+            out.push((concat_prop(p, "-bottom"), v.clone()))
+            out.push((concat_prop(p, "-left"), v.clone()))
+            return out
+        } else if toks.len() == 2 {
+            out.push((concat_prop(p, "-top"), toks[0].clone()))
+            out.push((concat_prop(p, "-right"), toks[1].clone()))
+            out.push((concat_prop(p, "-bottom"), toks[0].clone()))
+            out.push((concat_prop(p, "-left"), toks[1].clone()))
+            return out
+        } else if toks.len() >= 4 {
+            out.push((concat_prop(p, "-top"), toks[0].clone()))
+            out.push((concat_prop(p, "-right"), toks[1].clone()))
+            out.push((concat_prop(p, "-bottom"), toks[2].clone()))
+            out.push((concat_prop(p, "-left"), toks[3].clone()))
+            return out
+        }
+    }
+    out.push((p, value.clone()))
+    out
+}
+
+fn concat_prop(a: str, b: str) -> str {
+    let v: Vec<u8> = Vec.new()
+    let ab = std.bytes.of_str(a)
+    let bb = std.bytes.of_str(b)
+    let i: u64 = 0
+    while i < ab.len() { v.push(ab[i]); i += 1 }
+    let j: u64 = 0
+    while j < bb.len() { v.push(bb[j]); j += 1 }
+    std.text.from_utf8_lossy(v.view_of())
+}

@@ -1,0 +1,419 @@
+namespace stream
+
+// Generated from .config/repo/engine-constants.json by scripts/engine/constants.mts.
+// Do not edit by hand — update .config/repo/engine-constants.json and run scripts/engine/constants.mts --write.
+
+pub const FNV1A_64_OFFSET: u64 = 0xcbf29ce484222325u64
+pub const FNV1A_64_PRIME: u64 = 0x0100000001b3u64
+
+pub const FAST_PARSE_CACHE_HASH_MUL: u64 = 0x9e3779b97f4a7c15u64
+pub const FAST_PARSE_BYTES_HASH_K: u64 = 0x517cc1b727220a95u64
+pub const SWAR_HIGH_BITS: u64 = 0x8080808080808080u64
+pub const SWAR_LOW_BITS: u64 = 0x0101010101010101u64
+pub const SWAR_LOWER_GE_A: u64 = 0x3f3f3f3f3f3f3f3fu64
+pub const SWAR_LOWER_GT_Z: u64 = 0x2525252525252525u64
+
+pub const DISTILL_DEFAULT_MAX_ELEMENTS: u64 = 500u64
+pub const DISTILL_DEFAULT_MAX_TEXT_LENGTH: u64 = 120u64
+pub const WIDE_NFA_WORDS: u64 = 4u64
+pub const DISTILL_FRAME_HIDDEN: u8 = 1u8
+pub const DISTILL_FRAME_IN_FOREIGN: u8 = 2u8
+pub const DISTILL_FRAME_HAD_DISTILLED: u8 = 4u8
+pub const DISTILL_FRAME_TEXT_VALUE: u8 = 8u8
+pub const DISTILL_FRAME_IMPLICIT_CLOSEABLE: u8 = 16u8
+pub const DISTILL_NONE_U32: u32 = 0xffffffffu32
+
+pub const HTML_WS_LUT: [u8; 256] = [
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 1u8, 1u8, 0u8, 1u8, 1u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    1u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+]
+
+pub const DISTILL_ONESHOT_NAME_END: [u8; 256] = [
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 1u8, 1u8, 0u8, 1u8, 1u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    1u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 1u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 1u8, 1u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+]
+
+pub const CSS_IDENT_SAFE_LUT: [u8; 256] = [
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 1u8, 0u8, 0u8,
+    1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8,
+    1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 0u8, 0u8, 0u8, 0u8, 1u8,
+    0u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8,
+    1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8,
+    1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8,
+    1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8,
+    1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8,
+    1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8,
+    1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8,
+    1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8,
+    1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8,
+]
+
+pub const PTAG_A: u64 = 0x0000000000000061u64
+pub const PTAG_ABBR: u64 = 0x0000000072626261u64
+pub const PTAG_ADDRESS: u64 = 0x0073736572646461u64
+pub const PTAG_APPLET: u64 = 0x000074656c707061u64
+pub const PTAG_AREA: u64 = 0x0000000061657261u64
+pub const PTAG_ARTICLE: u64 = 0x00656c6369747261u64
+pub const PTAG_ASIDE: u64 = 0x0000006564697361u64
+pub const PTAG_B: u64 = 0x0000000000000062u64
+pub const PTAG_BASE: u64 = 0x0000000065736162u64
+pub const PTAG_BASEFONT: u64 = 0x746e6f6665736162u64
+pub const PTAG_BGSOUND: u64 = 0x00646e756f736762u64
+pub const PTAG_BODY: u64 = 0x0000000079646f62u64
+pub const PTAG_BR: u64 = 0x0000000000007262u64
+pub const PTAG_BUTTON: u64 = 0x00006e6f74747562u64
+pub const PTAG_CAPTION: u64 = 0x006e6f6974706163u64
+pub const PTAG_CENTER: u64 = 0x00007265746e6563u64
+pub const PTAG_CITE: u64 = 0x0000000065746963u64
+pub const PTAG_CODE: u64 = 0x0000000065646f63u64
+pub const PTAG_COL: u64 = 0x00000000006c6f63u64
+pub const PTAG_COLGROUP: u64 = 0x70756f72676c6f63u64
+pub const PTAG_DD: u64 = 0x0000000000006464u64
+pub const PTAG_DESC: u64 = 0x0000000063736564u64
+pub const PTAG_DETAILS: u64 = 0x00736c6961746564u64
+pub const PTAG_DFN: u64 = 0x00000000006e6664u64
+pub const PTAG_DIALOG: u64 = 0x0000676f6c616964u64
+pub const PTAG_DIR: u64 = 0x0000000000726964u64
+pub const PTAG_DIV: u64 = 0x0000000000766964u64
+pub const PTAG_DL: u64 = 0x0000000000006c64u64
+pub const PTAG_DT: u64 = 0x0000000000007464u64
+pub const PTAG_EM: u64 = 0x0000000000006d65u64
+pub const PTAG_EMBED: u64 = 0x0000006465626d65u64
+pub const PTAG_FIELDSET: u64 = 0x746573646c656966u64
+pub const PTAG_FIGURE: u64 = 0x0000657275676966u64
+pub const PTAG_FOOTER: u64 = 0x00007265746f6f66u64
+pub const PTAG_FORM: u64 = 0x000000006d726f66u64
+pub const PTAG_FRAME: u64 = 0x000000656d617266u64
+pub const PTAG_FRAMESET: u64 = 0x746573656d617266u64
+pub const PTAG_H1: u64 = 0x0000000000003168u64
+pub const PTAG_H2: u64 = 0x0000000000003268u64
+pub const PTAG_H3: u64 = 0x0000000000003368u64
+pub const PTAG_H4: u64 = 0x0000000000003468u64
+pub const PTAG_H5: u64 = 0x0000000000003568u64
+pub const PTAG_H6: u64 = 0x0000000000003668u64
+pub const PTAG_HEAD: u64 = 0x0000000064616568u64
+pub const PTAG_HEADER: u64 = 0x0000726564616568u64
+pub const PTAG_HGROUP: u64 = 0x000070756f726768u64
+pub const PTAG_HR: u64 = 0x0000000000007268u64
+pub const PTAG_HTML: u64 = 0x000000006c6d7468u64
+pub const PTAG_I: u64 = 0x0000000000000069u64
+pub const PTAG_IFRAME: u64 = 0x0000656d61726669u64
+pub const PTAG_IMAGE: u64 = 0x0000006567616d69u64
+pub const PTAG_IMG: u64 = 0x0000000000676d69u64
+pub const PTAG_INPUT: u64 = 0x0000007475706e69u64
+pub const PTAG_ISINDEX: u64 = 0x007865646e697369u64
+pub const PTAG_KEYGEN: u64 = 0x00006e656779656bu64
+pub const PTAG_LI: u64 = 0x000000000000696cu64
+pub const PTAG_LINK: u64 = 0x000000006b6e696cu64
+pub const PTAG_LISTING: u64 = 0x00676e697473696cu64
+pub const PTAG_MAIN: u64 = 0x000000006e69616du64
+pub const PTAG_MARQUEE: u64 = 0x006565757172616du64
+pub const PTAG_MATH: u64 = 0x000000006874616du64
+pub const PTAG_MENU: u64 = 0x00000000756e656du64
+pub const PTAG_MENUITEM: u64 = 0x6d657469756e656du64
+pub const PTAG_META: u64 = 0x000000006174656du64
+pub const PTAG_NAV: u64 = 0x000000000076616eu64
+pub const PTAG_NOBR: u64 = 0x0000000072626f6eu64
+pub const PTAG_NOEMBED: u64 = 0x006465626d656f6eu64
+pub const PTAG_NOFRAMES: u64 = 0x73656d6172666f6eu64
+pub const PTAG_NOSCRIPT: u64 = 0x7470697263736f6eu64
+pub const PTAG_OBJECT: u64 = 0x00007463656a626fu64
+pub const PTAG_OL: u64 = 0x0000000000006c6fu64
+pub const PTAG_OPTGROUP: u64 = 0x70756f726774706fu64
+pub const PTAG_OPTION: u64 = 0x00006e6f6974706fu64
+pub const PTAG_P: u64 = 0x0000000000000070u64
+pub const PTAG_PARAM: u64 = 0x0000006d61726170u64
+pub const PTAG_PRE: u64 = 0x0000000000657270u64
+pub const PTAG_RB: u64 = 0x0000000000006272u64
+pub const PTAG_RP: u64 = 0x0000000000007072u64
+pub const PTAG_RT: u64 = 0x0000000000007472u64
+pub const PTAG_RTC: u64 = 0x0000000000637472u64
+pub const PTAG_RUBY: u64 = 0x0000000079627572u64
+pub const PTAG_SCRIPT: u64 = 0x0000747069726373u64
+pub const PTAG_SEARCH: u64 = 0x0000686372616573u64
+pub const PTAG_SECTION: u64 = 0x006e6f6974636573u64
+pub const PTAG_SELECT: u64 = 0x00007463656c6573u64
+pub const PTAG_SOURCE: u64 = 0x0000656372756f73u64
+pub const PTAG_SPAN: u64 = 0x000000006e617073u64
+pub const PTAG_STRONG: u64 = 0x0000676e6f727473u64
+pub const PTAG_STYLE: u64 = 0x000000656c797473u64
+pub const PTAG_SUB: u64 = 0x0000000000627573u64
+pub const PTAG_SUMMARY: u64 = 0x007972616d6d7573u64
+pub const PTAG_SUP: u64 = 0x0000000000707573u64
+pub const PTAG_SVG: u64 = 0x0000000000677673u64
+pub const PTAG_TABLE: u64 = 0x000000656c626174u64
+pub const PTAG_TBODY: u64 = 0x00000079646f6274u64
+pub const PTAG_TD: u64 = 0x0000000000006474u64
+pub const PTAG_TEMPLATE: u64 = 0x6574616c706d6574u64
+pub const PTAG_TEXTAREA: u64 = 0x6165726174786574u64
+pub const PTAG_TFOOT: u64 = 0x000000746f6f6674u64
+pub const PTAG_TH: u64 = 0x0000000000006874u64
+pub const PTAG_THEAD: u64 = 0x0000006461656874u64
+pub const PTAG_TIME: u64 = 0x00000000656d6974u64
+pub const PTAG_TITLE: u64 = 0x000000656c746974u64
+pub const PTAG_TR: u64 = 0x0000000000007274u64
+pub const PTAG_TRACK: u64 = 0x0000006b63617274u64
+pub const PTAG_UL: u64 = 0x0000000000006c75u64
+pub const PTAG_VAR: u64 = 0x0000000000726176u64
+pub const PTAG_WBR: u64 = 0x0000000000726277u64
+pub const PTAG_XMP: u64 = 0x0000000000706d78u64
+
+pub const PATTR_ID: u64 = 0x0000000000006469u64
+pub const PATTR_CLASS: u64 = 0x0000007373616c63u64
+pub const PATTR_HREF: u64 = 0x0000000066657268u64
+pub const PATTR_TITLE: u64 = 0x000000656c746974u64
+pub const PATTR_NAME: u64 = 0x00000000656d616eu64
+pub const PATTR_SRC: u64 = 0x0000000000637273u64
+pub const PATTR_TYPE: u64 = 0x0000000065707974u64
+pub const PATTR_REL: u64 = 0x00000000006c6572u64
+pub const PATTR_STYLE: u64 = 0x000000656c797473u64
+pub const PATTR_DIR: u64 = 0x0000000000726964u64
+pub const PATTR_LANG: u64 = 0x00000000676e616cu64
+pub const PATTR_ALT: u64 = 0x0000000000746c61u64
+pub const PATTR_VALUE: u64 = 0x00000065756c6176u64
+pub const PATTR_TARGET: u64 = 0x0000746567726174u64
+pub const PATTR_ROLE: u64 = 0x00000000656c6f72u64
+
+@inline(always)
+@overflow(wrap)
+pub fn swar_lower_u64(w: u64) -> u64 {
+    let high = w & SWAR_HIGH_BITS
+    let ascii = w & ~high
+    let ge_a = (ascii + SWAR_LOWER_GE_A) & SWAR_HIGH_BITS
+    let gt_z = (ascii + SWAR_LOWER_GT_Z) & SWAR_HIGH_BITS
+    let is_upper = ge_a & ~gt_z & ~high
+    w | (is_upper >> 2u64)
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn pack_lower_u64(data: [u8], start: u64, end: u64) -> u64 {
+    let n = end - start
+    if n == 0u64 || n > 8u64 {
+        return 0u64
+    }
+    let w: u64 = 0u64
+    if start + 8u64 <= data.len() {
+        let mask = (~0u64) >> ((8u64 - n) * 8u64)
+        w = std.bytes.load_u64_le(data, start) & mask
+    } else {
+        let i: u64 = 0u64
+        while i < n {
+            w = w | (data[start + i].to_u64() << (i * 8u64))
+            i = i + 1u64
+        }
+    }
+    let pad = if n < 8u64 { (~0u64) << (n * 8u64) } else { 0u64 }
+    let filled = w | pad
+    if ((filled - SWAR_LOW_BITS) & ~filled & SWAR_HIGH_BITS) != 0u64 {
+        return 0u64
+    }
+    swar_lower_u64(w)
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn is_void_packed(p: u64) -> bool {
+    p == PTAG_AREA || p == PTAG_BASE || p == PTAG_BR || p == PTAG_COL
+        || p == PTAG_EMBED || p == PTAG_HR || p == PTAG_IMG || p == PTAG_INPUT
+        || p == PTAG_LINK || p == PTAG_META || p == PTAG_PARAM || p == PTAG_SOURCE
+        || p == PTAG_TRACK || p == PTAG_WBR
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn is_rawtext_core_packed(p: u64) -> bool {
+    p == PTAG_SCRIPT || p == PTAG_STYLE || p == PTAG_TITLE || p == PTAG_TEXTAREA
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn is_rawtext_stream_packed(p: u64) -> bool {
+    p == PTAG_SCRIPT || p == PTAG_STYLE || p == PTAG_TITLE || p == PTAG_TEXTAREA
+        || p == PTAG_XMP || p == PTAG_IFRAME || p == PTAG_NOEMBED || p == PTAG_NOFRAMES
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn is_non_rendered_packed(p: u64) -> bool {
+    p == PTAG_HEAD || p == PTAG_SCRIPT || p == PTAG_STYLE || p == PTAG_TEMPLATE
+        || p == PTAG_NOSCRIPT
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn is_ai_interactive_tag_packed(p: u64) -> bool {
+    p == PTAG_A || p == PTAG_BUTTON || p == PTAG_INPUT || p == PTAG_SELECT
+        || p == PTAG_TEXTAREA || p == PTAG_SUMMARY || p == PTAG_DETAILS
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn is_ai_landmark_tag_packed(p: u64) -> bool {
+    p == PTAG_MAIN || p == PTAG_NAV || p == PTAG_HEADER || p == PTAG_FOOTER
+        || p == PTAG_FORM || p == PTAG_H1 || p == PTAG_H2 || p == PTAG_H3
+        || p == PTAG_DIALOG
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn is_ai_interactive_role(role: str) -> bool {
+    str_eq(role, "button") || str_eq(role, "link") || str_eq(role, "checkbox")
+        || str_eq(role, "radio") || str_eq(role, "textbox") || str_eq(role, "combobox")
+        || str_eq(role, "listbox") || str_eq(role, "menuitem") || str_eq(role, "option")
+        || str_eq(role, "searchbox") || str_eq(role, "slider") || str_eq(role, "spinbutton")
+        || str_eq(role, "switch") || str_eq(role, "tab")
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn is_implicit_closeable_packed(p: u64) -> bool {
+    p == PTAG_P || p == PTAG_LI || p == PTAG_DT || p == PTAG_DD
+        || p == PTAG_OPTION || p == PTAG_OPTGROUP || p == PTAG_TR || p == PTAG_TD
+        || p == PTAG_TH || p == PTAG_THEAD || p == PTAG_TBODY || p == PTAG_TFOOT
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn is_implicit_close_p_packed(p: u64) -> bool {
+    p == PTAG_P || p == PTAG_LI || p == PTAG_DT || p == PTAG_DD
+        || p == PTAG_HR || p == PTAG_ADDRESS || p == PTAG_ARTICLE || p == PTAG_ASIDE
+        || p == PTAG_DETAILS || p == PTAG_DIALOG || p == PTAG_DIV || p == PTAG_DL
+        || p == PTAG_FIELDSET || p == PTAG_FIGURE || p == PTAG_FOOTER || p == PTAG_FORM
+        || p == PTAG_H1 || p == PTAG_H2 || p == PTAG_H3 || p == PTAG_H4
+        || p == PTAG_H5 || p == PTAG_H6 || p == PTAG_HEADER || p == PTAG_HGROUP
+        || p == PTAG_MAIN || p == PTAG_NAV || p == PTAG_OL || p == PTAG_PRE
+        || p == PTAG_SECTION || p == PTAG_TABLE || p == PTAG_UL
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn should_implicitly_close_packed(open_packed: u64, new_packed: u64) -> bool {
+    if open_packed == PTAG_P {
+        return is_implicit_close_p_packed(new_packed)
+    }
+    if open_packed == PTAG_LI {
+        return new_packed == PTAG_LI
+    }
+    if open_packed == PTAG_DT || open_packed == PTAG_DD {
+        return new_packed == PTAG_DT || new_packed == PTAG_DD
+    }
+    if open_packed == PTAG_OPTION {
+        return new_packed == PTAG_OPTION || new_packed == PTAG_OPTGROUP
+    }
+    if open_packed == PTAG_OPTGROUP {
+        return new_packed == PTAG_OPTGROUP
+    }
+    if open_packed == PTAG_TR {
+        return new_packed == PTAG_TR || new_packed == PTAG_THEAD
+            || new_packed == PTAG_TBODY || new_packed == PTAG_TFOOT
+    }
+    if open_packed == PTAG_TD || open_packed == PTAG_TH {
+        return new_packed == PTAG_TD || new_packed == PTAG_TH || new_packed == PTAG_TR
+            || new_packed == PTAG_THEAD || new_packed == PTAG_TBODY || new_packed == PTAG_TFOOT
+    }
+    if open_packed == PTAG_THEAD || open_packed == PTAG_TBODY || open_packed == PTAG_TFOOT {
+        return new_packed == PTAG_THEAD || new_packed == PTAG_TBODY || new_packed == PTAG_TFOOT
+    }
+    false
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn eq_ascii_ci_lit(data: [u8], start: u64, end: u64, lit: str) -> bool {
+    let lb: [u8] = lit
+    let n = end - start
+    if n != lb.len() {
+        return false
+    }
+    let i: u64 = 0u64
+    while i < n {
+        let b = data[start + i]
+        let lo = if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b }
+        if lo != lb[i] {
+            return false
+        }
+        i = i + 1u64
+    }
+    true
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn should_implicitly_close(open_packed: u64, new_packed: u64, data: [u8], start: u64, end: u64) -> bool {
+    if new_packed != 0u64 {
+        return should_implicitly_close_packed(open_packed, new_packed)
+    }
+    open_packed == PTAG_P && (eq_ascii_ci_lit(data, start, end, "blockquote") || eq_ascii_ci_lit(data, start, end, "figcaption"))
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn is_rawtext_long(data: [u8], start: u64, end: u64) -> bool {
+    eq_ascii_ci_lit(data, start, end, "plaintext")
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn is_rawtext_packed(packed: u64, data: [u8], start: u64, end: u64) -> bool {
+    if packed != 0u64 {
+        return is_rawtext_stream_packed(packed)
+    }
+    is_rawtext_long(data, start, end)
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn is_foreign_root_packed(p: u64) -> bool {
+    p == PTAG_SVG || p == PTAG_MATH
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn is_foreign_breakout_packed(p: u64) -> bool {
+    p == PTAG_DESC || p == PTAG_TITLE
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn next_foreign_state(parent_in_foreign: bool, packed: u64, data: [u8], start: u64, end: u64) -> bool {
+    if is_foreign_root_packed(packed) {
+        return true
+    }
+    if parent_in_foreign && (is_foreign_breakout_packed(packed) || (packed == 0u64 && (eq_ascii_ci_lit(data, start, end, "foreignobject")))) {
+        return false
+    }
+    parent_in_foreign
+}

@@ -1,0 +1,64 @@
+pub fn serialize_tree(tree: Tree) -> str {
+    let out = std.bytes.Bytes.new()
+    let cur = tree.storage.nodes[0].first_child
+    while cur != NONE_NODE {
+        serialize_node_into(tree, cur, mut out)
+        cur = tree.storage.nodes[cur.to_u64()].next_sibling
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+pub fn serialize_node(tree: Tree, node: u32) -> str {
+    let out = std.bytes.Bytes.new()
+    serialize_node_into(tree, node, mut out)
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+fn serialize_node_into(tree: Tree, node: u32, mut out: std.bytes.Bytes) {
+    let rec = tree.storage.nodes[node.to_u64()]
+    if rec.tag_id == TID_TEXT {
+        out.push_str(tree.storage.text_of(node))
+        return
+    }
+    if rec.tag_id == TID_DOCUMENT {
+        let c = rec.first_child
+        while c != NONE_NODE {
+            serialize_node_into(tree, c, mut out)
+            c = tree.storage.nodes[c.to_u64()].next_sibling
+        }
+        return
+    }
+    let tid = rec.tag_id
+    let tname = tree.storage.tag_names[tid.to_u64()]
+    out.push_byte(60u8)
+    out.push_str(tname)
+
+    let as_ = rec.payload_a.to_u64()
+    let al = rec.attr_len.to_u64()
+    let ai: u64 = 0u64
+    while ai < al {
+        let aid = tree.storage.attr_name_ids[as_ + ai].to_u64()
+        let aval = tree.storage.attr_val_at(as_ + ai)
+        out.push_byte(32u8)
+        out.push_str(tree.storage.attr_names_table[aid])
+        out.push_byte(61u8)
+        out.push_byte(34u8)
+        out.push_str(aval)
+        out.push_byte(34u8)
+        ai = ai + 1u64
+    }
+    out.push_byte(62u8)
+
+    let c = rec.first_child
+    while c != NONE_NODE {
+        serialize_node_into(tree, c, mut out)
+        c = tree.storage.nodes[c.to_u64()].next_sibling
+    }
+
+    if !is_void_tid(tid) {
+        out.push_byte(60u8)
+        out.push_byte(47u8)
+        out.push_str(tname)
+        out.push_byte(62u8)
+    }
+}

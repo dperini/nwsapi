@@ -1,0 +1,600 @@
+namespace has
+
+// Generated from .config/repo/engine-constants.json by scripts/engine/constants.mts.
+// Do not edit by hand — update .config/repo/engine-constants.json and run scripts/engine/constants.mts --write.
+
+pub const QCACHE_SLOTS: u64 = 32u64
+pub const QCACHE_MASK: u64 = 31u64
+pub const QCACHE_MAX_STR_ENTRIES: u64 = 10000u64
+pub const QCACHE_FIRST_MISS: u64 = 0xffffffffffffffffu64
+pub const SELECTOR_SET_INIT_CAP_MAX: u64 = 4096u64
+
+pub const FNV1A_32_OFFSET: u32 = 0x811c9dc5u32
+pub const FNV1A_32_PRIME: u32 = 0x01000193u32
+pub const FNV1A_64_OFFSET: u64 = 0xcbf29ce484222325u64
+pub const FNV1A_64_PRIME: u64 = 0x0100000001b3u64
+pub const BLOOM_H2_SEED: u32 = 0x9e3779b9u32
+pub const BLOOM_H2_PRIME: u32 = 0x85ebca6bu32
+pub const BLOOM_H1_SHIFT: u32 = 16u32
+pub const BLOOM_H2_SHIFT: u32 = 13u32
+
+pub const FAST_PARSE_CLASS_VAL_CACHE_MASK: u64 = 255u64
+pub const FAST_PARSE_CLASS_VAL_CACHE_SHIFT: u64 = 56u64
+pub const FAST_PARSE_CACHE_HASH_MUL: u64 = 0x9e3779b97f4a7c15u64
+pub const FAST_PARSE_BYTES_HASH_K: u64 = 0x517cc1b727220a95u64
+pub const SWAR_HIGH_BITS: u64 = 0x8080808080808080u64
+pub const SWAR_LOW_BITS: u64 = 0x0101010101010101u64
+pub const SWAR_LOWER_GE_A: u64 = 0x3f3f3f3f3f3f3f3fu64
+pub const SWAR_LOWER_GT_Z: u64 = 0x2525252525252525u64
+
+pub const TREE_VERSION_SHIFT: u64 = 28u64
+pub const TREE_VERSION_ID_MASK: u64 = 0x01ffffffu64
+
+pub const NO_NODE: u32 = 0xffffffffu32
+
+pub const UTF16_SURROGATE_START: u32 = 0xd800u32
+pub const UTF16_LOW_SURROGATE_START: u32 = 0xdc00u32
+pub const UNICODE_SMP_BASE: u32 = 0x10000u32
+
+pub const NO_PARENT: u32 = 0xffffffffu32
+pub const TAG_U8_ESCAPE: u8 = 255u8
+pub const TAG_U16_ESCAPE: u16 = 0xffffu16
+pub const SIMD_BENCH_LEN: u64 = 4096u64
+pub const SIMD_BENCH_TAG_MOD: u64 = 11u64
+pub const SIMD_BENCH_CLASS_MOD: u64 = 16u64
+pub const SIMD_BENCH_BLOOM_LO_MOD: u64 = 4u64
+pub const SIMD_BENCH_CLASS_MATCH: u32 = 0x00010005u32
+pub const SIMD_BENCH_CLASS_DEFAULT: u32 = 0x00000001u32
+pub const SIMD_BENCH_BLOOM_LO_MATCH: u32 = 0x0000000fu32
+pub const SIMD_BENCH_BLOOM_HI: u32 = 0x80000001u32
+pub const SIMD_BENCH_PRED_TAG: u32 = 3u32
+
+pub const HOST_MODEL_ID: str = "planner-dispatch-crossed-2026-10-05-r1"
+pub const HAS_POLICY_MIN_ANCHORS: u32 = 32u32
+pub const HAS_POLICY_MAX_ANCHORS: u32 = 192u32
+pub const HAS_POLICY_MIN_WITNESSES: u32 = 80u32
+pub const HAS_POLICY_MAX_WITNESSES: u32 = 768u32
+pub const HAS_POLICY_MAX_ATTRS: u8 = 3u8
+pub const HAS_POLICY_MIN_WITNESS_MUL: u32 = 2u32
+pub const HAS_POLICY_DENSE_WITNESS_MUL: u32 = 4u32
+pub const HAS_POLICY_MIN_RATIO: f64 = 2.5
+pub const HAS_POLICY_MAX_RATIO: f64 = 4.0
+pub const HAS_POLICY_CHROMIUM_THRESHOLD: f64 = 3.00001
+pub const HAS_POLICY_JSDOM_THRESHOLD: f64 = 0.00001
+
+pub const EXPECTED_SELECTOR_SET_TOTAL: u64 = 3341u64
+pub const EXPECTED_SIMD_PREFILTER_4096: u64 = 23u64
+pub const EXPECTED_DISTILL_ELEMENTS: u64 = 500u64
+pub const TAG_U16_ESCAPE_U32: u32 = 0xffffu32
+
+pub const TID_DOCUMENT: u32 = 0u32
+pub const TID_TEXT: u32 = 1u32
+pub const TID_DIV: u32 = 2u32
+pub const TID_P: u32 = 3u32
+pub const TID_A: u32 = 4u32
+pub const TID_SPAN: u32 = 5u32
+pub const TID_LI: u32 = 6u32
+pub const TID_UL: u32 = 7u32
+pub const TID_OL: u32 = 8u32
+pub const TID_TR: u32 = 9u32
+pub const TID_TD: u32 = 10u32
+pub const TID_TH: u32 = 11u32
+pub const TID_TABLE: u32 = 12u32
+pub const TID_TBODY: u32 = 13u32
+pub const TID_THEAD: u32 = 14u32
+pub const TID_TFOOT: u32 = 15u32
+pub const TID_CODE: u32 = 16u32
+pub const TID_PRE: u32 = 17u32
+pub const TID_EM: u32 = 18u32
+pub const TID_STRONG: u32 = 19u32
+pub const TID_H1: u32 = 20u32
+pub const TID_H2: u32 = 21u32
+pub const TID_H3: u32 = 22u32
+pub const TID_H4: u32 = 23u32
+pub const TID_H5: u32 = 24u32
+pub const TID_H6: u32 = 25u32
+pub const TID_SECTION: u32 = 26u32
+pub const TID_ARTICLE: u32 = 27u32
+pub const TID_HEADER: u32 = 28u32
+pub const TID_FOOTER: u32 = 29u32
+pub const TID_NAV: u32 = 30u32
+pub const TID_MAIN: u32 = 31u32
+pub const TID_DL: u32 = 32u32
+pub const TID_DT: u32 = 33u32
+pub const TID_DD: u32 = 34u32
+pub const TID_IMG: u32 = 35u32
+pub const TID_BR: u32 = 36u32
+pub const TID_HR: u32 = 37u32
+pub const TID_META: u32 = 38u32
+pub const TID_LINK: u32 = 39u32
+pub const TID_TITLE: u32 = 40u32
+pub const TID_HEAD: u32 = 41u32
+pub const TID_BODY: u32 = 42u32
+pub const TID_HTML: u32 = 43u32
+pub const TID_STYLE: u32 = 44u32
+pub const TID_SCRIPT: u32 = 45u32
+pub const TID_INPUT: u32 = 46u32
+pub const TID_BUTTON: u32 = 47u32
+pub const TID_FORM: u32 = 48u32
+pub const TID_DFN: u32 = 49u32
+pub const TID_VAR: u32 = 50u32
+pub const TID_B: u32 = 51u32
+pub const TID_I: u32 = 52u32
+pub const TID_ASIDE: u32 = 53u32
+pub const TID_SUP: u32 = 54u32
+pub const TID_SUB: u32 = 55u32
+pub const TID_ABBR: u32 = 56u32
+pub const TID_CITE: u32 = 57u32
+pub const TID_TIME: u32 = 58u32
+pub const TID_COLGROUP: u32 = 59u32
+pub const TID_COL: u32 = 60u32
+pub const TID_AREA: u32 = 61u32
+pub const TID_BASE: u32 = 62u32
+pub const TID_WBR: u32 = 63u32
+pub const TID_EMBED: u32 = 64u32
+pub const TID_PARAM: u32 = 65u32
+pub const TID_SOURCE: u32 = 66u32
+pub const TID_TRACK: u32 = 67u32
+pub const PREINTERNED_TAG_COUNT: u64 = 68u64
+pub const PREINTERNED_TAG_NAMES: [str; 68] = [
+    "#document",
+    "#text",
+    "div",
+    "p",
+    "a",
+    "span",
+    "li",
+    "ul",
+    "ol",
+    "tr",
+    "td",
+    "th",
+    "table",
+    "tbody",
+    "thead",
+    "tfoot",
+    "code",
+    "pre",
+    "em",
+    "strong",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "section",
+    "article",
+    "header",
+    "footer",
+    "nav",
+    "main",
+    "dl",
+    "dt",
+    "dd",
+    "img",
+    "br",
+    "hr",
+    "meta",
+    "link",
+    "title",
+    "head",
+    "body",
+    "html",
+    "style",
+    "script",
+    "input",
+    "button",
+    "form",
+    "dfn",
+    "var",
+    "b",
+    "i",
+    "aside",
+    "sup",
+    "sub",
+    "abbr",
+    "cite",
+    "time",
+    "colgroup",
+    "col",
+    "area",
+    "base",
+    "wbr",
+    "embed",
+    "param",
+    "source",
+    "track",
+]
+
+pub const AID_ID: u32 = 0u32
+pub const AID_CLASS: u32 = 1u32
+pub const AID_HREF: u32 = 2u32
+pub const AID_TITLE: u32 = 3u32
+pub const AID_NAME: u32 = 4u32
+pub const AID_SRC: u32 = 5u32
+pub const AID_TYPE: u32 = 6u32
+pub const AID_REL: u32 = 7u32
+pub const AID_STYLE: u32 = 8u32
+pub const AID_DIR: u32 = 9u32
+pub const AID_LANG: u32 = 10u32
+pub const AID_ALT: u32 = 11u32
+pub const AID_VALUE: u32 = 12u32
+pub const AID_TARGET: u32 = 13u32
+pub const AID_ROLE: u32 = 14u32
+pub const PREINTERNED_ATTR_COUNT: u64 = 15u64
+pub const PREINTERNED_ATTR_NAMES: [str; 15] = [
+    "id",
+    "class",
+    "href",
+    "title",
+    "name",
+    "src",
+    "type",
+    "rel",
+    "style",
+    "dir",
+    "lang",
+    "alt",
+    "value",
+    "target",
+    "role",
+]
+
+pub const PTAG_A: u64 = 0x0000000000000061u64
+pub const PTAG_ABBR: u64 = 0x0000000072626261u64
+pub const PTAG_ADDRESS: u64 = 0x0073736572646461u64
+pub const PTAG_APPLET: u64 = 0x000074656c707061u64
+pub const PTAG_AREA: u64 = 0x0000000061657261u64
+pub const PTAG_ARTICLE: u64 = 0x00656c6369747261u64
+pub const PTAG_ASIDE: u64 = 0x0000006564697361u64
+pub const PTAG_B: u64 = 0x0000000000000062u64
+pub const PTAG_BASE: u64 = 0x0000000065736162u64
+pub const PTAG_BASEFONT: u64 = 0x746e6f6665736162u64
+pub const PTAG_BGSOUND: u64 = 0x00646e756f736762u64
+pub const PTAG_BODY: u64 = 0x0000000079646f62u64
+pub const PTAG_BR: u64 = 0x0000000000007262u64
+pub const PTAG_BUTTON: u64 = 0x00006e6f74747562u64
+pub const PTAG_CAPTION: u64 = 0x006e6f6974706163u64
+pub const PTAG_CENTER: u64 = 0x00007265746e6563u64
+pub const PTAG_CITE: u64 = 0x0000000065746963u64
+pub const PTAG_CODE: u64 = 0x0000000065646f63u64
+pub const PTAG_COL: u64 = 0x00000000006c6f63u64
+pub const PTAG_COLGROUP: u64 = 0x70756f72676c6f63u64
+pub const PTAG_DD: u64 = 0x0000000000006464u64
+pub const PTAG_DESC: u64 = 0x0000000063736564u64
+pub const PTAG_DETAILS: u64 = 0x00736c6961746564u64
+pub const PTAG_DFN: u64 = 0x00000000006e6664u64
+pub const PTAG_DIALOG: u64 = 0x0000676f6c616964u64
+pub const PTAG_DIR: u64 = 0x0000000000726964u64
+pub const PTAG_DIV: u64 = 0x0000000000766964u64
+pub const PTAG_DL: u64 = 0x0000000000006c64u64
+pub const PTAG_DT: u64 = 0x0000000000007464u64
+pub const PTAG_EM: u64 = 0x0000000000006d65u64
+pub const PTAG_EMBED: u64 = 0x0000006465626d65u64
+pub const PTAG_FIELDSET: u64 = 0x746573646c656966u64
+pub const PTAG_FIGURE: u64 = 0x0000657275676966u64
+pub const PTAG_FOOTER: u64 = 0x00007265746f6f66u64
+pub const PTAG_FORM: u64 = 0x000000006d726f66u64
+pub const PTAG_FRAME: u64 = 0x000000656d617266u64
+pub const PTAG_FRAMESET: u64 = 0x746573656d617266u64
+pub const PTAG_H1: u64 = 0x0000000000003168u64
+pub const PTAG_H2: u64 = 0x0000000000003268u64
+pub const PTAG_H3: u64 = 0x0000000000003368u64
+pub const PTAG_H4: u64 = 0x0000000000003468u64
+pub const PTAG_H5: u64 = 0x0000000000003568u64
+pub const PTAG_H6: u64 = 0x0000000000003668u64
+pub const PTAG_HEAD: u64 = 0x0000000064616568u64
+pub const PTAG_HEADER: u64 = 0x0000726564616568u64
+pub const PTAG_HGROUP: u64 = 0x000070756f726768u64
+pub const PTAG_HR: u64 = 0x0000000000007268u64
+pub const PTAG_HTML: u64 = 0x000000006c6d7468u64
+pub const PTAG_I: u64 = 0x0000000000000069u64
+pub const PTAG_IFRAME: u64 = 0x0000656d61726669u64
+pub const PTAG_IMAGE: u64 = 0x0000006567616d69u64
+pub const PTAG_IMG: u64 = 0x0000000000676d69u64
+pub const PTAG_INPUT: u64 = 0x0000007475706e69u64
+pub const PTAG_ISINDEX: u64 = 0x007865646e697369u64
+pub const PTAG_KEYGEN: u64 = 0x00006e656779656bu64
+pub const PTAG_LI: u64 = 0x000000000000696cu64
+pub const PTAG_LINK: u64 = 0x000000006b6e696cu64
+pub const PTAG_LISTING: u64 = 0x00676e697473696cu64
+pub const PTAG_MAIN: u64 = 0x000000006e69616du64
+pub const PTAG_MARQUEE: u64 = 0x006565757172616du64
+pub const PTAG_MATH: u64 = 0x000000006874616du64
+pub const PTAG_MENU: u64 = 0x00000000756e656du64
+pub const PTAG_MENUITEM: u64 = 0x6d657469756e656du64
+pub const PTAG_META: u64 = 0x000000006174656du64
+pub const PTAG_NAV: u64 = 0x000000000076616eu64
+pub const PTAG_NOBR: u64 = 0x0000000072626f6eu64
+pub const PTAG_NOEMBED: u64 = 0x006465626d656f6eu64
+pub const PTAG_NOFRAMES: u64 = 0x73656d6172666f6eu64
+pub const PTAG_NOSCRIPT: u64 = 0x7470697263736f6eu64
+pub const PTAG_OBJECT: u64 = 0x00007463656a626fu64
+pub const PTAG_OL: u64 = 0x0000000000006c6fu64
+pub const PTAG_OPTGROUP: u64 = 0x70756f726774706fu64
+pub const PTAG_OPTION: u64 = 0x00006e6f6974706fu64
+pub const PTAG_P: u64 = 0x0000000000000070u64
+pub const PTAG_PARAM: u64 = 0x0000006d61726170u64
+pub const PTAG_PRE: u64 = 0x0000000000657270u64
+pub const PTAG_RB: u64 = 0x0000000000006272u64
+pub const PTAG_RP: u64 = 0x0000000000007072u64
+pub const PTAG_RT: u64 = 0x0000000000007472u64
+pub const PTAG_RTC: u64 = 0x0000000000637472u64
+pub const PTAG_RUBY: u64 = 0x0000000079627572u64
+pub const PTAG_SCRIPT: u64 = 0x0000747069726373u64
+pub const PTAG_SEARCH: u64 = 0x0000686372616573u64
+pub const PTAG_SECTION: u64 = 0x006e6f6974636573u64
+pub const PTAG_SELECT: u64 = 0x00007463656c6573u64
+pub const PTAG_SOURCE: u64 = 0x0000656372756f73u64
+pub const PTAG_SPAN: u64 = 0x000000006e617073u64
+pub const PTAG_STRONG: u64 = 0x0000676e6f727473u64
+pub const PTAG_STYLE: u64 = 0x000000656c797473u64
+pub const PTAG_SUB: u64 = 0x0000000000627573u64
+pub const PTAG_SUMMARY: u64 = 0x007972616d6d7573u64
+pub const PTAG_SUP: u64 = 0x0000000000707573u64
+pub const PTAG_SVG: u64 = 0x0000000000677673u64
+pub const PTAG_TABLE: u64 = 0x000000656c626174u64
+pub const PTAG_TBODY: u64 = 0x00000079646f6274u64
+pub const PTAG_TD: u64 = 0x0000000000006474u64
+pub const PTAG_TEMPLATE: u64 = 0x6574616c706d6574u64
+pub const PTAG_TEXTAREA: u64 = 0x6165726174786574u64
+pub const PTAG_TFOOT: u64 = 0x000000746f6f6674u64
+pub const PTAG_TH: u64 = 0x0000000000006874u64
+pub const PTAG_THEAD: u64 = 0x0000006461656874u64
+pub const PTAG_TIME: u64 = 0x00000000656d6974u64
+pub const PTAG_TITLE: u64 = 0x000000656c746974u64
+pub const PTAG_TR: u64 = 0x0000000000007274u64
+pub const PTAG_TRACK: u64 = 0x0000006b63617274u64
+pub const PTAG_UL: u64 = 0x0000000000006c75u64
+pub const PTAG_VAR: u64 = 0x0000000000726176u64
+pub const PTAG_WBR: u64 = 0x0000000000726277u64
+pub const PTAG_XMP: u64 = 0x0000000000706d78u64
+
+pub const PATTR_ID: u64 = 0x0000000000006469u64
+pub const PATTR_CLASS: u64 = 0x0000007373616c63u64
+pub const PATTR_HREF: u64 = 0x0000000066657268u64
+pub const PATTR_TITLE: u64 = 0x000000656c746974u64
+pub const PATTR_NAME: u64 = 0x00000000656d616eu64
+pub const PATTR_SRC: u64 = 0x0000000000637273u64
+pub const PATTR_TYPE: u64 = 0x0000000065707974u64
+pub const PATTR_REL: u64 = 0x00000000006c6572u64
+pub const PATTR_STYLE: u64 = 0x000000656c797473u64
+pub const PATTR_DIR: u64 = 0x0000000000726964u64
+pub const PATTR_LANG: u64 = 0x00000000676e616cu64
+pub const PATTR_ALT: u64 = 0x0000000000746c61u64
+pub const PATTR_VALUE: u64 = 0x00000065756c6176u64
+pub const PATTR_TARGET: u64 = 0x0000746567726174u64
+pub const PATTR_ROLE: u64 = 0x00000000656c6f72u64
+
+pub const HAS_POLICY_CHROMIUM_H0: [f64; 7] = [
+    4.17953744832907,
+    0.006445970393207164,
+    -0.001237694714117135,
+    -1.6934969987790789,
+    1.9987740403888223,
+    -0.28316059708595276,
+    -1.2101973692576091,
+]
+pub const HAS_POLICY_CHROMIUM_H1: [f64; 7] = [
+    2.597287748725064,
+    0.009217632292722143,
+    0.0025723836936285944,
+    -0.888835499375548,
+    -1.3368763712854246,
+    0.05107470974326134,
+    -0.6854634284973145,
+]
+pub const HAS_POLICY_CHROMIUM_H2: [f64; 7] = [
+    1.9602088835128941,
+    0.0016921339906772743,
+    -0.0011679149315742931,
+    2.0679337313410158,
+    -2.0143598606744537,
+    0.052165184170007706,
+    -0.38973840077718097,
+]
+pub const HAS_POLICY_CHROMIUM_H3: [f64; 7] = [
+    8.011757617079402,
+    -0.012647065327815697,
+    -0.0055700006392621825,
+    -2.1309548602481425,
+    0.0638230346032306,
+    0.17864754796028137,
+    -0.8110613028208414,
+]
+pub const HAS_POLICY_CHROMIUM_OUT: [f64; 5] = [
+    1.018654465675354,
+    0.8310559988021851,
+    0.8028913736343384,
+    0.6000171303749084,
+    0.945857048034668,
+]
+pub const HAS_POLICY_JSDOM_W: [f64; 7] = [
+    2.2545929735779073,
+    0.0063056536826381305,
+    -0.00007610142811483255,
+    -0.9932116883067986,
+    -0.6860170118907837,
+    0.1816803365945816,
+    -0.19068167554763876,
+]
+
+pub const PRESET_SELECTORS: [str; 10] = [
+    "#title",
+    ".note",
+    "div.example",
+    "div p",
+    "div > p",
+    "div + p",
+    "div ~ p",
+    "a[href]",
+    "tr:nth-child(odd)",
+    "p:not(.note)",
+]
+pub const EXPECTED_PARITY_COUNTS: [u64; 10] = [
+    1u64,
+    42u64,
+    60u64,
+    91u64,
+    86u64,
+    34u64,
+    287u64,
+    2339u64,
+    37u64,
+    364u64,
+]
+
+@inline(always)
+@overflow(wrap)
+pub fn swar_lower_u64(w: u64) -> u64 {
+    let high = w & SWAR_HIGH_BITS
+    let ascii = w & ~high
+    let ge_a = (ascii + SWAR_LOWER_GE_A) & SWAR_HIGH_BITS
+    let gt_z = (ascii + SWAR_LOWER_GT_Z) & SWAR_HIGH_BITS
+    let is_upper = ge_a & ~gt_z & ~high
+    w | (is_upper >> 2u64)
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn pack_u64(data: [u8], start: u64, end: u64) -> u64 {
+    let n = end - start
+    if n == 0u64 || n > 8u64 {
+        return 0u64
+    }
+    let w: u64 = 0u64
+    if start + 8u64 <= data.len() {
+        let mask = (~0u64) >> ((8u64 - n) * 8u64)
+        w = std.bytes.load_u64_le(data, start) & mask
+    } else {
+        let i: u64 = 0u64
+        while i < n {
+            w = w | (data[start + i].to_u64() << (i * 8u64))
+            i = i + 1u64
+        }
+    }
+    let pad = if n < 8u64 { (~0u64) << (n * 8u64) } else { 0u64 }
+    let filled = w | pad
+    if ((filled - SWAR_LOW_BITS) & ~filled & SWAR_HIGH_BITS) != 0u64 {
+        return 0u64
+    }
+    w
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn pack_lower_u64(data: [u8], start: u64, end: u64) -> u64 {
+    swar_lower_u64(pack_u64(data, start, end))
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn is_void_packed(p: u64) -> bool {
+    p == PTAG_AREA || p == PTAG_BASE || p == PTAG_BR || p == PTAG_COL
+        || p == PTAG_EMBED || p == PTAG_HR || p == PTAG_IMG || p == PTAG_INPUT
+        || p == PTAG_LINK || p == PTAG_META || p == PTAG_PARAM || p == PTAG_SOURCE
+        || p == PTAG_TRACK || p == PTAG_WBR
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn is_void_tid(tid: u32) -> bool {
+    tid == TID_AREA || tid == TID_BASE || tid == TID_BR || tid == TID_COL
+        || tid == TID_EMBED || tid == TID_HR || tid == TID_IMG || tid == TID_INPUT
+        || tid == TID_LINK || tid == TID_META || tid == TID_PARAM || tid == TID_SOURCE
+        || tid == TID_TRACK || tid == TID_WBR
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn lookup_preinterned_tag_packed(p: u64) -> u32 {
+    if p == PTAG_DIV { return TID_DIV }
+    if p == PTAG_P { return TID_P }
+    if p == PTAG_A { return TID_A }
+    if p == PTAG_SPAN { return TID_SPAN }
+    if p == PTAG_LI { return TID_LI }
+    if p == PTAG_UL { return TID_UL }
+    if p == PTAG_OL { return TID_OL }
+    if p == PTAG_TR { return TID_TR }
+    if p == PTAG_TD { return TID_TD }
+    if p == PTAG_TH { return TID_TH }
+    if p == PTAG_TABLE { return TID_TABLE }
+    if p == PTAG_TBODY { return TID_TBODY }
+    if p == PTAG_THEAD { return TID_THEAD }
+    if p == PTAG_TFOOT { return TID_TFOOT }
+    if p == PTAG_CODE { return TID_CODE }
+    if p == PTAG_PRE { return TID_PRE }
+    if p == PTAG_EM { return TID_EM }
+    if p == PTAG_STRONG { return TID_STRONG }
+    if p == PTAG_H1 { return TID_H1 }
+    if p == PTAG_H2 { return TID_H2 }
+    if p == PTAG_H3 { return TID_H3 }
+    if p == PTAG_H4 { return TID_H4 }
+    if p == PTAG_H5 { return TID_H5 }
+    if p == PTAG_H6 { return TID_H6 }
+    if p == PTAG_SECTION { return TID_SECTION }
+    if p == PTAG_ARTICLE { return TID_ARTICLE }
+    if p == PTAG_HEADER { return TID_HEADER }
+    if p == PTAG_FOOTER { return TID_FOOTER }
+    if p == PTAG_NAV { return TID_NAV }
+    if p == PTAG_MAIN { return TID_MAIN }
+    if p == PTAG_DL { return TID_DL }
+    if p == PTAG_DT { return TID_DT }
+    if p == PTAG_DD { return TID_DD }
+    if p == PTAG_IMG { return TID_IMG }
+    if p == PTAG_BR { return TID_BR }
+    if p == PTAG_HR { return TID_HR }
+    if p == PTAG_META { return TID_META }
+    if p == PTAG_LINK { return TID_LINK }
+    if p == PTAG_TITLE { return TID_TITLE }
+    if p == PTAG_HEAD { return TID_HEAD }
+    if p == PTAG_BODY { return TID_BODY }
+    if p == PTAG_HTML { return TID_HTML }
+    if p == PTAG_STYLE { return TID_STYLE }
+    if p == PTAG_SCRIPT { return TID_SCRIPT }
+    if p == PTAG_INPUT { return TID_INPUT }
+    if p == PTAG_BUTTON { return TID_BUTTON }
+    if p == PTAG_FORM { return TID_FORM }
+    if p == PTAG_DFN { return TID_DFN }
+    if p == PTAG_VAR { return TID_VAR }
+    if p == PTAG_B { return TID_B }
+    if p == PTAG_I { return TID_I }
+    if p == PTAG_ASIDE { return TID_ASIDE }
+    if p == PTAG_SUP { return TID_SUP }
+    if p == PTAG_SUB { return TID_SUB }
+    if p == PTAG_ABBR { return TID_ABBR }
+    if p == PTAG_CITE { return TID_CITE }
+    if p == PTAG_TIME { return TID_TIME }
+    if p == PTAG_COLGROUP { return TID_COLGROUP }
+    if p == PTAG_COL { return TID_COL }
+    if p == PTAG_AREA { return TID_AREA }
+    if p == PTAG_BASE { return TID_BASE }
+    if p == PTAG_WBR { return TID_WBR }
+    if p == PTAG_EMBED { return TID_EMBED }
+    if p == PTAG_PARAM { return TID_PARAM }
+    if p == PTAG_SOURCE { return TID_SOURCE }
+    if p == PTAG_TRACK { return TID_TRACK }
+    NO_NODE
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn lookup_preinterned_attr_packed(p: u64) -> u32 {
+    if p == PATTR_ID { return AID_ID }
+    if p == PATTR_CLASS { return AID_CLASS }
+    if p == PATTR_HREF { return AID_HREF }
+    if p == PATTR_TITLE { return AID_TITLE }
+    if p == PATTR_NAME { return AID_NAME }
+    if p == PATTR_SRC { return AID_SRC }
+    if p == PATTR_TYPE { return AID_TYPE }
+    if p == PATTR_REL { return AID_REL }
+    if p == PATTR_STYLE { return AID_STYLE }
+    if p == PATTR_DIR { return AID_DIR }
+    if p == PATTR_LANG { return AID_LANG }
+    if p == PATTR_ALT { return AID_ALT }
+    if p == PATTR_VALUE { return AID_VALUE }
+    if p == PATTR_TARGET { return AID_TARGET }
+    if p == PATTR_ROLE { return AID_ROLE }
+    NO_NODE
+}

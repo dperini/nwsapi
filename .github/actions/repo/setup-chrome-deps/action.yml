@@ -1,0 +1,8 @@
+name: 'Install Chrome system dependencies'
+description: 'Disable stale system Chrome APT sources and install Chromium system deps and pinned Chrome.'
+runs:
+  using: 'composite'
+  steps:
+    - name: Prepare Chrome system dependencies
+      shell: bash
+      run: node scripts/ci/setup-chrome-deps.mts

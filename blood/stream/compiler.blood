@@ -1,0 +1,233 @@
+pub enum StreamSelectorError {
+    EmptySelector,
+    TooManyStates,
+    InvalidSyntax(str),
+}
+
+pub struct CompiledStreamSelector {
+    pub program: NfaProgram,
+}
+
+fn trim_ascii(s: str) -> str {
+    let b = std.bytes.of_str(s)
+    let start: u64 = 0
+    let end: u64 = b.len()
+    while start < end && is_ascii_ws(b[start]) {
+        start += 1
+    }
+    while end > start && is_ascii_ws(b[end - 1]) {
+        end -= 1
+    }
+    std.text.from_utf8_lossy(b[start..end])
+}
+
+fn parse_compound(seg: str) -> NodeTest {
+    let b = std.bytes.of_str(seg)
+    let n = b.len()
+    let nt = NodeTest.any()
+    let i: u64 = 0
+
+    // Optional tag name at start
+    if i < n && b[i] != 46 && b[i] != 35 && b[i] != 91 {
+        let ts = i
+        while i < n && b[i] != 46 && b[i] != 35 && b[i] != 91 {
+            i += 1
+        }
+        let tag_s = std.text.from_utf8_lossy(b[ts..i])
+        if !str_eq(tag_s, "*") {
+            nt.tag = Option.Some(tag_s)
+        }
+    }
+
+    while i < n {
+        if b[i] == 35 {
+            // #id
+            i += 1
+            let is = i
+            while i < n && b[i] != 46 && b[i] != 35 && b[i] != 91 {
+                i += 1
+            }
+            nt.id = Option.Some(std.text.from_utf8_lossy(b[is..i]))
+        } else if b[i] == 46 {
+            // .class
+            i += 1
+            let cs = i
+            while i < n && b[i] != 46 && b[i] != 35 && b[i] != 91 {
+                i += 1
+            }
+            nt.classes.push(std.text.from_utf8_lossy(b[cs..i]))
+        } else if b[i] == 91 {
+            // [attr...]
+            i += 1
+            let ae = i
+            while ae < n && b[ae] != 93 {
+                ae += 1
+            }
+            let inner = trim_ascii(std.text.from_utf8_lossy(b[i..ae]))
+            let ib = std.bytes.of_str(inner)
+            let eq_pos: Option<u64> = Option.None
+            let k: u64 = 0
+            while k < ib.len() {
+                if ib[k] == 61 {
+                    eq_pos = Option.Some(k)
+                    break
+                }
+                k += 1
+            }
+            match eq_pos {
+                Option.None => {
+                    nt.attrs.push(AttrPredicate {
+                        name: inner,
+                        op: AttrOp.Exists,
+                        case_insensitive: false,
+                    })
+                }
+                Option.Some(ep) => {
+                    let op = AttrOp.Exists
+                    let name_end = ep
+                    if ep > 0 && ib[ep - 1] == 94 {
+                        name_end = ep - 1
+                        let val = strip_quotes(trim_ascii(std.text.from_utf8_lossy(ib[ep + 1..ib.len()])))
+                        op = AttrOp.Prefix(val)
+                    } else if ep > 0 && ib[ep - 1] == 36 {
+                        name_end = ep - 1
+                        let val = strip_quotes(trim_ascii(std.text.from_utf8_lossy(ib[ep + 1..ib.len()])))
+                        op = AttrOp.Suffix(val)
+                    } else if ep > 0 && ib[ep - 1] == 42 {
+                        name_end = ep - 1
+                        let val = strip_quotes(trim_ascii(std.text.from_utf8_lossy(ib[ep + 1..ib.len()])))
+                        op = AttrOp.Substring(val)
+                    } else if ep > 0 && ib[ep - 1] == 126 {
+                        name_end = ep - 1
+                        let val = strip_quotes(trim_ascii(std.text.from_utf8_lossy(ib[ep + 1..ib.len()])))
+                        op = AttrOp.Includes(val)
+                    } else {
+                        let val = strip_quotes(trim_ascii(std.text.from_utf8_lossy(ib[ep + 1..ib.len()])))
+                        op = AttrOp.Exact(val)
+                    }
+                    let aname = trim_ascii(std.text.from_utf8_lossy(ib[0..name_end]))
+                    nt.attrs.push(AttrPredicate {
+                        name: aname,
+                        op: op,
+                        case_insensitive: false,
+                    })
+                }
+            }
+            if ae < n {
+                i = ae + 1
+            } else {
+                i = n
+            }
+        } else {
+            i += 1
+        }
+    }
+    nt
+}
+
+fn strip_quotes(s: str) -> str {
+    let b = std.bytes.of_str(s)
+    if b.len() >= 2 && ((b[0] == 34 && b[b.len() - 1] == 34) || (b[0] == 39 && b[b.len() - 1] == 39)) {
+        return std.text.from_utf8_lossy(b[1..b.len() - 1])
+    }
+    s.clone()
+}
+
+pub fn compile_selector(selector: str) -> Result<CompiledStreamSelector, StreamSelectorError> {
+    let trimmed = trim_ascii(selector)
+    let b = std.bytes.of_str(trimmed)
+    if b.len() == 0 {
+        return Result.Err(StreamSelectorError.EmptySelector)
+    }
+
+    let states: Vec<NfaState> = Vec.new()
+    let i: u64 = 0
+    let pending_comb: Option<Combinator> = Option.None
+
+    while i < b.len() {
+        while i < b.len() && is_ascii_ws(b[i]) {
+            i += 1
+        }
+        if i >= b.len() {
+            break
+        }
+        if b[i] == 62 {
+            pending_comb = Option.Some(Combinator.Child)
+            i += 1
+            continue
+        }
+        if b[i] == 43 {
+            pending_comb = Option.Some(Combinator.Adjacent)
+            i += 1
+            continue
+        }
+        if b[i] == 126 {
+            pending_comb = Option.Some(Combinator.GeneralSibling)
+            i += 1
+            continue
+        }
+
+        let seg_start = i
+        let in_bracket = false
+        while i < b.len() {
+            let ch = b[i]
+            if ch == 91 {
+                in_bracket = true
+            } else if ch == 93 {
+                in_bracket = false
+            } else if !in_bracket && (is_ascii_ws(ch) || ch == 62 || ch == 43 || ch == 126) {
+                break
+            }
+            i += 1
+        }
+        let seg = std.text.from_utf8_lossy(b[seg_start..i])
+        let nt = parse_compound(seg)
+
+        if states.len() > 0 {
+            let prev_idx = states.len() - 1
+            let comb = match pending_comb {
+                Option.Some(c) => c,
+                Option.None => Combinator.Descendant,
+            }
+            states[prev_idx].combinator_to_next = Option.Some(comb)
+            pending_comb = Option.None
+        }
+
+        if states.len() >= 64 {
+            return Result.Err(StreamSelectorError.TooManyStates)
+        }
+        states.push(NfaState {
+            node_test: nt,
+            combinator_to_next: Option.None,
+            rule_index: Option.None,
+        })
+    }
+
+    if states.len() == 0 {
+        return Result.Err(StreamSelectorError.EmptySelector)
+    }
+
+    let last = states.len() - 1
+    states[last].rule_index = Option.Some(0)
+    let accept_mask: u64 = 1 << last
+
+    Result.Ok(CompiledStreamSelector {
+        program: NfaProgram {
+            states: states,
+            start_mask: 1,
+            accept_mask: accept_mask,
+            rule_count: 1,
+        },
+    })
+}
+
+test "nfa compile and count" {
+    let compiled = match compile_selector("div.card > a[href^=https]") {
+        Result.Ok(c) => c,
+        Result.Err(_) => { assert(false); return }
+    }
+    let html = "<div class=\"card\"><a href=\"https://example.com\">ok</a><a href=\"http://no\">no</a></div>"
+    let b = std.bytes.of_str(html)
+    let total = count_nfa_total(compiled.program, b.view_of())
+    assert(total == 1)
+}

@@ -1,0 +1,2354 @@
+pub struct DistillOptions {
+    pub max_elements: u64,
+    pub max_text_length: u64,
+    pub include_landmarks: bool,
+}
+
+pub fn DistillOptions.default() -> DistillOptions {
+    DistillOptions {
+        max_elements: stream.DISTILL_DEFAULT_MAX_ELEMENTS,
+        max_text_length: stream.DISTILL_DEFAULT_MAX_TEXT_LENGTH,
+        include_landmarks: true,
+    }
+}
+
+pub fn DistillOptions.default_opts() -> DistillOptions {
+    DistillOptions.default()
+}
+
+pub struct StreamDistilledElement {
+    pub selector: str,
+    pub tag: str,
+    pub role: Option<str>,
+    pub label: str,
+    pub value: Option<str>,
+    pub checked: Option<bool>,
+    pub disabled: bool,
+    pub href: Option<str>,
+    pub interactive: bool,
+}
+
+pub struct StreamDistillResult {
+    pub elements: Vec<StreamDistilledElement>,
+    pub total_elements: u64,
+    pub truncated: bool,
+}
+
+
+const DF_HIDDEN: u8 = stream.DISTILL_FRAME_HIDDEN
+const DF_IN_FOREIGN: u8 = stream.DISTILL_FRAME_IN_FOREIGN
+const DF_HAD_DISTILLED: u8 = stream.DISTILL_FRAME_HAD_DISTILLED
+const DF_TEXT_VALUE: u8 = stream.DISTILL_FRAME_TEXT_VALUE
+const DF_IMPLICIT_CLOSEABLE: u8 = stream.DISTILL_FRAME_IMPLICIT_CLOSEABLE
+const DNONE: u32 = stream.DISTILL_NONE_U32
+
+struct DistillFrame {
+    tag_packed: u64,
+    tag_start: u32,
+    tag_len: u32,
+    child_count: u32,
+    nth_child: u32,
+    anchor_id_idx: u32,
+    cached_sel_idx: u32,
+    text_target_index: u32,
+    flags: u8,
+}
+
+struct DistillCollector {
+    element_index: u64,
+    into_value: bool,
+    buf: Vec<u8>,
+    chars: u64,
+    last_was_space: bool,
+    truncated: bool,
+    has_non_ascii: bool,
+}
+
+struct DistillStrSet {
+    buckets: Vec<u32>,
+    entries: Vec<str>,
+}
+
+struct DistillIdSet {
+    buckets: Vec<u32>,
+    // If lens[i] == DNONE, starts[i] indexes `owned`; otherwise slice is html[starts[i]..starts[i]+lens[i]]
+    starts: Vec<u32>,
+    lens: Vec<u32>,
+    owned: Vec<str>,
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_bytes_eq(a: [u8], b: [u8]) -> bool {
+    let n = a.len()
+    if n != b.len() {
+        return false
+    }
+    let i: u64 = 0u64
+    while i + 8u64 <= n {
+        if std.bytes.load_u64_le(a, i) != std.bytes.load_u64_le(b, i) {
+            return false
+        }
+        i = i + 8u64
+    }
+    while i < n {
+        if a[i] != b[i] {
+            return false
+        }
+        i = i + 1u64
+    }
+    true
+}
+
+@overflow(wrap)
+fn id_set_new(cap: u64) -> DistillIdSet {
+    let bcap: u64 = if cap < 16u64 { 16u64 } else { cap }
+    let buckets: Vec<u32> = Vec.with_capacity(bcap)
+    let i: u64 = 0u64
+    while i < bcap {
+        buckets.push(0u32)
+        i = i + 1u64
+    }
+    let ecap = (bcap * 7u64) / 10u64
+    DistillIdSet {
+        buckets: buckets,
+        starts: Vec.with_capacity(ecap),
+        lens: Vec.with_capacity(ecap),
+        owned: Vec.new(),
+    }
+}
+
+@overflow(wrap)
+fn id_set_grow(mut set: DistillIdSet, html: [u8]) {
+    let old_cap = set.buckets.len()
+    let new_cap = if old_cap < 16u64 { 16u64 } else { old_cap * 2u64 }
+    let mask = new_cap - 1u64
+    let next: Vec<u32> = Vec.with_capacity(new_cap)
+    let j: u64 = 0u64
+    while j < new_cap {
+        next.push(0u32)
+        j = j + 1u64
+    }
+    let i: u64 = 0u64
+    while i < set.starts.len() {
+        let s = set.starts[i].to_u64()
+        let l = set.lens[i]
+        let h = if l == DNONE {
+            let eb: [u8] = set.owned[s]
+            distill_hash_bytes(eb)
+        } else {
+            distill_hash_bytes(html[s..s + l.to_u64()])
+        }
+        let idx = h & mask
+        while next[idx] != 0u32 {
+            idx = (idx + 1u64) & mask
+        }
+        next[idx] = (i + 1u64).to_u32()
+        i = i + 1u64
+    }
+    set.buckets = next
+}
+
+@inline(always)
+@overflow(wrap)
+fn id_set_insert_span(mut set: DistillIdSet, html: [u8], start: u64, end: u64) -> u32 {
+    if set.buckets.len() == 0u64 || set.starts.len() * 10u64 >= set.buckets.len() * 7u64 {
+        id_set_grow(mut set, html)
+    }
+    let slice = html[start..end]
+    let mask = set.buckets.len() - 1u64
+    let idx = distill_hash_bytes(slice) & mask
+    while true {
+        let slot = set.buckets[idx]
+        if slot == 0u32 {
+            let eidx = set.starts.len().to_u32()
+            set.starts.push(start.to_u32())
+            set.lens.push((end - start).to_u32())
+            set.buckets[idx] = eidx + 1u32
+            return eidx
+        }
+        let ei = (slot - 1u32).to_u64()
+        let es = set.starts[ei].to_u64()
+        let el = set.lens[ei]
+        let eq = if el == DNONE {
+            let eb: [u8] = set.owned[es]
+            d_bytes_eq(eb, slice)
+        } else {
+            d_bytes_eq(html[es..es + el.to_u64()], slice)
+        }
+        if eq {
+            return DNONE
+        }
+        idx = (idx + 1u64) & mask
+    }
+    DNONE
+}
+
+@overflow(wrap)
+fn id_set_insert_owned(mut set: DistillIdSet, html: [u8], val: str) -> u32 {
+    if set.buckets.len() == 0u64 || set.starts.len() * 10u64 >= set.buckets.len() * 7u64 {
+        id_set_grow(mut set, html)
+    }
+    let vb: [u8] = val
+    let mask = set.buckets.len() - 1u64
+    let idx = distill_hash_bytes(vb) & mask
+    while true {
+        let slot = set.buckets[idx]
+        if slot == 0u32 {
+            let oidx = set.owned.len().to_u32()
+            set.owned.push(val.clone())
+            let eidx = set.starts.len().to_u32()
+            set.starts.push(oidx)
+            set.lens.push(DNONE)
+            set.buckets[idx] = eidx + 1u32
+            return eidx
+        }
+        let ei = (slot - 1u32).to_u64()
+        let es = set.starts[ei].to_u64()
+        let el = set.lens[ei]
+        let eq = if el == DNONE {
+            let eb: [u8] = set.owned[es]
+            d_bytes_eq(eb, vb)
+        } else {
+            d_bytes_eq(html[es..es + el.to_u64()], vb)
+        }
+        if eq {
+            return DNONE
+        }
+        idx = (idx + 1u64) & mask
+    }
+    DNONE
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_try_insert_id(mut seen_ids: DistillIdSet, html: [u8], span: DistillSpan) -> u32 {
+    let s = span.start
+    let e = span.end
+    // Fast zero-alloc path: plain ASCII bytes with no `&`
+    let has_special = false
+    let k = s
+    while k < e {
+        let b = html[k]
+        if b == 38u8 || b >= 128u8 {
+            has_special = true
+            break
+        }
+        k = k + 1u64
+    }
+    if !has_special {
+        let ts = s
+        let te = e
+        while ts < te && is_ascii_ws(html[ts]) {
+            ts = ts + 1u64
+        }
+        while te > ts && is_ascii_ws(html[te - 1u64]) {
+            te = te - 1u64
+        }
+        if ts < te && !d_is_volatile_id_bytes(html[ts..te]) {
+            return id_set_insert_span(mut seen_ids, html, ts, te)
+        }
+        return DNONE
+    }
+    let id_str = d_decode_trimmed_str(html, s, e)
+    let id_b: [u8] = id_str
+    if id_b.len() > 0u64 && !d_is_volatile_id_bytes(id_b) {
+        return id_set_insert_owned(mut seen_ids, html, id_str)
+    }
+    DNONE
+}
+
+struct DistillSpan {
+    present: bool,
+    start: u64,
+    end: u64,
+}
+
+struct ScannedAiAttrs {
+    hidden: bool,
+    id: DistillSpan,
+    data_testid: DistillSpan,
+    data_test: DistillSpan,
+    data_cy: DistillSpan,
+    role: DistillSpan,
+    aria_label: DistillSpan,
+    title: DistillSpan,
+    placeholder: DistillSpan,
+    alt: DistillSpan,
+    name: DistillSpan,
+    href: DistillSpan,
+    value: DistillSpan,
+    input_type: DistillSpan,
+    tabindex_focusable: bool,
+    contenteditable: bool,
+    has_checked: bool,
+    disabled: bool,
+}
+
+@inline(always)
+fn empty_span() -> DistillSpan {
+    DistillSpan { present: false, start: 0u64, end: 0u64 }
+}
+
+@inline(always)
+fn some_span(s: u64, e: u64) -> DistillSpan {
+    DistillSpan { present: true, start: s, end: e }
+}
+
+@inline(always)
+fn empty_ai_attrs() -> ScannedAiAttrs {
+    ScannedAiAttrs {
+        hidden: false,
+        id: empty_span(),
+        data_testid: empty_span(),
+        data_test: empty_span(),
+        data_cy: empty_span(),
+        role: empty_span(),
+        aria_label: empty_span(),
+        title: empty_span(),
+        placeholder: empty_span(),
+        alt: empty_span(),
+        name: empty_span(),
+        href: empty_span(),
+        value: empty_span(),
+        input_type: empty_span(),
+        tabindex_focusable: false,
+        contenteditable: false,
+        has_checked: false,
+        disabled: false,
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+fn distill_hash_bytes(b: [u8]) -> u64 {
+    let n = b.len()
+    let h: u64 = stream.FNV1A_64_OFFSET ^ n
+    let i: u64 = 0u64
+    while i + 8u64 <= n {
+        let w = std.bytes.load_u64_le(b, i)
+        h = (h ^ w) * stream.FAST_PARSE_BYTES_HASH_K
+        i = i + 8u64
+    }
+    while i < n {
+        h = (h ^ b[i].to_u64()) * stream.FNV1A_64_PRIME
+        i = i + 1u64
+    }
+    h ^ (h >> 32u64)
+}
+
+@overflow(wrap)
+fn str_set_grow(mut set: DistillStrSet) {
+    let old_cap = set.buckets.len()
+    let new_cap = if old_cap < 16u64 { 16u64 } else { old_cap * 2u64 }
+    let mask = new_cap - 1u64
+    let next: Vec<u32> = Vec.with_capacity(new_cap)
+    let j: u64 = 0u64
+    while j < new_cap {
+        next.push(0u32)
+        j = j + 1u64
+    }
+    let i: u64 = 0u64
+    while i < set.entries.len() {
+        let eb: [u8] = set.entries[i]
+        let idx = distill_hash_bytes(eb) & mask
+        while next[idx] != 0u32 {
+            idx = (idx + 1u64) & mask
+        }
+        next[idx] = (i + 1u64).to_u32()
+        i = i + 1u64
+    }
+    set.buckets = next
+}
+
+@overflow(wrap)
+fn str_set_insert(mut set: DistillStrSet, val: str) -> u32 {
+    if set.buckets.len() == 0u64 || set.entries.len() * 10u64 >= set.buckets.len() * 7u64 {
+        str_set_grow(mut set)
+    }
+    let mask = set.buckets.len() - 1u64
+    let vb: [u8] = val
+    let idx = distill_hash_bytes(vb) & mask
+    while true {
+        let slot = set.buckets[idx]
+        if slot == 0u32 {
+            let eidx = set.entries.len().to_u32()
+            set.entries.push(val.clone())
+            set.buckets[idx] = eidx + 1u32
+            return eidx
+        }
+        if str_eq(set.entries[(slot - 1u32).to_u64()], val) {
+            return DNONE
+        }
+        idx = (idx + 1u64) & mask
+    }
+    DNONE
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_pack_lower_u64(data: [u8], start: u64, end: u64) -> u64 {
+    stream.pack_lower_u64(data, start, end)
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_eq_lit_exact(data: [u8], start: u64, end: u64, lit: str) -> bool {
+    let lb: [u8] = lit
+    let n = end - start
+    if n != lb.len() {
+        return false
+    }
+    let i: u64 = 0u64
+    while i < n {
+        if data[start + i] != lb[i] {
+            return false
+        }
+        i = i + 1u64
+    }
+    true
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_eq_ci_lit(data: [u8], start: u64, end: u64, lit: str) -> bool {
+    let lb: [u8] = lit
+    let n = end - start
+    if n != lb.len() {
+        return false
+    }
+    let i: u64 = 0u64
+    while i < n {
+        if to_ascii_lower(data[start + i]) != lb[i] {
+            return false
+        }
+        i = i + 1u64
+    }
+    true
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_is_ascii_alpha(b: u8) -> bool {
+    (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8)
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_is_ascii_digit(b: u8) -> bool {
+    b >= 48u8 && b <= 57u8
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_is_ascii_hexdigit(b: u8) -> bool {
+    (b >= 48u8 && b <= 57u8) || (b >= 65u8 && b <= 70u8) || (b >= 97u8 && b <= 102u8)
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_is_implicit_closeable(packed: u64) -> bool {
+    stream.is_implicit_closeable_packed(packed)
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_should_implicitly_close(open_packed: u64, new_packed: u64, data: [u8], ns: u64, ne: u64) -> bool {
+    stream.should_implicitly_close(open_packed, new_packed, data, ns, ne)
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_is_non_rendered(packed: u64) -> bool {
+    stream.is_non_rendered_packed(packed)
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_is_rawtext(packed: u64, data: [u8], ns: u64, ne: u64) -> bool {
+    stream.is_rawtext_packed(packed, data, ns, ne)
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_next_foreign(parent_in_foreign: bool, packed: u64, data: [u8], ns: u64, ne: u64) -> bool {
+    stream.next_foreign_state(parent_in_foreign, packed, data, ns, ne)
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_is_intrinsic_ai_tag(packed: u64, include_landmarks: bool) -> bool {
+    stream.is_ai_interactive_tag_packed(packed)
+        || (include_landmarks && stream.is_ai_landmark_tag_packed(packed))
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_is_interactive_role(role: str) -> bool {
+    stream.is_ai_interactive_role(role)
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_is_landmark_tag(packed: u64) -> bool {
+    stream.is_ai_landmark_tag_packed(packed)
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_push_utf8_cp(mut out: Vec<u8>, cp: u32) {
+    if cp < 128u32 {
+        out.push(cp.to_u8())
+    } else if cp < 2048u32 {
+        out.push((192u32 | (cp >> 6u32)).to_u8())
+        out.push((128u32 | (cp & 63u32)).to_u8())
+    } else if cp < 65536u32 {
+        if cp < 55296u32 || cp > 57343u32 {
+            out.push((224u32 | (cp >> 12u32)).to_u8())
+            out.push((128u32 | ((cp >> 6u32) & 63u32)).to_u8())
+            out.push((128u32 | (cp & 63u32)).to_u8())
+        }
+    } else if cp <= 1114111u32 {
+        out.push((240u32 | (cp >> 18u32)).to_u8())
+        out.push((128u32 | ((cp >> 12u32) & 63u32)).to_u8())
+        out.push((128u32 | ((cp >> 6u32) & 63u32)).to_u8())
+        out.push((128u32 | (cp & 63u32)).to_u8())
+    }
+}
+
+@overflow(wrap)
+fn d_decode_entities_into(data: [u8], start: u64, end: u64, mut out: Vec<u8>) {
+    let i = start
+    while i < end {
+        let amp = std.bytes.find_byte(data, i, end, 38u8)
+        if amp > i {
+            let chunk_len = amp - i
+            let used = out.len()
+            out.items.reserve(chunk_len)
+            out.items.copy_from_slice(used, data, i, chunk_len)
+        }
+        if amp >= end {
+            break
+        }
+        let lim = if amp + 11u64 < end { amp + 11u64 } else { end }
+        let semi = std.bytes.find_byte(data, amp + 1u64, lim, 59u8)
+        if semi < lim {
+            let es = amp + 1u64
+            let elen = semi - es
+            let decoded = false
+            if elen == 2u64 {
+                if d_eq_lit_exact(data, es, semi, "lt") || d_eq_lit_exact(data, es, semi, "LT") {
+                    out.push(60u8)
+                    decoded = true
+                } else if d_eq_lit_exact(data, es, semi, "gt") || d_eq_lit_exact(data, es, semi, "GT") {
+                    out.push(62u8)
+                    decoded = true
+                }
+            } else if elen == 3u64 {
+                if d_eq_lit_exact(data, es, semi, "amp") || d_eq_lit_exact(data, es, semi, "AMP") {
+                    out.push(38u8)
+                    decoded = true
+                }
+            } else if elen == 4u64 {
+                if d_eq_lit_exact(data, es, semi, "quot") || d_eq_lit_exact(data, es, semi, "QUOT") {
+                    out.push(34u8)
+                    decoded = true
+                } else if d_eq_lit_exact(data, es, semi, "apos") {
+                    out.push(39u8)
+                    decoded = true
+                } else if d_eq_lit_exact(data, es, semi, "nbsp") {
+                    out.push(194u8)
+                    out.push(160u8)
+                    decoded = true
+                }
+            }
+            if !decoded && elen >= 2u64 && data[es] == 35u8 {
+                let cp: u32 = 0u32
+                let ok = false
+                if elen >= 3u64 && (data[es + 1u64] == 120u8 || data[es + 1u64] == 88u8) {
+                    let h = es + 2u64
+                    ok = h < semi
+                    while h < semi {
+                        let c = data[h]
+                        if c >= 48u8 && c <= 57u8 {
+                            cp = cp * 16u32 + (c - 48u8).to_u32()
+                        } else if c >= 97u8 && c <= 102u8 {
+                            cp = cp * 16u32 + (c - 87u8).to_u32()
+                        } else if c >= 65u8 && c <= 70u8 {
+                            cp = cp * 16u32 + (c - 55u8).to_u32()
+                        } else {
+                            ok = false
+                            break
+                        }
+                        h = h + 1u64
+                    }
+                } else {
+                    let d = es + 1u64
+                    ok = d < semi
+                    while d < semi {
+                        let c = data[d]
+                        if c >= 48u8 && c <= 57u8 {
+                            cp = cp * 10u32 + (c - 48u8).to_u32()
+                        } else {
+                            ok = false
+                            break
+                        }
+                        d = d + 1u64
+                    }
+                }
+                if ok && cp <= 1114111u32 && (cp < 55296u32 || cp > 57343u32) {
+                    d_push_utf8_cp(mut out, cp)
+                    decoded = true
+                }
+            }
+            if decoded {
+                i = semi + 1u64
+                continue
+            }
+        }
+        out.push(38u8)
+        i = amp + 1u64
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_decode_attr_str(data: [u8], start: u64, end: u64) -> str {
+    if start >= end {
+        return ""
+    }
+    if std.bytes.find_byte(data, start, end, 38u8) >= end {
+        return std.text.from_utf8_lossy(data[start..end])
+    }
+    let buf: Vec<u8> = Vec.with_capacity(end - start)
+    d_decode_entities_into(data, start, end, mut buf)
+    std.text.from_utf8_lossy(buf.view_of())
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_is_unicode_ws_3(b0: u8, b1: u8, b2: u8) -> bool {
+    if b0 == 226u8 {
+        if b1 == 128u8 {
+            return (b2 >= 128u8 && b2 <= 138u8) || b2 == 168u8 || b2 == 169u8 || b2 == 175u8
+        }
+        return b1 == 129u8 && b2 == 159u8
+    }
+    if b0 == 227u8 {
+        return b1 == 128u8 && b2 == 128u8
+    }
+    b0 == 225u8 && b1 == 154u8 && b2 == 128u8
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_utf8_valid_len(b: [u8], i: u64, n: u64) -> u64 {
+    let c0 = b[i]
+    if c0 >= 194u8 && c0 <= 223u8 {
+        if i + 1u64 < n && (b[i + 1u64] & 192u8) == 128u8 {
+            return 2u64
+        }
+        return 0u64
+    }
+    if c0 >= 224u8 && c0 <= 239u8 {
+        if i + 2u64 < n {
+            let c1 = b[i + 1u64]
+            let c2 = b[i + 2u64]
+            if (c1 & 192u8) == 128u8 && (c2 & 192u8) == 128u8 {
+                if (c0 == 224u8 && c1 < 160u8) || (c0 == 237u8 && c1 >= 160u8) {
+                    return 0u64
+                }
+                return 3u64
+            }
+        }
+        return 0u64
+    }
+    if c0 >= 240u8 && c0 <= 244u8 {
+        if i + 3u64 < n {
+            let c1 = b[i + 1u64]
+            let c2 = b[i + 2u64]
+            let c3 = b[i + 3u64]
+            if (c1 & 192u8) == 128u8 && (c2 & 192u8) == 128u8 && (c3 & 192u8) == 128u8 {
+                if (c0 == 240u8 && c1 < 144u8) || (c0 == 244u8 && c1 >= 144u8) {
+                    return 0u64
+                }
+                return 4u64
+            }
+        }
+        return 0u64
+    }
+    0u64
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_trim_unicode_ws_bytes(b: [u8]) -> (u64, u64) {
+    let s: u64 = 0u64
+    let e: u64 = b.len()
+    while s < e {
+        let c = b[s]
+        if is_ascii_ws(c) {
+            s = s + 1u64
+        } else if c == 194u8 && s + 1u64 < e && (b[s + 1u64] == 160u8 || b[s + 1u64] == 133u8) {
+            s = s + 2u64
+        } else if c >= 225u8 && c <= 227u8 && s + 2u64 < e && d_is_unicode_ws_3(c, b[s + 1u64], b[s + 2u64]) {
+            s = s + 3u64
+        } else {
+            break
+        }
+    }
+    while e > s {
+        let c = b[e - 1u64]
+        if is_ascii_ws(c) {
+            e = e - 1u64
+        } else if (c == 160u8 || c == 133u8) && e >= s + 2u64 && b[e - 2u64] == 194u8 {
+            e = e - 2u64
+        } else if e >= s + 3u64 && d_is_unicode_ws_3(b[e - 3u64], b[e - 2u64], c) {
+            e = e - 3u64
+        } else {
+            break
+        }
+    }
+    (s, e)
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_decode_trimmed_str(data: [u8], start: u64, end: u64) -> str {
+    if std.bytes.find_byte(data, start, end, 38u8) >= end {
+        let (ts, te) = d_trim_unicode_ws_bytes(data[start..end])
+        if ts >= te {
+            return ""
+        }
+        return std.text.from_utf8_lossy(data[start + ts..start + te])
+    }
+    let buf: Vec<u8> = Vec.with_capacity(end - start)
+    d_decode_entities_into(data, start, end, mut buf)
+    let bv = buf.view_of()
+    let (ts, te) = d_trim_unicode_ws_bytes(bv)
+    if ts >= te {
+        return ""
+    }
+    std.text.from_utf8_lossy(bv[ts..te])
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_to_lower_str(s: str) -> str {
+    let b: [u8] = s
+    let n = b.len()
+    let has_upper = false
+    let i: u64 = 0u64
+    while i < n {
+        if b[i] >= 65u8 && b[i] <= 90u8 {
+            has_upper = true
+            break
+        }
+        i = i + 1u64
+    }
+    if !has_upper {
+        return s.clone()
+    }
+    let out: Vec<u8> = Vec.with_capacity(n)
+    let j: u64 = 0u64
+    while j < n {
+        out.push(to_ascii_lower(b[j]))
+        j = j + 1u64
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_style_hides_element(data: [u8], start: u64, end: u64) -> bool {
+    let i = start
+    while i < end {
+        let semi = std.bytes.find_byte(data, i, end, 59u8)
+        let colon = std.bytes.find_byte(data, i, semi, 58u8)
+        if colon < semi {
+            let (ps0, pe0) = d_trim_unicode_ws_bytes(data[i..colon])
+            let ps = i + ps0
+            let pe = i + pe0
+            let bang = std.bytes.find_byte(data, colon + 1u64, semi, 33u8)
+            let (vs0, ve0) = d_trim_unicode_ws_bytes(data[colon + 1u64..bang])
+            let vs = colon + 1u64 + vs0
+            let ve = colon + 1u64 + ve0
+            if (d_eq_ci_lit(data, ps, pe, "display") && d_eq_ci_lit(data, vs, ve, "none"))
+                || (d_eq_ci_lit(data, ps, pe, "visibility") && d_eq_ci_lit(data, vs, ve, "hidden"))
+            {
+                return true
+            }
+        }
+        i = semi + 1u64
+    }
+    false
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_is_volatile_id_bytes(b: [u8]) -> bool {
+    let n = b.len()
+    if n == 0u64 {
+        return true
+    }
+    if b[0] == 58u8 {
+        return true
+    }
+    let all_digits = true
+    let hex_count: u64 = 0u64
+    let has_digit = false
+    let i: u64 = 0u64
+    while i < n {
+        let c = b[i]
+        if d_is_ascii_digit(c) {
+            has_digit = true
+            hex_count = hex_count + 1u64
+        } else {
+            all_digits = false
+            if d_is_ascii_hexdigit(c) {
+                hex_count = hex_count + 1u64
+            }
+        }
+        i = i + 1u64
+    }
+    if all_digits {
+        return true
+    }
+    if n >= 16u64 && hex_count * 4u64 >= n * 3u64 && has_digit {
+        return true
+    }
+    false
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_attr_eq_ci_trimmed(data: [u8], vs: u64, ve: u64, lit: str) -> bool {
+    let (ts, te) = d_trim_unicode_ws_bytes(data[vs..ve])
+    d_eq_ci_lit(data, vs + ts, vs + te, lit)
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_attr_tabindex_focusable(data: [u8], vs: u64, ve: u64) -> bool {
+    let (ts, te) = d_trim_unicode_ws_bytes(data[vs..ve])
+    let n = te - ts
+    if n == 0u64 {
+        return false
+    }
+    !(n == 2u64 && data[vs + ts] == 45u8 && data[vs + ts + 1u64] == 49u8)
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_attr_contenteditable(data: [u8], vs: u64, ve: u64) -> bool {
+    let (ts, te) = d_trim_unicode_ws_bytes(data[vs..ve])
+    ts == te || d_eq_ci_lit(data, vs + ts, vs + te, "true")
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_scan_tag_end_rest(data: [u8], start: u64, n: u64) -> (bool, u64, bool) {
+    let i = start
+    let saw_slash = false
+    while i < n {
+        let ws_s = i
+        while i < n && is_ascii_ws(data[i]) {
+            i = i + 1u64
+        }
+        if i > ws_s {
+            saw_slash = false
+        }
+        if i >= n {
+            return (false, n, false)
+        }
+        let b = data[i]
+        if b == 62u8 {
+            return (true, i + 1u64, saw_slash)
+        }
+        if b == 47u8 {
+            saw_slash = true
+            i = i + 1u64
+            continue
+        }
+        saw_slash = false
+        if data[i] == 61u8 {
+            i = i + 1u64
+        }
+        while i < n && stream.DISTILL_ONESHOT_NAME_END[data[i].to_u64()] == 0u8 {
+            i = i + 1u64
+        }
+        while i < n && is_ascii_ws(data[i]) {
+            i = i + 1u64
+        }
+        if i < n && data[i] == 61u8 {
+            i = i + 1u64
+            while i < n && is_ascii_ws(data[i]) {
+                i = i + 1u64
+            }
+            if i >= n {
+                return (false, n, false)
+            }
+            let c = data[i]
+            if c == 62u8 {
+                return (true, i + 1u64, false)
+            }
+            if c == 34u8 || c == 39u8 {
+                i = std.bytes.find_byte(data, i + 1u64, n, c)
+                if i >= n {
+                    return (false, n, false)
+                }
+                i = i + 1u64
+            } else {
+                while i < n && !is_ascii_ws(data[i]) && data[i] != 62u8 {
+                    i = i + 1u64
+                }
+            }
+        }
+    }
+    (false, n, false)
+}
+
+// Returns (status, tag_end, self_closing, id_span)
+// status: 0 = unclosed EOF, 1 = plain, 2 = hidden, 3 = became_ai
+@overflow(wrap)
+fn d_scan_non_ai_until_gt(data: [u8], start: u64, n: u64) -> (u8, u64, bool, DistillSpan) {
+    let id = empty_span()
+    if start < n && data[start] == 62u8 {
+        return (1u8, start + 1u64, false, id)
+    }
+    let i = start
+    let saw_slash = false
+    while i < n {
+        let ws_s = i
+        while i < n && is_ascii_ws(data[i]) {
+            i = i + 1u64
+        }
+        if i > ws_s {
+            saw_slash = false
+        }
+        if i >= n {
+            return (0u8, n, false, id)
+        }
+        let b = data[i]
+        if b == 62u8 {
+            return (1u8, i + 1u64, saw_slash, id)
+        }
+        if b == 47u8 {
+            saw_slash = true
+            i = i + 1u64
+            continue
+        }
+        saw_slash = false
+        let ns = i
+        if data[i] == 61u8 {
+            i = i + 1u64
+        }
+        while i < n && stream.DISTILL_ONESHOT_NAME_END[data[i].to_u64()] == 0u8 {
+            i = i + 1u64
+        }
+        let ne = i
+        let klen = ne - ns
+        while i < n && is_ascii_ws(data[i]) {
+            i = i + 1u64
+        }
+        let vs: u64 = 0u64
+        let ve: u64 = 0u64
+        let hit_gt = false
+        if i < n && data[i] == 61u8 {
+            i = i + 1u64
+            while i < n && is_ascii_ws(data[i]) {
+                i = i + 1u64
+            }
+            if i >= n {
+                return (0u8, n, false, id)
+            }
+            let c = data[i]
+            if c == 62u8 {
+                hit_gt = true
+            } else if c == 34u8 || c == 39u8 {
+                i = i + 1u64
+                vs = i
+                let ilim = if i + 16u64 < n { i + 16u64 } else { n }
+                while i < ilim && data[i] != c {
+                    i = i + 1u64
+                }
+                if i >= ilim {
+                    i = std.bytes.find_byte(data, i, n, c)
+                    if i >= n {
+                        return (0u8, n, false, id)
+                    }
+                }
+                ve = i
+                i = i + 1u64
+            } else {
+                vs = i
+                while i < n && !is_ascii_ws(data[i]) && data[i] != 62u8 {
+                    i = i + 1u64
+                }
+                ve = i
+            }
+        }
+        let b0 = to_ascii_lower(data[ns])
+        if klen == 2u64 {
+            if b0 == 105u8 && to_ascii_lower(data[ns + 1u64]) == 100u8 && !id.present {
+                id = some_span(vs, ve)
+            }
+        } else if klen == 4u64 {
+            if b0 == 114u8 && d_eq_ci_lit(data, ns, ne, "role") {
+                return (3u8, 0u64, false, id)
+            }
+        } else if klen == 5u64 {
+            if b0 == 99u8 {
+                if hit_gt { return (1u8, i + 1u64, false, id) }
+                continue
+            }
+            if b0 == 115u8 && d_eq_ci_lit(data, ns, ne, "style") && d_style_hides_element(data, vs, ve) {
+                if hit_gt {
+                    return (2u8, i + 1u64, false, id)
+                }
+                let (ok, te, sc) = d_scan_tag_end_rest(data, i, n)
+                if !ok { return (0u8, n, false, id) }
+                return (2u8, te, sc, id)
+            }
+        } else if klen == 6u64 {
+            if b0 == 104u8 && d_eq_ci_lit(data, ns, ne, "hidden") {
+                if hit_gt {
+                    return (2u8, i + 1u64, false, id)
+                }
+                let (ok, te, sc) = d_scan_tag_end_rest(data, i, n)
+                if !ok { return (0u8, n, false, id) }
+                return (2u8, te, sc, id)
+            }
+        } else if klen == 8u64 {
+            if b0 == 116u8 && d_eq_ci_lit(data, ns, ne, "tabindex") && d_attr_tabindex_focusable(data, vs, ve) {
+                return (3u8, 0u64, false, id)
+            }
+        } else if klen == 11u64 {
+            if b0 == 97u8 && d_eq_ci_lit(data, ns, ne, "aria-hidden") && d_attr_eq_ci_trimmed(data, vs, ve, "true") {
+                if hit_gt {
+                    return (2u8, i + 1u64, false, id)
+                }
+                let (ok, te, sc) = d_scan_tag_end_rest(data, i, n)
+                if !ok { return (0u8, n, false, id) }
+                return (2u8, te, sc, id)
+            }
+        } else if klen == 15u64 {
+            if b0 == 99u8 && d_eq_ci_lit(data, ns, ne, "contenteditable") && d_attr_contenteditable(data, vs, ve) {
+                return (3u8, 0u64, false, id)
+            }
+        }
+        if hit_gt {
+            return (1u8, i + 1u64, false, id)
+        }
+    }
+    (0u8, n, false, id)
+}
+
+@overflow(wrap)
+fn d_scan_ai_until_gt(packed: u64, data: [u8], start: u64, n: u64, mut out: ScannedAiAttrs) -> (bool, u64, bool) {
+    if start < n && data[start] == 62u8 {
+        return (true, start + 1u64, false)
+    }
+    let i = start
+    let saw_slash = false
+    while i < n {
+        let ws_s = i
+        while i < n && is_ascii_ws(data[i]) {
+            i = i + 1u64
+        }
+        if i > ws_s {
+            saw_slash = false
+        }
+        if i >= n {
+            return (false, n, false)
+        }
+        let b = data[i]
+        if b == 62u8 {
+            return (true, i + 1u64, saw_slash)
+        }
+        if b == 47u8 {
+            saw_slash = true
+            i = i + 1u64
+            continue
+        }
+        saw_slash = false
+        let ns = i
+        if data[i] == 61u8 {
+            i = i + 1u64
+        }
+        while i < n && stream.DISTILL_ONESHOT_NAME_END[data[i].to_u64()] == 0u8 {
+            i = i + 1u64
+        }
+        let ne = i
+        let klen = ne - ns
+        while i < n && is_ascii_ws(data[i]) {
+            i = i + 1u64
+        }
+        let vs: u64 = 0u64
+        let ve: u64 = 0u64
+        let hit_gt = false
+        if i < n && data[i] == 61u8 {
+            i = i + 1u64
+            while i < n && is_ascii_ws(data[i]) {
+                i = i + 1u64
+            }
+            if i >= n {
+                return (false, n, false)
+            }
+            let c = data[i]
+            if c == 62u8 {
+                hit_gt = true
+            } else if c == 34u8 || c == 39u8 {
+                i = i + 1u64
+                vs = i
+                let ilim = if i + 16u64 < n { i + 16u64 } else { n }
+                while i < ilim && data[i] != c {
+                    i = i + 1u64
+                }
+                if i >= ilim {
+                    i = std.bytes.find_byte(data, i, n, c)
+                    if i >= n {
+                        return (false, n, false)
+                    }
+                }
+                ve = i
+                i = i + 1u64
+            } else {
+                vs = i
+                while i < n && !is_ascii_ws(data[i]) && data[i] != 62u8 {
+                    i = i + 1u64
+                }
+                ve = i
+            }
+        }
+        let b0 = to_ascii_lower(data[ns])
+        if klen == 2u64 {
+            if b0 == 105u8 && to_ascii_lower(data[ns + 1u64]) == 100u8 && !out.id.present {
+                out.id = some_span(vs, ve)
+            }
+        } else if klen == 3u64 {
+            if b0 == 97u8 && d_eq_ci_lit(data, ns, ne, "alt") {
+                out.alt = some_span(vs, ve)
+            }
+        } else if klen == 4u64 {
+            if b0 == 104u8 && d_eq_ci_lit(data, ns, ne, "href") {
+                out.href = some_span(vs, ve)
+            } else if b0 == 114u8 && d_eq_ci_lit(data, ns, ne, "role") {
+                out.role = some_span(vs, ve)
+            } else if b0 == 110u8 && d_eq_ci_lit(data, ns, ne, "name") {
+                out.name = some_span(vs, ve)
+            } else if b0 == 116u8 && packed == stream.PTAG_INPUT && d_eq_ci_lit(data, ns, ne, "type") {
+                out.input_type = some_span(vs, ve)
+            }
+        } else if klen == 5u64 {
+            if b0 == 99u8 {
+                if hit_gt { return (true, i + 1u64, false) }
+                continue
+            }
+            if b0 == 115u8 && d_eq_ci_lit(data, ns, ne, "style") {
+                if d_style_hides_element(data, vs, ve) {
+                    out.hidden = true
+                    if hit_gt { return (true, i + 1u64, false) }
+                    return d_scan_tag_end_rest(data, i, n)
+                }
+            } else if b0 == 116u8 && d_eq_ci_lit(data, ns, ne, "title") {
+                out.title = some_span(vs, ve)
+            } else if b0 == 118u8
+                && (packed == stream.PTAG_INPUT || packed == stream.PTAG_TEXTAREA || packed == stream.PTAG_SELECT)
+                && d_eq_ci_lit(data, ns, ne, "value")
+            {
+                out.value = some_span(vs, ve)
+            }
+        } else if klen == 6u64 {
+            if b0 == 104u8 && d_eq_ci_lit(data, ns, ne, "hidden") {
+                out.hidden = true
+                if hit_gt { return (true, i + 1u64, false) }
+                return d_scan_tag_end_rest(data, i, n)
+            }
+        } else if klen == 7u64 {
+            if b0 == 99u8 && d_eq_ci_lit(data, ns, ne, "checked") {
+                out.has_checked = true
+            } else if b0 == 100u8 && d_eq_ci_lit(data, ns, ne, "data-cy") && !out.data_cy.present {
+                out.data_cy = some_span(vs, ve)
+            }
+        } else if klen == 8u64 {
+            if b0 == 100u8 && d_eq_ci_lit(data, ns, ne, "disabled") {
+                out.disabled = true
+            } else if b0 == 116u8 && d_eq_ci_lit(data, ns, ne, "tabindex") && d_attr_tabindex_focusable(data, vs, ve) {
+                out.tabindex_focusable = true
+            }
+        } else if klen == 9u64 {
+            if b0 == 100u8 && d_eq_ci_lit(data, ns, ne, "data-test") && !out.data_test.present {
+                out.data_test = some_span(vs, ve)
+            }
+        } else if klen == 10u64 {
+            if b0 == 97u8 && d_eq_ci_lit(data, ns, ne, "aria-label") {
+                out.aria_label = some_span(vs, ve)
+            }
+        } else if klen == 11u64 {
+            if b0 == 97u8 && d_eq_ci_lit(data, ns, ne, "aria-hidden") {
+                if d_attr_eq_ci_trimmed(data, vs, ve, "true") {
+                    out.hidden = true
+                    if hit_gt { return (true, i + 1u64, false) }
+                    return d_scan_tag_end_rest(data, i, n)
+                }
+            } else if b0 == 100u8 && d_eq_ci_lit(data, ns, ne, "data-testid") && !out.data_testid.present {
+                out.data_testid = some_span(vs, ve)
+            } else if b0 == 112u8 && d_eq_ci_lit(data, ns, ne, "placeholder") {
+                out.placeholder = some_span(vs, ve)
+            }
+        } else if klen == 13u64 {
+            if b0 == 97u8 && d_eq_ci_lit(data, ns, ne, "aria-disabled") && d_attr_eq_ci_trimmed(data, vs, ve, "true") {
+                out.disabled = true
+            }
+        } else if klen == 15u64 {
+            if b0 == 99u8 && d_eq_ci_lit(data, ns, ne, "contenteditable") && d_attr_contenteditable(data, vs, ve) {
+                out.contenteditable = true
+            }
+        }
+        if hit_gt {
+            return (true, i + 1u64, false)
+        }
+    }
+    (false, n, false)
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_push_str_bytes(mut out: Vec<u8>, s: str) {
+    let b: [u8] = s
+    let n = b.len()
+    if n == 0u64 {
+        return
+    }
+    let used = out.len()
+    out.items.reserve(n)
+    out.items.copy_from_slice(used, b, 0u64, n)
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_push_u64_dec(mut out: Vec<u8>, val: u64) {
+    if val < 10u64 {
+        out.push((48u64 + val).to_u8())
+        return
+    }
+    if val < 100u64 {
+        out.push((48u64 + (val / 10u64)).to_u8())
+        out.push((48u64 + (val % 10u64)).to_u8())
+        return
+    }
+    let tmp: [u8; 20] = [0u8; 20]
+    let idx: u64 = 20u64
+    let v = val
+    while v > 0u64 {
+        idx = idx - 1u64
+        tmp[idx] = (48u64 + (v % 10u64)).to_u8()
+        v = v / 10u64
+    }
+    while idx < 20u64 {
+        out.push(tmp[idx])
+        idx = idx + 1u64
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_push_packed_tag(mut out: Vec<u8>, packed: u64) {
+    let p = packed
+    while p != 0u64 {
+        out.push((p & 255u64).to_u8())
+        p = p >> 8u64
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_packed_tag_str(packed: u64, data: [u8], start: u64, end: u64) -> str {
+    if packed == stream.PTAG_A { return "a" }
+    if packed == stream.PTAG_BUTTON { return "button" }
+    if packed == stream.PTAG_INPUT { return "input" }
+    if packed == stream.PTAG_SELECT { return "select" }
+    if packed == stream.PTAG_TEXTAREA { return "textarea" }
+    if packed == stream.PTAG_SUMMARY { return "summary" }
+    if packed == stream.PTAG_DETAILS { return "details" }
+    if packed == stream.PTAG_MAIN { return "main" }
+    if packed == stream.PTAG_NAV { return "nav" }
+    if packed == stream.PTAG_HEADER { return "header" }
+    if packed == stream.PTAG_FOOTER { return "footer" }
+    if packed == stream.PTAG_FORM { return "form" }
+    if packed == stream.PTAG_H1 { return "h1" }
+    if packed == stream.PTAG_H2 { return "h2" }
+    if packed == stream.PTAG_H3 { return "h3" }
+    if packed == stream.PTAG_DIALOG { return "dialog" }
+    let buf: Vec<u8> = Vec.with_capacity(end - start)
+    let i = start
+    while i < end {
+        buf.push(to_ascii_lower(data[i]))
+        i = i + 1u64
+    }
+    std.text.from_utf8_lossy(buf.view_of())
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_push_css_ident_bytes(mut out: Vec<u8>, b: [u8]) {
+    let n = b.len()
+    let i: u64 = 0u64
+    while i < n {
+        let c = b[i]
+        if i == 0u64 && d_is_ascii_digit(c) {
+            out.push(92u8)
+            out.push(51u8)
+            out.push(c)
+            out.push(32u8)
+        } else if stream.CSS_IDENT_SAFE_LUT[c.to_u64()] != 0u8 {
+            out.push(c)
+        } else {
+            out.push(92u8)
+            out.push(c)
+        }
+        i = i + 1u64
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_push_id_entry(mut out: Vec<u8>, seen_ids: DistillIdSet, html: [u8], idx: u32) {
+    let ei = idx.to_u64()
+    let s = seen_ids.starts[ei].to_u64()
+    let l = seen_ids.lens[ei]
+    if l == DNONE {
+        let eb: [u8] = seen_ids.owned[s]
+        d_push_css_ident_bytes(mut out, eb)
+    } else {
+        d_push_css_ident_bytes(mut out, html[s..s + l.to_u64()])
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+fn d_push_css_string_escaped(mut out: Vec<u8>, val: str) {
+    let b: [u8] = val
+    let i: u64 = 0u64
+    while i < b.len() {
+        let c = b[i]
+        if c == 92u8 || c == 34u8 {
+            out.push(92u8)
+        }
+        out.push(c)
+        i = i + 1u64
+    }
+}
+
+@overflow(wrap)
+fn d_truncate_collapsed(input: str, max_chars: u64) -> str {
+    let b: [u8] = input
+    let n = b.len()
+    if n == 0u64 || max_chars == 0u64 {
+        return ""
+    }
+    let cap = if n < max_chars + 4u64 { n } else { max_chars + 4u64 }
+    let out: Vec<u8> = Vec.with_capacity(cap)
+    let chars: u64 = 0u64
+    let last_space = false
+    let trunc = false
+    let i: u64 = 0u64
+    while i < n {
+        let c = b[i]
+        if is_ascii_ws(c) {
+            if out.len() > 0u64 && !last_space {
+                last_space = true
+            }
+            i = i + 1u64
+            continue
+        }
+        if last_space {
+            if chars >= max_chars {
+                trunc = true
+                break
+            }
+            out.push(32u8)
+            chars = chars + 1u64
+            last_space = false
+        }
+        if chars >= max_chars {
+            trunc = true
+            break
+        }
+        // Copy full valid UTF-8 sequence as 1 Unicode scalar char (or U+FFFD on invalid byte)
+        if c < 128u8 {
+            out.push(c)
+            i = i + 1u64
+        } else {
+            let clen = d_utf8_valid_len(b, i, n)
+            if clen > 0u64 {
+                let ce = i + clen
+                while i < ce {
+                    out.push(b[i])
+                    i = i + 1u64
+                }
+            } else {
+                out.push(239u8)
+                out.push(191u8)
+                out.push(189u8)
+                i = i + 1u64
+            }
+        }
+        chars = chars + 1u64
+    }
+    if trunc {
+        out.push(226u8)
+        out.push(128u8)
+        out.push(166u8)
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+@overflow(wrap)
+fn d_first_non_empty_label(data: [u8], scanned: ScannedAiAttrs, max_chars: u64) -> str {
+    if scanned.aria_label.present {
+        let s = d_decode_attr_str(data, scanned.aria_label.start, scanned.aria_label.end)
+        let sb: [u8] = s
+        let (ts, te) = d_trim_unicode_ws_bytes(sb)
+        if ts < te { return d_truncate_collapsed(s, max_chars) }
+    }
+    if scanned.title.present {
+        let s = d_decode_attr_str(data, scanned.title.start, scanned.title.end)
+        let sb: [u8] = s
+        let (ts, te) = d_trim_unicode_ws_bytes(sb)
+        if ts < te { return d_truncate_collapsed(s, max_chars) }
+    }
+    if scanned.placeholder.present {
+        let s = d_decode_attr_str(data, scanned.placeholder.start, scanned.placeholder.end)
+        let sb: [u8] = s
+        let (ts, te) = d_trim_unicode_ws_bytes(sb)
+        if ts < te { return d_truncate_collapsed(s, max_chars) }
+    }
+    if scanned.alt.present {
+        let s = d_decode_attr_str(data, scanned.alt.start, scanned.alt.end)
+        let sb: [u8] = s
+        let (ts, te) = d_trim_unicode_ws_bytes(sb)
+        if ts < te { return d_truncate_collapsed(s, max_chars) }
+    }
+    if scanned.name.present {
+        let s = d_decode_attr_str(data, scanned.name.start, scanned.name.end)
+        let sb: [u8] = s
+        let (ts, te) = d_trim_unicode_ws_bytes(sb)
+        if ts < te { return d_truncate_collapsed(s, max_chars) }
+    }
+    ""
+}
+
+@overflow(wrap)
+fn d_commit_collector(mut elements: Vec<StreamDistilledElement>, c: DistillCollector) {
+    if c.buf.len() == 0u64 {
+        return
+    }
+    let bv = c.buf.view_of()
+    let start: u64 = 0u64
+    let end: u64 = bv.len()
+    if c.has_non_ascii {
+        let (ts, te) = d_trim_unicode_ws_bytes(bv)
+        if ts >= te {
+            return
+        }
+        start = ts
+        end = te
+    }
+    let final_text = if !c.truncated && start == 0u64 && end == bv.len() {
+        std.text.from_utf8_lossy(bv)
+    } else {
+        let slice_len = end - start
+        let out: Vec<u8> = Vec.with_capacity(slice_len + 3u64)
+        if slice_len > 0u64 {
+            out.items.copy_from_slice(0u64, bv, start, slice_len)
+        }
+        if c.truncated {
+            out.push(226u8)
+            out.push(128u8)
+            out.push(166u8)
+        }
+        std.text.from_utf8_lossy(out.view_of())
+    }
+    if c.element_index < elements.len() {
+        if c.into_value {
+            match elements[c.element_index].value {
+                Option.None => { elements[c.element_index].value = Option.Some(final_text) }
+                Option.Some(_) => {}
+            }
+        } else if elements[c.element_index].label.len() == 0u64 {
+            elements[c.element_index].label = final_text
+        }
+    }
+}
+
+@overflow(wrap)
+fn d_commit_and_remove_collector(
+    mut collectors: Vec<DistillCollector>,
+    mut elements: Vec<StreamDistilledElement>,
+    pos: u64,
+) {
+    d_commit_collector(mut elements, collectors[pos])
+    let last = collectors.len() - 1u64
+    let i = pos
+    while i < last {
+        let next_c = collectors[i + 1u64].clone()
+        collectors[i] = next_c
+        i = i + 1u64
+    }
+    let _ = collectors.pop() ?? DistillCollector {
+        element_index: 0u64, into_value: false, buf: Vec.new(), chars: 0u64,
+        last_was_space: false, truncated: false, has_non_ascii: false,
+    }
+}
+
+@overflow(wrap)
+fn d_push_text_bytes(
+    data: [u8],
+    start: u64,
+    end: u64,
+    limit: u64,
+    mut collectors: Vec<DistillCollector>,
+    mut elements: Vec<StreamDistilledElement>,
+) {
+    if collectors.len() == 0u64 || start >= end || limit == 0u64 {
+        return
+    }
+    let has_amp = std.bytes.find_byte(data, start, end, 38u8) < end
+    let src_buf: Vec<u8> = Vec.new()
+    let slice: [u8] = if has_amp {
+        d_decode_entities_into(data, start, end, mut src_buf)
+        src_buf.view_of()
+    } else {
+        data[start..end]
+    }
+    let slen = slice.len()
+    if slen == 0u64 {
+        return
+    }
+    let ci: u64 = 0u64
+    while ci < collectors.len() {
+        let i: u64 = 0u64
+        let trunc = false
+        let chars = collectors[ci].chars
+        let last_ws = collectors[ci].last_was_space
+        let has_non_ascii = collectors[ci].has_non_ascii
+        let non_empty = collectors[ci].buf.len() > 0u64
+        while i < slen {
+            let b = slice[i]
+            if is_ascii_ws(b) {
+                if non_empty {
+                    last_ws = true
+                }
+                i = i + 1u64
+                continue
+            }
+            if last_ws {
+                if chars >= limit {
+                    trunc = true
+                    break
+                }
+                collectors[ci].buf.push(32u8)
+                chars = chars + 1u64
+                last_ws = false
+            }
+            if chars >= limit {
+                trunc = true
+                break
+            }
+            if b < 128u8 {
+                let run_start = i
+                let max_run = limit - chars
+                let run_lim = if run_start + max_run < slen { run_start + max_run } else { slen }
+                i = i + 1u64
+                while i < run_lim {
+                    let nb = slice[i]
+                    if nb >= 128u8 || is_ascii_ws(nb) {
+                        break
+                    }
+                    i = i + 1u64
+                }
+                let run_len = i - run_start
+                let used = collectors[ci].buf.len()
+                collectors[ci].buf.items.reserve(run_len)
+                collectors[ci].buf.items.copy_from_slice(used, slice, run_start, run_len)
+                chars = chars + run_len
+                non_empty = true
+            } else {
+                has_non_ascii = true
+                let clen = d_utf8_valid_len(slice, i, slen)
+                if clen > 0u64 {
+                    let ce = i + clen
+                    while i < ce {
+                        collectors[ci].buf.push(slice[i])
+                        i = i + 1u64
+                    }
+                } else {
+                    collectors[ci].buf.push(239u8)
+                    collectors[ci].buf.push(191u8)
+                    collectors[ci].buf.push(189u8)
+                    i = i + 1u64
+                }
+                chars = chars + 1u64
+                non_empty = true
+            }
+        }
+        collectors[ci].chars = chars
+        collectors[ci].last_was_space = last_ws
+        collectors[ci].has_non_ascii = has_non_ascii
+        if trunc {
+            collectors[ci].truncated = true
+            d_commit_and_remove_collector(mut collectors, mut elements, ci)
+        } else {
+            ci = ci + 1u64
+        }
+    }
+}
+
+@overflow(wrap)
+fn d_pop_frame(
+    mut stack: Vec<DistillFrame>,
+    mut collectors: Vec<DistillCollector>,
+    mut elements: Vec<StreamDistilledElement>,
+) {
+    if stack.len() == 0u64 {
+        return
+    }
+    let fr = stack.pop() ?? DistillFrame {
+        tag_packed: 0u64, tag_start: 0u32, tag_len: 0u32, child_count: 0u32, nth_child: 0u32,
+        anchor_id_idx: DNONE, cached_sel_idx: DNONE, text_target_index: DNONE, flags: 0u8,
+    }
+    if fr.text_target_index != DNONE && collectors.len() > 0u64 {
+        let el_idx = fr.text_target_index.to_u64()
+        let into_val = (fr.flags & DF_TEXT_VALUE) != 0u8
+        let idx = collectors.len()
+        while idx > 0u64 {
+            idx = idx - 1u64
+            if collectors[idx].element_index == el_idx && collectors[idx].into_value == into_val {
+                d_commit_and_remove_collector(mut collectors, mut elements, idx)
+                break
+            }
+        }
+    }
+}
+
+@overflow(wrap)
+fn d_skip_rawtext(data: [u8], start: u64, n: u64, tag_s: u64, tag_e: u64) -> u64 {
+    let tlen = tag_e - tag_s
+    let search = start
+    while search < n {
+        let lt = std.bytes.find_byte(data, search, n, 60u8)
+        if lt + 2u64 + tlen >= n {
+            return n
+        }
+        if data[lt + 1u64] == 47u8 {
+            let ok = true
+            let k: u64 = 0u64
+            while k < tlen {
+                if to_ascii_lower(data[lt + 2u64 + k]) != to_ascii_lower(data[tag_s + k]) {
+                    ok = false
+                    break
+                }
+                k = k + 1u64
+            }
+            if ok {
+                let after = data[lt + 2u64 + tlen]
+                if after == 62u8 || after == 47u8 || is_ascii_ws(after) {
+                    return lt
+                }
+            }
+        }
+        search = lt + 1u64
+    }
+    n
+}
+
+@overflow(wrap)
+fn d_try_test_attr(
+    data: [u8],
+    attr_name: str,
+    span: DistillSpan,
+    mut seen_test_attrs: DistillStrSet,
+) -> Option<str> {
+    if !span.present {
+        return Option.None
+    }
+    let trimmed = d_decode_trimmed_str(data, span.start, span.end)
+    if trimmed.len() == 0u64 {
+        return Option.None
+    }
+    let kbuf: Vec<u8> = Vec.with_capacity(attr_name.len() + 1u64 + trimmed.len())
+    d_push_str_bytes(mut kbuf, attr_name)
+    kbuf.push(61u8)
+    d_push_str_bytes(mut kbuf, trimmed)
+    let key = std.text.from_utf8_lossy(kbuf.view_of())
+    if str_set_insert(mut seen_test_attrs, key) != DNONE {
+        let obuf: Vec<u8> = Vec.with_capacity(attr_name.len() + trimmed.len() + 6u64)
+        obuf.push(91u8)
+        d_push_str_bytes(mut obuf, attr_name)
+        obuf.push(61u8)
+        obuf.push(34u8)
+        d_push_css_string_escaped(mut obuf, trimmed)
+        obuf.push(34u8)
+        obuf.push(93u8)
+        return Option.Some(std.text.from_utf8_lossy(obuf.view_of()))
+    }
+    Option.None
+}
+
+@overflow(wrap)
+fn d_synthesize_selector(
+    data: [u8],
+    mut stack: Vec<DistillFrame>,
+    seen_ids: DistillIdSet,
+    mut seen_test_attrs: DistillStrSet,
+    mut cached_selectors: Vec<str>,
+    mut out: Vec<u8>,
+    tag_lower: str,
+    nth_child: u32,
+    stable_id_idx: u32,
+    scanned: ScannedAiAttrs,
+) -> str {
+    out.clear()
+    if stable_id_idx != DNONE {
+        out.push(35u8)
+        d_push_id_entry(mut out, seen_ids, data, stable_id_idx)
+        return std.text.from_utf8_lossy(out.view_of())
+    }
+    match d_try_test_attr(data, "data-testid", scanned.data_testid, mut seen_test_attrs) {
+        Option.Some(s) => return s,
+        Option.None => {}
+    }
+    match d_try_test_attr(data, "data-test", scanned.data_test, mut seen_test_attrs) {
+        Option.Some(s) => return s,
+        Option.None => {}
+    }
+    match d_try_test_attr(data, "data-cy", scanned.data_cy, mut seen_test_attrs) {
+        Option.Some(s) => return s,
+        Option.None => {}
+    }
+
+    let slen = stack.len()
+    let base = slen
+    let i = slen
+    while i > 0u64 {
+        i = i - 1u64
+        if stack[i].cached_sel_idx != DNONE || stack[i].anchor_id_idx != DNONE {
+            base = i
+            break
+        }
+    }
+    let start: u64 = 0u64
+    if base < slen {
+        let cidx = stack[base].cached_sel_idx
+        if cidx != DNONE {
+            d_push_str_bytes(mut out, cached_selectors[cidx.to_u64()])
+        } else {
+            out.push(35u8)
+            d_push_id_entry(mut out, seen_ids, data, stack[base].anchor_id_idx)
+            if (stack[base].flags & DF_HAD_DISTILLED) != 0u8 {
+                let nidx = cached_selectors.len().to_u32()
+                cached_selectors.push(std.text.from_utf8_lossy(out.view_of()))
+                stack[base].cached_sel_idx = nidx
+            } else {
+                stack[base].flags = stack[base].flags | DF_HAD_DISTILLED
+            }
+        }
+        start = base + 1u64
+    }
+    let fi = start
+    while fi < slen {
+        if out.len() > 0u64 {
+            out.push(32u8)
+            out.push(62u8)
+            out.push(32u8)
+        }
+        if stack[fi].tag_packed != 0u64 {
+            d_push_packed_tag(mut out, stack[fi].tag_packed)
+        } else {
+            let ts = stack[fi].tag_start.to_u64()
+            let te = ts + stack[fi].tag_len.to_u64()
+            let k = ts
+            while k < te {
+                out.push(to_ascii_lower(data[k]))
+                k = k + 1u64
+            }
+        }
+        d_push_str_bytes(mut out, ":nth-child(")
+        d_push_u64_dec(mut out, stack[fi].nth_child.to_u64())
+        out.push(41u8)
+        if (stack[fi].flags & DF_HAD_DISTILLED) != 0u8 {
+            let nidx = cached_selectors.len().to_u32()
+            cached_selectors.push(std.text.from_utf8_lossy(out.view_of()))
+            stack[fi].cached_sel_idx = nidx
+        } else {
+            stack[fi].flags = stack[fi].flags | DF_HAD_DISTILLED
+        }
+        fi = fi + 1u64
+    }
+    if out.len() > 0u64 {
+        out.push(32u8)
+        out.push(62u8)
+        out.push(32u8)
+    }
+    d_push_str_bytes(mut out, tag_lower)
+    d_push_str_bytes(mut out, ":nth-child(")
+    d_push_u64_dec(mut out, nth_child.to_u64())
+    out.push(41u8)
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+@overflow(wrap)
+pub fn distill_html_bytes(html: [u8], opts: DistillOptions) -> StreamDistillResult {
+    let cap = if opts.max_elements < 512u64 { opts.max_elements } else { 512u64 }
+    let elements: Vec<StreamDistilledElement> = Vec.with_capacity(cap)
+    let stack: Vec<DistillFrame> = Vec.with_capacity(32u64)
+    let collectors: Vec<DistillCollector> = Vec.with_capacity(8u64)
+    let seen_ids = id_set_new(512u64)
+    let seen_test_attrs = DistillStrSet { buckets: Vec.new(), entries: Vec.new() }
+    let cached_selectors: Vec<str> = Vec.with_capacity(64u64)
+    let sel_buf: Vec<u8> = Vec.with_capacity(256u64)
+
+    let root_child_count: u32 = 0u32
+    let total_elements: u64 = 0u64
+    let truncated = false
+
+    let n = html.len()
+    let pos: u64 = 0u64
+    let max_elements = opts.max_elements
+    let max_text_length = opts.max_text_length
+    let include_landmarks = opts.include_landmarks
+
+    while pos < n {
+        let lt = std.bytes.find_byte(html, pos, n, 60u8)
+        let top_hidden = stack.len() > 0u64 && (stack[stack.len() - 1u64].flags & DF_HIDDEN) != 0u8
+        if lt >= n {
+            if collectors.len() > 0u64 && !top_hidden {
+                d_push_text_bytes(html, pos, n, max_text_length, mut collectors, mut elements)
+            }
+            break
+        }
+        if lt > pos && collectors.len() > 0u64 && !top_hidden {
+            d_push_text_bytes(html, pos, lt, max_text_length, mut collectors, mut elements)
+        }
+        if lt + 1u64 >= n {
+            if collectors.len() > 0u64 && !top_hidden {
+                d_push_text_bytes(html, lt, n, max_text_length, mut collectors, mut elements)
+            }
+            break
+        }
+        let b1 = html[lt + 1u64]
+        if b1 == 33u8 {
+            if lt + 4u64 <= n && html[lt + 2u64] == 45u8 && html[lt + 3u64] == 45u8 {
+                let body = lt + 4u64
+                if body < n && html[body] == 62u8 {
+                    pos = body + 1u64
+                    continue
+                }
+                if body + 1u64 < n && html[body] == 45u8 && html[body + 1u64] == 62u8 {
+                    pos = body + 2u64
+                    continue
+                }
+                let scan = body
+                let closed = false
+                while scan < n {
+                    let gt = std.bytes.find_byte(html, scan, n, 62u8)
+                    if gt >= n {
+                        break
+                    }
+                    if (gt >= body + 2u64 && html[gt - 1u64] == 45u8 && html[gt - 2u64] == 45u8)
+                        || (gt >= body + 3u64 && html[gt - 1u64] == 33u8 && html[gt - 2u64] == 45u8 && html[gt - 3u64] == 45u8)
+                    {
+                        pos = gt + 1u64
+                        closed = true
+                        break
+                    }
+                    scan = gt + 1u64
+                }
+                if !closed {
+                    break
+                }
+                continue
+            }
+            let gt = std.bytes.find_byte(html, lt + 2u64, n, 62u8)
+            if gt >= n {
+                break
+            }
+            pos = gt + 1u64
+            continue
+        }
+        if b1 == 63u8 {
+            let gt = std.bytes.find_byte(html, lt + 2u64, n, 62u8)
+            if gt >= n {
+                break
+            }
+            pos = gt + 1u64
+            continue
+        }
+        if b1 == 47u8 {
+            let end_ns = lt + 2u64
+            let end_ne = end_ns
+            while end_ne < n && html[end_ne] != 62u8 && !is_ascii_ws(html[end_ne]) {
+                end_ne = end_ne + 1u64
+            }
+            let gt = if end_ne < n && html[end_ne] == 62u8 {
+                end_ne
+            } else {
+                std.bytes.find_byte(html, end_ne, n, 62u8)
+            }
+            if gt >= n {
+                break
+            }
+            pos = gt + 1u64
+            if end_ne > end_ns && stack.len() > 0u64 {
+                let p_close = d_pack_lower_u64(html, end_ns, end_ne)
+                if p_close != 0u64 {
+                    let sl = stack.len()
+                    if stack[sl - 1u64].tag_packed == p_close {
+                        d_pop_frame(mut stack, mut collectors, mut elements)
+                    } else {
+                        let fi = sl
+                        while fi > 0u64 {
+                            fi = fi - 1u64
+                            if stack[fi].tag_packed == p_close {
+                                while stack.len() > fi {
+                                    d_pop_frame(mut stack, mut collectors, mut elements)
+                                }
+                                break
+                            }
+                        }
+                    }
+                } else {
+                    let fi = stack.len()
+                    while fi > 0u64 {
+                        fi = fi - 1u64
+                        if stack[fi].tag_packed == 0u64 {
+                            let fs = stack[fi].tag_start.to_u64()
+                            let fl = stack[fi].tag_len.to_u64()
+                            if eq_ignore_ascii_case(html[fs..fs + fl], html[end_ns..end_ne]) {
+                                while stack.len() > fi {
+                                    d_pop_frame(mut stack, mut collectors, mut elements)
+                                }
+                                break
+                            }
+                        }
+                    }
+                }
+            }
+            continue
+        }
+        if !d_is_ascii_alpha(b1) {
+            if collectors.len() > 0u64 && !top_hidden {
+                d_push_text_bytes(html, lt, lt + 1u64, max_text_length, mut collectors, mut elements)
+            }
+            pos = lt + 1u64
+            continue
+        }
+
+        let ns = lt + 1u64
+        let ne = lt + 2u64
+        while ne < n && !is_ascii_ws(html[ne]) && html[ne] != 62u8 && html[ne] != 47u8 {
+            ne = ne + 1u64
+        }
+        if ne >= n {
+            if collectors.len() > 0u64 && !top_hidden {
+                d_push_text_bytes(html, lt, n, max_text_length, mut collectors, mut elements)
+            }
+            break
+        }
+        let packed = d_pack_lower_u64(html, ns, ne)
+        let top_will_close = top_hidden && stack.len() > 0u64
+            && (stack[stack.len() - 1u64].flags & DF_IMPLICIT_CLOSEABLE) != 0u8
+            && d_should_implicitly_close(stack[stack.len() - 1u64].tag_packed, packed, html, ns, ne)
+        let is_non_rendered = d_is_non_rendered(packed)
+
+        let tag_end: u64 = 0u64
+        let self_closing = false
+        let attr_hidden = false
+        let has_ai_attrs = false
+        let plain_id = empty_span()
+        let scanned = empty_ai_attrs()
+
+        if (top_hidden && !top_will_close) || is_non_rendered {
+            let (ok, te, sc) = d_scan_tag_end_rest(html, ne, n)
+            if !ok {
+                if collectors.len() > 0u64 && !top_hidden {
+                    d_push_text_bytes(html, lt, n, max_text_length, mut collectors, mut elements)
+                }
+                break
+            }
+            tag_end = te
+            self_closing = sc
+            attr_hidden = true
+        } else if !d_is_intrinsic_ai_tag(packed, include_landmarks) {
+            let (st, te, sc, pid) = d_scan_non_ai_until_gt(html, ne, n)
+            if st == 0u8 {
+                if collectors.len() > 0u64 && !top_hidden {
+                    d_push_text_bytes(html, lt, n, max_text_length, mut collectors, mut elements)
+                }
+                break
+            } else if st == 2u8 {
+                tag_end = te
+                self_closing = sc
+                attr_hidden = true
+            } else if st == 1u8 {
+                tag_end = te
+                self_closing = sc
+                plain_id = pid
+            } else {
+                let (ok, te2, sc2) = d_scan_ai_until_gt(packed, html, ne, n, mut scanned)
+                if !ok {
+                    if collectors.len() > 0u64 && !top_hidden {
+                        d_push_text_bytes(html, lt, n, max_text_length, mut collectors, mut elements)
+                    }
+                    break
+                }
+                tag_end = te2
+                self_closing = sc2
+                attr_hidden = scanned.hidden
+                has_ai_attrs = true
+            }
+        } else {
+            let (ok, te, sc) = d_scan_ai_until_gt(packed, html, ne, n, mut scanned)
+            if !ok {
+                if collectors.len() > 0u64 && !top_hidden {
+                    d_push_text_bytes(html, lt, n, max_text_length, mut collectors, mut elements)
+                }
+                break
+            }
+            tag_end = te
+            self_closing = sc
+            attr_hidden = scanned.hidden
+            has_ai_attrs = true
+        }
+
+        pos = tag_end
+
+        while stack.len() > 0u64 {
+            let ti = stack.len() - 1u64
+            if (stack[ti].flags & DF_IMPLICIT_CLOSEABLE) != 0u8
+                && d_should_implicitly_close(stack[ti].tag_packed, packed, html, ns, ne)
+            {
+                d_pop_frame(mut stack, mut collectors, mut elements)
+            } else {
+                break
+            }
+        }
+
+        let nth_child: u32 = if stack.len() > 0u64 {
+            let pi = stack.len() - 1u64
+            let next_c = stack[pi].child_count + 1u32
+            stack[pi].child_count = next_c
+            next_c
+        } else {
+            root_child_count = root_child_count + 1u32
+            root_child_count
+        }
+        total_elements = total_elements + 1u64
+
+        let cur_parent_hidden = stack.len() > 0u64 && (stack[stack.len() - 1u64].flags & DF_HIDDEN) != 0u8
+        let parent_in_foreign = stack.len() > 0u64 && (stack[stack.len() - 1u64].flags & DF_IN_FOREIGN) != 0u8
+        let is_foreign_root = packed == stream.PTAG_SVG || packed == stream.PTAG_MATH
+        let void_or_self = (packed != 0u64 && is_void_packed(packed)) || (self_closing && (parent_in_foreign || is_foreign_root))
+
+        if cur_parent_hidden || is_non_rendered || attr_hidden {
+            if !void_or_self {
+                let child_in_foreign = d_next_foreign(parent_in_foreign, packed, html, ns, ne)
+                let flags: u8 = DF_HIDDEN
+                if child_in_foreign {
+                    flags = flags | DF_IN_FOREIGN
+                } else if d_is_implicit_closeable(packed) {
+                    flags = flags | DF_IMPLICIT_CLOSEABLE
+                }
+                stack.push(DistillFrame {
+                    tag_packed: packed,
+                    tag_start: ns.to_u32(),
+                    tag_len: (ne - ns).to_u32(),
+                    child_count: 0u32,
+                    nth_child: nth_child,
+                    anchor_id_idx: DNONE,
+                    cached_sel_idx: DNONE,
+                    text_target_index: DNONE,
+                    flags: flags,
+                })
+                if !parent_in_foreign && d_is_rawtext(packed, html, ns, ne) {
+                    if packed == 0u64 && stream.is_rawtext_long(html, ns, ne) {
+                        break
+                    }
+                    let clt = d_skip_rawtext(html, pos, n, ns, ne)
+                    if clt >= n { break }
+                    pos = clt
+                }
+            }
+            continue
+        }
+
+        if !has_ai_attrs {
+            let stable_id_idx: u32 = if plain_id.present {
+                d_try_insert_id(mut seen_ids, html, plain_id)
+            } else {
+                DNONE
+            }
+            if !void_or_self {
+                let child_in_foreign = d_next_foreign(parent_in_foreign, packed, html, ns, ne)
+                let flags: u8 = 0u8
+                if child_in_foreign {
+                    flags = flags | DF_IN_FOREIGN
+                } else if d_is_implicit_closeable(packed) {
+                    flags = flags | DF_IMPLICIT_CLOSEABLE
+                }
+                stack.push(DistillFrame {
+                    tag_packed: packed,
+                    tag_start: ns.to_u32(),
+                    tag_len: (ne - ns).to_u32(),
+                    child_count: 0u32,
+                    nth_child: nth_child,
+                    anchor_id_idx: stable_id_idx,
+                    cached_sel_idx: DNONE,
+                    text_target_index: DNONE,
+                    flags: flags,
+                })
+                if !parent_in_foreign && d_is_rawtext(packed, html, ns, ne) {
+                    if packed == 0u64 && stream.is_rawtext_long(html, ns, ne) {
+                        break
+                    }
+                    let clt = d_skip_rawtext(html, pos, n, ns, ne)
+                    if clt >= n { break }
+                    pos = clt
+                }
+            }
+            continue
+        }
+
+        let stable_id_idx: u32 = if scanned.id.present {
+            d_try_insert_id(mut seen_ids, html, scanned.id)
+        } else {
+            DNONE
+        }
+
+        let role_opt: Option<str> = Option.None
+        let has_role = false
+        let role_is_interactive = false
+        if scanned.role.present {
+            let r_raw = d_decode_trimmed_str(html, scanned.role.start, scanned.role.end)
+            if r_raw.len() > 0u64 {
+                let r_lo = d_to_lower_str(r_raw)
+                has_role = true
+                role_is_interactive = d_is_interactive_role(r_lo)
+                role_opt = Option.Some(r_lo)
+            }
+        }
+
+        let input_type_lo = ""
+        let has_input_type = false
+        if scanned.input_type.present {
+            input_type_lo = d_to_lower_str(d_decode_trimmed_str(html, scanned.input_type.start, scanned.input_type.end))
+            has_input_type = true
+        }
+
+        let interactive = if packed == stream.PTAG_A {
+            scanned.href.present
+        } else if packed == stream.PTAG_BUTTON || packed == stream.PTAG_SELECT || packed == stream.PTAG_TEXTAREA
+            || packed == stream.PTAG_SUMMARY || packed == stream.PTAG_DETAILS
+        {
+            true
+        } else if packed == stream.PTAG_INPUT {
+            !has_input_type || !str_eq(input_type_lo, "hidden")
+        } else {
+            scanned.tabindex_focusable || scanned.contenteditable || role_is_interactive
+        }
+        let landmark = !interactive && include_landmarks && (d_is_landmark_tag(packed) || has_role)
+
+        let text_target_index: u32 = DNONE
+        let text_into_value = false
+
+        if interactive || landmark {
+            if elements.len() >= max_elements {
+                truncated = true
+                break
+            }
+            let tag_str = d_packed_tag_str(packed, html, ns, ne)
+            let selector = d_synthesize_selector(
+                html,
+                mut stack,
+                seen_ids,
+                mut seen_test_attrs,
+                mut cached_selectors,
+                mut sel_buf,
+                tag_str,
+                nth_child,
+                stable_id_idx,
+                scanned,
+            )
+            let label = d_first_non_empty_label(html, scanned, max_text_length)
+            let checked: Option<bool> = if packed == stream.PTAG_INPUT && has_input_type
+                && (str_eq(input_type_lo, "checkbox") || str_eq(input_type_lo, "radio"))
+            {
+                Option.Some(scanned.has_checked)
+            } else {
+                Option.None
+            }
+            let val_opt: Option<str> = if scanned.value.present {
+                Option.Some(d_decode_attr_str(html, scanned.value.start, scanned.value.end))
+            } else {
+                Option.None
+            }
+            let href_opt: Option<str> = if packed == stream.PTAG_A && scanned.href.present {
+                Option.Some(d_decode_attr_str(html, scanned.href.start, scanned.href.end))
+            } else {
+                Option.None
+            }
+
+            let el_index = elements.len()
+            let can_collect = max_text_length > 0u64
+            let needs_inner_text = can_collect && !void_or_self && label.len() == 0u64 && packed != stream.PTAG_TEXTAREA
+            let needs_textarea_val = can_collect && !void_or_self && packed == stream.PTAG_TEXTAREA && !scanned.value.present
+
+            elements.push(StreamDistilledElement {
+                selector: selector,
+                tag: tag_str,
+                role: role_opt,
+                label: label,
+                value: val_opt,
+                checked: checked,
+                disabled: scanned.disabled,
+                href: href_opt,
+                interactive: interactive,
+            })
+
+            if needs_textarea_val {
+                text_target_index = el_index.to_u32()
+                text_into_value = true
+                collectors.push(DistillCollector {
+                    element_index: el_index,
+                    into_value: true,
+                    buf: Vec.with_capacity(32u64),
+                    chars: 0u64,
+                    last_was_space: false,
+                    truncated: false,
+                    has_non_ascii: false,
+                })
+            } else if needs_inner_text {
+                text_target_index = el_index.to_u32()
+                text_into_value = false
+                collectors.push(DistillCollector {
+                    element_index: el_index,
+                    into_value: false,
+                    buf: Vec.with_capacity(32u64),
+                    chars: 0u64,
+                    last_was_space: false,
+                    truncated: false,
+                    has_non_ascii: false,
+                })
+            }
+        }
+
+        if !void_or_self {
+            let child_in_foreign = d_next_foreign(parent_in_foreign, packed, html, ns, ne)
+            let flags: u8 = 0u8
+            if child_in_foreign {
+                flags = flags | DF_IN_FOREIGN
+            } else if d_is_implicit_closeable(packed) {
+                flags = flags | DF_IMPLICIT_CLOSEABLE
+            }
+            if text_into_value {
+                flags = flags | DF_TEXT_VALUE
+            }
+            stack.push(DistillFrame {
+                tag_packed: packed,
+                tag_start: ns.to_u32(),
+                tag_len: (ne - ns).to_u32(),
+                child_count: 0u32,
+                nth_child: nth_child,
+                anchor_id_idx: stable_id_idx,
+                cached_sel_idx: DNONE,
+                text_target_index: text_target_index,
+                flags: flags,
+            })
+            if !parent_in_foreign && d_is_rawtext(packed, html, ns, ne) {
+                if packed == 0u64 && stream.is_rawtext_long(html, ns, ne) {
+                    break
+                }
+                let emit_text = packed == stream.PTAG_TEXTAREA
+                let clt = d_skip_rawtext(html, pos, n, ns, ne)
+                if emit_text && clt > pos && collectors.len() > 0u64 {
+                    d_push_text_bytes(html, pos, clt, max_text_length, mut collectors, mut elements)
+                }
+                if clt >= n { break }
+                pos = clt
+            }
+        }
+    }
+
+    let ci: u64 = 0u64
+    while ci < collectors.len() {
+        d_commit_collector(mut elements, collectors[ci])
+        ci = ci + 1u64
+    }
+
+    StreamDistillResult {
+        elements: elements,
+        total_elements: total_elements,
+        truncated: truncated,
+    }
+}
+
+pub fn distill_html(html: str, opts: DistillOptions) -> StreamDistillResult {
+    let b: [u8] = html
+    distill_html_bytes(b, opts)
+}
+
+test "distill_html_bytes full AI parity: hidden subtrees, selectors, entities, truncation" {
+    let html = "<!DOCTYPE html><html><head><title>Ignored</title><style>a{}</style></head><body><main id=\"app\"><h1>Welcome &amp; Hello   World</h1><div hidden><button id=\"secret-btn\">Hidden 1</button></div><div aria-hidden=\"true\"><a href=\"/secret\">Hidden 2</a></div><div style=\"color:red; display: none !important\"><input type=\"text\" placeholder=\"Hidden 3\"></div><div style=\"visibility: hidden\"><button>Hidden 4</button></div><input type=\"hidden\" name=\"csrf\" value=\"tok\"><a href=\"/docs\" data-testid=\"docs-link\">Docs</a><button id=\"submit-btn\" disabled>  Submit   Order </button><input type=\"checkbox\" checked name=\"agree\"><textarea name=\"bio\">Hello   world</textarea></main></body></html>"
+    let b = std.bytes.of_str(html)
+    let res = distill_html_bytes(b.view_of(), DistillOptions.default())
+    assert(!res.truncated)
+    assert(res.elements.len() == 6u64)
+    assert(str_eq(res.elements[0].selector, "#app"))
+    assert(str_eq(res.elements[1].selector, "#app > h1:nth-child(1)"))
+    assert(str_eq(res.elements[1].label, "Welcome & Hello World"))
+    assert(str_eq(res.elements[2].selector, "[data-testid=\"docs-link\"]"))
+    assert(res.elements[2].interactive)
+    assert(str_eq(res.elements[3].selector, "#submit-btn"))
+    assert(str_eq(res.elements[3].label, "Submit Order"))
+    assert(res.elements[3].disabled)
+    assert(str_eq(res.elements[4].selector, "#app > input:nth-child(9)"))
+    assert(str_eq(res.elements[5].selector, "#app > textarea:nth-child(10)"))
+    match res.elements[5].value {
+        Option.Some(v) => assert(str_eq(v, "Hello world")),
+        Option.None => assert(false),
+    }
+}
+
+test "distill_html_bytes adversarial edge cases: hidden implicit-close EOF, unicode ws, entity casing, invalid utf8, stray equals" {
+    // 1. Hidden <p> + unclosed start tag at EOF must not leak into <nav> label
+    let r1 = distill_html("<nav><p hidden><div id=\"unclosed", DistillOptions.default())
+    assert(r1.elements.len() == 1u64)
+    assert(str_eq(r1.elements[0].label, ""))
+
+    // 2. Full Unicode White_Space (EM SPACE U+2003, IDEOGRAPHIC SPACE U+3000, NBSP U+00A0)
+    let u_html = "<button aria-hidden=\"\u{2003}true\">H1</button><button aria-hidden=\"\u{3000}true\">H2</button><div style=\"\u{00A0}display:\u{2003}none\"><button>H3</button></div><button aria-label=\"\u{00A0}Hello\u{00A0}\">Inner</button><button>\u{2003}EmSpace\u{3000}</button>"
+    let r2 = distill_html(u_html, DistillOptions.default())
+    assert(r2.elements.len() == 2u64)
+    assert(str_eq(r2.elements[0].label, "\u{00A0}Hello\u{00A0}"))
+    assert(str_eq(r2.elements[1].label, "EmSpace"))
+
+    // 3. Entity casing: exact &amp;/&AMP;/&lt;/&LT;/&gt;/&GT;/&quot;/&QUOT;/&apos;/&nbsp;, reject mixed &Amp;
+    let r3 = distill_html("<button>&Amp; &amp; &AMP; &Lt; &lt; &LT; &apos; &nbsp;</button>", DistillOptions.default())
+    assert(r3.elements.len() == 1u64)
+    assert(str_eq(r3.elements[0].label, "&Amp; & & &Lt; < < '"))
+
+    // 4. Invalid UTF-8 byte followed by ASCII spaces must not swallow ASCII space
+    let bad: Vec<u8> = Vec.new()
+    d_push_str_bytes(mut bad, "<button>")
+    bad.push(195u8) // truncated 2-byte lead byte 0xC3
+    d_push_str_bytes(mut bad, " hello   world</button>")
+    let r4 = distill_html_bytes(bad.view_of(), DistillOptions.default())
+    assert(r4.elements.len() == 1u64)
+    assert(str_eq(r4.elements[0].label, "\u{FFFD} hello world"))
+
+    // 5. Stray `=` starts attribute name per HTML5 (matching Rust scan_tag_end_state_machine)
+    let r5 = distill_html("<a =\"b>c\" href=\"/ok\">Link</a>", DistillOptions.default())
+    assert(r5.elements.len() == 0u64)
+}

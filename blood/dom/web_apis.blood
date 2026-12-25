@@ -1,0 +1,203 @@
+pub enum EventPhase {
+    None,
+    Capturing,
+    AtTarget,
+    Bubbling,
+}
+
+pub struct Event {
+    pub event_type: str,
+    pub bubbles: bool,
+    pub cancelable: bool,
+    pub default_prevented: bool,
+    pub propagation_stopped: bool,
+    pub phase: EventPhase,
+}
+
+pub fn Event.new(event_type: str, bubbles: bool, cancelable: bool) -> Event {
+    Event {
+        event_type: event_type.clone(),
+        bubbles: bubbles,
+        cancelable: cancelable,
+        default_prevented: false,
+        propagation_stopped: false,
+        phase: EventPhase.None,
+    }
+}
+
+pub fn Event.prevent_default(mut ev: Event) {
+    if ev.cancelable {
+        ev.default_prevented = true
+    }
+}
+
+pub fn Event.stop_propagation(mut ev: Event) {
+    ev.propagation_stopped = true
+}
+
+pub struct EventTarget {
+    pub listeners: Vec<(str, u64)>,
+}
+
+pub fn EventTarget.new() -> EventTarget {
+    EventTarget { listeners: Vec.new() }
+}
+
+pub fn EventTarget.add_listener(mut et: EventTarget, event_type: str, handler_id: u64) {
+    et.listeners.push((event_type.clone(), handler_id))
+}
+
+pub fn EventTarget.dispatch(et: EventTarget, mut ev: Event) -> Vec<u64> {
+    ev.phase = EventPhase.AtTarget
+    let fired: Vec<u64> = Vec.new()
+    let i: u64 = 0
+    while i < et.listeners.len() {
+        if ev.propagation_stopped { break }
+        if str_eq_dom(et.listeners[i].0, ev.event_type) {
+            fired.push(et.listeners[i].1)
+        }
+        i += 1
+    }
+    fired
+}
+
+pub enum MutationKind {
+    ChildList,
+    Attributes,
+    CharacterData,
+}
+
+pub struct MutationRecord {
+    pub kind: MutationKind,
+    pub target: u32,
+    pub attr_name: Option<str>,
+}
+
+pub struct DirtyBatch {
+    pub records: Vec<MutationRecord>,
+}
+
+pub fn DirtyBatch.new() -> DirtyBatch {
+    DirtyBatch { records: Vec.new() }
+}
+
+pub fn DirtyBatch.record_attr(mut db: DirtyBatch, target: u32, attr_name: str) {
+    db.records.push(MutationRecord {
+        kind: MutationKind.Attributes,
+        target: target,
+        attr_name: Option.Some(attr_name.clone()),
+    })
+}
+
+pub fn DirtyBatch.record_child_list(mut db: DirtyBatch, target: u32) {
+    db.records.push(MutationRecord {
+        kind: MutationKind.ChildList,
+        target: target,
+        attr_name: Option.None,
+    })
+}
+
+pub struct Canvas2D {
+    pub width: u32,
+    pub height: u32,
+    pub fill_style: str,
+    pub ops: u64,
+}
+
+pub fn Canvas2D.new(w: u32, h: u32) -> Canvas2D {
+    Canvas2D { width: w, height: h, fill_style: "#000000", ops: 0 }
+}
+
+pub fn Canvas2D.fill_rect(mut ctx: Canvas2D, x: f64, y: f64, w: f64, h: f64) {
+    ctx.ops += 1
+}
+
+pub fn is_svg_tag(tag: str) -> bool {
+    str_eq_dom(tag, "svg") || str_eq_dom(tag, "path") || str_eq_dom(tag, "circle") ||
+    str_eq_dom(tag, "rect") || str_eq_dom(tag, "g") || str_eq_dom(tag, "line")
+}
+
+pub struct CustomElementRegistry {
+    pub tags: Vec<str>,
+}
+
+pub fn CustomElementRegistry.new() -> CustomElementRegistry {
+    CustomElementRegistry { tags: Vec.new() }
+}
+
+pub fn CustomElementRegistry.define(mut reg: CustomElementRegistry, name: str) -> bool {
+    if !name.contains("-") { return false }
+    if reg.is_defined(name.clone()) { return false }
+    reg.tags.push(name.clone())
+    true
+}
+
+pub fn CustomElementRegistry.is_defined(reg: CustomElementRegistry, name: str) -> bool {
+    let i: u64 = 0
+    while i < reg.tags.len() {
+        if str_eq_dom(reg.tags[i], name) { return true }
+        i += 1
+    }
+    false
+}
+
+pub struct CustomStateSet {
+    pub states: Vec<str>,
+}
+
+pub fn CustomStateSet.new() -> CustomStateSet {
+    CustomStateSet { states: Vec.new() }
+}
+
+pub fn CustomStateSet.add(mut ss: CustomStateSet, state: str) {
+    if !ss.has(state.clone()) {
+        ss.states.push(state.clone())
+    }
+}
+
+pub fn CustomStateSet.has(ss: CustomStateSet, state: str) -> bool {
+    let i: u64 = 0
+    while i < ss.states.len() {
+        if str_eq_dom(ss.states[i], state) { return true }
+        i += 1
+    }
+    false
+}
+
+pub struct FullscreenState {
+    pub active_element: Option<u32>,
+}
+
+pub fn FullscreenState.new() -> FullscreenState {
+    FullscreenState { active_element: Option.None }
+}
+
+pub fn FullscreenState.request(mut fs: FullscreenState, node: u32) {
+    fs.active_element = Option.Some(node)
+}
+
+pub fn FullscreenState.exit(mut fs: FullscreenState) {
+    fs.active_element = Option.None
+}
+
+test "web_apis events mutations and custom elements" {
+    let et = EventTarget.new()
+    et.add_listener("click", 42)
+    let ev = Event.new("click", true, true)
+    let fired = et.dispatch(mut ev)
+    assert(fired.len() == 1 && fired[0] == 42)
+
+    let batch = DirtyBatch.new()
+    batch.record_attr(1, "class")
+    batch.record_child_list(1)
+    assert(batch.records.len() == 2)
+
+    let reg = CustomElementRegistry.new()
+    assert(reg.define("my-widget"))
+    assert(!reg.define("invalid"))
+    assert(reg.is_defined("my-widget"))
+
+    let ss = CustomStateSet.new()
+    ss.add("loading")
+    assert(ss.has("loading"))
+}

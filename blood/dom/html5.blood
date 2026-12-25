@@ -1,0 +1,212 @@
+pub fn decode_char_ref(input: str) -> str {
+    let b = std.bytes.of_str(input)
+    let n = b.len()
+    let out: Vec<u8> = Vec.new()
+    let i: u64 = 0
+    while i < n {
+        if b[i] == 38 {
+            let semi = i + 1
+            while semi < n && b[semi] != 59 && semi - i < 12 {
+                semi += 1
+            }
+            if semi < n && b[semi] == 59 {
+                let ent = std.text.from_utf8_lossy(b[i + 1..semi])
+                if str_eq_dom(ent, "amp") { out.push(38); i = semi + 1; continue }
+                if str_eq_dom(ent, "lt") { out.push(60); i = semi + 1; continue }
+                if str_eq_dom(ent, "gt") { out.push(62); i = semi + 1; continue }
+                if str_eq_dom(ent, "quot") { out.push(34); i = semi + 1; continue }
+                if str_eq_dom(ent, "apos") { out.push(39); i = semi + 1; continue }
+                if str_eq_dom(ent, "nbsp") { out.push(194); out.push(160); i = semi + 1; continue }
+                if ent.len() >= 2 && b[i + 1] == 35 {
+                    let cp: u32 = 0
+                    if b[i + 2] == 120 || b[i + 2] == 88 {
+                        let k = i + 3
+                        while k < semi {
+                            let c = b[k]
+                            let d: u32 = if c >= 48 && c <= 57 { (c - 48).to_u32() }
+                                else if c >= 97 && c <= 102 { (c - 87).to_u32() }
+                                else if c >= 65 && c <= 70 { (c - 55).to_u32() }
+                                else { 0 }
+                            cp = cp * 16 + d
+                            k += 1
+                        }
+                    } else {
+                        let k = i + 2
+                        while k < semi {
+                            let c = b[k]
+                            if c >= 48 && c <= 57 {
+                                cp = cp * 10 + (c - 48).to_u32()
+                            }
+                            k += 1
+                        }
+                    }
+                    if cp > 0 && cp < 128 {
+                        out.push(cp.to_u8())
+                        i = semi + 1
+                        continue
+                    }
+                }
+            }
+        }
+        out.push(b[i])
+        i += 1
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+pub fn parse_html5(html: str) -> Tree {
+    let b = std.bytes.of_str(html)
+    let data = b.view_of()
+    let st = Storage.new()
+    let open_elements: Vec<u32> = Vec.new()
+    open_elements.push(0)
+    let in_foreign = false
+
+    let sc = StructBlockScanner.new(data.len())
+    let last_pos: u64 = 0
+
+    while true {
+        match sc.scan_lt(data) {
+            Option.None => break,
+            Option.Some(lt) => {
+                if lt > last_pos {
+                    let raw_txt = std.text.from_utf8_lossy(data[last_pos..lt])
+                    let txt = decode_char_ref(raw_txt)
+                    let tid = st.alloc_text(txt)
+                    let target = foster_or_current(st, open_elements)
+                    st.append_child(target, tid)
+                }
+                if lt + 1 >= data.len() {
+                    last_pos = data.len()
+                    break
+                }
+                let next = data[lt + 1]
+                if next == 33 || next == 63 {
+                    match scan_tag_end(data, lt + 2) {
+                        Option.Some(te) => { sc.pos = te + 1; last_pos = te + 1 }
+                        Option.None => { last_pos = data.len(); break }
+                    }
+                    continue
+                }
+                if next == 47 {
+                    match scan_tag_end(data, lt + 2) {
+                        Option.Some(te) => {
+                            sc.pos = te + 1
+                            last_pos = te + 1
+                            let end_tag = lower_ascii_str(trim_bytes_html5(data[lt + 2..te]))
+                            // Adoption agency / stack unwind to matching tag
+                            let idx = open_elements.len()
+                            while idx > 1 {
+                                idx -= 1
+                                let nid = open_elements[idx]
+                                if str_eq_dom(st.tag_name_of(nid), end_tag) {
+                                    while open_elements.len() > idx {
+                                        let _ = open_elements.pop() ?? 0
+                                    }
+                                    if str_eq_dom(end_tag, "svg") || str_eq_dom(end_tag, "math") {
+                                        in_foreign = false
+                                    }
+                                    break
+                                }
+                            }
+                        }
+                        Option.None => { last_pos = data.len(); break }
+                    }
+                    continue
+                }
+                match scan_tag_end(data, lt + 1) {
+                    Option.None => { last_pos = data.len(); break }
+                    Option.Some(te) => {
+                        sc.pos = te + 1
+                        last_pos = te + 1
+                        let self_closing = te > lt + 1 && data[te - 1] == 47
+                        let name_end = lt + 1
+                        while name_end < te && !is_ascii_ws(data[name_end]) && data[name_end] != 47 {
+                            name_end += 1
+                        }
+                        if name_end == lt + 1 { continue }
+                        let tag = lower_ascii_str(data[lt + 1..name_end])
+                        if str_eq_dom(tag, "svg") || str_eq_dom(tag, "math") {
+                            in_foreign = true
+                        }
+                        let id_opt: Option<str> = Option.None
+                        let cls: Vec<str> = Vec.new()
+                        let at: Vec<(str, str)> = Vec.new()
+                        parse_tree_attrs(data, name_end, te, mut id_opt, mut cls, mut at)
+                        let eid = st.alloc_elem(tag.clone(), id_opt, cls, at)
+                        let target = if !in_foreign && is_non_table_in_table(st, open_elements, tag.clone()) {
+                            foster_parent(st, open_elements)
+                        } else {
+                            open_elements[open_elements.len() - 1]
+                        }
+                        st.append_child(target, eid)
+                        if !self_closing && !is_void_elem(tag) {
+                            open_elements.push(eid)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if last_pos < data.len() {
+        let txt = decode_char_ref(std.text.from_utf8_lossy(data[last_pos..data.len()]))
+        let tid = st.alloc_text(txt)
+        st.append_child(open_elements[open_elements.len() - 1], tid)
+    }
+
+    st.compute_euler_and_bloom()
+    Tree.from_storage(move st)
+}
+
+fn trim_bytes_html5(b: [u8]) -> [u8] {
+    let s: u64 = 0
+    let e: u64 = b.len()
+    while s < e && is_ascii_ws(b[s]) { s += 1 }
+    while e > s && is_ascii_ws(b[e - 1]) { e -= 1 }
+    b[s..e]
+}
+
+fn is_non_table_in_table(st: Storage, open_elements: Vec<u32>, tag: str) -> bool {
+    if open_elements.len() <= 1 { return false }
+    let cur = open_elements[open_elements.len() - 1]
+    let cur_tag = st.tag_name_of(cur)
+    if !str_eq_dom(cur_tag, "table") { return false }
+    !str_eq_dom(tag, "tbody") && !str_eq_dom(tag, "thead") && !str_eq_dom(tag, "tfoot") &&
+    !str_eq_dom(tag, "tr") && !str_eq_dom(tag, "caption") && !str_eq_dom(tag, "colgroup")
+}
+
+fn foster_parent(st: Storage, open_elements: Vec<u32>) -> u32 {
+    let i = open_elements.len()
+    while i > 1 {
+        i -= 1
+        let nid = open_elements[i]
+        if str_eq_dom(st.tag_name_of(nid), "table") {
+            let p = st.nodes[nid.to_u64()].parent
+            if p != NONE_NODE { return p }
+        }
+    }
+    open_elements[open_elements.len() - 1]
+}
+
+fn foster_or_current(st: Storage, open_elements: Vec<u32>) -> u32 {
+    if open_elements.len() > 1 {
+        let cur = open_elements[open_elements.len() - 1]
+        if str_eq_dom(st.tag_name_of(cur), "table") {
+            return foster_parent(st, open_elements)
+        }
+    }
+    open_elements[open_elements.len() - 1]
+}
+
+test "html5 char_ref and adoption/foster parsing" {
+    let decoded = decode_char_ref("a &amp; b &lt; c &#65; &#x42;")
+    assert(str_eq_dom(decoded, "a & b < c A B"))
+
+    let tree = parse_html5("<div><table><span>fostered</span></table></div>")
+    let spans = match tree.select("div > span") {
+        Result.Ok(v) => v,
+        Result.Err(_) => { assert(false); return }
+    }
+    assert(spans.len() == 1)
+}

@@ -1,0 +1,282 @@
+namespace bench
+
+pub fn main() -> () needs { std.sys.Fs, std.sys.Stdio } {
+    let html = std.sys.Fs.read_text("../bench/fixtures/selectors.html") catch { _ => "" }
+    let pw: u64 = 0u64
+    while pw < 5u64 {
+        let _warmup = Tree.parse(html)
+        pw = pw + 1u64
+    }
+    let t0 = std.perf.now_ns()
+    let p_i: u64 = 0u64
+    let tree = Tree.new()
+    while p_i < 25u64 {
+        tree = Tree.parse(html)
+        p_i = p_i + 1u64
+    }
+    let t1 = std.perf.now_ns()
+    let parse_ns = (t1 - t0) / 25u64
+    std.sys.Stdio.eprintln("blood_parse_ns=${parse_ns}")
+
+    let selectors: Vec<str> = Vec.with_capacity(has.PRESET_SELECTORS.len())
+    let pi: u64 = 0u64
+    while pi < has.PRESET_SELECTORS.len() {
+        selectors.push(has.PRESET_SELECTORS[pi].clone())
+        pi = pi + 1u64
+    }
+
+    let compiled: Vec<CompiledSelector> = Vec.new()
+    for sel in selectors {
+        let cs = CompiledSelector.compile(sel) catch { _ => return }
+        compiled.push(cs)
+    }
+
+    let idx: u64 = 0u64
+    let chk: u64 = 0u64
+    // Warm / Cached select_all (version-keyed Tree.qcache)
+    // Run warmup (pass 0) and timed (pass 1) through the same loop body so Rosetta 2 JITs before timing.
+    while idx < compiled.len() {
+        let sel = selectors[idx]
+        let cs = compiled[idx]
+        let c: u64 = 0u64
+        let ns: u64 = 0u64
+        let pass: u64 = 0u64
+        while pass < 2u64 {
+            let iters = if pass == 0u64 { 500u64 } else { 5000u64 }
+            let s0 = std.perf.now_ns()
+            let i: u64 = 0u64
+            while i < iters {
+                let res = cs.select(mut tree)
+                c = res.len()
+                chk = chk + c + (if c > 0u64 { res[0].to_u64() } else { 0u64 })
+                i = i + 1u64
+            }
+            let s1 = std.perf.now_ns()
+            ns = (s1 - s0) / iters
+            pass = pass + 1u64
+        }
+        assert(c == has.EXPECTED_PARITY_COUNTS[idx])
+        std.sys.Stdio.eprintln("blood_select_all ${sel} matches=${c} ns=${ns}")
+        idx += 1u64
+    }
+
+    // Warm / Cached select_first (L0 + L1 32-slot qcache)
+    let idx2: u64 = 0u64
+    while idx2 < compiled.len() {
+        let sel = selectors[idx2]
+        let cs = compiled[idx2]
+        let matched: bool = false
+        let ns: u64 = 0u64
+        let pass: u64 = 0u64
+        while pass < 2u64 {
+            let iters = if pass == 0u64 { 2000u64 } else { 20000u64 }
+            let s0 = std.perf.now_ns()
+            let i: u64 = 0u64
+            while i < iters {
+                let res = cs.first(mut tree)
+                matched = res.is_some()
+                chk = chk + (res ?? 0u32).to_u64()
+                i = i + 1u64
+            }
+            let s1 = std.perf.now_ns()
+            ns = (s1 - s0) / iters
+            pass = pass + 1u64
+        }
+        std.sys.Stdio.eprintln("blood_select_first ${sel} matched=${matched} ns=${ns}")
+        idx2 += 1u64
+    }
+
+    // Warm / Cached SelectorSet single-pass
+    let sset = SelectorSet.compile(selectors.view_of()) catch { _ => return }
+    let total_ss: u64 = 0u64
+    let ss_ns: u64 = 0u64
+    let pass_ss: u64 = 0u64
+    while pass_ss < 2u64 {
+        let iters = if pass_ss == 0u64 { 200u64 } else { 2000u64 }
+        let ss0 = std.perf.now_ns()
+        let j: u64 = 0u64
+        while j < iters {
+            let m = sset.match_tree(mut tree)
+            total_ss = m.len()
+            chk = chk + total_ss
+            j = j + 1u64
+        }
+        let ss1 = std.perf.now_ns()
+        ss_ns = (ss1 - ss0) / iters
+        pass_ss = pass_ss + 1u64
+    }
+    assert(total_ss == has.EXPECTED_SELECTOR_SET_TOTAL)
+    std.sys.Stdio.eprintln("blood_selector_set_single_pass matches=${total_ss} ns=${ss_ns}")
+
+    // Cold / Uncached select_all (zero query cache)
+    let cidx: u64 = 0u64
+    while cidx < compiled.len() {
+        let sel = selectors[cidx]
+        let cs = compiled[cidx]
+        let c: u64 = 0u64
+        let ns: u64 = 0u64
+        let pass: u64 = 0u64
+        while pass < 2u64 {
+            let iters = if pass == 0u64 { 100u64 } else { 1000u64 }
+            let s0 = std.perf.now_ns()
+            let i: u64 = 0u64
+            while i < iters {
+                let res = cs.select_uncached(tree)
+                c = res.len()
+                chk = chk + c + (if c > 0u64 { res[0].to_u64() } else { 0u64 })
+                i = i + 1u64
+            }
+            let s1 = std.perf.now_ns()
+            ns = (s1 - s0) / iters
+            pass = pass + 1u64
+        }
+        assert(c == has.EXPECTED_PARITY_COUNTS[cidx])
+        std.sys.Stdio.eprintln("blood_select_all_cold ${sel} matches=${c} ns=${ns}")
+        cidx += 1u64
+    }
+
+    // Cold / Uncached select_first (zero query cache)
+    let cidx2: u64 = 0u64
+    while cidx2 < compiled.len() {
+        let sel = selectors[cidx2]
+        let cs = compiled[cidx2]
+        let matched: bool = false
+        let ns: u64 = 0u64
+        let pass: u64 = 0u64
+        while pass < 2u64 {
+            let iters = if pass == 0u64 { 500u64 } else { 5000u64 }
+            let s0 = std.perf.now_ns()
+            let i: u64 = 0u64
+            while i < iters {
+                let res = cs.first_uncached(tree)
+                matched = res.is_some()
+                chk = chk + (res ?? 0u32).to_u64()
+                i = i + 1u64
+            }
+            let s1 = std.perf.now_ns()
+            ns = (s1 - s0) / iters
+            pass = pass + 1u64
+        }
+        std.sys.Stdio.eprintln("blood_select_first_cold ${sel} matched=${matched} ns=${ns}")
+        cidx2 += 1u64
+    }
+
+    // Cold / Uncached SelectorSet single-pass (zero query cache)
+    let total_ssc: u64 = 0u64
+    let ssc_ns: u64 = 0u64
+    let pass_ssc: u64 = 0u64
+    while pass_ssc < 2u64 {
+        let iters = if pass_ssc == 0u64 { 100u64 } else { 500u64 }
+        let ssc0 = std.perf.now_ns()
+        let jc: u64 = 0u64
+        while jc < iters {
+            let m = sset.match_tree_uncached(tree)
+            total_ssc = m.len()
+            chk = chk + total_ssc
+            jc = jc + 1u64
+        }
+        let ssc1 = std.perf.now_ns()
+        ssc_ns = (ssc1 - ssc0) / iters
+        pass_ssc = pass_ssc + 1u64
+    }
+    assert(total_ssc == has.EXPECTED_SELECTOR_SET_TOTAL)
+    std.sys.Stdio.eprintln("blood_selector_set_single_pass_cold matches=${total_ssc} ns=${ssc_ns}")
+
+    // 4096-element SIMD / compact / scalar prefilter (shared fixture)
+    let len: u64 = has.SIMD_BENCH_LEN
+    let fx = has.SimdBenchFixture.build()
+    let out: Vec<u32> = Vec.with_capacity(len)
+    let k: u64 = 0u64
+    while k < len {
+        out.push(0u32)
+        k += 1u64
+    }
+    let cols = has.SoaColumns {
+        tag_id: fx.tag_id.view_of(),
+        class_bits: fx.class_bits.view_of(),
+        bloom_lo: fx.bloom_lo.view_of(),
+        bloom_hi: fx.bloom_hi.view_of(),
+    }
+    let cols_c = has.SoaColumnsCompact {
+        tag_id_u8: fx.tag_id_u8.view_of(),
+        class_bits: fx.class_bits.view_of(),
+        bloom_lo: fx.bloom_lo.view_of(),
+        bloom_hi: fx.bloom_hi.view_of(),
+    }
+    let pred = fx.pred
+    let p_cnt: u64 = 0u64
+    let p_ns: u64 = 0u64
+    let pass_p1: u64 = 0u64
+    while pass_p1 < 2u64 {
+        let iters = if pass_p1 == 0u64 { 200u64 } else { 5000u64 }
+        let p0 = std.perf.now_ns()
+        let r1: u64 = 0u64
+        while r1 < iters {
+            p_cnt = has.filter_soa_into(cols, 0u64, len, pred, mut out.slice_mut(0u64, len))
+            chk = chk + p_cnt + out[0].to_u64()
+            r1 += 1u64
+        }
+        let p1 = std.perf.now_ns()
+        p_ns = (p1 - p0) / iters
+        pass_p1 = pass_p1 + 1u64
+    }
+    assert(p_cnt == has.EXPECTED_SIMD_PREFILTER_4096)
+    std.sys.Stdio.eprintln("blood_simd_prefilter_4096 matches=${p_cnt} ns=${p_ns}")
+
+    let pc_ns: u64 = 0u64
+    let pass_p2: u64 = 0u64
+    while pass_p2 < 2u64 {
+        let iters = if pass_p2 == 0u64 { 200u64 } else { 5000u64 }
+        let pc0 = std.perf.now_ns()
+        let r2: u64 = 0u64
+        while r2 < iters {
+            p_cnt = has.filter_soa_compact_into(cols_c, 0u64, len, pred, mut out.slice_mut(0u64, len))
+            chk = chk + p_cnt + out[0].to_u64()
+            r2 += 1u64
+        }
+        let pc1 = std.perf.now_ns()
+        pc_ns = (pc1 - pc0) / iters
+        pass_p2 = pass_p2 + 1u64
+    }
+    assert(p_cnt == has.EXPECTED_SIMD_PREFILTER_4096)
+    std.sys.Stdio.eprintln("blood_simd_compact_u8_4096 matches=${p_cnt} ns=${pc_ns}")
+
+    let ps_ns: u64 = 0u64
+    let pass_p3: u64 = 0u64
+    while pass_p3 < 2u64 {
+        let iters = if pass_p3 == 0u64 { 200u64 } else { 5000u64 }
+        let ps0 = std.perf.now_ns()
+        let r3: u64 = 0u64
+        while r3 < iters {
+            p_cnt = has.filter_soa_scalar_into(cols, 0u64, len, pred, mut out.slice_mut(0u64, len))
+            chk = chk + p_cnt + out[0].to_u64()
+            r3 += 1u64
+        }
+        let ps1 = std.perf.now_ns()
+        ps_ns = (ps1 - ps0) / iters
+        pass_p3 = pass_p3 + 1u64
+    }
+    assert(p_cnt == has.EXPECTED_SIMD_PREFILTER_4096)
+    std.sys.Stdio.eprintln("blood_scalar_prefilter_4096 matches=${p_cnt} ns=${ps_ns}")
+
+    let st_count: u64 = 0u64
+    let st_ns: u64 = 0u64
+    let pass_st: u64 = 0u64
+    while pass_st < 2u64 {
+        let iters = if pass_st == 0u64 { 5u64 } else { 50u64 }
+        let st0 = std.perf.now_ns()
+        let r4: u64 = 0u64
+        while r4 < iters {
+            let d = distill_html(html, DistillOptions.default_opts())
+            st_count = d.elements.len()
+            chk = chk + st_count
+            r4 += 1u64
+        }
+        let st1 = std.perf.now_ns()
+        st_ns = (st1 - st0) / iters
+        pass_st = pass_st + 1u64
+    }
+    assert(st_count == has.EXPECTED_DISTILL_ELEMENTS)
+    assert(has.HOST_MODEL_ID.len() > 0u64)
+    std.sys.Stdio.eprintln("blood_distill_html elements=${st_count} ns=${st_ns} chk=${chk}")
+}

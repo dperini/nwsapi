@@ -1,0 +1,427 @@
+pub enum RewriteAction {
+    AddClass(str),
+    RemoveClass(str),
+    SetAttr(str, str),
+    RemoveAttr(str),
+    PrependInner(str),
+    AppendInner(str),
+    RemoveElement,
+}
+
+pub enum AttrOp {
+    Exists,
+    Exact(str),
+    Prefix(str),
+    Suffix(str),
+    Substring(str),
+    Includes(str),
+}
+
+pub struct AttrPredicate {
+    pub name: str,
+    pub op: AttrOp,
+    pub case_insensitive: bool,
+}
+
+pub struct NodeTest {
+    pub tag: Option<str>,
+    pub id: Option<str>,
+    pub classes: Vec<str>,
+    pub attrs: Vec<AttrPredicate>,
+}
+
+pub fn NodeTest.any() -> NodeTest {
+    NodeTest {
+        tag: Option.None,
+        id: Option.None,
+        classes: Vec.new(),
+        attrs: Vec.new(),
+    }
+}
+
+pub enum Combinator {
+    Descendant,
+    Child,
+    Adjacent,
+    GeneralSibling,
+}
+
+pub struct NfaState {
+    pub node_test: NodeTest,
+    pub combinator_to_next: Option<Combinator>,
+    pub rule_index: Option<u64>,
+}
+
+pub struct NfaProgram {
+    pub states: Vec<NfaState>,
+    pub start_mask: u64,
+    pub accept_mask: u64,
+    pub rule_count: u64,
+}
+
+pub struct StreamMatch {
+    pub rule_index: u64,
+    pub tag: str,
+    pub id: Option<str>,
+    pub classes: Vec<str>,
+    pub attrs: Vec<(str, str)>,
+    pub depth: u64,
+}
+
+fn bytes_to_lower_string(b: [u8]) -> str {
+    std.text.from_utf8_lossy(b)
+}
+
+fn bytes_to_string(b: [u8]) -> str {
+    std.text.from_utf8_lossy(b)
+}
+
+@inline(always)
+@overflow(wrap)
+fn str_eq(a: str, b: str) -> bool {
+    let ab: [u8] = a
+    let bb: [u8] = b
+    if ab.len() != bb.len() {
+        return false
+    }
+    let i: u64 = 0u64
+    while i < ab.len() {
+        if ab[i] != bb[i] {
+            return false
+        }
+        i = i + 1u64
+    }
+    true
+}
+
+fn contains_str(hay: [str], needle: str) -> bool {
+    let i: u64 = 0
+    while i < hay.len() {
+        if str_eq(hay[i], needle) {
+            return true
+        }
+        i += 1
+    }
+    false
+}
+
+fn parse_tag_attrs(
+    data: [u8],
+    start: u64,
+    end: u64,
+    mut id_out: Option<str>,
+    mut classes_out: Vec<str>,
+    mut attrs_out: Vec<(str, str)>,
+) {
+    let i = start
+    while i < end {
+        while i < end && (is_ascii_ws(data[i]) || data[i] == 47) {
+            i += 1
+        }
+        if i >= end {
+            break
+        }
+        let name_start = i
+        while i < end && !is_ascii_ws(data[i]) && data[i] != 61 && data[i] != 47 {
+            i += 1
+        }
+        if i == name_start {
+            i += 1
+            continue
+        }
+        let name = bytes_to_lower_string(data[name_start..i])
+        while i < end && is_ascii_ws(data[i]) {
+            i += 1
+        }
+        let val = ""
+        if i < end && data[i] == 61 {
+            i += 1
+            while i < end && is_ascii_ws(data[i]) {
+                i += 1
+            }
+            if i < end && (data[i] == 34 || data[i] == 39) {
+                let q = data[i]
+                i += 1
+                let v_start = i
+                while i < end && data[i] != q {
+                    i += 1
+                }
+                val = bytes_to_string(data[v_start..i])
+                if i < end {
+                    i += 1
+                }
+            } else {
+                let v_start = i
+                while i < end && !is_ascii_ws(data[i]) {
+                    i += 1
+                }
+                val = bytes_to_string(data[v_start..i])
+            }
+        }
+        if str_eq(name, "id") {
+            id_out = Option.Some(val.clone())
+        } else if str_eq(name, "class") {
+            let vb = std.bytes.of_str(val)
+            let ci: u64 = 0
+            while ci < vb.len() {
+                while ci < vb.len() && is_ascii_ws(vb[ci]) {
+                    ci += 1
+                }
+                if ci >= vb.len() {
+                    break
+                }
+                let cs = ci
+                while ci < vb.len() && !is_ascii_ws(vb[ci]) {
+                    ci += 1
+                }
+                classes_out.push(bytes_to_string(vb[cs..ci]))
+            }
+        }
+        attrs_out.push((name, val))
+    }
+}
+
+fn match_node_test(
+    node_test: NodeTest,
+    tag: str,
+    id: Option<str>,
+    classes: [str],
+    attrs: [(str, str)],
+) -> bool {
+    match node_test.tag {
+        Option.Some(t) => {
+            if !str_eq(t, tag) && !str_eq(t, "*") {
+                return false
+            }
+        }
+        Option.None => {}
+    }
+    match node_test.id {
+        Option.Some(tid) => {
+            match id {
+                Option.Some(eid) => {
+                    if !str_eq(tid, eid) {
+                        return false
+                    }
+                }
+                Option.None => return false,
+            }
+        }
+        Option.None => {}
+    }
+    let ci: u64 = 0
+    while ci < node_test.classes.len() {
+        if !contains_str(classes, node_test.classes[ci]) {
+            return false
+        }
+        ci += 1
+    }
+    let ai: u64 = 0
+    while ai < node_test.attrs.len() {
+        let pred = node_test.attrs[ai]
+        let found = false
+        let aj: u64 = 0
+        while aj < attrs.len() {
+            if str_eq(attrs[aj].0, pred.name) {
+                found = true
+                match pred.op {
+                    AttrOp.Exists => {}
+                    AttrOp.Exact(v) => {
+                        if !str_eq(attrs[aj].1, v) {
+                            return false
+                        }
+                    }
+                    AttrOp.Prefix(v) => {
+                        let ab = std.bytes.of_str(attrs[aj].1)
+                        let vb = std.bytes.of_str(v)
+                        if ab.len() < vb.len() {
+                            return false
+                        }
+                        let k: u64 = 0
+                        while k < vb.len() {
+                            if ab[k] != vb[k] {
+                                return false
+                            }
+                            k += 1
+                        }
+                    }
+                    AttrOp.Suffix(v) => {
+                        let ab = std.bytes.of_str(attrs[aj].1)
+                        let vb = std.bytes.of_str(v)
+                        if ab.len() < vb.len() {
+                            return false
+                        }
+                        let off = ab.len() - vb.len()
+                        let k: u64 = 0
+                        while k < vb.len() {
+                            if ab[off + k] != vb[k] {
+                                return false
+                            }
+                            k += 1
+                        }
+                    }
+                    AttrOp.Substring(v) => {
+                        if !attrs[aj].1.contains(v) {
+                            return false
+                        }
+                    }
+                    AttrOp.Includes(v) => {
+                        if !attrs[aj].1.contains(v) {
+                            return false
+                        }
+                    }
+                }
+                break
+            }
+            aj += 1
+        }
+        if !found {
+            return false
+        }
+        ai += 1
+    }
+    true
+}
+
+fn is_void_tag(tag: str) -> bool {
+    let b: [u8] = tag
+    stream.is_void_packed(stream.pack_lower_u64(b, 0u64, b.len()))
+}
+
+pub fn count_nfa(program: NfaProgram, html: [u8]) -> Vec<u64> {
+    let counts: Vec<u64> = Vec.new()
+    let i: u64 = 0
+    while i < program.rule_count {
+        counts.push(0)
+        i += 1
+    }
+    let matches = scan_nfa(program, html)
+    let mi: u64 = 0
+    while mi < matches.len() {
+        let r = matches[mi].rule_index
+        if r < counts.len() {
+            counts[r] = counts[r] + 1
+        }
+        mi += 1
+    }
+    counts
+}
+
+pub fn count_nfa_total(program: NfaProgram, html: [u8]) -> u64 {
+    let matches = scan_nfa(program, html)
+    matches.len()
+}
+
+pub fn scan_nfa(program: NfaProgram, html: [u8]) -> Vec<StreamMatch> {
+    let results: Vec<StreamMatch> = Vec.new()
+    let sc = StructBlockScanner.new(html.len())
+    let desc_stack: Vec<u64> = Vec.new()
+    let child_stack: Vec<u64> = Vec.new()
+    desc_stack.push(program.start_mask)
+    child_stack.push(0)
+
+    while true {
+        match sc.scan_lt(html) {
+            Option.None => break,
+            Option.Some(lt) => {
+                if lt + 1 >= html.len() {
+                    break
+                }
+                let next = html[lt + 1]
+                if next == 33 || next == 63 {
+                    // Comment or declaration
+                    match scan_tag_end(html, lt + 2) {
+                        Option.Some(te) => {
+                            sc.pos = te + 1
+                        }
+                        Option.None => break,
+                    }
+                    continue
+                }
+                if next == 47 {
+                    // End tag
+                    match scan_tag_end(html, lt + 2) {
+                        Option.Some(te) => {
+                            sc.pos = te + 1
+                            if desc_stack.len() > 1 {
+                                let _ = desc_stack.pop() ?? 0
+                                let _ = child_stack.pop() ?? 0
+                            }
+                        }
+                        Option.None => break,
+                    }
+                    continue
+                }
+                // Start tag
+                match scan_tag_end(html, lt + 1) {
+                    Option.None => break,
+                    Option.Some(te) => {
+                        sc.pos = te + 1
+                        let self_closing = te > lt + 1 && html[te - 1] == 47
+                        let name_end = lt + 1
+                        while name_end < te && !is_ascii_ws(html[name_end]) && html[name_end] != 47 {
+                            name_end += 1
+                        }
+                        if name_end == lt + 1 {
+                            continue
+                        }
+                        let tag = bytes_to_lower_string(html[lt + 1..name_end])
+                        let id: Option<str> = Option.None
+                        let classes: Vec<str> = Vec.new()
+                        let attrs: Vec<(str, str)> = Vec.new()
+                        parse_tag_attrs(html, name_end, te, mut id, mut classes, mut attrs)
+
+                        let active_mask = desc_stack[desc_stack.len() - 1] | child_stack[child_stack.len() - 1]
+                        let next_desc_mask = desc_stack[desc_stack.len() - 1]
+                        let next_child_mask: u64 = 0
+
+                        let si: u64 = 0
+                        while si < program.states.len() && si < 64 {
+                            let bit: u64 = 1 << si
+                            if (active_mask & bit) != 0 {
+                                let st = program.states[si]
+                                if match_node_test(st.node_test, tag, id, classes, attrs) {
+                                    match st.rule_index {
+                                        Option.Some(ri) => {
+                                            results.push(StreamMatch {
+                                                rule_index: ri,
+                                                tag: tag.clone(),
+                                                id: id.clone(),
+                                                classes: classes.clone(),
+                                                attrs: attrs.clone(),
+                                                depth: desc_stack.len(),
+                                            })
+                                        }
+                                        Option.None => {}
+                                    }
+                                    match st.combinator_to_next {
+                                        Option.Some(Combinator.Descendant) => {
+                                            if si + 1 < 64 {
+                                                next_desc_mask = next_desc_mask | (1 << (si + 1))
+                                            }
+                                        }
+                                        Option.Some(Combinator.Child) => {
+                                            if si + 1 < 64 {
+                                                next_child_mask = next_child_mask | (1 << (si + 1))
+                                            }
+                                        }
+                                        Option.Some(Combinator.Adjacent) => {}
+                                        Option.Some(Combinator.GeneralSibling) => {}
+                                        Option.None => {}
+                                    }
+                                }
+                            }
+                            si += 1
+                        }
+
+                        if !self_closing && !is_void_tag(tag) {
+                            desc_stack.push(next_desc_mask)
+                            child_stack.push(next_child_mask)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    results
+}
