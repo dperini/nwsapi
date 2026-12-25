@@ -1,0 +1,499 @@
+{
+  "metadata": {
+    "timestamp": "2026-11-30T20:15:04.922Z",
+    "node": "v26.12.0",
+    "platform": "darwin/arm64",
+    "cpu": "Apple M1 Max",
+    "jsdom": "30.1.3",
+    "candidateVersion": "3.0.0-prerelease",
+    "candidateSha256": "5aff879ff85422cf71cde415a26235c155600de5229f13acfb044bffb1beb0a2",
+    "competitorVersion": "10.0.4",
+    "lockfileSha256": "4c08b50d69b2d5968322b4973ab2113a5dfa397e660ee6ebe09b6f2b4ca9ab22",
+    "rolldown": "1.2.13",
+    "method": "Readable nwsapi core browser file versus a full readable dom-selector ESM bundle, including runtime dependencies; no minification; full competitor exports; gzip level 9; Brotli quality 11. Excludes jsdom, nwsapi CLI, adapter, optional legacy module and css-tree peer."
+  },
+  "rows": [
+    {
+      "engine": "NWSAPI",
+      "artifact": "dist/nwsapi.js (readable core browser file)",
+      "bytes": 373202,
+      "gzip": 84518,
+      "brotli": 68022,
+      "sha256": "5aff879ff85422cf71cde415a26235c155600de5229f13acfb044bffb1beb0a2"
+    },
+    {
+      "engine": "@asamuzakjp/dom-selector",
+      "artifact": "Full readable runtime bundle",
+      "bytes": 432788,
+      "gzip": 94971,
+      "brotli": 79899,
+      "sha256": "98b5031b13c4023176cf27cdb4324030eca0e7488974429ff9d5f43fc4704857"
+    }
+  ],
+  "competitorModules": [
+    {
+      "file": "@asamuzakjp/dom-selector/src/index.js",
+      "sha256": "a41a167cb013134c46a170438a4805e6fa25b8842f95270083b58ded3ee18352"
+    },
+    {
+      "file": "@asamuzakjp/dom-selector/src/js/constant.js",
+      "sha256": "53374d0ff5af9753c63ed388681447bf00d76a79cdb5cc0dbea1adebdfb95b94"
+    },
+    {
+      "file": "@asamuzakjp/dom-selector/src/js/evaluator.js",
+      "sha256": "645014bf4dbcfb73dd285fa24c58d60094b21761b8472ebbec246f0da786d5be"
+    },
+    {
+      "file": "@asamuzakjp/dom-selector/src/js/event.js",
+      "sha256": "e899ed720709e0b25a4117d3d29fd3bed0ff99169bad7b996139013d4e9cb53d"
+    },
+    {
+      "file": "@asamuzakjp/dom-selector/src/js/finder.js",
+      "sha256": "bf6847655d07deeabdd9a7203f627777e02a31b09220f98ec85e3e19145bb70a"
+    },
+    {
+      "file": "@asamuzakjp/dom-selector/src/js/mapper.js",
+      "sha256": "b1d80bd0466da63688d60f831c1d472e9372ee715d9eec5c85aeee8d54afaf54"
+    },
+    {
+      "file": "@asamuzakjp/dom-selector/src/js/matcher.js",
+      "sha256": "729b40978683e51ef852dd0b33e0ac8bdcf2a3b35356971a8bed7334bae1a213"
+    },
+    {
+      "file": "@asamuzakjp/dom-selector/src/js/nwsapi.js",
+      "sha256": "41030ee24c3a0b549e0ed2d7567fa8ef91183df562994a4536ffd9149c8aa691"
+    },
+    {
+      "file": "@asamuzakjp/dom-selector/src/js/parser.js",
+      "sha256": "5f3c4ad29190890198faaa193241bb05762e01258bc9a4fcad228ec6e53e1ba6"
+    },
+    {
+      "file": "@asamuzakjp/dom-selector/src/js/processor.js",
+      "sha256": "80d4db6d97043cf2028f84e0b45d269781ea3aa5b44f24b93e17f6ecb50f6c3c"
+    },
+    {
+      "file": "@asamuzakjp/dom-selector/src/js/pseudo-class.js",
+      "sha256": "50c4df681209a7ed7b441267763636a9090753c96a42b5fe9aa2a844b52a2117"
+    },
+    {
+      "file": "@asamuzakjp/dom-selector/src/js/selector.js",
+      "sha256": "b1eb95ed7a062c00b68ea059aad4c938cafe6f086a6a881e0035b45107d127d6"
+    },
+    {
+      "file": "@asamuzakjp/dom-selector/src/js/shadow.js",
+      "sha256": "0487f169d381b79457f75319a260ca77ba7cf8f113b22a32719b3e4d33c6c95c"
+    },
+    {
+      "file": "@asamuzakjp/dom-selector/src/js/traverser.js",
+      "sha256": "9a445ae92ffc9425ed81a84525c54d2452d6b81bc08e622eff2d08558af28e46"
+    },
+    {
+      "file": "@asamuzakjp/dom-selector/src/js/utility.js",
+      "sha256": "280581efb6e70503c88eb6b2be6676d390bc3a0c3d90b8ac0963ad5cc29f8eb0"
+    },
+    {
+      "file": "bidi-js/dist/bidi.mjs",
+      "sha256": "59599182ffb089498d0eb4272c1e535a2f6932a4b2589e356f9302fe095bff0b"
+    },
+    {
+      "file": "css-tree/lib/convertor/create.js",
+      "sha256": "5362ff474f863e16995f1f920a78a86252316bba425def986d01fd521b821a21"
+    },
+    {
+      "file": "css-tree/lib/convertor/index.js",
+      "sha256": "e2a5dc9dc60f1dc2475167f7ae9e9b98e523e26551addb4106b7adc50ba715b3"
+    },
+    {
+      "file": "css-tree/lib/generator/create.js",
+      "sha256": "2e4112898f61442bfa9aebc808e6e5e1dd28b267955fffdef5a87f32ca248ec0"
+    },
+    {
+      "file": "css-tree/lib/generator/index.js",
+      "sha256": "b6d86373c6e6c7dac2bec7065bf94b83d4c681f5db643c077dc467936a60ed33"
+    },
+    {
+      "file": "css-tree/lib/generator/sourceMap.js",
+      "sha256": "6bbce641ceb01ea9413f1eb435dbc95f5ca4c602eb864b05af47bf03488503c7"
+    },
+    {
+      "file": "css-tree/lib/generator/token-before.js",
+      "sha256": "1896ece52083a5209f887474a50826f8ce60af68135dd1c547bb1c2bc33c72f3"
+    },
+    {
+      "file": "css-tree/lib/parser/SyntaxError.js",
+      "sha256": "db9c79b67c9766cd6f0376aadc85ae25b1694a613b34fcf7407b9351487821e0"
+    },
+    {
+      "file": "css-tree/lib/parser/create.js",
+      "sha256": "b884e64b00eb8b63d398fe395a29f6b40a43a29220364864717cbba9dd670334"
+    },
+    {
+      "file": "css-tree/lib/parser/parse-selector.js",
+      "sha256": "6204db431ba82dd355f9852546672f91031f022c58a2a77805fd8099a67c9a72"
+    },
+    {
+      "file": "css-tree/lib/parser/sequence.js",
+      "sha256": "c3930235086e8342b1c0d0808cf4bf3790114ecd7af96c851fa7c05a55517b86"
+    },
+    {
+      "file": "css-tree/lib/syntax/config/generator.js",
+      "sha256": "c0825b0d14ab545fd3c0a6893ad6121f6a96d7abf573a04d0ae62edf74c0796d"
+    },
+    {
+      "file": "css-tree/lib/syntax/config/parser-selector.js",
+      "sha256": "059d7a4655f31147e195b29d0a33fff3c7c7e3f4e17e411ba6ce9854716e5ccf"
+    },
+    {
+      "file": "css-tree/lib/syntax/config/walker.js",
+      "sha256": "130ec32c1207d4578698afa275666729fde45b49cb9a99de22de70a7c6bac619"
+    },
+    {
+      "file": "css-tree/lib/syntax/function/expression.js",
+      "sha256": "e1c4196e41ccc87ca37d658dcc04eb0c393bd6722ae4edc264d8e5cda6f2ef22"
+    },
+    {
+      "file": "css-tree/lib/syntax/function/var.js",
+      "sha256": "e56be12d3341d1d4538119c0963fcb7d6dfb1692f63133983800d09026c0f48b"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/AnPlusB.js",
+      "sha256": "174df1187617e79ef0186dbd009e76f6c7e5206f0ff2c242b44800fe4167b869"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/Atrule.js",
+      "sha256": "09dfb8efc2b6cc26a221b3157d251be4c6ef11aa00f799a7cd095c132ccab339"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/AtrulePrelude.js",
+      "sha256": "b4506828af3a5a4d98e3495d49e1ed2f3263a3a46f378d7596d3702d841bd2d4"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/AttributeSelector.js",
+      "sha256": "233e66919c3507150e603a0d56d3098d5682717afe392feb6f4487bb434c4119"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/Block.js",
+      "sha256": "81923650a615fcd8cc3086b853f536e6a325489f4bc0c6bd369a66d6c1e0c734"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/Brackets.js",
+      "sha256": "d1a39842542877540e6dfe6bca99b50490e8a2bbc79ffbf67fe29eb76f51d7fe"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/CDC.js",
+      "sha256": "4c24e5a51a454fcdf4be577c57bac647fae9fc292c73fd5757735b740650094e"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/CDO.js",
+      "sha256": "e2f5820901326cec91a473bc1ae002d49e07048a356d187d0f29ad1585a9e1e3"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/ClassSelector.js",
+      "sha256": "a06bc9dd02ea4812cfd4471ff25a057767616fa28a71408c8aabe1fddb4c2f4c"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/Combinator.js",
+      "sha256": "eb4b00e70635c7383c035d6d5992f75ac9f39152d509222b7f312ef4d4d6b5ec"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/Comment.js",
+      "sha256": "c0ef6a16f29de78890b47857c93a31a25e21a46d5b675243ab4726d764e0f38b"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/Condition.js",
+      "sha256": "c87b0e76b8f72bb43bba26b827522654a22ac720ddaacc7f1b1a111ba768bcca"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/Declaration.js",
+      "sha256": "e374b4da8b379775addbbb94d84267b099b3dd174ad27e6ae045c1a5c569db69"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/DeclarationList.js",
+      "sha256": "07bfa453f9e72e605b000f94c6477dd4ce3e0621a2649f74aa2b6f8599bfa932"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/Dimension.js",
+      "sha256": "74762aaefbed62f292d1750e441694c7c6d85d576fdb746b7882adb705f4d26c"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/Feature.js",
+      "sha256": "2962fc95aa8b884ed5638b761865a318dc4eace4bb210665bbe9b6c87ebd6e51"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/FeatureFunction.js",
+      "sha256": "668cc9678dcb8a684efea81a029f359b0eeadac3ad959d347b209f3593550a15"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/FeatureRange.js",
+      "sha256": "948cdbcd4d42bc94acb526a2c991a219a4778d6abd66a198a0099dab2635860e"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/Function.js",
+      "sha256": "83b4204cff6071c9788ac04b5c5e6b8a911f57b83e756d5972a12055ae263d29"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/GeneralEnclosed.js",
+      "sha256": "4486d2374636933a911593afb034888fbe3539644cd198cf6e39f714ffbca4a8"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/Hash.js",
+      "sha256": "056aa0c9b6c65c09284f036b78e5134294f4055679c56b3f98402657d23d7cf2"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/IdSelector.js",
+      "sha256": "86d4d75c9ed074da8060b1e31a5e5118fca068c25828cd69e9a6f4dab1bb9ab8"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/Identifier.js",
+      "sha256": "d14b969e25957bfc72fb02cff0f643e290eed04f658a54f7f64cbbdd261a58f2"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/Layer.js",
+      "sha256": "125a2511cde6ccec92cac679b280cb198e9848671e9a7a5d2bfd0b3d8252a1fa"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/LayerList.js",
+      "sha256": "15bffd602747af6ee56a92ecedb8e6677615212a2f798941b26c89c81708953a"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/MediaQuery.js",
+      "sha256": "c6784fe7c64e7cbb5d21ff74a9d8904d5c849cddf134a6c67cd78205597e1165"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/MediaQueryList.js",
+      "sha256": "2bcb4702cafa34221a1b03d3fddb9376ca9f79a68d508b0ce1be0feabbe125e7"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/NestingSelector.js",
+      "sha256": "2d7576f97341fc196fcc7c7950f10f8d812ce542725eb65fdc8d20c6307d39d2"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/Nth.js",
+      "sha256": "a4b0a04f8f6de7349fc4e393f667c62b1cf55a5c27c9df2a3c44d83993631a74"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/Number.js",
+      "sha256": "182dd5f9e3db12f5ca71c30def5f788e23751d20787a1c74ec36e0096689227b"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/Operator.js",
+      "sha256": "20ede258409eaef827a6d9accd769a1fbfe3a1e2391d09e9ea57243e015d56b6"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/Parentheses.js",
+      "sha256": "4a1a93aa8f161d62cf6f287714ab7a7c0be9c7db0da058f4352ba21e50099af7"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/Percentage.js",
+      "sha256": "f286f1708b7cf35ca02de184b0ebd96508ac1a4dcdffeb3b472e11183eb7f7d4"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/PseudoClassSelector.js",
+      "sha256": "6c10d2b009dd8b97bcd52631682b3baedf212a54f23e487a0946b28b8c7aebe0"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/PseudoElementSelector.js",
+      "sha256": "cebd838d4e6f0d516382fed5d0b4c6e4e55490a465e293002e5d471ca4c781f3"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/Ratio.js",
+      "sha256": "b6af081d1a0c6ac1775cf21825d998dfd8b59867ceca57dff338774fb299e81b"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/Raw.js",
+      "sha256": "8ae4e8cb9dd860d8684899f34f923d2ca309de2cf75d4d4f62a4bb45e2d99346"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/Rule.js",
+      "sha256": "32072072fd78b3016e0a54f242feb350125366ae5f9f2d2a2640d5c4ae1c8cd8"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/Scope.js",
+      "sha256": "060220580f8c52e3cd9d397d24ca1d7aba72d7a9ea986072a12975bc5783913f"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/Selector.js",
+      "sha256": "8e648d3363b3137f7f27e92b9fccc753729ce0a8bad7c3b7417f6f5fce247fc1"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/SelectorList.js",
+      "sha256": "674f3f2bfda443a44a673d4092cc83fe6b4cde36f4351f2b7c76cd2bd64c526e"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/String.js",
+      "sha256": "d9505e97bee2866f96fef0af2ad2aa6bbf1c8b72c03f5f2e52a881a6e533055f"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/StyleSheet.js",
+      "sha256": "086ee5ab40beaed694c257b18f951a08478865060a08d67e93f607662456f71f"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/SupportsDeclaration.js",
+      "sha256": "55abee1f999074c97da8fceb4146d16677005e8de4cd5f3947858b4d792eb49b"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/TypeSelector.js",
+      "sha256": "ff416f7a83c6dd06e4d6c4436475075a0d903be049a9e9c6c096614bab7ef5ed"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/UnicodeRange.js",
+      "sha256": "5082f5ef86771478388ed14d2e187e2bf1d3e277876b10199e34c3249bb6bffd"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/Url.js",
+      "sha256": "b3e6edc61f39556bbfc9576a8368f42f6c88baa0b79cc1b0e8d2c3a67d820113"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/Value.js",
+      "sha256": "bb1d1a21555903d949fabeaebdbc76e822dce3b1cdf7251a2c5c9977ba21b644"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/WhiteSpace.js",
+      "sha256": "b1648391876a49698683a96141c1b3c6f37cf175fee7b7315cf64a7958d8b16c"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/index-generate.js",
+      "sha256": "3e27abc0ea887fa7a0700b47009b3eede402fb901dec9c2fd75d77c4854e8094"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/index-parse-selector.js",
+      "sha256": "b1afe770974e087bef8b0b47b69e64b197b58fed547173ad6ddc1022b49ee108"
+    },
+    {
+      "file": "css-tree/lib/syntax/node/index.js",
+      "sha256": "52198aa0f3528be20118093694f0687d285d45306725de92964e5e26aec5a57c"
+    },
+    {
+      "file": "css-tree/lib/syntax/pseudo/index.js",
+      "sha256": "5c4e58d049c1c13930494f4d5ffc8c05d8464b6f5c3dba88bd8dfb701936d566"
+    },
+    {
+      "file": "css-tree/lib/syntax/pseudo/lang.js",
+      "sha256": "ce5ce349afe26732f00aacf01aef046c5d561ab79988258c276652d2afc3a0c2"
+    },
+    {
+      "file": "css-tree/lib/syntax/scope/atrulePrelude.js",
+      "sha256": "a770bb485cdd853f875909466657f5fd11ec45ed65fe75983a3195f3e6e47d9c"
+    },
+    {
+      "file": "css-tree/lib/syntax/scope/default.js",
+      "sha256": "96dc78a97b49b02a9c4e768ad658b04cde0ccca92d46ec5a016d2b94b8df3aa7"
+    },
+    {
+      "file": "css-tree/lib/syntax/scope/index.js",
+      "sha256": "d86ac0998693af6e7535e7314144032da29124b7c5686b5d19b2330967f1a0a9"
+    },
+    {
+      "file": "css-tree/lib/syntax/scope/selector.js",
+      "sha256": "372306c1f32910ffbdbfa8dbe3abe550483061534b289cebca0248bfe103c15a"
+    },
+    {
+      "file": "css-tree/lib/syntax/scope/value.js",
+      "sha256": "92c03516e7d6b36403c08421663b97e7c7a704590dd3f52589b9e32a3c4ca1c9"
+    },
+    {
+      "file": "css-tree/lib/tokenizer/OffsetToLocation.js",
+      "sha256": "1246bdff87c6a08ac9f9505e2758898fee39e3bf1480ef6bfbf05eb65c6f59b6"
+    },
+    {
+      "file": "css-tree/lib/tokenizer/TokenStream.js",
+      "sha256": "9d1b0b5e157a984b2700b75a2a44b63dae4ab426186f4d94d3aff2436967d0ec"
+    },
+    {
+      "file": "css-tree/lib/tokenizer/adopt-buffer.js",
+      "sha256": "a5fdeaf3d9fb293c8f57cca9ec3aad1e66057ce646eac6d4e294032d12dcd087"
+    },
+    {
+      "file": "css-tree/lib/tokenizer/char-code-definitions.js",
+      "sha256": "f184aa02202424f4b33110f3fb5f6228626eeb0cbbb9e15bcc0e33522ad28790"
+    },
+    {
+      "file": "css-tree/lib/tokenizer/index.js",
+      "sha256": "51d063532994e1e1f7c0c24ac1a8ef0f213e5b97fdc5b17c1aaedfdcde4016df"
+    },
+    {
+      "file": "css-tree/lib/tokenizer/names.js",
+      "sha256": "e033bb7b9a6fc4a6c4541f0e69cce456841bfbf689be4520710fa9018941f98f"
+    },
+    {
+      "file": "css-tree/lib/tokenizer/types.js",
+      "sha256": "44e51dcd9d13abf655a7bcd5d9655bdaf386ec751a910d4aca9452544e8bfb81"
+    },
+    {
+      "file": "css-tree/lib/tokenizer/utils.js",
+      "sha256": "2c0087a12707b22eae4bc44dd338a8682838663872b2240387c5979ae76d44bb"
+    },
+    {
+      "file": "css-tree/lib/utils/List.js",
+      "sha256": "877cc7541338d107e5b9cebe265107fbe02f60d2c6b68944b2fa4a334e9158c8"
+    },
+    {
+      "file": "css-tree/lib/utils/clone.js",
+      "sha256": "ebee335a4abd5dd5d591b7c960b5782ced9bfad372c0b42efb9e9104ea899f6c"
+    },
+    {
+      "file": "css-tree/lib/utils/create-custom-error.js",
+      "sha256": "0433bd9e75230232aab25b5d37d14351c3dfe005933841bf176d01f0e0dfd238"
+    },
+    {
+      "file": "css-tree/lib/utils/ident.js",
+      "sha256": "6e0e3d9ad14c2491d6f5f6d5caed0aca99becdb72f6eb3e80245c2dc1f4a9bf4"
+    },
+    {
+      "file": "css-tree/lib/utils/index.js",
+      "sha256": "c336d2da88128f77f43a673915d9472957b461cea7a131023bc177420fc41cac"
+    },
+    {
+      "file": "css-tree/lib/utils/names.js",
+      "sha256": "53e7d8b7a84f5d437be9b18b33b4d28412d83dab3de53659cdc624c54a4b56b9"
+    },
+    {
+      "file": "css-tree/lib/utils/string.js",
+      "sha256": "249c99944c31160a71df74c76c71fe3327939e84243f24d1b9f46d9abf6ea5c4"
+    },
+    {
+      "file": "css-tree/lib/utils/url.js",
+      "sha256": "c08cb33b48ba773ca988f8dab00c6ce0c7ae17621d8624e204a16b4510531df2"
+    },
+    {
+      "file": "css-tree/lib/walker/create.js",
+      "sha256": "aa632d55bec88636a4a2f964e7dfb075993c1e0589eeebffa0b0327351af0f84"
+    },
+    {
+      "file": "css-tree/lib/walker/index.js",
+      "sha256": "3748b2f25341b73ad353ba2cab4c553cba6d7c071c55326f67426e8054d84146"
+    },
+    {
+      "file": "is-potential-custom-element-name/index.js",
+      "sha256": "8718b971d49c04a5127aeaffee16cd9a920deb400d8c269c390d521800f1fbf5"
+    },
+    {
+      "file": "lru-cache/dist/esm/browser/index.min.js",
+      "sha256": "de8cbf33aaab6c3baac77250443d991faeb82a87f772b8f2e1df39b75004dc88"
+    },
+    {
+      "file": "source-map-js/lib/array-set.js",
+      "sha256": "163bb3055aaea7140167740036a83161fd912c344b14f992754b80f21477d754"
+    },
+    {
+      "file": "source-map-js/lib/base64-vlq.js",
+      "sha256": "f3407e528f54ec0787bd0a71eeac0c99fffd98445916fcbe116dc69ca3be928b"
+    },
+    {
+      "file": "source-map-js/lib/base64.js",
+      "sha256": "651bf433cf05e9ec8cee0b94639483236a605d48279e83d3d5c5de81c21d6599"
+    },
+    {
+      "file": "source-map-js/lib/mapping-list.js",
+      "sha256": "35ddb82861f11a70ab84cb47d620fcb28d7f884bb444644e06bde815b836ef9e"
+    },
+    {
+      "file": "source-map-js/lib/source-map-generator.js",
+      "sha256": "645482e8d23fd49cd025a0ad07c2e2beb173995138370d6a73e596e18e889bd8"
+    },
+    {
+      "file": "source-map-js/lib/util.js",
+      "sha256": "0629f3ae2f3049cda3a2e87ea651dcf0cc71108f4681795ab989a8ac1573fc03"
+    }
+  ]
+}

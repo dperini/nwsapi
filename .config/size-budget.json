@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "artifacts": [
+    {
+      "path": "dist/nwsapi.js",
+      "maxBytes": 1050000,
+      "maxGzip": 220000,
+      "maxBrotli": 175000
+    },
+    {
+      "path": "dist/modules/nwsapi-legacy.js",
+      "maxBytes": 20000,
+      "maxGzip": 6000,
+      "maxBrotli": 5000
+    },
+    {
+      "path": "dist/runtime.mjs",
+      "maxBytes": 8192,
+      "maxGzip": 3200,
+      "maxBrotli": 2800
+    },
+    {
+      "path": "dist/aot/plugin.mjs",
+      "maxBytes": 30000,
+      "maxGzip": 10000,
+      "maxBrotli": 9000
+    },
+    {
+      "path": "dist/adapter/dom-selector.js",
+      "maxBytes": 25000,
+      "maxGzip": 6000,
+      "maxBrotli": 5000
+    },
+    {
+      "path": "dist/modules/nwsapi-jquery.js",
+      "maxBytes": 6000,
+      "maxGzip": 2500,
+      "maxBrotli": 2000
+    },
+    {
+      "path": "dist/modules/nwsapi-traversal.js",
+      "maxBytes": 5000,
+      "maxGzip": 1500,
+      "maxBrotli": 1200
+    },
+    {
+      "path": "dist/bin/nwsapi.js",
+      "maxBytes": 1150000,
+      "maxGzip": 250000,
+      "maxBrotli": 205000
+    },
+    {
+      "path": "dist/bin/tui.mjs",
+      "maxBytes": 3200000,
+      "maxGzip": 650000,
+      "maxBrotli": 500000
+    },
+    {
+      "path": "dist/external/unicode.js",
+      "maxBytes": 16000,
+      "maxGzip": 6000,
+      "maxBrotli": 4500
+    }
+  ],
+  "tarball": {
+    "maxBytes": 12000000
+  }
+}

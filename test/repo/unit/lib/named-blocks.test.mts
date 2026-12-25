@@ -1,28 +1,40 @@
-import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { expect, test } from 'vitest'
 import {
-  extractBlockByTag,
+  findBlocksByTag,
   parseNamedBlocks,
+  scanMarkers,
 } from '../../../../scripts/lib/named-blocks.mts'
 
-test('named blocks preserve balanced nested content and normalize CRLF', () => {
+test('extracts balanced nested tags with line positions and case-insensitive names', () => {
   const text =
-    'outside\r\n<!-- <onboarding> -->\r\nbody\r\n<!-- <repo> -->\r\nnested\r\n<!-- </repo> -->\r\n<!-- </onboarding> -->\r\nend'
-  const block = extractBlockByTag(text, 'onboarding')
-  assert.ok(block?.includes('body\n<!-- <repo> -->\nnested'))
-  assert.ok(!block?.includes('outside'))
-  assert.ok(!block?.includes('\r'))
-  assert.equal(parseNamedBlocks(text).malformed.length, 0)
+    '<!-- <repo> -->\r\ncontent\r\n<!-- <ONBOARDING> -->\r\nsetup\r\n<!-- </onboarding> -->\r\n<!-- </repo> -->'
+  const blocks = findBlocksByTag(text, 'onboarding')
+  expect(blocks).toEqual([
+    { tag: 'onboarding', beginLine: 2, endLine: 4, depth: 1, children: [] },
+  ])
+  expect(parseNamedBlocks(text).wellFormed).toBe(true)
 })
 
-test('missing, duplicate and malformed named blocks cannot produce a trusted section', () => {
-  for (const text of [
-    'body',
-    '<!-- </onboarding> -->',
-    '<!-- <onboarding> -->\nbody',
-    '<!-- <onboarding> -->\n<!-- </repo> -->',
-    '<!-- <onboarding> -->\na\n<!-- </onboarding> -->\n<!-- <onboarding> -->\nb\n<!-- </onboarding> -->',
-  ]) {
-    assert.equal(extractBlockByTag(text, 'onboarding'), undefined)
-  }
+test.each([
+  ['<!-- <repo> -->\n<!-- </onboarding> -->', 'mismatch'],
+  ['<!-- </onboarding> -->', 'orphan-end'],
+  ['<!-- <onboarding> -->', 'unclosed'],
+] as const)(
+  'reports malformed blocks without extracting a partial region',
+  (text, kind) => {
+    expect(
+      parseNamedBlocks(text).malformed.some(item => item.kind === kind),
+    ).toBe(true)
+    expect(findBlocksByTag(text, 'onboarding')).toEqual([])
+  },
+)
+
+test('recognizes comment styles and ignores prose mentions', () => {
+  expect(scanMarkers('Mention <!-- <onboarding> --> here.')).toEqual([])
+  expect(
+    findBlocksByTag(
+      '# <fleet>\ntext\n# </fleet>\n// <repo>\ntext\n// </repo>',
+      'repo',
+    ),
+  ).toHaveLength(1)
 })

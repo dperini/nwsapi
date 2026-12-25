@@ -3,9 +3,10 @@ run-name: 'ci: gates'
 
 on:
   push:
-    branches: [master]
+    branches: [prerelease/3-ts]
   pull_request:
-    branches: [master]
+    branches: [prerelease/3-ts]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,88 +16,161 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  wpt-scope:
-    name: 'ci: plan WPT'
-    runs-on: ubuntu-26.04
+  runtime:
+    name: 'ci: checks'
+    if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     outputs:
-      run: ${{ steps.plan.outputs.run }}
+      fullNode: ${{ steps.test-plan.outputs.fullNode }}
+      unitShards: ${{ steps.test-plan.outputs.unitShards }}
+      unitShardCount: ${{ steps.test-plan.outputs.unitShardCount }}
+    runs-on: ubuntu-26.04
+    env:
+      pnpm_config_store_dir: ${{ github.workspace }}/.cache/pnpm-store
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: ./.github/actions/repo/cache-tools
+      - name: Install integrity-verified contributor tools
+        run: node scripts/setup/tools.mts --github-path --full
+      - name: Verify the pinned Mold linker
+        uses: ./.github/actions/repo/verify-mold
+      - name: Install workspace dependencies
+        uses: ./.github/actions/repo/install-workspace
+      - name: Build distribution artifacts
+        run: pnpm run build
+      - name: Check repository code and generated files
+        run: pnpm run check
+      - name: Verify unified codify governance gates
+        run: pnpm run check:codify
+      - name: Audit workflows and agent configuration
+        run: pnpm run security
+      - name: Plan affected runtime tests
+        id: test-plan
+        env:
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+        run: pnpm run test:ci --github-output
+      - name: Test affected Node behavior
+        if: steps.test-plan.outputs.node == 'true'
+        env:
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+        run: pnpm run test:ci --integration-only
+      - name: Replay the fuzz corpus
+        if: steps.test-plan.outputs.fuzz == 'true'
+        id: fuzz-replay
+        run: pnpm run test:fuzz:replay
+      - name: Fuzz changed selector behavior
+        if: steps.test-plan.outputs.fuzz == 'true'
+        run: pnpm run test:fuzz
+        id: fuzz
+        env:
+          FUZZ_TIME_MS: '15000'
+      - name: Test package interoperability on nub-managed Node versions
+        if: steps.test-plan.outputs.package == 'true'
+        run: pnpm run test:package
+      - name: Install Chrome system dependencies
+        if: steps.test-plan.outputs.browser == 'true' || steps.test-plan.outputs.upstream == 'true'
+        uses: ./.github/actions/repo/setup-chrome-deps
+      - name: Test native browser behavior
+        if: steps.test-plan.outputs.browser == 'true'
+        run: pnpm run test:browser
+      - name: Test upstream WPT selectors
+        if: steps.test-plan.outputs.upstream == 'true'
+        run: pnpm run test:wpt
+      - name: Upload fuzz corpus
+        if: always() && steps.test-plan.outputs.fuzz == 'true' && (steps.fuzz.outcome != 'skipped' || steps.fuzz-replay.outcome == 'failure')
+        uses: ./.github/actions/repo/upload-artifact
+        with:
+          name: fuzz-corpus-${{ github.run_id }}
+          path: .vitiate/
+          if-no-files-found: warn
+          retention-days: 14
+
+  unit:
+    name: 'test: unit shard'
+    needs: runtime
+    if: ${{ !cancelled() && needs.runtime.outputs.fullNode == 'true' }}
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: true
+      matrix:
+        shard: ${{ fromJSON(needs.runtime.outputs.unitShards) }}
+    env:
+      pnpm_config_store_dir: ${{ github.workspace }}/.cache/pnpm-store
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
-      - name: Check whether WPT inputs changed
-        id: plan
-        shell: bash
+      - uses: ./.github/actions/repo/cache-tools
+      - name: Install integrity-verified contributor tools
+        run: node scripts/setup/tools.mts --github-path
+      - name: Install workspace dependencies
+        uses: ./.github/actions/repo/install-workspace
+      - name: Run unit shard within its normal budget
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD_SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          if [ -z "$BASE_SHA" ] || [[ "$BASE_SHA" =~ ^0+$ ]]; then
-            echo 'run=true' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null &&
-            ! git fetch --no-tags --depth=1 origin "$BASE_SHA"; then
-            echo 'Base commit is unavailable; running WPT as a safe fallback.'
-            echo 'run=true' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if ! changed_files="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"; then
-            echo 'Cannot compare commits; running WPT as a safe fallback.'
-            echo 'run=true' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          while IFS= read -r file; do
-            case "$file" in
-              src/*|test/wpt/*|upstream/wpt|.gitmodules|.config/*)
-                echo 'run=true' >> "$GITHUB_OUTPUT"
-                exit 0
-                ;;
-              .github/workflows/ci.yml|.github/actions/setup/action.yml|.github/actions/php/action.yml)
-                echo 'run=true' >> "$GITHUB_OUTPUT"
-                exit 0
-                ;;
-              scripts/setup.mjs|scripts/package-manager.mjs|scripts/php.mjs|package.json|package-lock.json)
-                echo 'run=true' >> "$GITHUB_OUTPUT"
-                exit 0
-                ;;
-            esac
-          done <<< "$changed_files"
-          echo 'run=false' >> "$GITHUB_OUTPUT"
-
-  test:
-    name: 'test: Node ${{ matrix.node }}'
-    runs-on: ubuntu-26.04
-    strategy:
-      matrix:
-        node: [22, 24]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_COUNT: ${{ needs.runtime.outputs.unitShardCount }}
+        run: >-
+          node scripts/test/shard/run.mts
+          --index "$SHARD_INDEX" --count "$SHARD_COUNT"
+          --directory "$RUNNER_TEMP/unit-reports"
+      - name: Upload unit shard diagnostics
+        if: always()
+        uses: ./.github/actions/repo/upload-artifact
         with:
-          node-version: ${{ matrix.node }}
-      - name: Lint once on Node 22
-        if: matrix.node == 22
-        run: npm run lint
-      - run: npm test
+          name: unit-shard-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/unit-reports
+          if-no-files-found: error
+          retention-days: 7
 
-  wpt:
-    name: 'test: WPT'
-    needs: wpt-scope
-    if: needs.wpt-scope.outputs.run == 'true'
-    # Ubuntu 26.04 no longer provides the pinned PHP 8.3 archive package.
-    runs-on: ubuntu-24.04
+  node:
+    name: 'ci: summary'
+    needs: [runtime, unit]
+    if: always() && (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
-      - parallel:
-          - name: Install PHP for the WPT server
-            uses: ./.github/actions/php
-          - name: Prepare and verify pinned WPT checkout
-            run: |
-              npm run wpt:setup
-              npm run wpt:verify
-      - run: npm exec -- playwright install --with-deps chromium
-      - run: npm run wpt:test
+      - name: Checkout repository
+        if: always()
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Download every unit shard report
+        if: needs.runtime.outputs.fullNode == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node scripts/ci/download-unit-reports.mts
+      - name: Verify complete unit test inventory
+        if: needs.runtime.outputs.fullNode == 'true'
+        run: >-
+          node scripts/test/shard/verify.mts
+          --directory "$RUNNER_TEMP/unit-reports"
+      - name: Require all runtime and unit gates
+        if: always()
+        env:
+          RUNTIME_RESULT: ${{ needs.runtime.result }}
+          UNIT_RESULT: ${{ needs.unit.result }}
+          FULL_NODE: ${{ needs.runtime.outputs.fullNode }}
+        run: node scripts/ci/verify-summary.mts
+
+  onboarding:
+    name: 'ci: onboarding'
+    needs: node
+    if: needs.node.result == 'success'
+    uses: ./.github/workflows/onboarding.yml
+
+  perf:
+    name: 'perf: tak'
+    needs: node
+    if: >-
+      github.event_name == 'push' && needs.node.result == 'success'
+    uses: ./.github/workflows/perf-tak.yml
+    permissions:
+      contents: write

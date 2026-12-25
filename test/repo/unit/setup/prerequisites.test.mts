@@ -1,55 +1,93 @@
-import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { expect, test, vi } from 'vitest'
 import {
-  checkPrerequisites,
   requiredCommands,
+  checkPrerequisites,
+  resolvePowerShell,
 } from '../../../../scripts/setup/prerequisites.mts'
+import type { PrerequisiteProbe } from '../../../../scripts/setup/prerequisites.mts'
 
-test('required commands follow selected archive formats', () => {
-  assert.deepEqual(requiredCommands(['tool.tgz', 'other.tar.gz']), [
+test('prerequisites match archive formats and native extraction commands', () => {
+  expect(requiredCommands(['tool', 'npm.tgz'], 'linux')).toEqual(['git', 'tar'])
+  expect(requiredCommands(['tool.zip', 'npm.tgz'], 'win32')).toEqual([
     'git',
     'tar',
+    resolvePowerShell(),
   ])
-  assert.deepEqual(requiredCommands(['tool.zip']), ['git', 'unzip'])
-  assert.deepEqual(requiredCommands(['tool.zip'], 'win32'), [
+  expect(
+    requiredCommands(['tool.zip'], 'win32', { SystemRoot: 'C:\\Windows' }),
+  ).toEqual([
     'git',
-    'powershell',
+    'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
   ])
-  assert.deepEqual(requiredCommands(['tool.bin']), ['git'])
+  expect(requiredCommands(['tool.zip'], 'darwin')).toEqual(['git', 'unzip'])
 })
 
-test('prerequisite checks name the missing command before setup proceeds', () => {
-  const calls: string[] = []
-  assert.throws(
-    () =>
-      checkPrerequisites(['git', 'tar'], command => {
-        calls.push(command)
-        return command === 'git'
-          ? { status: 0 }
-          : { status: null, error: new Error() }
-      }),
-    /Required command tar is unavailable.*node scripts\/setup\.mjs/,
+test('missing prerequisites report the exact executable and direct recovery', () => {
+  const run = vi.fn<PrerequisiteProbe>(() => ({
+    status: 1,
+    signal: null,
+    pid: 0,
+    output: [],
+    stdout: '',
+    stderr: '',
+  }))
+  expect(() => checkPrerequisites(['tar'], run)).toThrow(
+    'Required command tar failed with exit code 1',
   )
-  assert.deepEqual(calls, ['git', 'tar'])
+  expect(run).toHaveBeenCalledOnce()
 })
 
-test('host prerequisite probes are injectable and run with bounded options', () => {
-  const calls: {
-    command: string
-    args: string[]
-    options: { timeout?: number }
-  }[] = []
-  checkPrerequisites(['git', 'powershell'], (command, args, options) => {
-    calls.push({ command, args, options })
-    return { status: 0 }
-  })
-  assert.equal(calls[0].command, 'git')
-  assert.equal(calls[0].options.timeout, 5000)
-  assert.equal(calls[1].command, 'powershell')
-  assert.deepEqual(calls[1].args.slice(0, 3), [
+test('working prerequisites use bounded PowerShell execution without a shell', () => {
+  const run = vi.fn<PrerequisiteProbe>(() => ({
+    status: 0,
+    signal: null,
+    pid: 0,
+    output: [],
+    stdout: '',
+    stderr: '',
+  }))
+  const powerShell = resolvePowerShell({ SystemRoot: 'C:\\Windows' })
+  checkPrerequisites(['git', 'unzip', powerShell], run)
+  expect(run.mock.calls.map(call => call[0])).toEqual([
+    'git',
+    'unzip',
+    powerShell,
+  ])
+  expect(run.mock.calls.every(call => !call[2]?.shell)).toBe(true)
+  expect(run.mock.calls.at(-1)?.[2]?.timeout).toBe(30_000)
+  expect(run.mock.calls.at(-1)?.[1]).toEqual([
     '-NoProfile',
     '-NonInteractive',
     '-Command',
+    '$PSVersionTable.PSVersion.ToString()',
   ])
-  assert.equal(calls[1].options.timeout, 30_000)
+})
+
+test('PowerShell timeout reports a retry without suggesting installation', () => {
+  const run = vi.fn<PrerequisiteProbe>(() => ({
+    status: null,
+    error: Object.assign(new Error('spawnSync timed out'), {
+      code: 'ETIMEDOUT',
+    }),
+  }))
+  expect(() => checkPrerequisites([resolvePowerShell()], run)).toThrow(
+    'timed out after 30000ms. Retry node scripts/setup/bootstrap.mts.',
+  )
+})
+
+test('missing PowerShell reports installation guidance', () => {
+  const run = vi.fn<PrerequisiteProbe>(() => ({
+    status: null,
+    error: Object.assign(new Error('spawnSync ENOENT'), { code: 'ENOENT' }),
+  }))
+  expect(() => checkPrerequisites([resolvePowerShell()], run)).toThrow(
+    'is unavailable. Install it for this system',
+  )
+})
+
+test('nonzero PowerShell status is reported as a command failure', () => {
+  const run = vi.fn<PrerequisiteProbe>(() => ({ status: 1 }))
+  expect(() => checkPrerequisites([resolvePowerShell()], run)).toThrow(
+    'failed with exit code 1',
+  )
 })
