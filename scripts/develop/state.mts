@@ -53,7 +53,10 @@ export function readDeveloperState(
       return undefined
     }
     const value = JSON.parse(readFileSync(file, 'utf8')) as unknown
-    if (!validState(value, taskIds) || value.checkout !== identity.checkout) {
+    if (!validState(value, taskIds)) {
+      return undefined
+    }
+    if (value.checkout !== identity.checkout) {
       return undefined
     }
     const updatedAt = Date.parse(value.updatedAt)
@@ -109,7 +112,7 @@ export function writeDeveloperState(
   return state
 }
 
-function validState(
+export function validState(
   value: unknown,
   taskIds: readonly string[],
 ): value is DeveloperState {

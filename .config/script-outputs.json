@@ -1,0 +1,213 @@
+{
+  "schemaVersion": 1,
+  "outputs": [
+    {
+      "output": ".config/scripts-catalog.generated.json",
+      "generator": "scripts/codify/catalog/update.mts",
+      "checkArgs": ["--check"],
+      "mode": "verify",
+      "description": "Generated script and command metadata catalog."
+    },
+    {
+      "output": "scripts/codify/hooks/dist.generated.mjs",
+      "generator": "scripts/codify/hooks/build.mts",
+      "checkArgs": ["--check"],
+      "mode": "verify",
+      "description": "Rolldown-bundled codify PreToolUse and UserPromptSubmit hook runtime."
+    },
+    {
+      "output": "assets/repo/model-guide/locales/documents.it.generated.json",
+      "generator": "scripts/translation/publish.mts",
+      "mode": "provenance",
+      "description": "Published Italian model-guide document translations."
+    },
+    {
+      "output": "assets/repo/model-guide/locales/strings.it.generated.json",
+      "generator": "scripts/translation/publish.mts",
+      "mode": "provenance",
+      "description": "Published Italian model-guide UI string translations."
+    },
+    {
+      "output": "assets/repo/model-guide/narration/policy.it.generated.mp3",
+      "generator": "scripts/gen/guide/italian.mts",
+      "mode": "provenance",
+      "description": "Generated Italian policy section audio narration."
+    },
+    {
+      "output": "assets/repo/model-guide/narration/search.it.generated.mp3",
+      "generator": "scripts/gen/guide/italian.mts",
+      "mode": "provenance",
+      "description": "Generated Italian search section audio narration."
+    },
+    {
+      "output": "assets/repo/model-guide/narration/source.it.generated.mp3",
+      "generator": "scripts/gen/guide/italian.mts",
+      "mode": "provenance",
+      "description": "Generated Italian source section audio narration."
+    },
+    {
+      "output": "assets/repo/model-guide/narration/timings.generated.json",
+      "generator": "scripts/gen/guide/narration.mts",
+      "mode": "provenance",
+      "description": "Generated English narration cue timings."
+    },
+    {
+      "output": "assets/repo/model-guide/narration/timings.it.generated.json",
+      "generator": "scripts/gen/guide/italian.mts",
+      "mode": "provenance",
+      "description": "Generated Italian narration cue timings."
+    },
+    {
+      "output": "assets/repo/model-guide/narration/training.it.generated.mp3",
+      "generator": "scripts/gen/guide/italian.mts",
+      "mode": "provenance",
+      "description": "Generated Italian training section audio narration."
+    },
+    {
+      "output": "assets/repo/model-guide/narration/what.generated.mp3",
+      "generator": "scripts/gen/guide/narration.mts",
+      "mode": "provenance",
+      "description": "Generated English what section audio narration."
+    },
+    {
+      "output": "assets/repo/model-guide/narration/when.generated.mp3",
+      "generator": "scripts/gen/guide/narration.mts",
+      "mode": "provenance",
+      "description": "Generated English when section audio narration."
+    },
+    {
+      "output": "assets/repo/model-guide/narration/where.generated.mp3",
+      "generator": "scripts/gen/guide/narration.mts",
+      "mode": "provenance",
+      "description": "Generated English where section audio narration."
+    },
+    {
+      "output": "assets/repo/model-guide/narration/why.generated.mp3",
+      "generator": "scripts/gen/guide/narration.mts",
+      "mode": "provenance",
+      "description": "Generated English why section audio narration."
+    },
+    {
+      "output": "assets/repo/pytorch/model/chromium-weights.generated.json",
+      "generator": "scripts/pytorch/dispatch-train.mts",
+      "mode": "provenance",
+      "description": "Trained Chromium selector dispatch model weights."
+    },
+    {
+      "output": "assets/repo/pytorch/model/chromium.generated.mjs",
+      "generator": "scripts/pytorch/dispatch-train.mts",
+      "mode": "provenance",
+      "description": "Generated Chromium selector dispatch runtime module."
+    },
+    {
+      "output": "assets/repo/pytorch/model/chromium.generated.pt",
+      "generator": "scripts/pytorch/dispatch-train.mts",
+      "mode": "provenance",
+      "description": "Trained Chromium PyTorch checkpoint."
+    },
+    {
+      "output": "assets/repo/pytorch/model/jsdom-weights.generated.json",
+      "generator": "scripts/pytorch/dispatch-train.mts",
+      "mode": "provenance",
+      "description": "Trained jsdom selector dispatch model weights."
+    },
+    {
+      "output": "assets/repo/pytorch/model/jsdom.generated.mjs",
+      "generator": "scripts/pytorch/dispatch-train.mts",
+      "mode": "provenance",
+      "description": "Generated jsdom selector dispatch runtime module."
+    },
+    {
+      "output": "assets/repo/pytorch/model/jsdom.generated.pt",
+      "generator": "scripts/pytorch/dispatch-train.mts",
+      "mode": "provenance",
+      "description": "Trained jsdom PyTorch checkpoint."
+    },
+    {
+      "output": ".config/generated/external-tools.mts",
+      "generator": "scripts/schema/run.mts",
+      "checkArgs": ["--check"],
+      "mode": "verify",
+      "description": "Generated standalone external-tools schema validator."
+    },
+    {
+      "output": ".config/generated/release-receipt.mts",
+      "generator": "scripts/schema/run.mts",
+      "checkArgs": ["--check"],
+      "mode": "verify",
+      "description": "Generated standalone release-receipt schema validator."
+    },
+    {
+      "output": ".config/generated/release-request.mts",
+      "generator": "scripts/schema/run.mts",
+      "checkArgs": ["--check"],
+      "mode": "verify",
+      "description": "Generated standalone release-request schema validator."
+    },
+    {
+      "output": "src/core/lookup/type-union-route-decision.generated.mts",
+      "generator": "scripts/gen/type-union-route-decision.mts",
+      "checkArgs": ["--check"],
+      "mode": "verify",
+      "description": "Generated type-union route decision table."
+    },
+    {
+      "output": "src/core/unicode/constants.generated.mts",
+      "generator": "scripts/engine/constants.mts",
+      "checkArgs": ["--check"],
+      "mode": "verify",
+      "description": "Generated W3C DOM namespace URIs and Unicode/UTF-16 surrogate boundaries from .config/repo/engine-constants.json."
+    },
+    {
+      "output": "src/core/cache/soa/hash-constants.generated.mts",
+      "generator": "scripts/engine/constants.mts",
+      "checkArgs": ["--check"],
+      "mode": "verify",
+      "description": "Generated FNV-1a and Bloom hash constants from .config/repo/engine-constants.json."
+    },
+    {
+      "output": "src/core/inspect/ai-constants.generated.mts",
+      "generator": "scripts/engine/constants.mts",
+      "checkArgs": ["--check"],
+      "mode": "verify",
+      "description": "Generated AI interactive/landmark tag and role constants from .config/repo/engine-constants.json."
+    },
+    {
+      "output": "src/core/select/has/route-decision.generated.mts",
+      "generator": "scripts/gen/has-route-decision.mts",
+      "checkArgs": ["--check"],
+      "mode": "verify",
+      "description": "Generated :has() selector route decision table."
+    }
+  ],
+  "outputDirs": [
+    {
+      "dir": ".config/generated",
+      "ext": ".mts",
+      "recursive": false,
+      "generator": "scripts/schema/run.mts",
+      "description": "Generated standalone JSON schema validator modules."
+    },
+    {
+      "dir": "assets/repo/bench",
+      "ext": ".svg",
+      "recursive": true,
+      "generator": "scripts/gen/benchmark-charts.mts",
+      "description": "Generated benchmark, compliance, footprint, and atlas SVG charts."
+    },
+    {
+      "dir": "assets/repo",
+      "ext": "coverage.svg",
+      "recursive": false,
+      "generator": "scripts/gen/coverage-badge.mts",
+      "description": "Generated repository coverage badge SVG (prerelease/3-ts)."
+    },
+    {
+      "dir": "assets/repo",
+      "ext": "coverage.generated.svg",
+      "recursive": false,
+      "generator": "scripts/gen/coverage-badge.mts",
+      "description": "Generated repository coverage badge SVG (prerelease/3-rs)."
+    }
+  ]
+}

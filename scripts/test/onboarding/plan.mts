@@ -3,7 +3,7 @@ import { appendFileSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { extractBlockByTag } from '../../lib/named-blocks.mts'
 import { REPO_ROOT } from '../../lib/paths.mts'
-import { isMainModule } from '../../lib/paths.mts'
+import { isMainModule } from '../../lib/run-node.mts'
 
 export interface OnboardingPlan {
   run: boolean
@@ -15,32 +15,45 @@ export interface OnboardingPlanSources {
   readReadme: () => string
 }
 
+export const ONBOARDING_INPUT_PATHS = [
+  '.github/workflows/ci.yml',
+  '.github/workflows/onboarding.yml',
+  'scripts/test/onboarding/**',
+  'scripts/setup/**',
+  'scripts/develop/**',
+  '.config/external-tools.json',
+  '.config/generated/external-tools.mts',
+  '.config/node-interop.json',
+  '.config/build.config.mts',
+  'package.json',
+  'package-lock.json',
+  'pnpm-lock.yaml',
+  'pnpm-workspace.yaml',
+  '.npmrc',
+  'README.md',
+  'scripts/node.mts',
+  'scripts/external-tools.mts',
+  'scripts/lib/paths.mts',
+  'scripts/lib/run-node.mts',
+  'scripts/lib/named-blocks.mts',
+  'scripts/lib/platform.mts',
+  'scripts/lib/package-manager.mts',
+] as const
+
+export function matchesOnboardingInput(file: string, input: string) {
+  return input.endsWith('/**')
+    ? file.startsWith(input.slice(0, -2))
+    : file === input
+}
+
 export function onboardingBlock(markdown: string): string | undefined {
   return extractBlockByTag(markdown, 'onboarding')
 }
 
 export function onboardingInput(file: string): boolean {
   return (
-    [
-      '.github/workflows/onboarding.yml',
-      '.config/external-tools.json',
-      '.npmrc',
-      'package.json',
-      'package-lock.json',
-      'scripts/setup.mjs',
-      'scripts/package-manager.mjs',
-      'scripts/lib/package-manager.mjs',
-      'scripts/lib/external-tools.mjs',
-      'scripts/lib/npm.mjs',
-      'scripts/lib/paths.mts',
-      'scripts/lib/named-blocks.mts',
-    ].includes(file) ||
-    [
-      'scripts/test/onboarding/',
-      'scripts/setup/',
-      'scripts/lib/tools/',
-      'scripts/develop/',
-    ].some(prefix => file.startsWith(prefix))
+    file !== 'README.md' &&
+    ONBOARDING_INPUT_PATHS.some(input => matchesOnboardingInput(file, input))
   )
 }
 
@@ -116,9 +129,13 @@ export function writeOnboardingPlan(plan: OnboardingPlan, output: string) {
 }
 
 if (isMainModule(import.meta.url)) {
-  const plan = discoverOnboardingPlan()
-  console.log(JSON.stringify(plan))
-  if (process.env['GITHUB_OUTPUT']) {
-    writeOnboardingPlan(plan, process.env['GITHUB_OUTPUT'])
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Usage: node scripts/test/onboarding/plan.mts [--help]')
+  } else {
+    const plan = discoverOnboardingPlan()
+    console.log(JSON.stringify(plan))
+    if (process.env['GITHUB_OUTPUT']) {
+      writeOnboardingPlan(plan, process.env['GITHUB_OUTPUT'])
+    }
   }
 }

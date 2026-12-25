@@ -1,0 +1,241 @@
+{
+  "$schema": "../lockstep.schema.json",
+  "description": "Cross-language lockstep parity and anti-pattern manifest for nwsapi v3 (TypeScript, Rust, Blood, Rattle).",
+  "area": "nwsapi-v3",
+  "sites": {
+    "typescript": { "path": "src", "language": "typescript" },
+    "rust": { "path": "rust", "language": "rust" },
+    "blood": { "path": "blood", "language": "blood" },
+    "rattle": { "path": "rattle", "language": "rattle" }
+  },
+  "rows": [
+    {
+      "kind": "lang-parity",
+      "id": "css4-selector-parity",
+      "name": "CSS4 selector match-count parity",
+      "description": "All 10 preset selectors and SelectorSet produce identical match counts (3,341 total) on bench/fixtures/selectors.html.",
+      "category": "query",
+      "criticality": 10,
+      "conformance_test": "bench/fixtures/selectors.html",
+      "assertions": [
+        { "kind": "file-exists", "path": "bench/fixtures/selectors.html" }
+      ],
+      "ports": {
+        "typescript": { "status": "implemented" },
+        "rust": { "status": "implemented" },
+        "blood": { "status": "implemented" },
+        "rattle": { "status": "implemented" }
+      }
+    },
+    {
+      "kind": "lang-parity",
+      "id": "simd-soa-prefilter",
+      "name": "SIMD SoA prefilter (4,096 nodes, 23 matches)",
+      "description": "Native SIMD (NEON/AVX2) and 8x scalar SoA prefilters produce exact 23-match parity.",
+      "category": "simd",
+      "criticality": 8,
+      "ports": {
+        "typescript": {
+          "status": "opt-out",
+          "reason": "TypeScript delegates native SIMD prefiltering to the WASM/Node bridge."
+        },
+        "rust": { "status": "implemented" },
+        "blood": { "status": "implemented" },
+        "rattle": { "status": "implemented" }
+      }
+    },
+    {
+      "kind": "lang-parity",
+      "id": "full-ai-streaming-distill",
+      "name": "Full AI streaming distiller (500 elements)",
+      "description": "Single-pass zero-DOM AI distiller with hidden-subtree pruning, unique #id dedup, selector synthesis, and bounded collapsed labels.",
+      "category": "stream",
+      "criticality": 9,
+      "ports": {
+        "typescript": { "status": "implemented" },
+        "rust": { "status": "implemented" },
+        "blood": { "status": "implemented" },
+        "rattle": { "status": "implemented" }
+      }
+    },
+    {
+      "kind": "lang-parity",
+      "id": "cold-and-warm-benchmarks",
+      "name": "Stateless vs Cold-Uncached vs Warm-Cached benchmarks",
+      "description": "Benchmark suite and portless report separate stateless kernels, cold uncached queries, and warm cached queries.",
+      "category": "benchmark",
+      "criticality": 8,
+      "ports": {
+        "typescript": { "status": "implemented" },
+        "rust": { "status": "implemented" },
+        "blood": { "status": "implemented" },
+        "rattle": { "status": "implemented" }
+      }
+    },
+    {
+      "kind": "lang-parity",
+      "id": "warm-query-cache",
+      "name": "Per-tree version-keyed warm query cache",
+      "description": "Repeated selector queries on an unchanged Tree hit a version-keyed query cache.",
+      "category": "cache",
+      "criticality": 7,
+      "ports": {
+        "typescript": { "status": "implemented" },
+        "rust": { "status": "implemented" },
+        "blood": { "status": "implemented" },
+        "rattle": { "status": "implemented" }
+      }
+    },
+    {
+      "kind": "lang-parity",
+      "id": "wasm-build-and-wasmshake",
+      "name": "WASM build + wasmshake static optimization",
+      "description": "WASM targets build cleanly and pass wasmshake shake + check verification.",
+      "category": "wasm",
+      "criticality": 8,
+      "ports": {
+        "typescript": {
+          "status": "opt-out",
+          "reason": "TypeScript consumes the shaken WASM artifacts produced by Rust/Blood."
+        },
+        "rust": { "status": "implemented" },
+        "blood": { "status": "implemented" },
+        "rattle": {
+          "status": "opt-out",
+          "reason": "Rattle targets x86-64 Linux ELF exclusively with no wasm32 backend."
+        }
+      }
+    },
+    {
+      "kind": "lang-parity",
+      "id": "common-core-engine-harness",
+      "name": "DRY common core engine harness",
+      "description": "Shared scripts/engine/{parity,wasm,harness}.mts with thin per-engine adapter.",
+      "category": "harness",
+      "criticality": 8,
+      "ports": {
+        "typescript": { "status": "implemented" },
+        "rust": { "status": "implemented" },
+        "blood": { "status": "implemented" },
+        "rattle": { "status": "implemented" }
+      }
+    },
+    {
+      "kind": "lang-parity",
+      "id": "coverage-instrumentation",
+      "name": "Automated test coverage instrumentation",
+      "description": "Automated coverage measurement and reporting across workspace crates/packages.",
+      "category": "coverage",
+      "criticality": 9,
+      "ports": {
+        "typescript": { "status": "implemented" },
+        "rust": { "status": "implemented" },
+        "blood": { "status": "implemented" },
+        "rattle": { "status": "implemented" }
+      }
+    },
+    {
+      "kind": "lang-parity",
+      "id": "shared-engine-constants",
+      "name": "DRY shared engine constants & aligned cache/SelectorSet/policy layouts",
+      "description": "TypeScript, Rust, Blood, and Rattle generate and reference identical constants (110 scalars + 68 pre-interned TIDs + 15 AIDs + 109 packed HTML PTAGs + 15 packed PATTRs + 40 has_policy weights + 10 preset parity entries + 5 W3C DOM namespace URIs + 5 Unicode/UTF-16 surrogate boundaries + HTML/AI/foreign/rawtext/serialize/implicit-close tag & role sets + CUSTOM_ELEMENT_RESERVED_NAMES + NEON_BIT_WEIGHTS + 7 shared 256-byte ASCII LUTs across Rust/Blood/Rattle + generated swar_lower_u64, pack_u64, pack_lower_u64, lookup_preinterned_*_packed, is_void_*, is_rawtext_*, is_foreign_*, next_foreign_state, is_serialize_*, is_non_rendered_packed, is_ai_*, is_implicit_close*, should_implicitly_close*, fast_parse_tag_flags, RAWTEXT_FIRST_BYTE_MASK, HEX_LOWER_DIGITS & VOLATILE_ID_RE helpers) from .config/repo/engine-constants.json via modular scripts/engine/constants*.mts, with automated DRY floor detection & audited inline excuse directives in scripts/engine/floor.mts.",
+      "category": "cache",
+      "criticality": 9,
+      "assertions": [
+        { "kind": "file-exists", "path": ".config/repo/engine-constants.json" },
+        { "kind": "file-exists", "path": "scripts/engine/constants.mts" },
+        { "kind": "file-exists", "path": "scripts/engine/floor.mts" }
+      ],
+      "ports": {
+        "typescript": { "status": "implemented" },
+        "rust": { "status": "implemented" },
+        "blood": { "status": "implemented" },
+        "rattle": { "status": "implemented" }
+      }
+    },
+    {
+      "kind": "lang-parity",
+      "id": "rejected/detached-typedarray-shared-memory",
+      "name": "Detached TypedArray on wasm.memory.grow()",
+      "description": "Never write onto a TypedArray that can be detached by wasm.memory.grow() without re-acquiring the view.",
+      "category": "rejected",
+      "criticality": 10,
+      "ports": {
+        "typescript": { "status": "opt-out", "reason": "Rejected anti-pattern: always use dedicated Memory or re-bound views." },
+        "rust": { "status": "opt-out", "reason": "Rejected anti-pattern: linear memory views are never held across grow()." },
+        "blood": { "status": "opt-out", "reason": "Rejected anti-pattern: no detached JS TypedArray views." },
+        "rattle": { "status": "opt-out", "reason": "Rejected anti-pattern: native ELF target only." }
+      }
+    },
+    {
+      "kind": "lang-parity",
+      "id": "rejected/utf8-vs-utf16-bloom-hash-divergence",
+      "name": "UTF-8 vs UTF-16 Bloom hash mismatch",
+      "description": "Never hash UTF-16 code units in JS while hashing UTF-8 bytes in native code.",
+      "category": "rejected",
+      "criticality": 10,
+      "ports": {
+        "typescript": { "status": "opt-out", "reason": "Rejected anti-pattern: unified UTF-16 Bloom hashing." },
+        "rust": { "status": "opt-out", "reason": "Rejected anti-pattern: unified encode_utf16() Bloom hashing." },
+        "blood": { "status": "opt-out", "reason": "Rejected anti-pattern: unified Bloom hashing." },
+        "rattle": { "status": "opt-out", "reason": "Rejected anti-pattern: unified Bloom hashing." }
+      }
+    },
+    {
+      "kind": "lang-parity",
+      "id": "rejected/spurious-html-parser-wasm-gate",
+      "name": "Spurious html-parser gating on streaming NFA/rewriter",
+      "description": "Never gate zero-html5ever streaming NFA or rewriter behind html-parser.",
+      "category": "rejected",
+      "criticality": 9,
+      "ports": {
+        "typescript": { "status": "opt-out", "reason": "Rejected anti-pattern: stream-wasm stays independent of html5ever." },
+        "rust": { "status": "opt-out", "reason": "Rejected anti-pattern: nfa/rewriter compile without html-parser." },
+        "blood": { "status": "opt-out", "reason": "Rejected anti-pattern: stream package has zero DOM dependency." },
+        "rattle": { "status": "opt-out", "reason": "Rejected anti-pattern: stream crate has zero dom_html5 dependency." }
+      }
+    },
+    {
+      "kind": "lang-parity",
+      "id": "rejected/mixed-cached-uncached-benchmark-bars",
+      "name": "Mixing cached warm bars with uncached cold bars without labels",
+      "description": "Never compare warm-cached query numbers against uncached numbers without separate Cold vs Warm sections.",
+      "category": "rejected",
+      "criticality": 8,
+      "ports": {
+        "typescript": { "status": "opt-out", "reason": "Rejected anti-pattern: benchmarks split Stateless / Cold / Warm." },
+        "rust": { "status": "opt-out", "reason": "Rejected anti-pattern: divan has explicit *_cold and warm benches." },
+        "blood": { "status": "opt-out", "reason": "Rejected anti-pattern: Blood bench has explicit *_cold and warm benches." },
+        "rattle": { "status": "opt-out", "reason": "Rejected anti-pattern: smoke has explicit *_cold and warm benches." }
+      }
+    },
+    {
+      "kind": "lang-parity",
+      "id": "rejected/version-zero-cache-sentinel",
+      "name": "Using version == 0 as an invalidation sentinel",
+      "description": "Never use tree.version == 0 as a cache invalidation sentinel because the first Tree in a process has version 0.",
+      "category": "rejected",
+      "criticality": 10,
+      "ports": {
+        "typescript": { "status": "opt-out", "reason": "Rejected anti-pattern: TS uses explicit version/generation counters." },
+        "rust": { "status": "opt-out", "reason": "Rejected anti-pattern: invalidation clears last_first_key = 0." },
+        "blood": { "status": "opt-out", "reason": "Rejected anti-pattern: Blood QueryCache uses explicit initialized flag and non-zero odd keys." },
+        "rattle": { "status": "opt-out", "reason": "Rejected anti-pattern: Rattle uses monotonic AtomicU64 keys." }
+      }
+    },
+    {
+      "kind": "lang-parity",
+      "id": "rejected/cloned-tree-cache-poisoning",
+      "name": "Sharing tree_id/version across Tree::clone()",
+      "description": "Never copy tree_id or version verbatim in Tree::clone() so SelectorSet caches cannot poison cloned trees.",
+      "category": "rejected",
+      "criticality": 10,
+      "ports": {
+        "typescript": { "status": "opt-out", "reason": "Rejected anti-pattern: cloned documents allocate distinct IDs." },
+        "rust": { "status": "opt-out", "reason": "Rejected anti-pattern: Tree::uid is monotonic per instance." },
+        "blood": { "status": "opt-out", "reason": "Rejected anti-pattern: Tree.clone_tree allocates fresh tree_id, version & qcache (no implicit Clone)." },
+        "rattle": { "status": "opt-out", "reason": "Rejected anti-pattern: manual Clone allocates fresh tree_id & qcache." }
+      }
+    }
+  ]
+}

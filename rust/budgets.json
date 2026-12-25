@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "tools": {
+    "wasmBindgenVersion": "0.2.104",
+    "wasmOptVersion": "134"
+  },
+  "forbiddenDefaultCrates": [
+    "cranelift-codegen",
+    "cranelift-frontend",
+    "cranelift-jit",
+    "cranelift-module"
+  ],
+  "forbiddenPerPackageCrates": {
+    "nwsapi-wasm": ["log", "html5ever", "cssparser", "unicode-bidi"],
+    "nwsapi-stream-wasm": ["log", "html5ever", "cssparser"]
+  },
+  "defaultTreePackages": [
+    "nwsapi-has",
+    "nwsapi",
+    "nwsapi-node",
+    "nwsapi-wasm",
+    "nwsapi-stream-wasm"
+  ],
+  "wasmTreePackages": [
+    "nwsapi-wasm",
+    "nwsapi-stream-wasm"
+  ],
+  "targets": {
+    "node": {
+      "package": "nwsapi-node",
+      "profile": "release",
+      "artifact": "dist/nwsapi.node",
+      "libName": "nwsapi_node",
+      "maxBytes": 2600000,
+      "maxBrotli": 850000
+    },
+    "wasm": {
+      "package": "nwsapi-wasm",
+      "profile": "wasm-release",
+      "rustTarget": "wasm32-unknown-unknown",
+      "rustflags": "-C target-feature=+simd128",
+      "outDir": "pkg",
+      "wasmFile": "nwsapi_wasm.wasm",
+      "bgWasmFile": "nwsapi_wasm_bg.wasm",
+      "wasmOptFlags": [
+        "-Oz",
+        "--enable-simd",
+        "--enable-bulk-memory",
+        "--enable-nontrapping-float-to-int"
+      ],
+      "artifact": "pkg/nwsapi_wasm_bg.wasm",
+      "maxBytes": 230000,
+      "maxBrotli": 90000
+    },
+    "streamWasm": {
+      "package": "nwsapi-stream-wasm",
+      "profile": "wasm-release",
+      "rustTarget": "wasm32-unknown-unknown",
+      "rustflags": "-C target-feature=+simd128",
+      "outDir": "pkg-stream",
+      "wasmFile": "nwsapi_stream_wasm.wasm",
+      "bgWasmFile": "nwsapi_stream_wasm_bg.wasm",
+      "wasmOptFlags": [
+        "-Oz",
+        "--enable-simd",
+        "--enable-bulk-memory",
+        "--enable-nontrapping-float-to-int"
+      ],
+      "artifact": "pkg-stream/nwsapi_stream_wasm_bg.wasm",
+      "maxBytes": 135000,
+      "maxBrotli": 55000
+    }
+  }
+}

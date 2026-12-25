@@ -1,0 +1,8 @@
+name: 'Verify Mold linker'
+description: 'Verify the pinned Mold linker is functional and export MOLD_LIBDIR.'
+runs:
+  using: 'composite'
+  steps:
+    - name: Verify the pinned Mold linker
+      shell: bash
+      run: node scripts/ci/verify-mold.mts

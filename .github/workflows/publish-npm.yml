@@ -1,55 +1,82 @@
 name: 'publish: npm'
-run-name: 'publish: npm (v2 ${{ inputs.release-as }}, dry-run=${{ inputs.dry-run }})'
+run-name: 'publish: npm (v3-rs prerelease)'
 
 on:
+  push:
+    branches: [prerelease/3-rs]
+    paths: [.config/release-request.json]
   workflow_dispatch:
-    inputs:
-      release-as:
-        description: 'patch, minor, or an exact stable 2.x.y version'
-        type: string
-        default: patch
-        required: true
-      dist-tag:
-        description: 'Use v2 once latest points to v3'
-        type: choice
-        options: [latest, v2]
-        default: latest
-      dry-run:
-        description: 'Test the package without reserving or staging a version'
-        type: boolean
-        default: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: nwsapi-v2-release
+  group: nwsapi-v3-rs-release
   cancel-in-progress: false
 
 jobs:
+  request:
+    if: github.ref == 'refs/heads/prerelease/3-rs'
+    runs-on: ubuntu-26.04
+    outputs:
+      enabled: ${{ steps.request.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+          ref: ${{ github.sha }}
+      - name: Read release request
+        id: request
+        run: node scripts/ci/release-enabled.mts
+  prebuilds:
+    needs: request
+    if: needs.request.outputs.enabled == 'true'
+    uses: ./.github/workflows/release-native.yml
   stage:
-    if: github.repository == 'dperini/nwsapi' && github.ref == 'refs/heads/master'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    environment: npm-publish
+    needs: [request, prebuilds]
+    if: needs.request.outputs.enabled == 'true'
+    runs-on: ubuntu-26.04
+    env:
+      pnpm_config_store_dir: ${{ github.workspace }}/.cache/pnpm-store
+    environment: publish-npm
     permissions:
       contents: write
+      actions: read
       id-token: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
+          persist-credentials: false
           fetch-depth: 0
-      - uses: ./.github/actions/setup
-      - name: Test source and release tooling
-        run: npm test
-      - name: Qualify and stage v2
+          fetch-tags: true
+          ref: ${{ github.sha }}
+      - uses: ./.github/actions/repo/cache-tools
+      - name: Install verified contributor tools
+        run: node scripts/setup/tools.mts --github-path
+      - name: Install dependencies and security tools
+        uses: ./.github/actions/repo/install-workspace
+      - name: Prepare Rust toolchain and wasm-opt
+        run: pnpm run setup:rust
+      - name: Build distribution artifacts
+        run: pnpm run build
+      - name: Build deterministic Rust/WASM/Node artifacts and verify budgets
+        run: pnpm run rust:build && pnpm run rust:budget:check
+      - name: Download and SHA-256-verify cross-platform native prebuilds
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_AS: ${{ inputs.release-as }}
-          DIST_TAG: ${{ inputs.dist-tag }}
-          DRY_RUN: ${{ inputs.dry-run }}
-        shell: bash
-        run: |
-          args=(--release-as "$RELEASE_AS" --tag "$DIST_TAG")
-          if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
-          npm run npm:stage -- "${args[@]}"
+        run: pnpm run release:prebuilds -- download --run-id "$GITHUB_RUN_ID" --out-dir dist/prebuilds
+      - parallel:
+          - name: Validate source
+            run: pnpm run check
+          - name: Audit publishing security
+            run: pnpm run security
+      - name: Install Chrome system dependencies
+        uses: ./.github/actions/repo/setup-chrome-deps
+      - name: Qualify release bytes
+        run: pnpm run release:qualify -- --release-bytes
+      - name: Reserve artifacts and stage through OIDC
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: pnpm run release:stage
