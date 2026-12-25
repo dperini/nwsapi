@@ -1,0 +1,100 @@
+#![dialect(Rust)]
+
+use std::collections::HashSet;
+
+#[derive(Clone, Debug, Default)]
+pub struct SelectorState {
+    pub hovered: HashSet<u32>,
+    pub active: HashSet<u32>,
+    pub focused: Option<u32>,
+    pub focus_within: HashSet<u32>,
+    pub focus_visible: Option<u32>,
+    pub target: Option<u32>,
+    pub visited: HashSet<u32>,
+    pub checked: HashSet<u32>,
+    pub indeterminate: HashSet<u32>,
+    pub disabled: HashSet<u32>,
+    pub selected: HashSet<u32>,
+    pub read_only: HashSet<u32>,
+    pub invalid: HashSet<u32>,
+    pub placeholder_shown: HashSet<u32>,
+    pub document_lang: Option<String>,
+}
+
+impl SelectorState {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn set_hover(&mut self, id: u32, on: bool) {
+        if on {
+            self.hovered.insert(id);
+        } else {
+            self.hovered.remove(&id);
+        }
+    }
+
+    pub fn set_active(&mut self, id: u32, on: bool) {
+        if on {
+            self.active.insert(id);
+        } else {
+            self.active.remove(&id);
+        }
+    }
+
+    pub fn set_focus(&mut self, id: Option<u32>) {
+        self.focused = id;
+    }
+
+    pub fn set_checked(&mut self, id: u32, on: bool) {
+        if on {
+            self.checked.insert(id);
+        } else {
+            self.checked.remove(&id);
+        }
+    }
+
+    pub fn set_disabled(&mut self, id: u32, on: bool) {
+        if on {
+            self.disabled.insert(id);
+        } else {
+            self.disabled.remove(&id);
+        }
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selector_state_toggles() {
+        let mut st = SelectorState::new();
+        st.set_hover(1, true);
+        assert!(st.hovered.contains(&1));
+        st.set_hover(1, false);
+        assert!(!st.hovered.contains(&1));
+
+        st.set_active(2, true);
+        assert!(st.active.contains(&2));
+        st.set_active(2, false);
+        assert!(!st.active.contains(&2));
+
+        st.set_focus(Some(3));
+        assert_eq!(st.focused, Some(3));
+        st.set_focus(None);
+        assert_eq!(st.focused, None);
+
+        st.set_checked(4, true);
+        assert!(st.checked.contains(&4));
+        st.set_checked(4, false);
+        assert!(!st.checked.contains(&4));
+
+        st.set_disabled(5, true);
+        assert!(st.disabled.contains(&5));
+        st.set_disabled(5, false);
+        assert!(!st.disabled.contains(&5));
+    }
+}

@@ -1,0 +1,149 @@
+#![dialect(Rust)]
+
+use crate::char_ref::decode_char_ref;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum HtmlToken {
+    Doctype { name: String },
+    StartTag {
+        name: String,
+        attrs: Vec<(String, String)>,
+        self_closing: bool,
+    },
+    EndTag { name: String },
+    Comment(String),
+    Text(String),
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct HtmlTokenizer;
+
+impl HtmlTokenizer {
+    #[must_use]
+    pub fn new() -> Self {
+        Self
+    }
+
+    #[must_use]
+    pub fn tokenize(&self, html: &str) -> Vec<HtmlToken> {
+        let mut tokens = Vec::new();
+        let bytes = html.as_bytes();
+        let len = bytes.len();
+        let mut i = 0usize;
+
+        while i < len {
+            if bytes[i] == b'<' {
+                if html[i..].starts_with("<!--") {
+                    if let Some(end_rel) = html[i + 4..].find("-->") {
+                        tokens.push(HtmlToken::Comment(html[i + 4..i + 4 + end_rel].to_string()));
+                        i += 4 + end_rel + 3;
+                        continue;
+                    }
+                    tokens.push(HtmlToken::Comment(html[i + 4..].to_string()));
+                    break;
+                }
+                if html[i..].len() >= 9 && html[i..i + 9].eq_ignore_ascii_case("<!doctype") {
+                    if let Some(gt_rel) = bytes[i..].iter().position(|&b| b == b'>') {
+                        let inner = html[i + 9..i + gt_rel].trim().to_ascii_lowercase();
+                        tokens.push(HtmlToken::Doctype { name: inner });
+                        i += gt_rel + 1;
+                        continue;
+                    }
+                }
+                if let Some(gt_rel) = bytes[i..].iter().position(|&b| b == b'>') {
+                    let tag_inner = html[i + 1..i + gt_rel].trim();
+                    if let Some(rest) = tag_inner.strip_prefix('/') {
+                        let name = rest.split_ascii_whitespace().next().unwrap_or("").to_ascii_lowercase();
+                        if !name.is_empty() {
+                            tokens.push(HtmlToken::EndTag { name });
+                        }
+                    } else if !tag_inner.is_empty() {
+                        let self_closing = tag_inner.ends_with('/');
+                        let clean = if self_closing {
+                            tag_inner[..tag_inner.len() - 1].trim()
+                        } else {
+                            tag_inner
+                        };
+                        let (name, attrs) = parse_tag_name_and_attrs(clean);
+                        if !name.is_empty() {
+                            tokens.push(HtmlToken::StartTag {
+                                name,
+                                attrs,
+                                self_closing,
+                            });
+                        }
+                    }
+                    i += gt_rel + 1;
+                    continue;
+                }
+            }
+            let next_lt = bytes[i..].iter().position(|&b| b == b'<').map(|r| i + r).unwrap_or(len);
+            if next_lt > i {
+                let text = decode_char_ref(&html[i..next_lt]);
+                if !text.is_empty() {
+                    tokens.push(HtmlToken::Text(text));
+                }
+                i = next_lt;
+            } else {
+                i += 1;
+            }
+        }
+        tokens
+    }
+}
+
+fn parse_tag_name_and_attrs(s: &str) -> (String, Vec<(String, String)>) {
+    let mut parts = s.splitn(2, char::is_whitespace);
+    let name = parts.next().unwrap_or("").to_ascii_lowercase();
+    let mut attrs = Vec::new();
+    let Some(rest) = parts.next() else {
+        return (name, attrs);
+    };
+    let bytes = rest.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= bytes.len() {
+            break;
+        }
+        let k_start = i;
+        while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'=' {
+            i += 1;
+        }
+        let key = rest[k_start..i].to_ascii_lowercase();
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let mut val = String::new();
+        if i < bytes.len() && bytes[i] == b'=' {
+            i += 1;
+            while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            if i < bytes.len() && (bytes[i] == b'"' || bytes[i] == b'\'') {
+                let q = bytes[i];
+                i += 1;
+                let v_start = i;
+                while i < bytes.len() && bytes[i] != q {
+                    i += 1;
+                }
+                val = decode_char_ref(&rest[v_start..i]);
+                if i < bytes.len() {
+                    i += 1;
+                }
+            } else {
+                let v_start = i;
+                while i < bytes.len() && !bytes[i].is_ascii_whitespace() {
+                    i += 1;
+                }
+                val = decode_char_ref(&rest[v_start..i]);
+            }
+        }
+        if !key.is_empty() {
+            attrs.push((key, val));
+        }
+    }
+    (name, attrs)
+}

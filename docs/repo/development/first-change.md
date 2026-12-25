@@ -1,134 +1,143 @@
 # Make your first change
 
-Use this path to create an isolated checkout, prepare it, edit a file, review
-it, and push a branch. Run commands from the checkout root.
+Use this path to prepare a checkout, make a change, and review it. Run commands from the repository root. You can stop between steps and return later.
 
-## 1. Create a branch and worktree
+Watch the [48s workflow walkthrough](video.md) for an overview.
 
-Create the worktree before setup, then change into it so setup and later commands
-use that checkout. This example asks Node for a unique path under the operating
-system's temporary directory. On macOS or Linux:
+## 1. Prepare the checkout
+
+From the checkout root, install dependencies and prepare the checkout:
 
 ```sh
-worktree=$(node --input-type=module -e 'import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path"; process.stdout.write(mkdtempSync(join(tmpdir(), "nwsapi-")))')
-git worktree add -b my-feature-branch "$worktree/checkout" master
-cd "$worktree/checkout"
+pnpm i
 ```
 
-On Windows, use PowerShell:
+The install prepares pinned tools and builds the package. Tools stay in `.cache/`; global tools and shell settings are unchanged. You do not need to run setup again after a successful install.
 
-```powershell
-$worktree = node --input-type=module -e 'import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path"; process.stdout.write(mkdtempSync(join(tmpdir(), "nwsapi-")))'
-git worktree add -b my-feature-branch "$worktree/checkout" master
-Set-Location "$worktree/checkout"
+If installation is interrupted, rerun `pnpm i`. Verified tool downloads are reused, and the package manager checks dependency state. If setup needs repair after installation, run `pnpm go`.
+
+Next, run `pnpm run wiz`. Choose **Open documentation**, **Review my changes**, or setup diagnostics.
+
+If setup fails, resolve the reported error. If it mentions a missing tool or wrong version, check readiness from the contributor menu or run:
+
+```sh
+pnpm run setup:check
 ```
 
-Replace `my-feature-branch` with your branch name. Keep each active branch in
-its own worktree.
+This reports Node.js and package-manager versions, whether pinned checkout tools are ready, and the suggested next command. It does not install or change tools.
 
-## 2. Prepare the checkout
+Use `pnpm run setup:check -- --details` when you need executable paths or wrapper details. You do not need to edit PATH to use repository commands. If pnpm is unavailable, see [verified contributor toolchain](toolchain.md) for the direct Node bootstrap and its security-patched runtime requirements.
 
-With Node.js 26.11.0 and npm 12.2.0 or newer, install dependencies from the
-checkout root:
+<details>
+<summary>Use npm instead</summary>
+
+With Node.js 26.12.1 and npm 12.2.0, install and open the same contributor menu with:
 
 ```sh
 npm i
+npm run wiz
 ```
 
-Install prepares pinned tools, dependencies, and the package build. Tools stay
-under `.cache/`; global tools and shell settings are unchanged. Rerun `npm i`
-after an interrupted install.
+If setup needs repair, use `npm run go` with this entry path.
 
-If npm is unavailable or too old, bootstrap with Node.js 22.18 or newer:
+</details>
+
+## Choose a task
+
+| Task                   | Start here                                                                | While editing                               |
+| ---------------------- | ------------------------------------------------------------------------- | ------------------------------------------- |
+| Use the library        | [Installation and examples](../../../README.md#install)                   | [API reference](../selector/api.md)         |
+| Change engine behavior | Authored source in `src/` and its matching suite in `test/repo/`          | `pnpm run test:watch`                       |
+| Improve documentation  | Maintained Markdown in `docs/repo/` or reusable guidance in `docs/fleet/` | `pnpm run guide`                            |
+| Investigate a failure  | [Test setup and troubleshooting](../testing/upstream.md)                  | Run the failing command shown in the report |
+
+The documentation command opens a local browser page and watches for file changes. Set `NWSAPI_GUIDE_NO_OPEN=1` to run the server without opening a browser, such as from an automated terminal session. Stop it with Ctrl+C when finished. Documentation and unit-test work do not require WPT or a browser download.
+
+## 2. Edit and test as needed
+
+Make the change in the matching source and test locations. A focused test is optional while editing. Pass its path to run only that suite:
 
 ```sh
-node scripts/setup.mjs
+pnpm run test:unit -- test/repo/unit/attribute-parse-error.test.mts
 ```
 
-This installs pinned npm and locked dependencies. Use
-`node scripts/setup.mjs --full` only when you need PHP, Web Platform Tests, and
-Chromium. Downloads are reused on retry. If npm still cannot run, open the menu
-with `node scripts/develop/run.mts`.
+The focused command is useful for quick feedback. It does not check the full unit inventory or replace review.
 
-## 3. Choose a task
-
-Run `npm run wiz` for the guided menu. It offers setup,
-documentation, review, and setup diagnostics. Use 1–4 or the arrow keys to
-preview a task, then press Enter to run it. Use `npm run wiz -- --plain` for
-numbered prompts. You can leave the menu and return between tasks.
-
-| Task                   | Start here                                                   | While editing                             |
-| ---------------------- | ------------------------------------------------------------ | ----------------------------------------- |
-| Use the library        | [Installation and examples](../../../README.md#installation) | [API reference](../../../README.md#api)   |
-| Change engine behavior | Authored JavaScript in `src/` and its matching tests         | Run one test file with Node's test runner |
-| Improve documentation  | Maintained Markdown in `docs/repo/`                          | Inspect the rendered page or diff         |
-| Investigate a failure  | [Development setup](../../../README.md#development-setup)    | Follow the recovery command in the report |
-
-V2 has no local documentation server. Read and edit the Markdown files in your
-editor.
-
-## 4. Edit and run optional focused tests
-
-Make the change and inspect it with `git diff`. While editing, you can run one
-test file directly with Node's test runner:
+To repeat unit tests while editing:
 
 ```sh
-node --test test/repo/integration/develop.test.mjs
+pnpm run test:watch
 ```
 
-Replace the path with the test file that covers your change. This command runs
-only that file. It is optional and does not replace the full review.
+Stop watch mode with Ctrl+C. Your edited files stay on disk.
 
-## 5. Review once
+## 3. Review once
 
 ```sh
-.cache/bin/npm run review
+pnpm run review
 ```
 
-Review runs `npm test`, which covers the integration, fastpath, and release
-suites. It stops when the test command fails. V2 does not include formatting or
-type-check commands in this review. It does not run Web Platform Tests, change
-files, or publish. It prints when `npm test` starts and its elapsed time and
-exit result. Fix a failure, then run review again.
+This runs lint, formatting checks, type checks, and the full unit inventory in order. It stops at the first failure and does not fix files. Resolve the reported issue, then rerun only the failed step for diagnosis. Run review again after the fix.
 
-## 6. Run additional checks when needed
-
-| Change area                  | Additional command                                                 | Run when                                      |
-| ---------------------------- | ------------------------------------------------------------------ | --------------------------------------------- |
-| JavaScript source            | `.cache/bin/npm run lint`                                          | Source changes need the repository lint check |
-| Selector or browser behavior | `.cache/bin/npm run setup:full` then `.cache/bin/npm run wpt:test` | The change affects browser conformance        |
-| Package publishing           | [Release guide](../../releases.md)                                 | You are preparing a v2 release                |
-
-WPT setup may download the upstream checkout and browser on first use. The
-guided review does not run these longer checks automatically.
-
-## 7. Commit and push
-
-Inspect the staged diff before committing:
+Inspect the files you changed:
 
 ```sh
-git add <files-to-commit>
-git status --short
-git diff --cached
-git commit -m "fix: describe the change"
+git diff
+```
+
+**Expected result:** the checks pass and the diff contains the intended changes. The additional checks below are conditional on the files or behavior changed.
+
+## 4. Commit and push
+
+```sh
+git add src/example.mts test/repo/unit/example.test.mts
+git commit -m "fix: describe your change"
 git push -u origin my-feature-branch
 ```
 
-Replace `my-feature-branch` with your branch name. V2 has no local affected-test
-planner, so run `.cache/bin/npm run review` once before committing and let the pull request
-checks run after the push. Open or update the pull request after the push.
+Setup installs staged checks before commit and affected Node tests before push. Custom hooks remain under their existing owner.
 
-## Menu and harness commands
+## Additional checks
 
-For machine discovery, use the direct Node entry point and capture stdout
-separately:
+| Change area                     | Additional command      | Runs when needed for these changes      |
+| ------------------------------- | ----------------------- | --------------------------------------- |
+| Full repository validation      | `pnpm run check`        | You need the full check set             |
+| Package exports or integration  | `pnpm run test:package` | Package or consumer behavior changes    |
+| Browser behavior                | `pnpm run test:browser` | Browser-specific behavior changes       |
+| Web Platform Tests              | `pnpm run test:wpt`     | Selector conformance changes            |
+| Workflow or agent configuration | `pnpm run security`     | Workflow or agent configuration changes |
+| All optional setup              | `pnpm run setup:full`   | You need every optional test tool       |
+
+See [test commands](../testing/commands.md) and [performance work](../perf/benchmarks.md) for specialized tasks. Exact project and CI pins remain authoritative.
+
+## Cleanup and recovery
+
+`pnpm run clean` removes generated outputs. It keeps dependencies and tools, so the next build can reuse them. Preview with `pnpm run clean --dry-run`.
+
+To reinstall dependencies, first preview the reset:
 
 ```sh
-node scripts/develop/run.mts --list --json
-node scripts/develop/run.mts --task setup:check --json
+pnpm run reset:dependencies
 ```
 
-The JSON discovery output lists ordered task IDs and execution commands. A
-harness can run one task with `--task <id> --json`. Task progress goes to
-stderr, and stdout contains one final JSON result. The `docs` task only prints
-the guide path. The `review` task stops at the first failed check.
+When the listed paths match your intent, apply it:
+
+```sh
+pnpm run reset:dependencies --apply
+```
+
+Then run `pnpm go`. `pnpm run reset:tools` provides the same preview-and-apply flow for checkout tools. Neither reset removes other worktrees, shared browser caches, or the shared package store. A reset is optional and is not the first step for every error.
+
+The menu's keyboard controls, plain mode, and cancellation behavior are in the
+[toolchain guide](toolchain.md#developer-menu).
+
+<details>
+<summary>Automate contributor tasks</summary>
+
+`pnpm --silent run wiz --list --json` provides the
+ordered choices for its interface. It can run one with
+`pnpm --silent run wiz --task setup:check --json`. See the
+[agent harness contract](toolchain.md#agent-harnesses) for output and task
+lifecycle details.
+
+</details>

@@ -1,0 +1,749 @@
+#![dialect(Rust)]
+
+use crate::query::{
+    diff_tag_not_class_into, filter_u64_bit_into, AnPlusB, Combinator, CompiledSelector, FastPlan,
+    SelectorError, SimpleSelector,
+};
+use dom_core::core::Soa;
+use dom_tree::storage::SoaIndex;
+use dom_tree::{NodeId, Tree};
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SelectorSetMatch {
+    pub rule_index: usize,
+    pub node_id: NodeId,
+}
+
+/// Flat CSR 4 B/entry match result aligned across Rust, Blood, and Rattle.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct SelectorSetResult {
+    pub offsets: Vec<u32>,
+    pub handles: Vec<NodeId>,
+    pub total_matches: usize,
+}
+
+impl SelectorSetResult {
+    #[inline]
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.total_matches
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.total_matches == 0
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn matches_for(&self, rule_index: usize) -> &[NodeId] {
+        let n_off = self.offsets.len();
+        if n_off <= 1 || rule_index >= n_off - 1 {
+            return &[];
+        }
+        let start = self.offsets[rule_index] as usize;
+        let end = self.offsets[rule_index + 1] as usize;
+        if start <= end && end <= self.handles.len() {
+            &self.handles[start..end]
+        } else {
+            &[]
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+enum ResolvedSetRule {
+    Empty,
+    IdOnly(usize),
+    ClassOnly(usize),
+    TagOnly(usize),
+    TagClassByClass { csym: usize, tid: u16 },
+    TagClassByTagExact { tid: usize, bit: u64 },
+    TagClassByTagSlow { tid: usize, csym: u32 },
+    TagAttrCommon(usize),
+    TagAttrBit { tid: usize, bit: u64 },
+    TagAttrSlow { tid: usize, aid: u32 },
+    TagNthOdd(usize),
+    TagNthEven(usize),
+    TagNthGeneral { tid: usize, anb: AnPlusB },
+    TagNotClassDiff { tid: usize, csym: usize },
+    TagChild { sub_tid: usize, anc_tid: u16 },
+    TagDescExact { sub_tid: usize, bit: u64 },
+    TagAdj { sub_tid: usize, anc_tid: u16 },
+    TagGenSibExact { sub_tid: usize, bit: u64 },
+    Fallback(usize),
+}
+
+#[derive(Clone, Debug)]
+struct ResolvedSoaPlan {
+    tree_id: u64,
+    tree_version: u64,
+    rules: Vec<ResolvedSetRule>,
+}
+
+#[cold]
+#[inline(never)]
+fn eval_fallback_rule(
+    rule: &CompiledSelector,
+    tree: &Tree,
+    soa: &Soa,
+    sidx: &SoaIndex,
+    out: &mut Vec<NodeId>,
+) {
+    rule.select_into_vec_with_soa(tree, soa, sidx, out);
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct SelectorSet {
+    pub rules: Vec<CompiledSelector>,
+    pub id_buckets: HashMap<String, Vec<usize>>,
+    pub class_buckets: HashMap<String, Vec<usize>>,
+    pub tag_buckets: HashMap<String, Vec<usize>>,
+    pub universal_rules: Vec<usize>,
+    pub cache_key: u64,
+    pub sig: String,
+    pub all_cacheable: bool,
+    pub last_total: Cell<usize>,
+    pub cached_result: RefCell<Option<(u64, u64, SelectorSetResult)>>,
+    resolved_plan: RefCell<Option<ResolvedSoaPlan>>,
+}
+
+impl SelectorSet {
+    pub fn compile(selectors: &[&str]) -> Result<Self, SelectorError> {
+        let mut rules = Vec::with_capacity(selectors.len());
+        let mut id_buckets: HashMap<String, Vec<usize>> = HashMap::new();
+        let mut class_buckets: HashMap<String, Vec<usize>> = HashMap::new();
+        let mut tag_buckets: HashMap<String, Vec<usize>> = HashMap::new();
+        let mut universal_rules = Vec::new();
+        let mut sig = String::new();
+        let mut h: u64 = has::engine_constants::FNV1A_64_OFFSET;
+        let mut all_cacheable = true;
+
+        for (idx, &sel) in selectors.iter().enumerate() {
+            let compiled = CompiledSelector::compile(sel)?;
+            if !compiled.is_cacheable() {
+                all_cacheable = false;
+            }
+            if idx > 0 {
+                sig.push('\0');
+                h ^= 0xff;
+                h = h.wrapping_mul(has::engine_constants::FNV1A_64_PRIME);
+            }
+            sig.push_str(&compiled.raw);
+            h ^= compiled.cache_key;
+            h = h.wrapping_mul(has::engine_constants::FNV1A_64_PRIME);
+            if compiled.list.len() == 1 {
+                if let Some((_, ref last)) = compiled.list[0].parts.last() {
+                    let mut bucketed = false;
+                    for simple in &last.simples {
+                        if let SimpleSelector::Id(id) = simple {
+                            id_buckets.entry(id.clone()).or_default().push(idx);
+                            bucketed = true;
+                            break;
+                        }
+                    }
+                    if !bucketed {
+                        for simple in &last.simples {
+                            if let SimpleSelector::Class(cls) = simple {
+                                class_buckets.entry(cls.clone()).or_default().push(idx);
+                                bucketed = true;
+                                break;
+                            }
+                        }
+                    }
+                    if !bucketed {
+                        for simple in &last.simples {
+                            if let SimpleSelector::Tag(tag) = simple {
+                                tag_buckets.entry(tag.clone()).or_default().push(idx);
+                                bucketed = true;
+                                break;
+                            }
+                        }
+                    }
+                    if !bucketed {
+                        universal_rules.push(idx);
+                    }
+                } else {
+                    universal_rules.push(idx);
+                }
+            } else {
+                universal_rules.push(idx);
+            }
+            rules.push(compiled);
+        }
+
+        Ok(Self {
+            rules,
+            id_buckets,
+            class_buckets,
+            tag_buckets,
+            universal_rules,
+            cache_key: h | 1,
+            sig,
+            all_cacheable,
+            last_total: Cell::new(0),
+            cached_result: RefCell::new(None),
+            resolved_plan: RefCell::new(None),
+        })
+    }
+
+    fn resolve_soa_plan(&self, tree: &Tree, sidx: &SoaIndex) -> ResolvedSoaPlan {
+        let mut resolved = Vec::with_capacity(self.rules.len());
+        let exact_class = sidx.class_sym_map.len() <= 64;
+        for (idx, rule) in self.rules.iter().enumerate() {
+            let rr = match &rule.plan {
+                FastPlan::IdOnly(_) => ResolvedSetRule::IdOnly(idx),
+                FastPlan::ClassOnly(cls) => match sidx.class_sym_map.get(cls.as_str()) {
+                    Some(&csym) => ResolvedSetRule::ClassOnly(csym as usize),
+                    None => ResolvedSetRule::Empty,
+                },
+                FastPlan::TagOnly(pre_tid, tag) => {
+                    match sidx.resolve_tag_id(*pre_tid, tag.as_str()) {
+                        Some(tid) => ResolvedSetRule::TagOnly(tid as usize),
+                        None => ResolvedSetRule::Empty,
+                    }
+                }
+                FastPlan::TagClass(pre_tid, tag, cls) => {
+                    match (
+                        sidx.resolve_tag_id(*pre_tid, tag.as_str()),
+                        sidx.class_sym_map.get(cls.as_str()).copied(),
+                    ) {
+                        (Some(tid), Some(csym)) => {
+                            let c_len = sidx.class_postings[csym as usize].len();
+                            let t_len = sidx.tag_postings.slice(tid as usize).len();
+                            if c_len == 0 || t_len == 0 {
+                                ResolvedSetRule::Empty
+                            } else if c_len <= t_len {
+                                ResolvedSetRule::TagClassByClass {
+                                    csym: csym as usize,
+                                    tid: tid as u16,
+                                }
+                            } else if exact_class && csym < 64 {
+                                ResolvedSetRule::TagClassByTagExact {
+                                    tid: tid as usize,
+                                    bit: 1u64 << csym,
+                                }
+                            } else {
+                                ResolvedSetRule::TagClassByTagSlow {
+                                    tid: tid as usize,
+                                    csym,
+                                }
+                            }
+                        }
+                        _ => ResolvedSetRule::Empty,
+                    }
+                }
+                FastPlan::TagAttrExists(pre_tid, tag, pre_aid, attr) => {
+                    match (
+                        sidx.resolve_tag_id(*pre_tid, tag.as_str()),
+                        sidx.resolve_attr_id(*pre_aid, attr.as_str()),
+                    ) {
+                        (Some(tid), Some(aid)) => {
+                            let t = tid as usize;
+                            if aid < 64 {
+                                let bit = 1u64 << aid;
+                                if (sidx.tag_common_attrs[t] & bit) != 0 {
+                                    ResolvedSetRule::TagAttrCommon(t)
+                                } else {
+                                    ResolvedSetRule::TagAttrBit { tid: t, bit }
+                                }
+                            } else {
+                                ResolvedSetRule::TagAttrSlow { tid: t, aid }
+                            }
+                        }
+                        _ => ResolvedSetRule::Empty,
+                    }
+                }
+                FastPlan::TagNthChild(pre_tid, tag, anb) => {
+                    match sidx.resolve_tag_id(*pre_tid, tag.as_str()) {
+                        Some(tid) => {
+                            let t = tid as usize;
+                            if anb.a == 2 && anb.b == 1 {
+                                ResolvedSetRule::TagNthOdd(t)
+                            } else if anb.a == 2 && anb.b == 0 {
+                                ResolvedSetRule::TagNthEven(t)
+                            } else {
+                                ResolvedSetRule::TagNthGeneral { tid: t, anb: *anb }
+                            }
+                        }
+                        None => ResolvedSetRule::Empty,
+                    }
+                }
+                FastPlan::TagNotClass(pre_tid, tag, cls) => {
+                    match sidx.resolve_tag_id(*pre_tid, tag.as_str()) {
+                        Some(tid) => {
+                            let t = tid as usize;
+                            match sidx.class_sym_map.get(cls.as_str()).copied() {
+                                None => ResolvedSetRule::TagOnly(t),
+                                Some(csym) => ResolvedSetRule::TagNotClassDiff {
+                                    tid: t,
+                                    csym: csym as usize,
+                                },
+                            }
+                        }
+                        None => ResolvedSetRule::Empty,
+                    }
+                }
+                FastPlan::TagCombTag(anc_pre, anc_tag, comb, sub_pre, sub_tag) => {
+                    match (
+                        sidx.resolve_tag_id(*anc_pre, anc_tag.as_str()),
+                        sidx.resolve_tag_id(*sub_pre, sub_tag.as_str()),
+                    ) {
+                        (Some(anc_tid), Some(sub_tid)) => {
+                            let sub_u = sub_tid as usize;
+                            match *comb {
+                                Combinator::Child => {
+                                    let target = anc_tid as u16;
+                                    if target < has::engine_constants::TAG_U16_ESCAPE {
+                                        ResolvedSetRule::TagChild {
+                                            sub_tid: sub_u,
+                                            anc_tid: target,
+                                        }
+                                    } else {
+                                        ResolvedSetRule::Fallback(idx)
+                                    }
+                                }
+                                Combinator::Descendant => {
+                                    let bit = 1u64 << (anc_tid & 63);
+                                    if anc_tid < 64 && (sidx.overflow_bloom_mask & bit) == 0 {
+                                        ResolvedSetRule::TagDescExact {
+                                            sub_tid: sub_u,
+                                            bit,
+                                        }
+                                    } else {
+                                        ResolvedSetRule::Fallback(idx)
+                                    }
+                                }
+                                Combinator::AdjacentSibling => {
+                                    let target = anc_tid as u16;
+                                    if target < has::engine_constants::TAG_U16_ESCAPE {
+                                        ResolvedSetRule::TagAdj {
+                                            sub_tid: sub_u,
+                                            anc_tid: target,
+                                        }
+                                    } else {
+                                        ResolvedSetRule::Fallback(idx)
+                                    }
+                                }
+                                Combinator::GeneralSibling => {
+                                    let bit = 1u64 << (anc_tid & 63);
+                                    if anc_tid < 64 && (sidx.overflow_bloom_mask & bit) == 0 {
+                                        ResolvedSetRule::TagGenSibExact {
+                                            sub_tid: sub_u,
+                                            bit,
+                                        }
+                                    } else {
+                                        ResolvedSetRule::Fallback(idx)
+                                    }
+                                }
+                            }
+                        }
+                        _ => ResolvedSetRule::Empty,
+                    }
+                }
+                FastPlan::General => ResolvedSetRule::Fallback(idx),
+            };
+            resolved.push(rr);
+        }
+        ResolvedSoaPlan {
+            tree_id: tree.tree_id,
+            tree_version: tree.version,
+            rules: resolved,
+        }
+    }
+
+    #[must_use]
+    pub fn match_all_uncached(&self, tree: &Tree) -> SelectorSetResult {
+        let mut offsets = Vec::with_capacity(self.rules.len() + 1);
+        let prev_total = self.last_total.get();
+        let est_cap = if self.rules.is_empty() {
+            0
+        } else if prev_total > 0 {
+            prev_total
+        } else {
+            tree.storage
+                .node_count()
+                .min(has::engine_constants::SELECTOR_SET_INIT_CAP_MAX)
+        };
+        let mut handles = Vec::with_capacity(est_cap);
+        offsets.push(0);
+        if let (Some(ref soa), Some(sidx)) = (&tree.storage.soa, tree.storage.get_soa_index()) {
+            {
+                let mut slot = self.resolved_plan.borrow_mut();
+                let valid = slot
+                    .as_ref()
+                    .is_some_and(|p| p.tree_id == tree.tree_id && p.tree_version == tree.version);
+                if !valid {
+                    *slot = Some(self.resolve_soa_plan(tree, sidx));
+                }
+            }
+            let plan_ref = self.resolved_plan.borrow();
+            let plan = plan_ref.as_ref().expect("resolved plan populated");
+            let tags = &soa.tag_id;
+            let ptids = &sidx.parent_tid;
+            let prev_tids = &sidx.prev_elem_tid;
+            let abloom = &sidx.ancestor_bloom;
+            let sbloom = &sidx.prev_sib_bloom;
+            let cbloom = &sidx.class_bloom;
+            let cidx = &sidx.elem_child_idx;
+            for rr in &plan.rules {
+                match *rr {
+                    ResolvedSetRule::Empty => {}
+                    ResolvedSetRule::IdOnly(idx) => {
+                        if let FastPlan::IdOnly(ref id) = self.rules[idx].plan {
+                            if let Some(v) = sidx.id_dups.get(id.as_str()) {
+                                handles.extend_from_slice(v.as_slice());
+                            } else if let Some(&nid) = sidx.id_first.get(id.as_str()) {
+                                handles.push(nid);
+                            }
+                        }
+                    }
+                    ResolvedSetRule::ClassOnly(csym) => {
+                        handles.extend_from_slice(sidx.class_postings[csym].as_slice());
+                    }
+                    ResolvedSetRule::TagOnly(tid) => {
+                        handles.extend_from_slice(sidx.tag_postings.slice(tid));
+                    }
+                    ResolvedSetRule::TagClassByClass { csym, tid } => {
+                        for &nid in sidx.class_postings[csym].as_slice() {
+                            if tags[nid as usize] == tid {
+                                handles.push(nid);
+                            }
+                        }
+                    }
+                    ResolvedSetRule::TagClassByTagExact { tid, bit } => {
+                        for &nid in sidx.tag_postings.slice(tid) {
+                            if (cbloom[nid as usize] & bit) != 0 {
+                                handles.push(nid);
+                            }
+                        }
+                    }
+                    ResolvedSetRule::TagClassByTagSlow { tid, csym } => {
+                        let bit = 1u64 << (csym & 63);
+                        for &nid in sidx.tag_postings.slice(tid) {
+                            if (cbloom[nid as usize] & bit) != 0 && sidx.has_class_sym(nid, csym) {
+                                handles.push(nid);
+                            }
+                        }
+                    }
+                    ResolvedSetRule::TagAttrCommon(tid) => {
+                        handles.extend_from_slice(sidx.tag_postings.slice(tid));
+                    }
+                    ResolvedSetRule::TagAttrBit { tid, bit } => {
+                        let cands = sidx.tag_postings.slice(tid);
+                        let abits = sidx.tag_abits_slice(tid);
+                        let n = cands.len().min(abits.len());
+                        let mut i = 0usize;
+                        while i + 8 <= n {
+                            let a0 = abits[i];
+                            let a1 = abits[i + 1];
+                            let a2 = abits[i + 2];
+                            let a3 = abits[i + 3];
+                            let a4 = abits[i + 4];
+                            let a5 = abits[i + 5];
+                            let a6 = abits[i + 6];
+                            let a7 = abits[i + 7];
+                            if ((a0 & a1 & a2 & a3 & a4 & a5 & a6 & a7) & bit) != 0 {
+                                let run_start = i;
+                                i += 8;
+                                while i + 8 <= n
+                                    && ((abits[i]
+                                        & abits[i + 1]
+                                        & abits[i + 2]
+                                        & abits[i + 3]
+                                        & abits[i + 4]
+                                        & abits[i + 5]
+                                        & abits[i + 6]
+                                        & abits[i + 7])
+                                        & bit)
+                                        != 0
+                                {
+                                    i += 8;
+                                }
+                                handles.extend_from_slice(&cands[run_start..i]);
+                                continue;
+                            } else if ((a0 | a1 | a2 | a3 | a4 | a5 | a6 | a7) & bit) != 0 {
+                                if (a0 & bit) != 0 { handles.push(cands[i]); }
+                                if (a1 & bit) != 0 { handles.push(cands[i + 1]); }
+                                if (a2 & bit) != 0 { handles.push(cands[i + 2]); }
+                                if (a3 & bit) != 0 { handles.push(cands[i + 3]); }
+                                if (a4 & bit) != 0 { handles.push(cands[i + 4]); }
+                                if (a5 & bit) != 0 { handles.push(cands[i + 5]); }
+                                if (a6 & bit) != 0 { handles.push(cands[i + 6]); }
+                                if (a7 & bit) != 0 { handles.push(cands[i + 7]); }
+                            }
+                            i += 8;
+                        }
+                        while i < n {
+                            if (abits[i] & bit) != 0 {
+                                handles.push(cands[i]);
+                            }
+                            i += 1;
+                        }
+                    }
+                    ResolvedSetRule::TagAttrSlow { tid, aid } => {
+                        for &nid in sidx.tag_postings.slice(tid) {
+                            if sidx.has_attr_id(soa, nid, aid) {
+                                handles.push(nid);
+                            }
+                        }
+                    }
+                    ResolvedSetRule::TagNthOdd(tid) => {
+                        for &nid in sidx.tag_postings.slice(tid) {
+                            if (cidx[nid as usize] & 1) != 0 {
+                                handles.push(nid);
+                            }
+                        }
+                    }
+                    ResolvedSetRule::TagNthEven(tid) => {
+                        for &nid in sidx.tag_postings.slice(tid) {
+                            let v = cidx[nid as usize];
+                            if v > 0 && (v & 1) == 0 {
+                                handles.push(nid);
+                            }
+                        }
+                    }
+                    ResolvedSetRule::TagNthGeneral { tid, anb } => {
+                        for &nid in sidx.tag_postings.slice(tid) {
+                            let v = cidx[nid as usize] as usize;
+                            if v > 0 && anb.matches(v) {
+                                handles.push(nid);
+                            }
+                        }
+                    }
+                    ResolvedSetRule::TagNotClassDiff { tid, csym } => {
+                        let excl = sidx
+                            .class_postings
+                            .get(csym)
+                            .map(|v| v.as_slice())
+                            .unwrap_or(&[]);
+                        diff_tag_not_class_into(
+                            sidx.tag_postings.slice(tid),
+                            excl,
+                            &sidx.tin,
+                            soa.is_preorder,
+                            &mut handles,
+                        );
+                    }
+                    ResolvedSetRule::TagChild { sub_tid, anc_tid } => {
+                        for &nid in sidx.tag_postings.slice(sub_tid) {
+                            if ptids[nid as usize] == anc_tid {
+                                handles.push(nid);
+                            }
+                        }
+                    }
+                    ResolvedSetRule::TagDescExact { sub_tid, bit } => {
+                        filter_u64_bit_into(sidx.tag_postings.slice(sub_tid), abloom, bit, &mut handles);
+                    }
+                    ResolvedSetRule::TagAdj { sub_tid, anc_tid } => {
+                        for &nid in sidx.tag_postings.slice(sub_tid) {
+                            if prev_tids[nid as usize] == anc_tid {
+                                handles.push(nid);
+                            }
+                        }
+                    }
+                    ResolvedSetRule::TagGenSibExact { sub_tid, bit } => {
+                        filter_u64_bit_into(sidx.tag_postings.slice(sub_tid), sbloom, bit, &mut handles);
+                    }
+                    ResolvedSetRule::Fallback(idx) => {
+                        eval_fallback_rule(&self.rules[idx], tree, soa, sidx, &mut handles);
+                    }
+                }
+                offsets.push(handles.len() as u32);
+            }
+        } else {
+            for rule in &self.rules {
+                rule.select_into_vec(tree, &mut handles);
+                offsets.push(handles.len() as u32);
+            }
+        }
+        let total_matches = handles.len();
+        if total_matches > 0 {
+            self.last_total.set(total_matches);
+        }
+        SelectorSetResult {
+            offsets,
+            handles,
+            total_matches,
+        }
+    }
+
+    #[must_use]
+    pub fn match_all(&self, tree: &Tree) -> SelectorSetResult {
+        if self.all_cacheable {
+            if let Some((tid, ver, ref cached)) = *self.cached_result.borrow() {
+                if tid == tree.tree_id && ver == tree.version {
+                    return cached.clone();
+                }
+            }
+        }
+        let out = self.match_all_uncached(tree);
+        if self.all_cacheable {
+            *self.cached_result.borrow_mut() = Some((tree.tree_id, tree.version, out.clone()));
+        }
+        out
+    }
+
+    #[must_use]
+    pub fn match_node(&self, tree: &Tree, node_id: NodeId) -> Vec<usize> {
+        let mut out = Vec::new();
+        let scope = tree.root();
+        for (rule_index, rule) in self.rules.iter().enumerate() {
+            if rule.matches_node(tree, node_id, scope) {
+                out.push(rule_index);
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dom_tree::Tree;
+
+    #[test]
+    fn selector_set_buckets_cache_and_match_node() {
+        let tree = Tree::parse(r#"<div id="main" class="box"><span>hi</span></div>"#);
+        let set = SelectorSet::compile(&["#main", ".box", "span", "*", "div, span", "[id]"]).unwrap();
+        let first = set.match_all(&tree);
+        let second = set.match_all(&tree);
+        assert_eq!(first, second);
+        assert!(first.len() >= 4);
+
+        let tree2 = tree.clone();
+        let third = set.match_all(&tree2);
+        assert_eq!(first.len(), third.len());
+
+        let div_id = first.matches_for(0)[0];
+        assert!(first.matches_for(99).is_empty());
+        assert!(first.matches_for(usize::MAX).is_empty());
+        let empty_set = SelectorSet::compile(&[]).unwrap();
+        let empty_res = empty_set.match_all_uncached(&tree);
+        assert!(empty_res.is_empty());
+        assert!(empty_res.matches_for(0).is_empty());
+        assert!(empty_res.matches_for(usize::MAX).is_empty());
+        let matched = set.match_node(&tree, div_id);
+        assert!(matched.contains(&0));
+        assert!(matched.contains(&1));
+        assert!(matched.contains(&3));
+
+        // Non-cacheable selector (:has)
+        let uncacheable = SelectorSet::compile(&["div:has(span)"]).unwrap();
+        let res = uncacheable.match_all(&tree);
+        assert_eq!(res.len(), 1);
+
+        // Universal-only & repeated cache hit on SoA tree
+        let soa = Tree::parse(r#"<!DOCTYPE html><html><head></head><body><div id="a" class="b"><p>hi</p></div></body></html>"#);
+        let uset = SelectorSet::compile(&["*", "[id]", ".b", "p"]).unwrap();
+        let u1 = uset.match_all(&soa);
+        let u2 = uset.match_all(&soa);
+        assert_eq!(u1, u2);
+        assert!(!u1.is_empty());
+
+        // Cacheable-only set exercising SelectorSet cache hit & miss (different tree_id)
+        let cset = SelectorSet::compile(&["#a", ".b", "p"]).unwrap();
+        assert!(cset.all_cacheable);
+        let c1 = cset.match_all(&soa);
+        let c2 = cset.match_all(&soa);
+        assert_eq!(c1, c2);
+        assert_eq!(c1.len(), 3);
+        let soa2 = soa.clone();
+        let c3 = cset.match_all(&soa2);
+        assert_eq!(c3.len(), 3);
+        // Trigger universal_rules fallback with attribute-only selector `[id]`
+        let uset2 = SelectorSet::compile(&["[id]"]).unwrap();
+        assert_eq!(uset2.match_all(&soa).len(), 1);
+
+        // Cover all ResolvedSetRule fast & slow paths on SoA trees
+        let mut rich = String::from("<!DOCTYPE html><html><head></head><body>");
+        rich.push_str(r#"<div id="dup" class="common"><p class="note">p1</p><p>p2</p></div>"#);
+        rich.push_str(r#"<div id="dup" class="common"></div><p>after-div</p>"#);
+        rich.push_str("<table><tr><td>1</td></tr><tr><td>2</td></tr><tr><td>3</td></tr></table>");
+        for i in 0..10 {
+            rich.push_str(&format!(r#"<a href="/{i}">l{i}</a>"#));
+        }
+        rich.push_str("<a>nohref</a>");
+        for i in 0..70 {
+            rich.push_str(&format!(r#"<span class="c{i}" data-a{i}="1">s</span>"#));
+        }
+        rich.push_str(r#"<b class="common">b</b>"#);
+        for i in 0..70 {
+            rich.push_str(&format!("<x-t{i}>"));
+        }
+        rich.push_str("<em>deep</em>");
+        for i in (0..70).rev() {
+            rich.push_str(&format!("</x-t{i}>"));
+        }
+        rich.push_str("</body></html>");
+        let t_rich = Tree::parse(&rich);
+        assert!(t_rich.storage.soa.is_some());
+        let rich_set = SelectorSet::compile(&[
+            "#dup",
+            "#missing",
+            ".missing",
+            "nonexistent",
+            "div.missing",
+            "a[data-missing]",
+            "nonexistent:nth-child(odd)",
+            "nonexistent:not(.note)",
+            "nonexistent > p",
+            ".note",
+            "div",
+            "b.common",
+            "div.common",
+            "a[href]",
+            "a[data-a68]",
+            "span[data-a68]",
+            "tr:nth-child(odd)",
+            "tr:nth-child(even)",
+            "tr:nth-child(3n+1)",
+            "p:not(.note)",
+            "p:not(.missing)",
+            "div > p",
+            "div p",
+            "div + p",
+            "div ~ p",
+            "x-t66 em",
+            "x-t66 ~ em",
+            "div.common > p",
+        ])
+        .unwrap();
+        let r1 = rich_set.match_all_uncached(&t_rich);
+        let r2 = rich_set.match_all_uncached(&t_rich);
+        assert_eq!(r1, r2);
+        assert!(r1.matches_for(0).len() == 2); // #dup
+        assert!(r1.matches_for(13).len() == 10); // a[href]
+        assert!(r1.matches_for(15).len() == 1); // span[data-a68]
+        assert!(r1.matches_for(25).len() == 1); // x-t66 em
+
+        // Also cover <=64-class exact TagClassByTagExact & TagNotClassExact & TagAttrCommon
+        let small = Tree::parse(
+            r#"<!DOCTYPE html><html><head></head><body><div class="x"></div><span class="x"></span><span class="x"></span><p class="x"></p><p class="y"></p><a href="1">1</a><a href="2">2</a></body></html>"#,
+        );
+        let small_set = SelectorSet::compile(&["div.x", "p:not(.x)", "a[href]"]).unwrap();
+        let sr = small_set.match_all_uncached(&small);
+        assert_eq!(sr.matches_for(0).len(), 1);
+        assert_eq!(sr.matches_for(1).len(), 1);
+        assert_eq!(sr.matches_for(2).len(), 2);
+
+        // Non-preorder HTML5 foster-parented table: <p>fostered</p> is allocated AFTER
+        // <p class="note">in-table</p> (higher NodeId) but foster-parented BEFORE <table>
+        // (lower tin). TagNotClass must exclude <p class="note"> even when nid order != tin order!
+        let fostered = Tree::parse(
+            r#"<!DOCTYPE html><html><body><table><tr><td><p class="note">in-table</p></td></tr><p>fostered</p></table></body></html>"#,
+        );
+        let sel_not_note = CompiledSelector::compile("p:not(.note)").unwrap();
+        let m_sel = sel_not_note.select_uncached(&fostered);
+        assert_eq!(m_sel.len(), 1, "select_uncached p:not(.note) on foster-parented table");
+        let mut m_into = Vec::new();
+        sel_not_note.select_into_with_rule(&fostered, |nid| m_into.push(nid));
+        assert_eq!(m_into, m_sel, "select_into_with_rule p:not(.note) on foster-parented table");
+        let fset = SelectorSet::compile(&["p:not(.note)"]).unwrap();
+        let fr = fset.match_all_uncached(&fostered);
+        assert_eq!(fr.matches_for(0), m_sel.as_slice(), "SelectorSet p:not(.note) on foster-parented table");
+    }
+}

@@ -1,0 +1,49 @@
+#![dialect(Rust)]
+
+use dom_query::CompiledSelector;
+use dom_tree::Tree;
+use stream::{count_nfa, CompiledStreamSelector, NfaProgram};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn nwsapi_rt_version() -> u32 {
+    1
+}
+
+#[must_use]
+pub fn nwsapi_rt_select_count(html: &str, sel: &str) -> usize {
+    let tree = Tree::parse(html);
+    let Ok(compiled) = CompiledSelector::compile(sel) else {
+        return 0;
+    };
+    compiled.select(&tree).len()
+}
+
+#[must_use]
+pub fn nwsapi_rt_stream_count(html: &str, sel: &str) -> usize {
+    let Ok(compiled) = CompiledStreamSelector::compile(sel) else {
+        return 0;
+    };
+    let rules = [compiled];
+    let Some(nfa) = NfaProgram::try_compile(&rules) else {
+        return 0;
+    };
+    let mut counts = [0usize; 1];
+    count_nfa(&nfa, html, &mut counts);
+    counts[0]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn node_ffi_and_counts() {
+        assert_eq!(nwsapi_rt_version(), 1);
+        let html = "<div><p class=\"a\">1</p><p class=\"a\">2</p></div>";
+        assert_eq!(nwsapi_rt_select_count(html, "p.a"), 2);
+        assert_eq!(nwsapi_rt_select_count(html, "[invalid"), 0);
+        assert_eq!(nwsapi_rt_stream_count(html, "p.a"), 2);
+        assert_eq!(nwsapi_rt_stream_count(html, "[invalid"), 0);
+        assert_eq!(nwsapi_rt_stream_count(html, "div + p"), 0);
+    }
+}

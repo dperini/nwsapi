@@ -1,0 +1,1227 @@
+#![dialect(Rust)]
+
+use dom_core::core::{
+    lookup_preinterned_attr_str, lookup_preinterned_tag_str, FxBuildHasher, Soa, DOCUMENT_NODE,
+    ELEMENT_NODE, TEXT_NODE,
+};
+use has::simd::bloom_hash_token;
+use std::collections::HashMap;
+use std::sync::{Arc, OnceLock};
+
+pub const NO_NODE: u32 = has::engine_constants::NO_NODE;
+
+#[derive(Clone, Debug, Default)]
+pub struct CsrPostings {
+    pub offsets: Vec<u32>,
+    pub nodes: Vec<u32>,
+}
+
+impl CsrPostings {
+    #[must_use]
+    #[inline]
+    pub fn slice(&self, key_id: usize) -> &[u32] {
+        if key_id + 1 >= self.offsets.len() {
+            return &[];
+        }
+        let start = self.offsets[key_id] as usize;
+        let end = self.offsets[key_id + 1] as usize;
+        if start <= end && end <= self.nodes.len() {
+            &self.nodes[start..end]
+        } else {
+            &[]
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct NodeRecord {
+    pub node_type: u8,
+    pub tag_id: u32,
+    pub parent: u32,
+    pub first_child: u32,
+    pub last_child: u32,
+    pub prev_sibling: u32,
+    pub next_sibling: u32,
+    pub text: String,
+    pub id_attr: Option<String>,
+    pub classes: Vec<String>,
+    pub attrs: Vec<(String, String)>,
+    pub bloom_lo: u32,
+    pub bloom_hi: u32,
+    pub tin: u32,
+    pub tout: u32,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct SoaIndex {
+    pub has_preinterned_ids: bool,
+    pub tag_map: HashMap<String, u32, FxBuildHasher>,
+    pub attr_map: HashMap<String, u32, FxBuildHasher>,
+    pub tag_postings: CsrPostings,
+    pub tag_postings_abits: Vec<u64>,
+    pub id_first: HashMap<String, u32, FxBuildHasher>,
+    pub id_dups: HashMap<String, Vec<u32>, FxBuildHasher>,
+    pub class_sym_map: HashMap<String, u32, FxBuildHasher>,
+    pub class_postings: Vec<Vec<u32>>,
+    pub class_bloom: Vec<u64>,
+    pub class_start: Vec<u32>,
+    pub class_len: Vec<u16>,
+    pub class_pool: Vec<u32>,
+    pub prev_elem_sib: Vec<u32>,
+    pub parent_tid: Vec<u16>,
+    pub prev_elem_tid: Vec<u16>,
+    pub elem_child_idx: Vec<u32>,
+    pub ancestor_bloom: Vec<u64>,
+    pub prev_sib_bloom: Vec<u64>,
+    pub attr_bits: Vec<u64>,
+    pub tag_common_attrs: Vec<u64>,
+    pub tin: Vec<u32>,
+    pub tout: Vec<u32>,
+    pub overflow_bloom_mask: u64,
+}
+
+impl SoaIndex {
+    #[must_use]
+    pub fn build(soa: &Soa) -> Self {
+        let n = soa.kind_ns.len();
+        let num_tags = soa.tag_names.len();
+        let num_attrs = soa.attr_names.len();
+
+        let has_preinterned_ids = soa.has_preinterned_ids;
+        let tag_start = if has_preinterned_ids {
+            has::engine_constants::PREINTERNED_TAG_COUNT.min(num_tags)
+        } else {
+            0
+        };
+        let mut tag_map: HashMap<String, u32, FxBuildHasher> =
+            HashMap::with_capacity_and_hasher(num_tags - tag_start, FxBuildHasher::default());
+        for tid in tag_start..num_tags {
+            let name = soa.tag_names.get(tid);
+            if !name.is_empty() {
+                tag_map.insert(name.to_string(), tid as u32);
+            }
+        }
+
+        let attr_start = if has_preinterned_ids {
+            has::engine_constants::PREINTERNED_ATTR_COUNT.min(num_attrs)
+        } else {
+            0
+        };
+        let mut attr_map: HashMap<String, u32, FxBuildHasher> =
+            HashMap::with_capacity_and_hasher(num_attrs - attr_start, FxBuildHasher::default());
+        for aid in attr_start..num_attrs {
+            let name = soa.attr_names.get(aid);
+            if !name.is_empty() {
+                attr_map.insert(name.to_string(), aid as u32);
+            }
+        }
+
+        let mut counts: Vec<u32> = vec![0u32; num_tags];
+        let mut tag_common_attrs: Vec<u64> = vec![u64::MAX; num_tags];
+        let mut prev_elem_sib: Vec<u32> = vec![NO_NODE; n];
+        let mut parent_tid: Vec<u16> = vec![has::engine_constants::TAG_U16_ESCAPE; n];
+        let mut prev_elem_tid: Vec<u16> = vec![has::engine_constants::TAG_U16_ESCAPE; n];
+        let mut elem_child_idx: Vec<u32> = vec![0u32; n];
+        let mut ancestor_bloom: Vec<u64> = vec![0u64; n];
+        let mut prev_sib_bloom: Vec<u64> = vec![0u64; n];
+        let mut attr_bits: Vec<u64> = vec![0u64; n];
+        let mut tin: Vec<u32> = vec![0u32; n];
+        let mut tout: Vec<u32> = vec![0u32; n];
+        let mut overflow_bloom_mask: u64 = 0;
+
+        let is_preorder = soa.is_preorder;
+        let kind_ns = &soa.kind_ns;
+        let tag_ids = &soa.tag_id;
+        let links = &soa.links;
+        let payload = &soa.payload;
+        let attr_count = &soa.attr_count;
+        let attr_name_id = &soa.attr_name_id;
+
+        for i in 0..n {
+            tin[i] = i as u32;
+            tout[i] = i as u32;
+            let is_elem = (kind_ns[i] & 0x0f) == ELEMENT_NODE;
+            let tid = usize::from(tag_ids[i]);
+            if is_elem {
+                if tid < num_tags {
+                    counts[tid] += 1;
+                }
+                if tid >= 64 {
+                    overflow_bloom_mask |= 1u64 << (tid & 63);
+                }
+                let start = payload[i];
+                let cnt = usize::from(attr_count[i]);
+                let mut ab: u64 = 0;
+                if start >= 0 && cnt > 0 {
+                    let st = start as usize;
+                    let end = (st + cnt).min(attr_name_id.len());
+                    for a_idx in st..end {
+                        let aid = usize::from(attr_name_id[a_idx]);
+                        if aid < 64 {
+                            ab |= 1u64 << aid;
+                        }
+                    }
+                    attr_bits[i] = ab;
+                }
+                if tid < num_tags {
+                    tag_common_attrs[tid] &= ab;
+                }
+            }
+            if is_preorder && i > 0 {
+                let p = links[i].parent;
+                if p >= 0 && (p as usize) < i {
+                    let pu = p as usize;
+                    let p_bit = if (kind_ns[pu] & 0x0f) == ELEMENT_NODE {
+                        parent_tid[i] = tag_ids[pu];
+                        1u64 << (usize::from(tag_ids[pu]) & 63)
+                    } else {
+                        0u64
+                    };
+                    ancestor_bloom[i] = ancestor_bloom[pu] | p_bit;
+                }
+                let ps = links[i].prev_sib;
+                if ps >= 0 && (ps as usize) < i {
+                    let psu = ps as usize;
+                    if (kind_ns[psu] & 0x0f) == ELEMENT_NODE {
+                        prev_elem_sib[i] = ps as u32;
+                        prev_elem_tid[i] = tag_ids[psu];
+                        elem_child_idx[i] = elem_child_idx[psu] + if is_elem { 1 } else { 0 };
+                        prev_sib_bloom[i] =
+                            prev_sib_bloom[psu] | (1u64 << (usize::from(tag_ids[psu]) & 63));
+                    } else {
+                        prev_elem_sib[i] = prev_elem_sib[psu];
+                        prev_elem_tid[i] = prev_elem_tid[psu];
+                        elem_child_idx[i] = elem_child_idx[psu] + if is_elem { 1 } else { 0 };
+                        prev_sib_bloom[i] = prev_sib_bloom[psu];
+                    }
+                } else if is_elem {
+                    elem_child_idx[i] = 1;
+                }
+            }
+        }
+
+        let mut offsets: Vec<u32> = Vec::with_capacity(num_tags + 1);
+        let mut total_elems: u32 = 0;
+        offsets.push(0);
+        for (tid, &c) in counts.iter().enumerate() {
+            if c == 0 {
+                tag_common_attrs[tid] = 0;
+            }
+            total_elems += c;
+            offsets.push(total_elems);
+        }
+        let mut cursors = offsets[..num_tags].to_vec();
+        let mut flat_nodes: Vec<u32> = vec![0u32; total_elems as usize];
+        let mut flat_abits: Vec<u64> = vec![0u64; total_elems as usize];
+        for i in 0..n {
+            if (kind_ns[i] & 0x0f) == ELEMENT_NODE {
+                let tid = usize::from(tag_ids[i]);
+                if tid < num_tags {
+                    let pos = cursors[tid] as usize;
+                    if pos < flat_nodes.len() {
+                        flat_nodes[pos] = i as u32;
+                        flat_abits[pos] = attr_bits[i];
+                    }
+                    cursors[tid] += 1;
+                }
+            }
+        }
+
+        if is_preorder {
+            let mut i = n;
+            while i > 1 {
+                i -= 1;
+                let p = links[i].parent;
+                if p >= 0 && (p as usize) < n {
+                    let pu = p as usize;
+                    if tout[i] > tout[pu] {
+                        tout[pu] = tout[i];
+                    }
+                }
+            }
+        }
+
+        // Zero-Vec-alloc ID index for unique IDs
+        let mut id_first: HashMap<String, u32, FxBuildHasher> =
+            HashMap::with_capacity_and_hasher(soa.id_nodes.len(), FxBuildHasher::default());
+        let mut id_dups: HashMap<String, Vec<u32>, FxBuildHasher> =
+            HashMap::with_hasher(FxBuildHasher::default());
+        for &(eid, vid) in &soa.id_nodes {
+            let val = soa.attr_value_at(vid);
+            if let Some(&first_id) = id_first.get(val) {
+                if let Some(v) = id_dups.get_mut(val) {
+                    v.push(eid);
+                } else {
+                    id_dups.insert(val.to_string(), vec![first_id, eid]);
+                }
+            } else {
+                id_first.insert(val.to_string(), eid);
+            }
+        }
+
+        let mut class_sym_map: HashMap<String, u32, FxBuildHasher> =
+            HashMap::with_capacity_and_hasher(128, FxBuildHasher::default());
+        let mut class_postings: Vec<Vec<u32>> = Vec::with_capacity(128);
+        let mut class_bloom: Vec<u64> = vec![0u64; n];
+        let mut class_start: Vec<u32> = vec![0u32; n];
+        let mut class_len: Vec<u16> = vec![0u16; n];
+        let mut class_pool: Vec<u32> = Vec::with_capacity(soa.class_nodes.len() * 2);
+
+        for &(eid, vid) in &soa.class_nodes {
+            let val = soa.attr_value_at(vid);
+            let eidx = eid as usize;
+            if eidx >= n || class_len[eidx] != 0 {
+                continue;
+            }
+            let cstart = class_pool.len() as u32;
+            let mut ccnt: u16 = 0;
+            let mut cbl: u64 = class_bloom[eidx];
+            for tok in val.split_ascii_whitespace() {
+                let csym = if let Some(&id) = class_sym_map.get(tok) {
+                    id
+                } else {
+                    let id = class_postings.len() as u32;
+                    class_postings.push(Vec::new());
+                    class_sym_map.insert(tok.to_string(), id);
+                    id
+                };
+                let post = &mut class_postings[csym as usize];
+                if post.last().copied() != Some(eid) {
+                    post.push(eid);
+                    class_pool.push(csym);
+                    cbl |= 1u64 << (csym & 63);
+                    ccnt = ccnt.saturating_add(1);
+                }
+            }
+            class_bloom[eidx] = cbl;
+            class_start[eidx] = cstart;
+            class_len[eidx] = ccnt;
+        }
+
+        let mut idx = Self {
+            has_preinterned_ids,
+            tag_map,
+            attr_map,
+            tag_postings: CsrPostings {
+                offsets,
+                nodes: flat_nodes,
+            },
+            tag_postings_abits: flat_abits,
+            id_first,
+            id_dups,
+            class_sym_map,
+            class_postings,
+            class_bloom,
+            class_start,
+            class_len,
+            class_pool,
+            prev_elem_sib,
+            parent_tid,
+            prev_elem_tid,
+            elem_child_idx,
+            ancestor_bloom,
+            prev_sib_bloom,
+            attr_bits,
+            tag_common_attrs,
+            tin,
+            tout,
+            overflow_bloom_mask,
+        };
+        if !is_preorder {
+            idx.rebuild_non_preorder(soa);
+        }
+        idx
+    }
+
+    fn rebuild_non_preorder(&mut self, soa: &Soa) {
+        let n = soa.kind_ns.len();
+        if n == 0 {
+            return;
+        }
+        let mut timer: u32 = 0;
+        let mut stack: Vec<(u32, u8, u64, u32, u32, u64)> = Vec::with_capacity(64);
+        stack.push((0, 0, 0, NO_NODE, 0, 0));
+        while let Some(top) = stack.last_mut() {
+            let id = top.0;
+            let idx = id as usize;
+            if top.1 == 0 {
+                top.1 = 1;
+                timer += 1;
+                self.tin[idx] = timer;
+                let anc = top.2;
+                self.ancestor_bloom[idx] = anc;
+                let is_elem = (soa.kind_ns[idx] & 0x0f) == ELEMENT_NODE;
+                let tid = usize::from(soa.tag_id[idx]);
+                let child_anc = if is_elem {
+                    anc | (1u64 << (tid & 63))
+                } else {
+                    anc
+                };
+                if stack.len() >= 2 {
+                    let p_idx = stack.len() - 2;
+                    let parent_id = stack[p_idx].0 as usize;
+                    if (soa.kind_ns[parent_id] & 0x0f) == ELEMENT_NODE {
+                        self.parent_tid[idx] = soa.tag_id[parent_id];
+                    }
+                    if is_elem {
+                        let prev = stack[p_idx].3;
+                        self.prev_elem_sib[idx] = prev;
+                        if prev != NO_NODE {
+                            self.prev_elem_tid[idx] = soa.tag_id[prev as usize];
+                        }
+                        stack[p_idx].4 += 1;
+                        self.elem_child_idx[idx] = stack[p_idx].4;
+                        self.prev_sib_bloom[idx] = stack[p_idx].5;
+                        stack[p_idx].3 = id;
+                        stack[p_idx].5 |= 1u64 << (tid & 63);
+                    }
+                }
+                let fc = soa.links[idx].first_child;
+                if fc >= 0 && (fc as usize) < n {
+                    stack.push((fc as u32, 0, child_anc, NO_NODE, 0, 0));
+                }
+            } else {
+                timer += 1;
+                self.tout[idx] = timer;
+                let anc = top.2;
+                stack.pop();
+                let ns = soa.links[idx].next_sib;
+                if ns >= 0 && (ns as usize) < n {
+                    stack.push((ns as u32, 0, anc, NO_NODE, 0, 0));
+                }
+            }
+        }
+        let tin = &self.tin;
+        for w in self.tag_postings.offsets.windows(2) {
+            let s = w[0] as usize;
+            let e = w[1] as usize;
+            if e > s + 1 && e <= self.tag_postings.nodes.len() {
+                self.tag_postings.nodes[s..e].sort_unstable_by_key(|&nid| tin[nid as usize]);
+                for k in s..e {
+                    self.tag_postings_abits[k] = self.attr_bits[self.tag_postings.nodes[k] as usize];
+                }
+            }
+        }
+        for post in &mut self.class_postings {
+            if post.len() > 1 {
+                post.sort_unstable_by_key(|&nid| tin[nid as usize]);
+            }
+        }
+        for (id_str, v) in &mut self.id_dups {
+            if v.len() > 1 {
+                v.sort_unstable_by_key(|&nid| tin[nid as usize]);
+                self.id_first.insert(id_str.clone(), v[0]);
+            }
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn resolve_tag_id(&self, pre_tid: u32, name: &str) -> Option<u32> {
+        if self.has_preinterned_ids && pre_tid != NO_NODE {
+            return Some(pre_tid);
+        }
+        self.tag_map.get(name).copied()
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn resolve_attr_id(&self, pre_aid: u32, name: &str) -> Option<u32> {
+        if self.has_preinterned_ids && pre_aid != NO_NODE {
+            return Some(pre_aid);
+        }
+        self.attr_map.get(name).copied()
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn tag_id_by_name(&self, name: &str) -> Option<u32> {
+        if self.has_preinterned_ids {
+            if let Some(tid) = lookup_preinterned_tag_str(name) {
+                return Some(tid);
+            }
+        }
+        self.tag_map.get(name).copied()
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn attr_id_by_name(&self, name: &str) -> Option<u32> {
+        if self.has_preinterned_ids {
+            if let Some(aid) = lookup_preinterned_attr_str(name) {
+                return Some(aid);
+            }
+        }
+        self.attr_map.get(name).copied()
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn tag_abits_slice(&self, key_id: usize) -> &[u64] {
+        let n_off = self.tag_postings.offsets.len();
+        if n_off <= 1 || key_id >= n_off - 1 {
+            return &[];
+        }
+        let start = self.tag_postings.offsets[key_id] as usize;
+        let end = self.tag_postings.offsets[key_id + 1] as usize;
+        if start <= end && end <= self.tag_postings_abits.len() {
+            &self.tag_postings_abits[start..end]
+        } else {
+            &[]
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn id_first_node(&self, id: &str) -> Option<u32> {
+        self.id_first.get(id).copied()
+    }
+
+    #[inline]
+    pub fn id_all_emit<F: FnMut(u32)>(&self, id: &str, emit: &mut F) {
+        if !self.id_dups.is_empty() {
+            if let Some(v) = self.id_dups.get(id) {
+                for &nid in v {
+                    emit(nid);
+                }
+                return;
+            }
+        }
+        if let Some(&nid) = self.id_first.get(id) {
+            emit(nid);
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn id_all_vec(&self, id: &str) -> Vec<u32> {
+        if !self.id_dups.is_empty() {
+            if let Some(v) = self.id_dups.get(id) {
+                return v.clone();
+            }
+        }
+        if let Some(&nid) = self.id_first.get(id) {
+            vec![nid]
+        } else {
+            Vec::new()
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn has_class_sym(&self, id: u32, csym: u32) -> bool {
+        let idx = id as usize;
+        let bit = 1u64 << (csym & 63);
+        if (self.class_bloom[idx] & bit) == 0 {
+            return false;
+        }
+        let cs = self.class_start[idx] as usize;
+        let cl = usize::from(self.class_len[idx]);
+        let end = (cs + cl).min(self.class_pool.len());
+        for &c in &self.class_pool[cs..end] {
+            if c == csym {
+                return true;
+            }
+        }
+        false
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn class_postings_for(&self, cls: &str) -> &[u32] {
+        self.class_sym_map
+            .get(cls)
+            .and_then(|&sym| self.class_postings.get(sym as usize))
+            .map(|v| v.as_slice())
+            .unwrap_or(&[])
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn has_attr_id(&self, soa: &Soa, id: u32, aid: u32) -> bool {
+        let idx = id as usize;
+        if aid < 64 {
+            return (self.attr_bits[idx] & (1u64 << aid)) != 0;
+        }
+        let start = soa.payload[idx];
+        let cnt = usize::from(soa.attr_count[idx]);
+        if start < 0 || cnt == 0 {
+            return false;
+        }
+        let st = start as usize;
+        let end = (st + cnt).min(soa.attr_name_id.len());
+        let target = aid as u16;
+        for a_idx in st..end {
+            if soa.attr_name_id[a_idx] == target {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct LazyIdMap {
+    soa: Option<Arc<Soa>>,
+    lazy: OnceLock<HashMap<String, Vec<u32>, FxBuildHasher>>,
+    eager: HashMap<String, Vec<u32>, FxBuildHasher>,
+}
+
+impl LazyIdMap {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            soa: None,
+            lazy: OnceLock::new(),
+            eager: HashMap::with_hasher(FxBuildHasher::default()),
+        }
+    }
+
+    #[must_use]
+    pub fn from_soa(soa: Arc<Soa>) -> Self {
+        Self {
+            soa: Some(soa),
+            lazy: OnceLock::new(),
+            eager: HashMap::with_hasher(FxBuildHasher::default()),
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn get(&self, key: &str) -> Option<&Vec<u32>> {
+        if let Some(ref soa) = self.soa {
+            let map = self.lazy.get_or_init(|| {
+                let mut m: HashMap<String, Vec<u32>, FxBuildHasher> =
+                    HashMap::with_capacity_and_hasher(soa.id_nodes.len(), FxBuildHasher::default());
+                for &(eid, vid) in &soa.id_nodes {
+                    let val = soa.attr_value_at(vid);
+                    if let Some(v) = m.get_mut(val) {
+                        v.push(eid);
+                    } else {
+                        m.insert(val.to_string(), vec![eid]);
+                    }
+                }
+                m
+            });
+            map.get(key)
+        } else {
+            self.eager.get(key)
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.soa = None;
+        self.lazy = OnceLock::new();
+        self.eager.clear();
+    }
+
+    pub fn push_eager(&mut self, key: String, id: u32) {
+        self.eager.entry(key).or_default().push(id);
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Storage {
+    pub soa: Option<Arc<Soa>>,
+    pub soa_index: OnceLock<SoaIndex>,
+    pub lazy_nodes: OnceLock<Vec<NodeRecord>>,
+    pub nodes: Vec<NodeRecord>,
+    pub tag_names: Vec<String>,
+    pub tag_map: HashMap<String, u32, FxBuildHasher>,
+    pub tag_u8: Vec<u8>,
+    pub tag_postings: CsrPostings,
+    pub id_map: LazyIdMap,
+    pub class_map: HashMap<String, Vec<u32>, FxBuildHasher>,
+    pub prev_elem_sib: Vec<u32>,
+    pub elem_child_idx: Vec<u32>,
+    pub ancestor_bloom: Vec<u64>,
+    pub prev_sib_bloom: Vec<u64>,
+    pub overflow_bloom_mask: u64,
+    pub root: u32,
+    pub quirks_mode: String,
+}
+
+impl Storage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            soa: None,
+            soa_index: OnceLock::new(),
+            lazy_nodes: OnceLock::new(),
+            nodes: Vec::new(),
+            tag_names: Vec::new(),
+            tag_map: HashMap::with_hasher(FxBuildHasher::default()),
+            tag_u8: Vec::new(),
+            tag_postings: CsrPostings::default(),
+            id_map: LazyIdMap::new(),
+            class_map: HashMap::with_hasher(FxBuildHasher::default()),
+            prev_elem_sib: Vec::new(),
+            elem_child_idx: Vec::new(),
+            ancestor_bloom: Vec::new(),
+            prev_sib_bloom: Vec::new(),
+            overflow_bloom_mask: 0,
+            root: 0,
+            quirks_mode: String::from("standards"),
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn from_soa(soa: Soa, mode: &str) -> Self {
+        let soa_arc = Arc::new(soa);
+        let id_map = LazyIdMap::from_soa(Arc::clone(&soa_arc));
+        Self {
+            soa: Some(soa_arc),
+            soa_index: OnceLock::new(),
+            lazy_nodes: OnceLock::new(),
+            nodes: Vec::new(),
+            tag_names: Vec::new(),
+            tag_map: HashMap::with_hasher(FxBuildHasher::default()),
+            tag_u8: Vec::new(),
+            tag_postings: CsrPostings::default(),
+            id_map,
+            class_map: HashMap::with_hasher(FxBuildHasher::default()),
+            prev_elem_sib: Vec::new(),
+            elem_child_idx: Vec::new(),
+            ancestor_bloom: Vec::new(),
+            prev_sib_bloom: Vec::new(),
+            overflow_bloom_mask: 0,
+            root: 0,
+            quirks_mode: mode.to_string(),
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn get_soa_index(&self) -> Option<&SoaIndex> {
+        let soa = self.soa.as_ref()?;
+        Some(self.soa_index.get_or_init(|| SoaIndex::build(soa)))
+    }
+
+    fn build_nodes_from_soa(soa: &Soa) -> Vec<NodeRecord> {
+        let n = soa.kind_ns.len();
+        let mut nodes = Vec::with_capacity(n);
+        for i in 0..n {
+            let node_type = soa.kind_ns[i] & 0x0f;
+            let tag_id = u32::from(soa.tag_id[i]);
+            let link = soa.links[i];
+            let parent = if link.parent < 0 { NO_NODE } else { link.parent as u32 };
+            let first_child = if link.first_child < 0 { NO_NODE } else { link.first_child as u32 };
+            let prev_sibling = if link.prev_sib < 0 { NO_NODE } else { link.prev_sib as u32 };
+            let next_sibling = if link.next_sib < 0 { NO_NODE } else { link.next_sib as u32 };
+            let mut text = String::new();
+            let mut id_attr = None;
+            let mut classes = Vec::new();
+            let mut attrs = Vec::new();
+            if node_type == ELEMENT_NODE {
+                let start = soa.payload[i];
+                let cnt = usize::from(soa.attr_count[i]);
+                if start >= 0 && cnt > 0 {
+                    let st = start as usize;
+                    let end = (st + cnt).min(soa.attr_name_id.len());
+                    for a_idx in st..end {
+                        let k = soa.attr_names.get(usize::from(soa.attr_name_id[a_idx]));
+                        let v = soa.attr_value_at(soa.attr_value_id[a_idx]);
+                        if k == "id" && id_attr.is_none() {
+                            id_attr = Some(v.to_string());
+                        } else if k == "class" && classes.is_empty() {
+                            for tok in v.split_ascii_whitespace() {
+                                classes.push(tok.to_string());
+                            }
+                        }
+                        attrs.push((k.to_string(), v.to_string()));
+                    }
+                }
+            } else if node_type == TEXT_NODE || node_type == dom_core::core::COMMENT_NODE {
+                text = soa.text_at(soa.payload[i]).to_string();
+            } else if node_type == dom_core::core::DOCUMENT_TYPE_NODE {
+                text = String::from("html");
+            }
+            nodes.push(NodeRecord {
+                node_type,
+                tag_id,
+                parent,
+                first_child,
+                last_child: NO_NODE,
+                prev_sibling,
+                next_sibling,
+                text,
+                id_attr,
+                classes,
+                attrs,
+                bloom_lo: 0,
+                bloom_hi: 0,
+                tin: 0,
+                tout: 0,
+            });
+        }
+        for i in 0..n {
+            let p = nodes[i].parent;
+            if p != NO_NODE && (p as usize) < n && nodes[i].next_sibling == NO_NODE {
+                nodes[p as usize].last_child = i as u32;
+            }
+        }
+        nodes
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn record_of(&self, id: u32) -> &NodeRecord {
+        if let Some(ref soa) = self.soa {
+            let recs = self.lazy_nodes.get_or_init(|| Self::build_nodes_from_soa(soa));
+            &recs[id as usize]
+        } else {
+            &self.nodes[id as usize]
+        }
+    }
+
+    pub fn materialize_nodes(&mut self) {
+        if let Some(soa) = self.soa.take() {
+            let num_tags = soa.tag_names.len();
+            self.tag_names = Vec::with_capacity(num_tags);
+            self.tag_map.clear();
+            for tid in 0..num_tags {
+                let name = soa.tag_names.get(tid).to_string();
+                if !name.is_empty() {
+                    self.tag_map.insert(name.clone(), tid as u32);
+                }
+                self.tag_names.push(name);
+            }
+            self.nodes = Self::build_nodes_from_soa(&soa);
+            self.soa_index = OnceLock::new();
+            self.lazy_nodes = OnceLock::new();
+            self.rebuild_indexes();
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn tag_id_by_name(&self, name: &str) -> Option<u32> {
+        if let Some(sidx) = self.get_soa_index() {
+            sidx.tag_id_by_name(name)
+        } else {
+            self.tag_map.get(name).copied()
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn ancestor_bloom_of(&self, id: u32) -> u64 {
+        if let Some(sidx) = self.get_soa_index() {
+            sidx.ancestor_bloom.get(id as usize).copied().unwrap_or(0)
+        } else {
+            self.ancestor_bloom.get(id as usize).copied().unwrap_or(0)
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn prev_elem_sib_of(&self, id: u32) -> u32 {
+        if let Some(sidx) = self.get_soa_index() {
+            sidx.prev_elem_sib.get(id as usize).copied().unwrap_or(NO_NODE)
+        } else {
+            self.prev_elem_sib.get(id as usize).copied().unwrap_or(NO_NODE)
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn elem_child_idx_of(&self, id: u32) -> u32 {
+        if let Some(sidx) = self.get_soa_index() {
+            sidx.elem_child_idx.get(id as usize).copied().unwrap_or(0)
+        } else {
+            self.elem_child_idx.get(id as usize).copied().unwrap_or(0)
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn prev_sib_bloom_of(&self, id: u32) -> u64 {
+        if let Some(sidx) = self.get_soa_index() {
+            sidx.prev_sib_bloom.get(id as usize).copied().unwrap_or(0)
+        } else {
+            self.prev_sib_bloom.get(id as usize).copied().unwrap_or(0)
+        }
+    }
+
+    pub fn intern_tag(&mut self, tag: &str) -> u32 {
+        let lower = tag.to_ascii_lowercase();
+        if let Some(&id) = self.tag_map.get(&lower) {
+            return id;
+        }
+        let id = self.tag_names.len() as u32;
+        self.tag_names.push(lower.clone());
+        self.tag_map.insert(lower, id);
+        id
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn node_count(&self) -> usize {
+        if let Some(ref soa) = self.soa {
+            soa.kind_ns.len()
+        } else {
+            self.nodes.len()
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn node_type(&self, id: u32) -> u8 {
+        if let Some(ref soa) = self.soa {
+            soa.kind_ns
+                .get(id as usize)
+                .map(|&v| v & 0x0f)
+                .unwrap_or(0)
+        } else {
+            self.nodes
+                .get(id as usize)
+                .map(|r| r.node_type)
+                .unwrap_or(0)
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn tag_id_of(&self, id: u32) -> u32 {
+        if let Some(ref soa) = self.soa {
+            soa.tag_id
+                .get(id as usize)
+                .map(|&v| u32::from(v))
+                .unwrap_or(0)
+        } else {
+            self.nodes
+                .get(id as usize)
+                .map(|r| r.tag_id)
+                .unwrap_or(0)
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn parent_of(&self, id: u32) -> u32 {
+        if let Some(ref soa) = self.soa {
+            let p = soa.links.get(id as usize).map(|l| l.parent).unwrap_or(-1);
+            if p < 0 { NO_NODE } else { p as u32 }
+        } else {
+            self.nodes
+                .get(id as usize)
+                .map(|r| r.parent)
+                .unwrap_or(NO_NODE)
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn first_child_of(&self, id: u32) -> u32 {
+        if let Some(ref soa) = self.soa {
+            let c = soa.links.get(id as usize).map(|l| l.first_child).unwrap_or(-1);
+            if c < 0 { NO_NODE } else { c as u32 }
+        } else {
+            self.nodes
+                .get(id as usize)
+                .map(|r| r.first_child)
+                .unwrap_or(NO_NODE)
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn next_sibling_of(&self, id: u32) -> u32 {
+        if let Some(ref soa) = self.soa {
+            let s = soa.links.get(id as usize).map(|l| l.next_sib).unwrap_or(-1);
+            if s < 0 { NO_NODE } else { s as u32 }
+        } else {
+            self.nodes
+                .get(id as usize)
+                .map(|r| r.next_sibling)
+                .unwrap_or(NO_NODE)
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn prev_sibling_of(&self, id: u32) -> u32 {
+        if let Some(ref soa) = self.soa {
+            let s = soa.links.get(id as usize).map(|l| l.prev_sib).unwrap_or(-1);
+            if s < 0 { NO_NODE } else { s as u32 }
+        } else {
+            self.nodes
+                .get(id as usize)
+                .map(|r| r.prev_sibling)
+                .unwrap_or(NO_NODE)
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn tag_name(&self, tag_id: u32) -> &str {
+        if let Some(ref soa) = self.soa {
+            soa.tag_names.get_checked(tag_id as usize).unwrap_or("")
+        } else {
+            self.tag_names
+                .get(tag_id as usize)
+                .map(|s| s.as_str())
+                .unwrap_or("")
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn attr_by_name(&self, id: u32, lower_name: &str) -> Option<&str> {
+        if let Some(ref soa) = self.soa {
+            let sidx = self.soa_index.get_or_init(|| SoaIndex::build(soa));
+            let aid = sidx.attr_id_by_name(lower_name)?;
+            let idx = id as usize;
+            if aid < 64 && (sidx.attr_bits[idx] & (1u64 << aid)) == 0 {
+                return None;
+            }
+            let start = soa.payload[idx];
+            let cnt = usize::from(soa.attr_count[idx]);
+            if start < 0 || cnt == 0 {
+                return None;
+            }
+            let st = start as usize;
+            let end = (st + cnt).min(soa.attr_name_id.len());
+            let target = aid as u16;
+            for a_idx in st..end {
+                if soa.attr_name_id[a_idx] == target {
+                    let vid = soa.attr_value_id[a_idx];
+                    return Some(soa.attr_value_at(vid));
+                }
+            }
+            None
+        } else {
+            let rec = self.nodes.get(id as usize)?;
+            for (k, v) in &rec.attrs {
+                if k == lower_name {
+                    return Some(v.as_str());
+                }
+            }
+            None
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn has_class(&self, id: u32, cls: &str) -> bool {
+        if let Some(sidx) = self.get_soa_index() {
+            let Some(&csym) = sidx.class_sym_map.get(cls) else {
+                return false;
+            };
+            sidx.has_class_sym(id, csym)
+        } else {
+            self.nodes
+                .get(id as usize)
+                .map(|r| r.classes.iter().any(|c| c == cls))
+                .unwrap_or(false)
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn class_postings_for(&self, cls: &str) -> &[u32] {
+        if let Some(sidx) = self.get_soa_index() {
+            sidx.class_postings_for(cls)
+        } else {
+            self.class_map
+                .get(cls)
+                .map(|v| v.as_slice())
+                .unwrap_or(&[])
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn is_descendant_of(&self, node: u32, ancestor: u32) -> bool {
+        if let Some(sidx) = self.get_soa_index() {
+            let ni = node as usize;
+            let ai = ancestor as usize;
+            if ni >= sidx.tin.len() || ai >= sidx.tin.len() {
+                return false;
+            }
+            sidx.tin[ai] < sidx.tin[ni] && sidx.tout[ni] <= sidx.tout[ai]
+        } else {
+            let (Some(n), Some(a)) = (self.nodes.get(node as usize), self.nodes.get(ancestor as usize))
+            else {
+                return false;
+            };
+            a.tin < n.tin && n.tout <= a.tout
+        }
+    }
+
+    pub fn rebuild_indexes(&mut self) {
+        self.tag_u8.clear();
+        self.id_map.clear();
+        self.class_map.clear();
+
+        let n = self.nodes.len();
+        let mut tag_buckets: Vec<Vec<u32>> = vec![Vec::new(); self.tag_names.len()];
+        self.prev_elem_sib = vec![NO_NODE; n];
+        self.elem_child_idx = vec![0u32; n];
+        self.ancestor_bloom = vec![0u64; n];
+        self.prev_sib_bloom = vec![0u64; n];
+        self.overflow_bloom_mask = 0;
+
+        for i in 0..n {
+            let tid = self.nodes[i].tag_id;
+            let u8_val = if tid < 255 { tid as u8 } else { 255 };
+            self.tag_u8.push(u8_val);
+
+            if self.nodes[i].node_type == ELEMENT_NODE {
+                if tid >= 64 {
+                    self.overflow_bloom_mask |= 1u64 << (tid & 63);
+                }
+                if let Some(bucket) = tag_buckets.get_mut(tid as usize) {
+                    bucket.push(i as u32);
+                }
+                if let Some(ref id_val) = self.nodes[i].id_attr {
+                    self.id_map.push_eager(id_val.clone(), i as u32);
+                }
+                for cls in &self.nodes[i].classes {
+                    let entry = self.class_map.entry(cls.clone()).or_default();
+                    if entry.last().copied() != Some(i as u32) {
+                        entry.push(i as u32);
+                    }
+                }
+            }
+        }
+
+        let mut offsets = Vec::with_capacity(tag_buckets.len() + 1);
+        let mut flat_nodes = Vec::new();
+        offsets.push(0);
+        for bucket in tag_buckets {
+            flat_nodes.extend_from_slice(&bucket);
+            offsets.push(flat_nodes.len() as u32);
+        }
+        self.tag_postings = CsrPostings {
+            offsets,
+            nodes: flat_nodes,
+        };
+
+        self.compute_euler_and_bloom();
+    }
+
+    fn compute_euler_and_bloom(&mut self) {
+        let mut timer: u32 = 0;
+        if self.nodes.is_empty() {
+            return;
+        }
+        self.dfs_euler_bloom(self.root, 0, 0, 0, &mut timer);
+    }
+
+    fn dfs_euler_bloom(&mut self, id: u32, anc_lo: u32, anc_hi: u32, anc_tmask: u64, timer: &mut u32) {
+        let idx = id as usize;
+        if idx >= self.nodes.len() {
+            return;
+        }
+        *timer += 1;
+        self.nodes[idx].tin = *timer;
+        self.nodes[idx].bloom_lo = anc_lo;
+        self.nodes[idx].bloom_hi = anc_hi;
+        self.ancestor_bloom[idx] = anc_tmask;
+
+        let mut next_lo = anc_lo;
+        let mut next_hi = anc_hi;
+        let mut next_tmask = anc_tmask;
+        if self.nodes[idx].node_type == ELEMENT_NODE {
+            let tid = self.nodes[idx].tag_id;
+            next_tmask |= 1u64 << (tid & 63);
+            let h1 = bloom_hash_token(b't', self.tag_name(tid));
+            next_lo |= h1 as u32;
+            next_hi |= (h1 >> 32) as u32;
+            if let Some(ref id_val) = self.nodes[idx].id_attr {
+                let h2 = bloom_hash_token(b'#', id_val);
+                next_lo |= h2 as u32;
+                next_hi |= (h2 >> 32) as u32;
+            }
+            for cls in &self.nodes[idx].classes {
+                let h3 = bloom_hash_token(b'.', cls);
+                next_lo |= h3 as u32;
+                next_hi |= (h3 >> 32) as u32;
+            }
+        }
+
+        let mut child = self.nodes[idx].first_child;
+        let mut last_el = NO_NODE;
+        let mut el_cnt: u32 = 0;
+        let mut sib_mask: u64 = 0;
+        while child != NO_NODE && (child as usize) < self.nodes.len() {
+            let cidx = child as usize;
+            let next = self.nodes[cidx].next_sibling;
+            if self.nodes[cidx].node_type == ELEMENT_NODE {
+                self.prev_elem_sib[cidx] = last_el;
+                el_cnt += 1;
+                self.elem_child_idx[cidx] = el_cnt;
+                self.prev_sib_bloom[cidx] = sib_mask;
+                last_el = child;
+                sib_mask |= 1u64 << (self.nodes[cidx].tag_id & 63);
+            }
+            self.dfs_euler_bloom(child, next_lo, next_hi, next_tmask, timer);
+            child = next;
+        }
+
+        *timer += 1;
+        self.nodes[idx].tout = *timer;
+    }
+
+    #[must_use]
+    pub fn document_node_count(&self) -> usize {
+        if let Some(ref soa) = self.soa {
+            soa.kind_ns
+                .iter()
+                .filter(|&&v| {
+                    let k = v & 0x0f;
+                    k == DOCUMENT_NODE || k == ELEMENT_NODE || k == TEXT_NODE
+                })
+                .count()
+        } else {
+            self.nodes
+                .iter()
+                .filter(|n| n.node_type == DOCUMENT_NODE || n.node_type == ELEMENT_NODE || n.node_type == TEXT_NODE)
+                .count()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Tree;
+
+    #[test]
+    fn storage_edge_guards() {
+        let bad_csr = CsrPostings {
+            offsets: vec![5, 2],
+            nodes: vec![1],
+        };
+        assert!(bad_csr.slice(0).is_empty());
+
+        let mut html = String::from("<!DOCTYPE html><html><head></head><body><div class=\"a\" class=\"b\" ");
+        for i in 0..70 {
+            html.push_str(&format!("data-k{i}=\"v\" "));
+        }
+        html.push_str("></div><p>no-attr</p></body></html>");
+        let mut tree = Tree::parse(&html);
+        // Trigger attr_by_name with aid >= 64 on a 0-attribute element (<p>)
+        let mut found_p = false;
+        let len = tree.storage.node_count();
+        for id in 0..len {
+            if tree.storage.tag_name(tree.storage.tag_id_of(id as u32)) == "p" {
+                assert!(tree.storage.attr_by_name(id as u32, "data-k66").is_none());
+                found_p = true;
+            }
+        }
+        assert!(found_p);
+        let mut timer = 0u32;
+        tree.storage_mut().dfs_euler_bloom(999_999, 0, 0, 0, &mut timer);
+
+        // Raw Soa with duplicate `class` entry in `class_nodes` -> hits `class_len[eidx] != 0` continue
+        let dup_tree = Tree::parse("<!DOCTYPE html><html><head></head><body><div class=\"a\"></div></body></html>");
+        let mut soa = (**dup_tree.storage.soa.as_ref().unwrap()).clone();
+        let (eid, vid) = soa.class_nodes[0];
+        soa.class_nodes.push((eid, vid));
+        soa.class_nodes.push((999_999, vid));
+        let _ = SoaIndex::build(&soa);
+    }
+}

@@ -1,0 +1,183 @@
+#![dialect(Rust)]
+
+use crate::storage::{Storage, NO_NODE};
+use dom_core::core::{COMMENT_NODE, DOCUMENT_NODE, DOCUMENT_TYPE_NODE, ELEMENT_NODE, TEXT_NODE};
+
+#[must_use]
+pub fn serialize_node(storage: &Storage, id: u32) -> String {
+    let mut out = String::new();
+    write_node(storage, id, &mut out);
+    out
+}
+
+#[must_use]
+pub fn inner_html(storage: &Storage, id: u32) -> String {
+    let mut out = String::new();
+    let mut child = storage.first_child_of(id);
+    while child != NO_NODE {
+        write_node(storage, child, &mut out);
+        child = storage.next_sibling_of(child);
+    }
+    out
+}
+
+#[must_use]
+pub fn text_content(storage: &Storage, id: u32) -> String {
+    let mut out = String::new();
+    collect_text(storage, id, &mut out);
+    out
+}
+
+fn collect_text(storage: &Storage, id: u32, out: &mut String) {
+    if (id as usize) >= storage.node_count() {
+        return;
+    }
+    if storage.node_type(id) == TEXT_NODE {
+        if let Some(ref soa) = storage.soa {
+            let pid = soa.payload[id as usize];
+            out.push_str(soa.text_at(pid));
+        } else {
+            out.push_str(&storage.nodes[id as usize].text);
+        }
+        return;
+    }
+    let mut child = storage.first_child_of(id);
+    while child != NO_NODE {
+        collect_text(storage, child, out);
+        child = storage.next_sibling_of(child);
+    }
+}
+
+fn write_node(storage: &Storage, id: u32, out: &mut String) {
+    if (id as usize) >= storage.node_count() {
+        return;
+    }
+    match storage.node_type(id) {
+        DOCUMENT_NODE => {
+            let mut child = storage.first_child_of(id);
+            while child != NO_NODE {
+                write_node(storage, child, out);
+                child = storage.next_sibling_of(child);
+            }
+        }
+        DOCUMENT_TYPE_NODE => {
+            out.push_str("<!DOCTYPE ");
+            if storage.soa.is_some() {
+                out.push_str("html");
+            } else {
+                out.push_str(&storage.nodes[id as usize].text);
+            }
+            out.push('>');
+        }
+        TEXT_NODE => {
+            if let Some(ref soa) = storage.soa {
+                out.push_str(soa.text_at(soa.payload[id as usize]));
+            } else {
+                out.push_str(&storage.nodes[id as usize].text);
+            }
+        }
+        COMMENT_NODE => {
+            out.push_str("<!--");
+            if let Some(ref soa) = storage.soa {
+                out.push_str(soa.text_at(soa.payload[id as usize]));
+            } else {
+                out.push_str(&storage.nodes[id as usize].text);
+            }
+            out.push_str("-->");
+        }
+        ELEMENT_NODE => {
+            let tag = storage.tag_name(storage.tag_id_of(id));
+            out.push('<');
+            out.push_str(tag);
+            if let Some(ref soa) = storage.soa {
+                let start = soa.payload[id as usize];
+                let cnt = usize::from(soa.attr_count[id as usize]);
+                if start >= 0 && cnt > 0 {
+                    let st = start as usize;
+                    let end = (st + cnt).min(soa.attr_name_id.len());
+                    for a_idx in st..end {
+                        let k = soa.attr_names.get(usize::from(soa.attr_name_id[a_idx]));
+                        let v = soa.attr_value_at(soa.attr_value_id[a_idx]);
+                        out.push(' ');
+                        out.push_str(k);
+                        out.push_str("=\"");
+                        out.push_str(v);
+                        out.push('"');
+                    }
+                }
+            } else {
+                for (k, v) in &storage.nodes[id as usize].attrs {
+                    out.push(' ');
+                    out.push_str(k);
+                    out.push_str("=\"");
+                    out.push_str(v);
+                    out.push('"');
+                }
+            }
+            out.push('>');
+            let mut child = storage.first_child_of(id);
+            while child != NO_NODE {
+                write_node(storage, child, out);
+                child = storage.next_sibling_of(child);
+            }
+            out.push_str("</");
+            out.push_str(tag);
+            out.push('>');
+        }
+        _ => {}
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Tree;
+
+    #[test]
+    fn serialize_inner_html_and_text_content() {
+        let html = r#"<!DOCTYPE html><html><head><title>Hi</title></head><body><!-- c --><div id="x" class="a b">Hello <span>World</span><br></div></body></html>"#;
+        let tree = Tree::parse(html);
+        let serialized_doc = serialize_node(&tree.storage, 0);
+        assert!(serialized_doc.contains("<!DOCTYPE html>"));
+        assert!(serialized_doc.contains("<div id=\"x\" class=\"a b\">"));
+        assert!(serialized_doc.contains("<!-- c -->"));
+        assert!(serialized_doc.contains("<br>"));
+        assert_eq!(text_content(&tree.storage, 0).trim(), "HiHello World");
+
+        let html_el = tree.document_element().unwrap();
+        let inner = inner_html(&tree.storage, html_el);
+        assert!(inner.contains("Hello <span>World</span>"));
+
+        // Out-of-bounds node IDs
+        assert_eq!(text_content(&tree.storage, 9999), "");
+        assert_eq!(serialize_node(&tree.storage, 9999), "");
+
+        // Fallback (non-SoA) storage serialization: doctype, comment, text, element+attrs, unknown node type
+        let mut fallback_tree = Tree::parse(r#"<!DOCTYPE html><!-- c2 --><div id="f" data-k="v">txt</div>"#);
+        let _ = fallback_tree.storage_mut();
+        fallback_tree.storage_mut().nodes.push(crate::storage::NodeRecord {
+            node_type: 99,
+            tag_id: 0,
+            parent: crate::storage::NO_NODE,
+            first_child: crate::storage::NO_NODE,
+            last_child: crate::storage::NO_NODE,
+            prev_sibling: crate::storage::NO_NODE,
+            next_sibling: crate::storage::NO_NODE,
+            text: String::new(),
+            id_attr: None,
+            classes: Vec::new(),
+            attrs: Vec::new(),
+            bloom_lo: 0,
+            bloom_hi: 0,
+            tin: 0,
+            tout: 0,
+        });
+        let unknown_id = (fallback_tree.storage.node_count() - 1) as u32;
+        let fdoc = serialize_node(&fallback_tree.storage, 0);
+        assert!(fdoc.contains("<!DOCTYPE html>"));
+        assert!(fdoc.contains("<!--c2-->") || fdoc.contains("<!-- c2 -->"));
+        assert!(fdoc.contains("data-k=\"v\""));
+        assert_eq!(serialize_node(&fallback_tree.storage, unknown_id), "");
+    }
+}

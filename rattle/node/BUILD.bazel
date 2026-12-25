@@ -1,0 +1,19 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "node",
+    const_eval = True,
+    debug_assertions = False,
+    deps = [
+        "//dom_core",
+        "//dom_query",
+        "//dom_tree",
+        "//stream",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(
+    name = "node_test",
+    crate = ":node",
+)

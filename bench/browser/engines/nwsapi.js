@@ -1,1 +1,1 @@
-../../../src/nwsapi.js
+../../../dist/nwsapi.js

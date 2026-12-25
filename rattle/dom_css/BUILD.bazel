@@ -1,0 +1,17 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "dom_css",
+    const_eval = True,
+    debug_assertions = False,
+    deps = [
+        "//dom_query",
+        "//dom_tree",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(
+    name = "dom_css_test",
+    crate = ":dom_css",
+)

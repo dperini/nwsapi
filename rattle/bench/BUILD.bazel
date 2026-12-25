@@ -1,0 +1,16 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "smoke",
+    debug_assertions = False,
+    o3 = True,
+    whole_program = True,
+    deps = [
+        "//has",
+        "//stream",
+        "//dom_core",
+        "//dom_tree",
+        "//dom_query",
+        "@rattle//library/std",
+    ],
+)

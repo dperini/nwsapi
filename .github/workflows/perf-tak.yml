@@ -1,0 +1,59 @@
+name: 'perf: tak'
+run-name: 'perf: tak · ${{ github.sha }}'
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-26.04
+    env:
+      pnpm_config_store_dir: ${{ github.workspace }}/.cache/pnpm-store
+    outputs:
+      measurement: ${{ steps.export.outputs.measurement }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: ./.github/actions/repo/cache-tools
+      - name: Install integrity-verified contributor tools
+        run: node scripts/setup/tools.mts --github-path
+      - name: Install workspace dependencies
+        uses: ./.github/actions/repo/install-workspace
+      - name: Install pinned tak
+        run: pnpm run setup:tak
+      - name: Build and measure selector workloads
+        run: node scripts/bench/tak.mts ci-measure
+      - name: Export the measured result to the publisher job
+        id: export
+        run: node scripts/bench/tak.mts ci-export
+
+  publish:
+    needs: measure
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    env:
+      TAK_MEASUREMENT: ${{ needs.measure.outputs.measurement }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: ./.github/actions/repo/cache-tools
+      - name: Install integrity-verified contributor tools
+        run: node scripts/setup/tools.mts --github-path
+      - name: Install pinned tak and decode measurement
+        run: node scripts/bench/tak.mts ci-decode
+      - name: Publish Git note for this commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SERVER_URL: ${{ github.server_url }}
+          REVISION: ${{ github.sha }}
+        run: node scripts/bench/tak.mts ci-publish

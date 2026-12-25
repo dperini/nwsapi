@@ -1,0 +1,17 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "dom_tree",
+    const_eval = True,
+    debug_assertions = False,
+    deps = [
+        "//dom_core",
+        "//has",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(
+    name = "dom_tree_test",
+    crate = ":dom_tree",
+)

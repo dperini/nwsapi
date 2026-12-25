@@ -1,0 +1,9 @@
+#![dialect(Rust)]
+
+pub mod char_ref;
+pub mod tokenizer;
+pub mod tree_builder;
+
+pub use char_ref::decode_char_ref;
+pub use tokenizer::{HtmlToken, HtmlTokenizer};
+pub use tree_builder::{parse_html5, HtmlTreeBuilder, Namespace};

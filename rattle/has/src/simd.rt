@@ -1,0 +1,652 @@
+#![dialect(Rust)]
+
+use core::simd::Simd;
+use core::simd::cmp::{SimdOrd, SimdPartialEq};
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct SoaFilterPredicate {
+    pub tag_id: u32,
+    pub class_mask: u32,
+    pub bloom_lo: u32,
+    pub bloom_hi: u32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct SoaColumns<'a> {
+    pub tag_id: &'a [u32],
+    pub class_bits: &'a [u32],
+    pub bloom_lo: &'a [u32],
+    pub bloom_hi: &'a [u32],
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct SoaColumnsCompact<'a> {
+    pub tag_id_u8: &'a [u8],
+    pub class_bits: &'a [u32],
+    pub bloom_lo: &'a [u32],
+    pub bloom_hi: &'a [u32],
+}
+
+pub const NO_PARENT: u32 = crate::engine_constants::NO_PARENT;
+pub const TAG_U8_ESCAPE: u8 = crate::engine_constants::TAG_U8_ESCAPE;
+
+#[derive(Clone, Debug)]
+pub struct SimdBenchFixture {
+    pub tag_id: Vec<u32>,
+    pub tag_id_u8: Vec<u8>,
+    pub class_bits: Vec<u32>,
+    pub bloom_lo: Vec<u32>,
+    pub bloom_hi: Vec<u32>,
+    pub pred: SoaFilterPredicate,
+}
+
+impl SimdBenchFixture {
+    #[inline]
+    #[must_use]
+    pub fn build() -> Self {
+        use crate::engine_constants as ec;
+        let len = ec::SIMD_BENCH_LEN;
+        let tag_id: Vec<u32> = (0..len)
+            .map(|i| (i % ec::SIMD_BENCH_TAG_MOD + 1) as u32)
+            .collect();
+        let tag_id_u8: Vec<u8> = tag_id.iter().map(|&t| t as u8).collect();
+        let class_bits: Vec<u32> = (0..len)
+            .map(|i| {
+                if i % ec::SIMD_BENCH_CLASS_MOD == 0 {
+                    ec::SIMD_BENCH_CLASS_MATCH
+                } else {
+                    ec::SIMD_BENCH_CLASS_DEFAULT
+                }
+            })
+            .collect();
+        let bloom_lo: Vec<u32> = (0..len)
+            .map(|i| {
+                if i % ec::SIMD_BENCH_BLOOM_LO_MOD == 0 {
+                    ec::SIMD_BENCH_BLOOM_LO_MATCH
+                } else {
+                    0
+                }
+            })
+            .collect();
+        let bloom_hi = vec![ec::SIMD_BENCH_BLOOM_HI; len];
+        let pred = SoaFilterPredicate {
+            tag_id: ec::SIMD_BENCH_PRED_TAG,
+            class_mask: ec::SIMD_BENCH_CLASS_MATCH,
+            bloom_lo: ec::SIMD_BENCH_BLOOM_LO_MATCH,
+            bloom_hi: ec::SIMD_BENCH_BLOOM_HI,
+        };
+        Self {
+            tag_id,
+            tag_id_u8,
+            class_bits,
+            bloom_lo,
+            bloom_hi,
+            pred,
+        }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn columns(&self) -> SoaColumns<'_> {
+        SoaColumns {
+            tag_id: &self.tag_id,
+            class_bits: &self.class_bits,
+            bloom_lo: &self.bloom_lo,
+            bloom_hi: &self.bloom_hi,
+        }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn compact_columns(&self) -> SoaColumnsCompact<'_> {
+        SoaColumnsCompact {
+            tag_id_u8: &self.tag_id_u8,
+            class_bits: &self.class_bits,
+            bloom_lo: &self.bloom_lo,
+            bloom_hi: &self.bloom_hi,
+        }
+    }
+}
+
+#[inline]
+fn fnv1a_32(input: &str, ascii_lower: bool) -> u32 {
+    let mut hash = crate::engine_constants::FNV1A_32_OFFSET;
+    for mut b in input.bytes() {
+        if ascii_lower {
+            b = b.to_ascii_lowercase();
+        }
+        hash ^= u32::from(b);
+        hash = hash.wrapping_mul(crate::engine_constants::FNV1A_32_PRIME);
+    }
+    hash
+}
+
+#[inline]
+pub fn class_bloom_bits(class: &str) -> u64 {
+    let h = fnv1a_32(class, false);
+    (1_u64 << (h & 63)) | (1_u64 << ((h >> 6) & 63))
+}
+
+#[inline]
+pub fn attr_bloom_bits(name: &str) -> u64 {
+    let h = fnv1a_32(name, true);
+    (1_u64 << (h & 63)) | (1_u64 << ((h >> 6) & 63))
+}
+
+#[inline]
+pub fn bloom_hash_token(prefix: u8, token: &str) -> u64 {
+    const FNV_OFFSET: u32 = crate::engine_constants::FNV1A_32_OFFSET;
+    const FNV_PRIME: u32 = crate::engine_constants::FNV1A_32_PRIME;
+    let mut h1 = (FNV_OFFSET ^ u32::from(prefix)).wrapping_mul(FNV_PRIME);
+    let mut h2 = crate::engine_constants::BLOOM_H2_SEED ^ u32::from(prefix);
+    let bytes = token.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b >= 0x80 {
+            for u in token[i..].encode_utf16() {
+                h1 = (h1 ^ u32::from(u)).wrapping_mul(FNV_PRIME);
+                h2 = (h2 ^ u32::from(u)).wrapping_mul(crate::engine_constants::BLOOM_H2_PRIME);
+            }
+            break;
+        }
+        h1 = (h1 ^ u32::from(b)).wrapping_mul(FNV_PRIME);
+        h2 = (h2 ^ u32::from(b)).wrapping_mul(crate::engine_constants::BLOOM_H2_PRIME);
+        i += 1;
+    }
+    h1 ^= h1 >> crate::engine_constants::BLOOM_H1_SHIFT;
+    h2 ^= h2 >> crate::engine_constants::BLOOM_H2_SHIFT;
+    (1u64 << (h1 & 63)) | (1u64 << (h2 & 63))
+}
+
+#[inline]
+pub fn filter_soa_scalar_into(
+    cols: &SoaColumns<'_>,
+    start: usize,
+    end: usize,
+    pred: SoaFilterPredicate,
+    out: &mut [u32],
+) -> usize {
+    let limit = end
+        .min(cols.tag_id.len())
+        .min(cols.class_bits.len())
+        .min(cols.bloom_lo.len())
+        .min(cols.bloom_hi.len());
+    let max_out = out.len();
+    if start >= limit || max_out == 0 {
+        return 0;
+    }
+    let tag_s = &cols.tag_id[start..limit];
+    let cls_s = &cols.class_bits[start..limit];
+    let blo_s = &cols.bloom_lo[start..limit];
+    let bhi_s = &cols.bloom_hi[start..limit];
+    let len = limit - start;
+    let tag = pred.tag_id;
+    let cls = pred.class_mask;
+    let blo = pred.bloom_lo;
+    let bhi = pred.bloom_hi;
+    let mut count = 0usize;
+    let mut k = 0usize;
+
+    if tag != 0 && cls != 0 && blo != 0 && bhi != 0 {
+        let safe4 = if max_out >= len { len & !3 } else { 0 };
+        let tag_all = &tag_s[..safe4];
+        let cls_all = &cls_s[..safe4];
+        let blo_all = &blo_s[..safe4];
+        let bhi_all = &bhi_s[..safe4];
+        while k + 4 <= safe4 {
+            let tc = &tag_all[k..k + 4];
+            let cc = &cls_all[k..k + 4];
+            let m0 = (tc[0] ^ tag) | (cls & !cc[0]);
+            let m1 = (tc[1] ^ tag) | (cls & !cc[1]);
+            let m2 = (tc[2] ^ tag) | (cls & !cc[2]);
+            let m3 = (tc[3] ^ tag) | (cls & !cc[3]);
+            if (m0.min(m1)).min(m2.min(m3)) == 0 {
+                let bc = &blo_all[k..k + 4];
+                let hc = &bhi_all[k..k + 4];
+                if m0 == 0 && (bc[0] & blo) == blo && (hc[0] & bhi) == bhi {
+                    out[count] = (start + k) as u32;
+                    count += 1;
+                }
+                if m1 == 0 && (bc[1] & blo) == blo && (hc[1] & bhi) == bhi {
+                    out[count] = (start + k + 1) as u32;
+                    count += 1;
+                }
+                if m2 == 0 && (bc[2] & blo) == blo && (hc[2] & bhi) == bhi {
+                    out[count] = (start + k + 2) as u32;
+                    count += 1;
+                }
+                if m3 == 0 && (bc[3] & blo) == blo && (hc[3] & bhi) == bhi {
+                    out[count] = (start + k + 3) as u32;
+                    count += 1;
+                }
+            }
+            k += 4;
+        }
+        while k < len && count < max_out {
+            if ((tag_s[k] ^ tag) | (cls & !cls_s[k])) == 0
+                && (blo_s[k] & blo) == blo
+                && (bhi_s[k] & bhi) == bhi
+            {
+                out[count] = (start + k) as u32;
+                count += 1;
+            }
+            k += 1;
+        }
+        return count;
+    }
+
+    while k < len && count < max_out {
+        if (tag == 0 || tag_s[k] == tag)
+            && (cls == 0 || (cls_s[k] & cls) == cls)
+            && (blo == 0 || (blo_s[k] & blo) == blo)
+            && (bhi == 0 || (bhi_s[k] & bhi) == bhi)
+        {
+            out[count] = (start + k) as u32;
+            count += 1;
+        }
+        k += 1;
+    }
+    count
+}
+
+#[inline]
+pub fn filter_soa_into(
+    cols: &SoaColumns<'_>,
+    start: usize,
+    end: usize,
+    pred: SoaFilterPredicate,
+    out: &mut [u32],
+) -> usize {
+    let limit = end
+        .min(cols.tag_id.len())
+        .min(cols.class_bits.len())
+        .min(cols.bloom_lo.len())
+        .min(cols.bloom_hi.len());
+    let max_out = out.len();
+    if start >= limit || max_out == 0 {
+        return 0;
+    }
+    let tag_s = &cols.tag_id[start..limit];
+    let cls_s = &cols.class_bits[start..limit];
+    let blo_s = &cols.bloom_lo[start..limit];
+    let bhi_s = &cols.bloom_hi[start..limit];
+    let len = limit - start;
+    let tag = pred.tag_id;
+    let cls = pred.class_mask;
+    let blo = pred.bloom_lo;
+    let bhi = pred.bloom_hi;
+    let mut count = 0usize;
+    let mut k = 0usize;
+
+    if tag != 0 && cls != 0 {
+        let v_tag = Simd::<u32, 8>::splat(tag);
+        let v_cls = Simd::<u32, 8>::splat(cls);
+        let v_zero = Simd::<u32, 8>::splat(0);
+        if blo != 0 && bhi != 0 {
+            let safe32 = if max_out >= len { len & !31 } else { 0 };
+            let tag32 = &tag_s[..safe32];
+            let cls32 = &cls_s[..safe32];
+            for (tc, cc) in tag32.chunks_exact(32).zip(cls32.chunks_exact(32)) {
+                let d0 = (Simd::<u32, 8>::from_slice(&tc[0..8]) ^ v_tag)
+                    | (v_cls & !Simd::<u32, 8>::from_slice(&cc[0..8]));
+                let d1 = (Simd::<u32, 8>::from_slice(&tc[8..16]) ^ v_tag)
+                    | (v_cls & !Simd::<u32, 8>::from_slice(&cc[8..16]));
+                let d2 = (Simd::<u32, 8>::from_slice(&tc[16..24]) ^ v_tag)
+                    | (v_cls & !Simd::<u32, 8>::from_slice(&cc[16..24]));
+                let d3 = (Simd::<u32, 8>::from_slice(&tc[24..32]) ^ v_tag)
+                    | (v_cls & !Simd::<u32, 8>::from_slice(&cc[24..32]));
+                let any = (d0.simd_min(d1)).simd_min(d2.simd_min(d3));
+                if any.simd_eq(v_zero).any() {
+                    let mut mask: u32 = (d0.simd_eq(v_zero).to_bitmask() as u32)
+                        | ((d1.simd_eq(v_zero).to_bitmask() as u32) << 8)
+                        | ((d2.simd_eq(v_zero).to_bitmask() as u32) << 16)
+                        | ((d3.simd_eq(v_zero).to_bitmask() as u32) << 24);
+                    while mask != 0 {
+                        let tz = (mask.trailing_zeros() & 31) as usize;
+                        mask &= mask - 1;
+                        let idx = k + tz;
+                        if (blo_s[idx] & blo) == blo && (bhi_s[idx] & bhi) == bhi {
+                            out[count] = (start + idx) as u32;
+                            count += 1;
+                        }
+                    }
+                }
+                k += 32;
+            }
+            while k + 8 <= len && count + 8 <= max_out {
+                let d0 = (Simd::<u32, 8>::from_slice(&tag_s[k..k + 8]) ^ v_tag)
+                    | (v_cls & !Simd::<u32, 8>::from_slice(&cls_s[k..k + 8]));
+                let mut mask: u32 = d0.simd_eq(v_zero).to_bitmask() as u32;
+                while mask != 0 {
+                    let tz = (mask.trailing_zeros() & 7) as usize;
+                    mask &= mask - 1;
+                    let idx = k + tz;
+                    if (blo_s[idx] & blo) == blo && (bhi_s[idx] & bhi) == bhi {
+                        out[count] = (start + idx) as u32;
+                        count += 1;
+                    }
+                }
+                k += 8;
+            }
+        } else {
+            while k + 8 <= len && count + 8 <= max_out {
+                let d0 = (Simd::<u32, 8>::from_slice(&tag_s[k..k + 8]) ^ v_tag)
+                    | (v_cls & !Simd::<u32, 8>::from_slice(&cls_s[k..k + 8]));
+                let mut mask: u32 = d0.simd_eq(v_zero).to_bitmask() as u32;
+                while mask != 0 {
+                    let tz = (mask.trailing_zeros() & 7) as usize;
+                    mask &= mask - 1;
+                    let idx = k + tz;
+                    if (blo == 0 || (blo_s[idx] & blo) == blo)
+                        && (bhi == 0 || (bhi_s[idx] & bhi) == bhi)
+                    {
+                        out[count] = (start + idx) as u32;
+                        count += 1;
+                    }
+                }
+                k += 8;
+            }
+        }
+    } else if tag != 0 {
+        let v_tag = Simd::<u32, 8>::splat(tag);
+        while k + 8 <= len && count + 8 <= max_out {
+            let mut mask: u32 =
+                Simd::<u32, 8>::from_slice(&tag_s[k..k + 8]).simd_eq(v_tag).to_bitmask() as u32;
+            while mask != 0 {
+                let tz = (mask.trailing_zeros() & 7) as usize;
+                mask &= mask - 1;
+                let idx = k + tz;
+                if (blo == 0 || (blo_s[idx] & blo) == blo)
+                    && (bhi == 0 || (bhi_s[idx] & bhi) == bhi)
+                {
+                    out[count] = (start + idx) as u32;
+                    count += 1;
+                }
+            }
+            k += 8;
+        }
+    }
+
+    while k < len && count < max_out {
+        if (tag == 0 || tag_s[k] == tag)
+            && (cls == 0 || (cls_s[k] & cls) == cls)
+            && (blo == 0 || (blo_s[k] & blo) == blo)
+            && (bhi == 0 || (bhi_s[k] & bhi) == bhi)
+        {
+            out[count] = (start + k) as u32;
+            count += 1;
+        }
+        k += 1;
+    }
+    count
+}
+
+#[inline]
+pub fn filter_soa_compact_into(
+    cols: SoaColumnsCompact<'_>,
+    start: usize,
+    end: usize,
+    pred: SoaFilterPredicate,
+    out: &mut [u32],
+) -> usize {
+    let limit = end
+        .min(cols.tag_id_u8.len())
+        .min(cols.class_bits.len())
+        .min(cols.bloom_lo.len())
+        .min(cols.bloom_hi.len());
+    let max_out = out.len();
+    if start >= limit || max_out == 0 {
+        return 0;
+    }
+    let tag_s = &cols.tag_id_u8[start..limit];
+    let cls_s = &cols.class_bits[start..limit];
+    let blo_s = &cols.bloom_lo[start..limit];
+    let bhi_s = &cols.bloom_hi[start..limit];
+    let len = limit - start;
+    let cls = pred.class_mask;
+    let blo = pred.bloom_lo;
+    let bhi = pred.bloom_hi;
+    let mut k = 0usize;
+    let mut count = 0usize;
+
+    if pred.tag_id > 0 && pred.tag_id < u32::from(TAG_U8_ESCAPE) {
+        let v_tag = Simd::<u8, 32>::splat(pred.tag_id as u8);
+        if cls != 0 && blo != 0 && bhi != 0 && max_out >= len {
+            let safe128 = len & !127;
+            let tag128 = &tag_s[..safe128];
+            let cls128 = &cls_s[..safe128];
+            let blo128 = &blo_s[..safe128];
+            let bhi128 = &bhi_s[..safe128];
+            while k + 128 <= safe128 {
+                let m0 = Simd::<u8, 32>::from_slice(&tag128[k..k + 32])
+                    .simd_eq(v_tag)
+                    .to_bitmask() as u64;
+                let m1 = Simd::<u8, 32>::from_slice(&tag128[k + 32..k + 64])
+                    .simd_eq(v_tag)
+                    .to_bitmask() as u64;
+                let m2 = Simd::<u8, 32>::from_slice(&tag128[k + 64..k + 96])
+                    .simd_eq(v_tag)
+                    .to_bitmask() as u64;
+                let m3 = Simd::<u8, 32>::from_slice(&tag128[k + 96..k + 128])
+                    .simd_eq(v_tag)
+                    .to_bitmask() as u64;
+                let mut ma = m0 | (m1 << 32);
+                while ma != 0 {
+                    let tz = (ma.trailing_zeros() & 63) as usize;
+                    ma &= ma - 1;
+                    let idx = k + tz;
+                    if (cls128[idx] & cls) == cls
+                        && (blo128[idx] & blo) == blo
+                        && (bhi128[idx] & bhi) == bhi
+                    {
+                        out[count] = (start + idx) as u32;
+                        count += 1;
+                    }
+                }
+                let k2 = k + 64;
+                let mut mb = m2 | (m3 << 32);
+                while mb != 0 {
+                    let tz = (mb.trailing_zeros() & 63) as usize;
+                    mb &= mb - 1;
+                    let idx = k2 + tz;
+                    if (cls128[idx] & cls) == cls
+                        && (blo128[idx] & blo) == blo
+                        && (bhi128[idx] & bhi) == bhi
+                    {
+                        out[count] = (start + idx) as u32;
+                        count += 1;
+                    }
+                }
+                k += 128;
+            }
+            let safe64 = len & !63;
+            let tag64 = &tag_s[..safe64];
+            let cls64 = &cls_s[..safe64];
+            let blo64 = &blo_s[..safe64];
+            let bhi64 = &bhi_s[..safe64];
+            while k + 64 <= safe64 {
+                let m0 = Simd::<u8, 32>::from_slice(&tag64[k..k + 32])
+                    .simd_eq(v_tag)
+                    .to_bitmask() as u64;
+                let m1 = Simd::<u8, 32>::from_slice(&tag64[k + 32..k + 64])
+                    .simd_eq(v_tag)
+                    .to_bitmask() as u64;
+                let mut mask = m0 | (m1 << 32);
+                while mask != 0 {
+                    let tz = (mask.trailing_zeros() & 63) as usize;
+                    mask &= mask - 1;
+                    let idx = k + tz;
+                    if (cls64[idx] & cls) == cls
+                        && (blo64[idx] & blo) == blo
+                        && (bhi64[idx] & bhi) == bhi
+                    {
+                        out[count] = (start + idx) as u32;
+                        count += 1;
+                    }
+                }
+                k += 64;
+            }
+        }
+        while k + 32 <= len && count + 32 <= max_out {
+            let mut mask = Simd::<u8, 32>::from_slice(&tag_s[k..k + 32])
+                .simd_eq(v_tag)
+                .to_bitmask();
+            while mask != 0 {
+                let tz = (mask.trailing_zeros() & 31) as usize;
+                mask &= mask - 1;
+                let idx = k + tz;
+                if (cls_s[idx] & cls) == cls
+                    && (blo_s[idx] & blo) == blo
+                    && (bhi_s[idx] & bhi) == bhi
+                {
+                    out[count] = (start + idx) as u32;
+                    count += 1;
+                }
+            }
+            k += 32;
+        }
+    }
+
+    while k < len && count < max_out {
+        let tag_ok = pred.tag_id == 0
+            || (pred.tag_id < u32::from(TAG_U8_ESCAPE)
+                && u32::from(tag_s[k]) == pred.tag_id);
+        if tag_ok
+            && (cls_s[k] & cls) == cls
+            && (blo_s[k] & blo) == blo
+            && (bhi_s[k] & bhi) == bhi
+        {
+            out[count] = (start + k) as u32;
+            count += 1;
+        }
+        k += 1;
+    }
+    count
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn simd_prefilters_and_bloom_bits() {
+        assert_ne!(class_bloom_bits("btn"), 0);
+        assert_ne!(attr_bloom_bits("data-id"), 0);
+        assert_ne!(bloom_hash_token(b'c', "btn"), 0);
+        assert_ne!(bloom_hash_token(b'c', "café-🚀"), 0);
+
+        for len in [0usize, 5, 16, 17, 40, 67, 265] {
+            let tag_id: Vec<u32> = (0..len).map(|i| (i % 5 + 1) as u32).collect();
+            let tag_id_u8: Vec<u8> = (0..len).map(|i| (i % 5 + 1) as u8).collect();
+            let class_bits: Vec<u32> = (0..len)
+                .map(|i| if i % 2 == 0 { 0b101 } else { 0b001 })
+                .collect();
+            let bloom_lo: Vec<u32> = (0..len)
+                .map(|i| if i % 3 == 0 { 0b111 } else { 0b001 })
+                .collect();
+            let bloom_hi: Vec<u32> = (0..len)
+                .map(|i| if i % 4 == 0 { 0b110 } else { 0b010 })
+                .collect();
+            let cols = SoaColumns {
+                tag_id: &tag_id,
+                class_bits: &class_bits,
+                bloom_lo: &bloom_lo,
+                bloom_hi: &bloom_hi,
+            };
+            let cols_c = SoaColumnsCompact {
+                tag_id_u8: &tag_id_u8,
+                class_bits: &class_bits,
+                bloom_lo: &bloom_lo,
+                bloom_hi: &bloom_hi,
+            };
+            let mut out_scalar = vec![0u32; len];
+            let mut out_simd = vec![0u32; len];
+            let mut out_compact = vec![0u32; len];
+
+            for pred in [
+                SoaFilterPredicate { tag_id: 0, class_mask: 0, bloom_lo: 0, bloom_hi: 0 },
+                SoaFilterPredicate { tag_id: 2, class_mask: 0b101, bloom_lo: 0b111, bloom_hi: 0b110 },
+                SoaFilterPredicate { tag_id: 2, class_mask: 0b101, bloom_lo: 0, bloom_hi: 0 },
+                SoaFilterPredicate { tag_id: 2, class_mask: 0b101, bloom_lo: 0b111, bloom_hi: 0 },
+                SoaFilterPredicate { tag_id: 2, class_mask: 0, bloom_lo: 0, bloom_hi: 0 },
+                SoaFilterPredicate { tag_id: 0, class_mask: 0b101, bloom_lo: 0, bloom_hi: 0 },
+                SoaFilterPredicate { tag_id: 0, class_mask: 0, bloom_lo: 0b111, bloom_hi: 0b110 },
+            ] {
+                let n1 = filter_soa_scalar_into(&cols, 0, len, pred, &mut out_scalar);
+                let n2 = filter_soa_into(&cols, 0, len, pred, &mut out_simd);
+                let n3 = filter_soa_compact_into(cols_c, 0, len, pred, &mut out_compact);
+                assert_eq!(n1, n2);
+                assert_eq!(n1, n3);
+                assert_eq!(&out_scalar[..n1], &out_simd[..n2]);
+                assert_eq!(&out_scalar[..n1], &out_compact[..n3]);
+            }
+            if len == 265 {
+                let pred = SoaFilterPredicate { tag_id: 2, class_mask: 0b101, bloom_lo: 0b111, bloom_hi: 0b110 };
+                let mut small_s = vec![0u32; 20];
+                let mut small_v = vec![0u32; 20];
+                let mut small_c = vec![0u32; 20];
+                let m1 = filter_soa_scalar_into(&cols, 0, len, pred, &mut small_s);
+                let m2 = filter_soa_into(&cols, 0, len, pred, &mut small_v);
+                let m3 = filter_soa_compact_into(cols_c, 0, len, pred, &mut small_c);
+                assert_eq!(m1, m2);
+                assert_eq!(m1, m3);
+                assert_eq!(&small_s[..m1], &small_v[..m2]);
+                assert_eq!(&small_s[..m1], &small_c[..m3]);
+            }
+        }
+    }
+
+    #[test]
+    fn simd_ops_and_non_ascii_hash() {
+        use std::ops::{BitAnd, BitOr};
+        let a = Simd::<u8, 16>::splat(3);
+        let b = Simd::<u8, 16>::splat(5);
+        assert!(a.simd_ne(b).any());
+        assert!(!a.simd_ne(a).any());
+        assert!(!a.simd_min(b).simd_ne(a).any());
+        assert!(!b.simd_min(a).simd_ne(a).any());
+
+        let u1 = Simd::<u32, 8>::splat(1);
+        let u2 = Simd::<u32, 8>::splat(2);
+        assert!(u1.simd_ne(u2).any());
+        assert!(!u1.simd_ne(u1).any());
+
+        let m1 = a.simd_ne(b);
+        let m2 = a.simd_ne(a);
+        assert!(m1.bitor(m2).any());
+        assert!(!m1.bitand(m2).any());
+
+        let fx = SimdBenchFixture::build();
+        let cols = fx.columns();
+        let cols_c = fx.compact_columns();
+        let mut out = vec![0u32; crate::engine_constants::SIMD_BENCH_LEN];
+        assert_eq!(
+            filter_soa_into(&cols, 0, out.len(), fx.pred, &mut out),
+            crate::engine_constants::EXPECTED_SIMD_PREFILTER_4096
+        );
+        assert_eq!(
+            filter_soa_compact_into(cols_c, 0, out.len(), fx.pred, &mut out),
+            crate::engine_constants::EXPECTED_SIMD_PREFILTER_4096
+        );
+        assert_eq!(
+            filter_soa_scalar_into(&cols, 0, out.len(), fx.pred, &mut out),
+            crate::engine_constants::EXPECTED_SIMD_PREFILTER_4096
+        );
+        assert_eq!(
+            crate::engine_constants::swar_lower_u64(0x564944),
+            crate::engine_constants::PTAG_DIV
+        );
+        assert_eq!(
+            crate::engine_constants::lookup_preinterned_tag_packed(crate::engine_constants::PTAG_DIV),
+            Some(crate::engine_constants::TID_DIV)
+        );
+        assert_eq!(crate::engine_constants::lookup_preinterned_tag_packed(0), None);
+        assert_eq!(
+            crate::engine_constants::lookup_preinterned_attr_packed(crate::engine_constants::PATTR_CLASS),
+            Some(crate::engine_constants::AID_CLASS)
+        );
+        assert_eq!(crate::engine_constants::lookup_preinterned_attr_packed(0), None);
+    }
+}

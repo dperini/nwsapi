@@ -1,0 +1,77 @@
+#![dialect(Rust)]
+
+use crate::query::{CompiledSelector, SelectorError};
+use dom_tree::{NodeId, Tree};
+
+#[derive(Clone, Debug)]
+pub struct PreparedSelector {
+    pub compiled: CompiledSelector,
+}
+
+impl PreparedSelector {
+    pub fn compile(selector: &str) -> Result<Self, SelectorError> {
+        Ok(Self {
+            compiled: CompiledSelector::compile(selector)?,
+        })
+    }
+
+    #[must_use]
+    pub fn select(&self, tree: &Tree) -> Vec<NodeId> {
+        self.compiled.select(tree)
+    }
+
+    #[must_use]
+    pub fn first(&self, tree: &Tree) -> Option<NodeId> {
+        self.compiled.first(tree)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct HostSnapshot {
+    pub tree: Tree,
+}
+
+impl HostSnapshot {
+    #[must_use]
+    pub fn from_tree(tree: Tree) -> Self {
+        Self { tree }
+    }
+
+    #[must_use]
+    pub fn query_all(&self, selector: &PreparedSelector) -> Vec<NodeId> {
+        selector.select(&self.tree)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct LiteHostSnapshot {
+    pub node_count: usize,
+}
+
+impl LiteHostSnapshot {
+    #[must_use]
+    pub fn from_tree(tree: &Tree) -> Self {
+        Self {
+            node_count: tree.node_count(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prepared_selector_and_host_snapshot() {
+        let tree = Tree::parse("<div><span>a</span><span>b</span></div>");
+        let sel = PreparedSelector::compile("span").unwrap();
+        assert_eq!(sel.select(&tree).len(), 2);
+        assert!(sel.first(&tree).is_some());
+
+        let snap = LiteHostSnapshot::from_tree(&tree);
+        assert!(snap.node_count > 0);
+
+        let host = HostSnapshot::from_tree(tree);
+        assert_eq!(host.query_all(&sel).len(), 2);
+    }
+}

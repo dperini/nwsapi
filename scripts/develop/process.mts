@@ -5,7 +5,6 @@ export interface ProcessRequest {
   args: string[]
   env: NodeJS.ProcessEnv
   cwd: string
-  shell?: boolean
 }
 
 interface ProcessOptions {
@@ -27,7 +26,6 @@ export async function runProcess(
     cwd: request.cwd,
     env: request.env,
     detached: grouped,
-    shell: request.shell,
     stdio: [interactive ? 'inherit' : 'ignore', json ? 2 : 1, 2],
   })
   let requestedSignal: NodeJS.Signals | null = null
@@ -52,6 +50,7 @@ export async function runProcess(
     escalation.unref()
   }
   const interrupt = () => {
+    // An interactive UI child receives terminal Ctrl+C itself.
     if (!terminalOwner) {
       stop('SIGINT')
     }
@@ -67,6 +66,7 @@ export async function runProcess(
       child.once('error', reject)
       child.once('close', (code, signal) => resolve({ code, signal }))
     })
+    // A shell may exit before children that ignored its cancellation signal.
     if (grouped && requestedSignal) {
       kill('SIGKILL')
     }

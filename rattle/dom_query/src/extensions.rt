@@ -1,0 +1,133 @@
+#![dialect(Rust)]
+
+use dom_tree::NodeId;
+
+#[derive(Clone, Debug, Default)]
+pub struct SelectorConfig {
+    pub case_insensitive_tags: bool,
+    pub quirks_mode: bool,
+    pub allow_jquery: bool,
+}
+
+impl SelectorConfig {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            case_insensitive_tags: true,
+            quirks_mode: false,
+            allow_jquery: true,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum JQueryPseudo {
+    Contains,
+    Eq,
+    Lt,
+    Gt,
+    First,
+    Last,
+    Even,
+    Odd,
+    Header,
+    Input,
+    Text,
+    Password,
+    Checkbox,
+    Radio,
+    Submit,
+    Reset,
+    Button,
+    File,
+    Hidden,
+    Visible,
+    Selected,
+    Parent,
+    Has,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct SelectorExtensions {
+    pub config: SelectorConfig,
+    pub custom_pseudos: Vec<String>,
+}
+
+impl SelectorExtensions {
+    #[must_use]
+    pub fn new(config: SelectorConfig) -> Self {
+        Self {
+            config,
+            custom_pseudos: Vec::new(),
+        }
+    }
+
+    pub fn register_pseudo(&mut self, name: &str) {
+        self.custom_pseudos.push(name.to_ascii_lowercase());
+    }
+
+    #[must_use]
+    pub fn is_registered(&self, name: &str) -> bool {
+        let lower = name.to_ascii_lowercase();
+        self.custom_pseudos.iter().any(|p| p == &lower)
+    }
+
+    #[must_use]
+    pub fn match_jquery_index(&self, pseudo: JQueryPseudo, idx: usize, len: usize) -> bool {
+        match pseudo {
+            JQueryPseudo::First => idx == 0,
+            JQueryPseudo::Last => len > 0 && idx + 1 == len,
+            JQueryPseudo::Even => idx % 2 == 0,
+            JQueryPseudo::Odd => idx % 2 == 1,
+            _ => false,
+        }
+    }
+
+    #[must_use]
+    pub fn filter_jquery_nodes(&self, nodes: Vec<NodeId>, pseudo: JQueryPseudo, arg: i32) -> Vec<NodeId> {
+        let len = nodes.len();
+        let mut out = Vec::new();
+        for (i, &id) in nodes.iter().enumerate() {
+            let keep = match pseudo {
+                JQueryPseudo::Eq => arg >= 0 && (arg as usize) == i,
+                JQueryPseudo::Lt => arg >= 0 && i < (arg as usize),
+                JQueryPseudo::Gt => arg >= 0 && i > (arg as usize),
+                _ => self.match_jquery_index(pseudo, i, len),
+            };
+            if keep {
+                out.push(id);
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extensions_config_and_jquery_pseudos() {
+        let cfg = SelectorConfig::new();
+        assert!(cfg.case_insensitive_tags);
+        assert!(!cfg.quirks_mode);
+        assert!(cfg.allow_jquery);
+
+        let mut ext = SelectorExtensions::new(cfg);
+        ext.register_pseudo("CustomPseudo");
+        assert!(ext.is_registered("custompseudo"));
+        assert!(!ext.is_registered("other"));
+
+        assert!(ext.match_jquery_index(JQueryPseudo::First, 0, 3));
+        assert!(ext.match_jquery_index(JQueryPseudo::Last, 2, 3));
+        assert!(ext.match_jquery_index(JQueryPseudo::Even, 0, 3));
+        assert!(ext.match_jquery_index(JQueryPseudo::Odd, 1, 3));
+        assert!(!ext.match_jquery_index(JQueryPseudo::Eq, 0, 3));
+
+        let nodes = vec![10, 20, 30, 40];
+        assert_eq!(ext.filter_jquery_nodes(nodes.clone(), JQueryPseudo::Eq, 1), vec![20]);
+        assert_eq!(ext.filter_jquery_nodes(nodes.clone(), JQueryPseudo::Lt, 2), vec![10, 20]);
+        assert_eq!(ext.filter_jquery_nodes(nodes.clone(), JQueryPseudo::Gt, 1), vec![30, 40]);
+        assert_eq!(ext.filter_jquery_nodes(nodes, JQueryPseudo::Even, 0), vec![10, 30]);
+    }
+}

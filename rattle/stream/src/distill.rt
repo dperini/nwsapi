@@ -1,0 +1,3990 @@
+#![dialect(Rust)]
+
+//! Zero-DOM streaming AI-agent distiller (`StreamingDistiller`, Moonshot 2 MVP).
+//!
+//! Extracts interactive elements and semantic landmarks directly from `&[u8]` /
+//! `&str` HTML chunks in O(depth) memory with hidden-subtree pruning, bounded
+//! text collapsing, zero-lookahead unique CSS selector synthesis, and early
+//! abort at `max_elements`.
+
+use crate::chunked::DEFAULT_MAX_BUFFERED_TAG_BYTES;
+use crate::nfa::{
+    decode_entity_cow, is_effective_void_or_self_closing, is_rawtext_packed, memchr_byte,
+    next_foreign_state, pack_tag_lower_u64, read_tag_swar, scan_tag_end,
+    should_implicitly_close, to_lower_stack,
+};
+use crate::scanner::{ChunkHtmlSink, ChunkedHtmlScanner, RawTextTransition};
+use core::simd::cmp::SimdPartialEq;
+use core::simd::Simd;
+use std::borrow::Cow;
+
+/// Lightweight open-addressed string set with compact 4-byte bucket indices.
+#[derive(Default)]
+struct CompactStringSet {
+    buckets: Vec<u32>,
+    entries: Vec<String>,
+}
+
+impl CompactStringSet {
+    #[inline]
+    fn with_capacity(cap: usize) -> Self {
+        let bucket_count = cap.next_power_of_two().max(16);
+        Self {
+            buckets: vec![0; bucket_count],
+            entries: Vec::with_capacity((bucket_count * 7) / 10),
+        }
+    }
+
+    #[inline]
+    fn hash_str(s: &str) -> usize {
+        let bytes = s.as_bytes();
+        let len = bytes.len();
+        let mut h: u64 = crate::engine_constants::FNV1A_64_OFFSET ^ (len as u64);
+        let mut i = 0usize;
+        while i + 8 <= len {
+            let w = u64::from_le_bytes([
+                bytes[i],
+                bytes[i + 1],
+                bytes[i + 2],
+                bytes[i + 3],
+                bytes[i + 4],
+                bytes[i + 5],
+                bytes[i + 6],
+                bytes[i + 7],
+            ]);
+            h = (h ^ w).wrapping_mul(crate::engine_constants::FAST_PARSE_BYTES_HASH_K);
+            i += 8;
+        }
+        while i < len {
+            h = (h ^ u64::from(bytes[i])).wrapping_mul(crate::engine_constants::FNV1A_64_PRIME);
+            i += 1;
+        }
+        (h ^ (h >> 32)) as usize
+    }
+
+    fn grow(&mut self) {
+        let new_cap = (self.buckets.len() * 2).max(16);
+        let mask = new_cap - 1;
+        let mut next = vec![0u32; new_cap];
+        for (i, entry) in self.entries.iter().enumerate() {
+            let mut idx = Self::hash_str(entry) & mask;
+            while next[idx] != 0 {
+                idx = (idx + 1) & mask;
+            }
+            next[idx] = (i as u32) + 1;
+        }
+        self.buckets = next;
+    }
+
+    fn insert(&mut self, value: String) -> bool {
+        if self.entries.len() * 10 >= self.buckets.len() * 7 {
+            self.grow();
+        }
+        let mask = self.buckets.len() - 1;
+        let mut idx = Self::hash_str(&value) & mask;
+        loop {
+            let slot = self.buckets[idx];
+            if slot == 0 {
+                let entry_idx = self.entries.len();
+                self.entries.push(value);
+                self.buckets[idx] = (entry_idx as u32) + 1;
+                return true;
+            }
+            if self.entries[(slot - 1) as usize] == value {
+                return false;
+            }
+            idx = (idx + 1) & mask;
+        }
+    }
+
+    fn insert_str(&mut self, value: &str) -> bool {
+        if self.entries.len() * 10 >= self.buckets.len() * 7 {
+            self.grow();
+        }
+        let mask = self.buckets.len() - 1;
+        let mut idx = Self::hash_str(value) & mask;
+        loop {
+            let slot = self.buckets[idx];
+            if slot == 0 {
+                let entry_idx = self.entries.len();
+                self.entries.push(value.to_owned());
+                self.buckets[idx] = (entry_idx as u32) + 1;
+                return true;
+            }
+            if self.entries[(slot - 1) as usize].as_str() == value {
+                return false;
+            }
+            idx = (idx + 1) & mask;
+        }
+    }
+}
+
+#[inline]
+fn push_packed_tag(out: &mut String, packed: u64) {
+    if packed == 0 {
+        return;
+    }
+    let bytes = packed.to_le_bytes();
+    let len = (71 - packed.leading_zeros() as usize) >> 3;
+    if let Ok(s) = std::str::from_utf8(&bytes[..len]) {
+        out.push_str(s);
+    } else {
+        out.push_str(bytes_to_cow_str(&bytes[..len]).as_ref());
+    }
+}
+
+#[inline]
+fn packed_tag_to_string(packed: u64) -> String {
+    match packed {
+        TAG_A => return String::from("a"),
+        TAG_BUTTON => return String::from("button"),
+        TAG_INPUT => return String::from("input"),
+        TAG_SELECT => return String::from("select"),
+        TAG_TEXTAREA => return String::from("textarea"),
+        TAG_SUMMARY => return String::from("summary"),
+        TAG_DETAILS => return String::from("details"),
+        TAG_MAIN => return String::from("main"),
+        TAG_NAV => return String::from("nav"),
+        TAG_HEADER => return String::from("header"),
+        TAG_FOOTER => return String::from("footer"),
+        TAG_FORM => return String::from("form"),
+        TAG_H1 => return String::from("h1"),
+        TAG_H2 => return String::from("h2"),
+        TAG_H3 => return String::from("h3"),
+        TAG_DIALOG => return String::from("dialog"),
+        _ => {}
+    }
+    let mut s = String::with_capacity(8);
+    push_packed_tag(&mut s, packed);
+    s
+}
+
+use crate::engine_constants::{
+    PTAG_A as TAG_A, PTAG_BUTTON as TAG_BUTTON, PTAG_DETAILS as TAG_DETAILS,
+    PTAG_DIALOG as TAG_DIALOG, PTAG_FOOTER as TAG_FOOTER, PTAG_FORM as TAG_FORM, PTAG_H1 as TAG_H1,
+    PTAG_H2 as TAG_H2, PTAG_H3 as TAG_H3, PTAG_HEADER as TAG_HEADER, PTAG_INPUT as TAG_INPUT,
+    PTAG_MAIN as TAG_MAIN, PTAG_NAV as TAG_NAV, PTAG_SELECT as TAG_SELECT,
+    PTAG_SUMMARY as TAG_SUMMARY, PTAG_TEXTAREA as TAG_TEXTAREA,
+};
+
+/// Configuration options for [`StreamingDistiller`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DistillOptions {
+    /// Maximum number of distilled elements before early abort (default `500`).
+    pub max_elements: usize,
+    /// Maximum character count per element label/value snippet (default `120`).
+    pub max_text_length: usize,
+    /// Include semantic landmarks (`main`, `nav`, `h1`..`h3`, `form`, `dialog`, `[role]`).
+    pub include_landmarks: bool,
+    /// Hard cap on buffered incomplete `<tag ...` bytes (default 64 KiB).
+    pub max_buffered_tag_bytes: usize,
+}
+
+impl Default for DistillOptions {
+    fn default() -> Self {
+        Self {
+            max_elements: crate::engine_constants::DISTILL_DEFAULT_MAX_ELEMENTS,
+            max_text_length: crate::engine_constants::DISTILL_DEFAULT_MAX_TEXT_LENGTH,
+            include_landmarks: true,
+            max_buffered_tag_bytes: DEFAULT_MAX_BUFFERED_TAG_BYTES,
+        }
+    }
+}
+
+/// Single distilled interactive or landmark element emitted by [`StreamingDistiller`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StreamDistilledElement {
+    /// Zero-lookahead unique CSS selector synthesized from the ancestor stack.
+    pub selector: String,
+    /// Lowercase ASCII tag name.
+    pub tag: String,
+    /// Explicit ARIA `role` attribute, if present.
+    pub role: Option<String>,
+    /// Resolved human-readable label (attribute priority or collapsed inner text).
+    pub label: String,
+    /// Form value (`value` attribute or `<textarea>` text), if present.
+    pub value: Option<String>,
+    /// Checked state for checkbox/radio `<input>`, if applicable.
+    pub checked: Option<bool>,
+    /// Whether the element is disabled (`disabled` or `aria-disabled="true"`).
+    pub disabled: bool,
+    /// `href` attribute on `<a>` elements, if present.
+    pub href: Option<String>,
+    /// `true` for interactive controls; `false` for non-interactive landmarks.
+    pub interactive: bool,
+}
+
+/// Result returned by [`StreamingDistiller::finish`], [`distill_html`], or [`distill_html_bytes`].
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct StreamDistillResult {
+    /// Distilled interactive/landmark elements in document order.
+    pub elements: Vec<StreamDistilledElement>,
+    /// Total elements scanned prior to EOF or early abort.
+    pub total_elements: usize,
+    /// `true` if `max_elements` was exceeded and scanning aborted early.
+    pub truncated: bool,
+}
+
+impl StreamDistillResult {
+    /// Serialize the result to compact JSON without pulling in `serde`/`serde_json`
+    /// (keeps standalone WASM binaries well under 130 KB).
+    #[must_use]
+    pub fn to_json(&self) -> String {
+        let mut out = String::with_capacity(64 + self.elements.len() * 128);
+        out.push_str("{\"elements\":[");
+        for (idx, el) in self.elements.iter().enumerate() {
+            if idx > 0 {
+                out.push(',');
+            }
+            out.push_str("{\"selector\":");
+            push_json_string(&mut out, &el.selector);
+            out.push_str(",\"tag\":");
+            push_json_string(&mut out, &el.tag);
+            if let Some(ref role) = el.role {
+                out.push_str(",\"role\":");
+                push_json_string(&mut out, role);
+            }
+            out.push_str(",\"label\":");
+            push_json_string(&mut out, &el.label);
+            if let Some(ref val) = el.value {
+                out.push_str(",\"value\":");
+                push_json_string(&mut out, val);
+            }
+            if let Some(checked) = el.checked {
+                out.push_str(",\"checked\":");
+                out.push_str(if checked { "true" } else { "false" });
+            }
+            if el.disabled {
+                out.push_str(",\"disabled\":true");
+            }
+            if let Some(ref href) = el.href {
+                out.push_str(",\"href\":");
+                push_json_string(&mut out, href);
+            }
+            out.push_str(",\"interactive\":");
+            out.push_str(if el.interactive { "true" } else { "false" });
+            out.push('}');
+        }
+        out.push_str("],\"totalElements\":");
+        push_usize(&mut out, self.total_elements);
+        out.push_str(",\"truncated\":");
+        out.push_str(if self.truncated { "true" } else { "false" });
+        out.push('}');
+        out
+    }
+}
+
+struct DistillFrame {
+    tag_packed: u64,
+    /// Only populated for visible frames or tags exceeding 8 bytes (`tag_packed == 0`).
+    tag_lower: Option<String>,
+    /// Number of element children seen so far inside this frame.
+    child_count: u32,
+    /// 1-based child index of this frame within its parent.
+    nth_child: u32,
+    /// Unique `#id` anchor if this element has a stable, non-duplicate id.
+    anchor_id: Option<String>,
+    /// `true` if this element or any ancestor is hidden/inert (`hidden`,
+    /// `aria-hidden="true"`, `display:none`, `visibility:hidden`, `<template>`, `<head>`).
+    hidden: bool,
+    /// `true` if children are in foreign `<svg>`/`<math>` content.
+    in_foreign: bool,
+    /// Index into `elements` if this open element is collecting collapsed inner text.
+    text_target_index: Option<usize>,
+    /// `true` if text goes into `value` (`<textarea>`) instead of `label`.
+    text_into_value: bool,
+}
+
+struct TextCollector {
+    element_index: usize,
+    into_value: bool,
+    buf: String,
+    chars: usize,
+    last_was_space: bool,
+    truncated: bool,
+    has_non_ascii: bool,
+}
+
+struct DistillState {
+    options: DistillOptions,
+    /// Stack-only trailing incomplete UTF-8 bytes (0..=3 bytes) for split codepoints.
+    utf8_tail: [u8; 4],
+    utf8_tail_len: u8,
+    /// Trailing incomplete HTML entity (`&amp`, `&#x27`, ...) split across text chunks.
+    entity_tail: String,
+    stack: Vec<DistillFrame>,
+    root_child_count: u32,
+    elements: Vec<StreamDistilledElement>,
+    active_collectors: Vec<TextCollector>,
+    seen_ids: CompactStringSet,
+    seen_test_attrs: CompactStringSet,
+    total_elements: usize,
+    truncated: bool,
+    aborted: bool,
+}
+
+/// Chunk-resumable zero-DOM streaming HTML distiller.
+pub struct StreamingDistiller {
+    scanner: ChunkedHtmlScanner,
+    state: DistillState,
+}
+
+impl Default for StreamingDistiller {
+    fn default() -> Self {
+        Self::new(DistillOptions::default())
+    }
+}
+
+impl StreamingDistiller {
+    /// Create a new streaming distiller with the given options.
+    #[must_use]
+    pub fn new(options: DistillOptions) -> Self {
+        let mut opts = options;
+        opts.max_buffered_tag_bytes = opts.max_buffered_tag_bytes.max(16);
+        let elem_cap = opts.max_elements.min(512);
+        let scanner = ChunkedHtmlScanner::new(opts.max_buffered_tag_bytes);
+        Self {
+            scanner,
+            state: DistillState {
+                options: opts,
+                utf8_tail: [0; 4],
+                utf8_tail_len: 0,
+                entity_tail: String::new(),
+                stack: Vec::with_capacity(64),
+                root_child_count: 0,
+                elements: Vec::with_capacity(elem_cap),
+                active_collectors: Vec::with_capacity(8),
+                seen_ids: CompactStringSet::with_capacity(256),
+                seen_test_attrs: CompactStringSet::default(),
+                total_elements: 0,
+                truncated: false,
+                aborted: false,
+            },
+        }
+    }
+
+    /// Feed a UTF-8 HTML chunk. Returns `true` when `max_elements` has been
+    /// exceeded and the caller can abort reading further chunks immediately.
+    pub fn write_str(&mut self, chunk: &str) -> bool {
+        self.write(chunk.as_bytes())
+    }
+
+    /// Feed an arbitrary `&[u8]` HTML chunk. Returns `true` when `max_elements`
+    /// has been exceeded and the caller can stop streaming immediately.
+    pub fn write(&mut self, chunk: &[u8]) -> bool {
+        if self.state.aborted || chunk.is_empty() {
+            return self.state.aborted;
+        }
+        self.scanner.write(chunk, &mut self.state);
+        self.state.aborted
+    }
+
+    /// Finalize the stream and return the distilled result.
+    #[must_use]
+    pub fn finish(mut self) -> StreamDistillResult {
+        if !self.state.aborted {
+            self.scanner.finish(&mut self.state);
+        }
+        self.state.flush_pending_text();
+        let remaining = std::mem::take(&mut self.state.active_collectors);
+        for collector in remaining {
+            self.state.commit_collector(collector);
+        }
+        StreamDistillResult {
+            elements: self.state.elements,
+            total_elements: self.state.total_elements,
+            truncated: self.state.truncated,
+        }
+    }
+}
+
+impl DistillState {
+    #[inline]
+    fn commit_collector(&mut self, collector: TextCollector) {
+        commit_collector_into(&mut self.elements, collector);
+    }
+
+    #[inline]
+    fn flush_truncated_collectors(&mut self) {
+        let mut idx = 0;
+        while idx < self.active_collectors.len() {
+            if self.active_collectors[idx].truncated {
+                let c = self.active_collectors.remove(idx);
+                commit_collector_into(&mut self.elements, c);
+            } else {
+                idx += 1;
+            }
+        }
+    }
+
+    #[inline]
+    fn current_hidden(&self) -> bool {
+        self.stack.last().is_some_and(|f| f.hidden)
+    }
+
+    #[inline]
+    fn on_text_bytes(&mut self, mut bytes: &[u8]) {
+        if bytes.is_empty() || self.active_collectors.is_empty() || self.current_hidden() {
+            return;
+        }
+
+        // Complete any pending split UTF-8 codepoint using an 8-byte stack buffer
+        // (zero heap allocation even on 1-byte streaming chunks).
+        if self.utf8_tail_len > 0 {
+            let mut stack_buf = [0u8; 8];
+            let tlen = usize::from(self.utf8_tail_len);
+            stack_buf[..tlen].copy_from_slice(&self.utf8_tail[..tlen]);
+            let take = bytes.len().min(4 - tlen);
+            stack_buf[tlen..tlen + take].copy_from_slice(&bytes[..take]);
+            let total = tlen + take;
+            self.utf8_tail_len = 0;
+
+            match std::str::from_utf8(&stack_buf[..total]) {
+                Ok(s) => {
+                    self.on_text_str(s);
+                    bytes = &bytes[take..];
+                }
+                Err(e) => {
+                    let valid = e.valid_up_to();
+                    if valid > 0 {
+                        if let Ok(prefix) = std::str::from_utf8(&stack_buf[..valid]) {
+                            self.on_text_str(prefix);
+                        }
+                        bytes = &bytes[valid.saturating_sub(tlen)..];
+                    } else if e.error_len().is_none() && total <= 3 {
+                        self.utf8_tail[..total].copy_from_slice(&stack_buf[..total]);
+                        self.utf8_tail_len = total as u8;
+                        return;
+                    } else {
+                        let bad = e.error_len().unwrap_or(1);
+                        self.on_text_str("\u{FFFD}");
+                        let remaining_in_stack = total - bad;
+                        if remaining_in_stack > 0 {
+                            if bad >= tlen {
+                                bytes = &bytes[bad - tlen..];
+                            } else {
+                                // Process remaining tail bytes before `bytes`
+                                let mut rem_tail = [0u8; 4];
+                                let rem_t = tlen - bad;
+                                rem_tail[..rem_t].copy_from_slice(&stack_buf[bad..tlen]);
+                                self.utf8_tail[..rem_t].copy_from_slice(&rem_tail[..rem_t]);
+                                self.utf8_tail_len = rem_t as u8;
+                                self.on_text_bytes(bytes);
+                                return;
+                            }
+                        } else {
+                            bytes = &bytes[take..];
+                        }
+                    }
+                }
+            }
+        }
+
+        if bytes.is_empty() {
+            return;
+        }
+
+        match std::str::from_utf8(bytes) {
+            Ok(s) => self.on_text_str(s),
+            Err(e) => {
+                let valid_up_to = e.valid_up_to();
+                if valid_up_to > 0 {
+                    if let Ok(prefix) = std::str::from_utf8(&bytes[..valid_up_to]) {
+                        self.on_text_str(prefix);
+                    }
+                }
+                let rem = &bytes[valid_up_to..];
+                if e.error_len().is_none() && rem.len() <= 3 {
+                    self.utf8_tail[..rem.len()].copy_from_slice(rem);
+                    self.utf8_tail_len = rem.len() as u8;
+                } else {
+                    self.on_text_str(&String::from_utf8_lossy(rem));
+                }
+            }
+        }
+    }
+
+    #[inline]
+    fn flush_pending_text(&mut self) {
+        if self.utf8_tail_len > 0 {
+            let len = usize::from(self.utf8_tail_len);
+            let tail = self.utf8_tail;
+            self.utf8_tail_len = 0;
+            self.on_text_str(&String::from_utf8_lossy(&tail[..len]));
+        }
+        if !self.entity_tail.is_empty() {
+            let tail = std::mem::take(&mut self.entity_tail);
+            self.push_decoded_text(&tail);
+        }
+    }
+
+    fn on_text_str(&mut self, raw: &str) {
+        if raw.is_empty() || self.active_collectors.is_empty() {
+            return;
+        }
+        let owned;
+        let slice = if self.entity_tail.is_empty() {
+            raw
+        } else {
+            let mut buf = std::mem::take(&mut self.entity_tail);
+            buf.push_str(raw);
+            owned = buf;
+            owned.as_str()
+        };
+        let split_at = find_trailing_incomplete_entity(slice);
+        if split_at < slice.len() {
+            self.entity_tail.push_str(&slice[split_at..]);
+        }
+        if split_at > 0 {
+            self.push_decoded_text(&slice[..split_at]);
+        }
+    }
+
+    fn push_decoded_text(&mut self, raw: &str) {
+        if raw.is_empty() || self.active_collectors.is_empty() {
+            return;
+        }
+        let decoded = decode_entity_cow(raw);
+        let text = decoded.as_ref();
+        let limit = self.options.max_text_length;
+        if limit == 0 {
+            return;
+        }
+        let mut any_truncated = false;
+        for collector in &mut self.active_collectors {
+            if push_decoded_str_into(collector, text, limit) {
+                any_truncated = true;
+            }
+        }
+        if any_truncated {
+            self.flush_truncated_collectors();
+        }
+    }
+
+    fn pop_frame(&mut self) {
+        if let Some(frame) = self.stack.pop() {
+            if let Some(el_idx) = frame.text_target_index {
+                if let Some(pos) = self.active_collectors.iter().rposition(|c| {
+                    c.element_index == el_idx && c.into_value == frame.text_into_value
+                }) {
+                    let collector = self.active_collectors.remove(pos);
+                    self.commit_collector(collector);
+                }
+            }
+        }
+        if self.active_collectors.is_empty() {
+            self.utf8_tail_len = 0;
+            self.entity_tail.clear();
+        }
+    }
+
+    fn synthesize_selector(
+        &mut self,
+        tag_lower: &str,
+        nth_child: u32,
+        stable_id: Option<&str>,
+        scanned: &ScannedRawAttrs<'_>,
+    ) -> String {
+        if let Some(id) = stable_id {
+            let mut out = String::with_capacity(id.len() + 1);
+            out.push('#');
+            push_css_ident(&mut out, id);
+            return out;
+        }
+        for (attr_name, raw_opt) in [
+            ("data-testid", scanned.data_testid),
+            ("data-test", scanned.data_test),
+            ("data-cy", scanned.data_cy),
+        ] {
+            if let Some(raw_bytes) = raw_opt {
+                let raw_cow = bytes_to_cow_str(raw_bytes);
+                let val = decode_entity_cow(raw_cow.as_ref());
+                let trimmed = val.trim();
+                if !trimmed.is_empty() {
+                    let mut key = String::with_capacity(attr_name.len() + 1 + trimmed.len());
+                    key.push_str(attr_name);
+                    key.push('=');
+                    key.push_str(trimmed);
+                    if self.seen_test_attrs.insert(key) {
+                        let mut out = String::with_capacity(attr_name.len() + trimmed.len() + 6);
+                        out.push('[');
+                        out.push_str(attr_name);
+                        out.push_str("=\"");
+                        push_css_string_escaped(&mut out, trimmed);
+                        out.push_str("\"]");
+                        return out;
+                    }
+                }
+            }
+        }
+        // Build O(depth) path from nearest anchored `#id` ancestor (or root).
+        let anchor_pos = self.stack.iter().rposition(|f| f.anchor_id.is_some());
+        let mut out = String::with_capacity(64);
+        let start = if let Some(pos) = anchor_pos {
+            if let Some(ref aid) = self.stack[pos].anchor_id {
+                out.push('#');
+                push_css_ident(&mut out, aid);
+            }
+            pos + 1
+        } else {
+            0
+        };
+        for frame in &self.stack[start..] {
+            if !out.is_empty() {
+                out.push_str(" > ");
+            }
+            if frame.tag_packed != 0 {
+                push_packed_tag(&mut out, frame.tag_packed);
+            } else if let Some(ref t) = frame.tag_lower {
+                out.push_str(t);
+            }
+            out.push_str(":nth-child(");
+            push_usize(&mut out, frame.nth_child as usize);
+            out.push(')');
+        }
+        if !out.is_empty() {
+            out.push_str(" > ");
+        }
+        out.push_str(tag_lower);
+        out.push_str(":nth-child(");
+        push_usize(&mut out, nth_child as usize);
+        out.push(')');
+        out
+    }
+}
+
+impl ChunkHtmlSink for DistillState {
+    #[inline]
+    fn on_bytes(&mut self, slice: &[u8], is_data_text: bool) {
+        if is_data_text {
+            self.on_text_bytes(slice);
+        } else {
+            self.flush_pending_text();
+        }
+    }
+
+    #[inline]
+    fn is_aborted(&self) -> bool {
+        self.aborted
+    }
+
+    fn on_end_tag(&mut self, buf: &[u8], lt: usize, tag_end: usize) {
+        self.flush_pending_text();
+        let mut name_end = lt + 2;
+        while name_end < tag_end - 1 && !buf[name_end].is_ascii_whitespace() {
+            name_end += 1;
+        }
+        if name_end <= lt + 2 {
+            return;
+        }
+        let raw_bytes = &buf[lt + 2..name_end];
+        let raw_packed = pack_tag_lower_u64(raw_bytes);
+        let packed = if raw_packed != 0 && raw_bytes.last() != Some(&0) {
+            raw_packed
+        } else {
+            0
+        };
+
+        let found = if packed != 0 {
+            self.stack.iter().rposition(|f| f.tag_packed == packed)
+        } else {
+            let raw_cow = bytes_to_cow_str(raw_bytes);
+            let raw_name = raw_cow.as_ref();
+            self.stack.iter().rposition(|f| {
+                f.tag_packed == 0
+                    && f.tag_lower
+                        .as_deref()
+                        .is_some_and(|s| s.eq_ignore_ascii_case(raw_name))
+            })
+        };
+
+        if let Some(pos) = found {
+            while self.stack.len() > pos {
+                self.pop_frame();
+            }
+        }
+    }
+
+    fn on_start_tag(
+        &mut self,
+        buf: &[u8],
+        lt: usize,
+        name_end: usize,
+        tag_end: usize,
+        self_closing: bool,
+    ) -> RawTextTransition {
+        self.flush_pending_text();
+        let raw_name_bytes = &buf[lt + 1..name_end];
+        let raw_packed = pack_tag_lower_u64(raw_name_bytes);
+        let packed = if raw_packed != 0 && raw_name_bytes.last() != Some(&0) {
+            raw_packed
+        } else {
+            0
+        };
+        let raw_name_cow = if packed == 0 {
+            bytes_to_cow_str(raw_name_bytes)
+        } else {
+            Cow::Borrowed("")
+        };
+        let raw_name = raw_name_cow.as_ref();
+
+        while let Some(top) = self.stack.last() {
+            if !top.in_foreign && should_implicitly_close(top.tag_packed, packed, raw_name) {
+                self.pop_frame();
+            } else {
+                break;
+            }
+        }
+
+        let nth_child = if let Some(parent) = self.stack.last_mut() {
+            parent.child_count = parent.child_count.saturating_add(1);
+            parent.child_count
+        } else {
+            self.root_child_count = self.root_child_count.saturating_add(1);
+            self.root_child_count
+        };
+
+        self.total_elements = self.total_elements.saturating_add(1);
+
+        let parent_hidden = self.current_hidden();
+        let parent_in_foreign = self.stack.last().is_some_and(|f| f.in_foreign);
+        let void_or_self =
+            is_effective_void_or_self_closing(packed, self_closing, parent_in_foreign);
+
+        // Fast-path short-circuit for already-hidden subtrees (skip attr parsing & String).
+        if parent_hidden {
+            if !void_or_self {
+                let child_in_foreign = next_foreign_state(parent_in_foreign, packed, raw_name);
+                let tag_lower = if packed == 0 {
+                    let mut lower_buf = [0u8; 32];
+                    Some(String::from(
+                        to_lower_stack(raw_name, &mut lower_buf).as_ref(),
+                    ))
+                } else {
+                    None
+                };
+                self.stack.push(DistillFrame {
+                    tag_packed: packed,
+                    tag_lower,
+                    child_count: 0,
+                    nth_child,
+                    anchor_id: None,
+                    hidden: true,
+                    in_foreign: child_in_foreign,
+                    text_target_index: None,
+                    text_into_value: false,
+                });
+                if !parent_in_foreign && is_rawtext_packed(packed, raw_name) {
+                    return make_rawtext_transition(raw_name_bytes, false);
+                }
+            }
+            return RawTextTransition::None;
+        }
+
+        let is_non_rendered_tag = crate::engine_constants::is_non_rendered_packed(packed);
+        if is_non_rendered_tag {
+            if !void_or_self {
+                let child_in_foreign = next_foreign_state(parent_in_foreign, packed, raw_name);
+                self.stack.push(DistillFrame {
+                    tag_packed: packed,
+                    tag_lower: None,
+                    child_count: 0,
+                    nth_child,
+                    anchor_id: None,
+                    hidden: true,
+                    in_foreign: child_in_foreign,
+                    text_target_index: None,
+                    text_into_value: false,
+                });
+                if !parent_in_foreign && is_rawtext_packed(packed, raw_name) {
+                    return make_rawtext_transition(raw_name_bytes, false);
+                }
+            }
+            return RawTextTransition::None;
+        }
+
+        let raw_attr_end = if self_closing && tag_end >= 2 {
+            tag_end - 2
+        } else {
+            tag_end - 1
+        };
+        let attr_bytes = &buf[name_end..raw_attr_end];
+        // Zero-alloc single-pass byte-slice attribute scan (no upfront UTF-8 scan).
+        let scanned = if attr_bytes.is_empty() {
+            ScannedRawAttrs::default()
+        } else {
+            scan_raw_attrs_direct(packed, attr_bytes)
+        };
+        if scanned.hidden {
+            if !void_or_self {
+                let child_in_foreign = next_foreign_state(parent_in_foreign, packed, raw_name);
+                let tag_lower = if packed == 0 {
+                    let mut lower_buf = [0u8; 32];
+                    Some(String::from(
+                        to_lower_stack(raw_name, &mut lower_buf).as_ref(),
+                    ))
+                } else {
+                    None
+                };
+                self.stack.push(DistillFrame {
+                    tag_packed: packed,
+                    tag_lower,
+                    child_count: 0,
+                    nth_child,
+                    anchor_id: None,
+                    hidden: true,
+                    in_foreign: child_in_foreign,
+                    text_target_index: None,
+                    text_into_value: false,
+                });
+                if !parent_in_foreign && is_rawtext_packed(packed, raw_name) {
+                    return make_rawtext_transition(raw_name_bytes, false);
+                }
+            }
+            return RawTextTransition::None;
+        }
+
+        // Track stable unique `#id` even on non-distilled ancestors for clean child selectors.
+        let mut stable_id: Option<String> = None;
+        if let Some(raw_id_bytes) = scanned.id {
+            let raw_id_cow = bytes_to_cow_str(raw_id_bytes);
+            let decoded_id = decode_entity_cow(raw_id_cow.as_ref());
+            let id_str = decoded_id.trim();
+            if !id_str.is_empty()
+                && !is_volatile_id(id_str)
+                && self.seen_ids.insert_str(id_str)
+            {
+                stable_id = Some(id_str.to_owned());
+            }
+        }
+
+        let mut text_target_index: Option<usize> = None;
+        let mut text_into_value = false;
+
+        let role_decoded = scanned.role.and_then(|vb| {
+            let vc = bytes_to_cow_str(vb);
+            let d = decode_entity_cow(vc.as_ref());
+            let t = d.trim();
+            if t.is_empty() {
+                None
+            } else {
+                Some(String::from(t.to_ascii_lowercase()))
+            }
+        });
+        let input_type_decoded = scanned.input_type.map(|vb| {
+            let vc = bytes_to_cow_str(vb);
+            let d = decode_entity_cow(vc.as_ref());
+            String::from(d.trim().to_ascii_lowercase())
+        });
+
+        let interactive = is_interactive_raw(
+            packed,
+            &scanned,
+            role_decoded.as_deref(),
+            input_type_decoded.as_deref(),
+        );
+        let landmark = !interactive
+            && self.options.include_landmarks
+            && is_landmark_raw(packed, role_decoded.is_some());
+
+        let mut long_tag_lower: Option<String> = None;
+
+        if interactive || landmark {
+            if self.elements.len() >= self.options.max_elements {
+                self.truncated = true;
+                self.aborted = true;
+                return RawTextTransition::None;
+            }
+
+            let tag_str = if packed != 0 {
+                packed_tag_to_string(packed)
+            } else {
+                let mut lower_buf = [0u8; 32];
+                let s = String::from(to_lower_stack(raw_name, &mut lower_buf).as_ref());
+                long_tag_lower = Some(s.clone());
+                s
+            };
+
+            let selector = self.synthesize_selector(
+                &tag_str,
+                nth_child,
+                stable_id.as_deref(),
+                &scanned,
+            );
+
+            // Decode only the highest-priority non-empty label attribute.
+            let attr_label = first_non_empty_decoded(&[
+                scanned.aria_label,
+                scanned.title,
+                scanned.placeholder,
+                scanned.alt,
+                scanned.name,
+            ]);
+            let label = truncate_collapsed(&attr_label, self.options.max_text_length);
+
+            let checked = if packed == TAG_INPUT
+                && input_type_decoded
+                    .as_deref()
+                    .is_some_and(|t| t == "checkbox" || t == "radio")
+            {
+                Some(scanned.has_checked)
+            } else {
+                None
+            };
+
+            let value = scanned
+                .value
+                .map(|vb| decode_entity_cow(bytes_to_cow_str(vb).as_ref()).into_owned());
+            let href = if packed == TAG_A {
+                scanned
+                    .href
+                    .map(|vb| decode_entity_cow(bytes_to_cow_str(vb).as_ref()).into_owned())
+            } else {
+                None
+            };
+
+            let el_index = self.elements.len();
+            let can_collect = self.options.max_text_length > 0;
+            let needs_inner_text =
+                can_collect && !void_or_self && label.is_empty() && packed != TAG_TEXTAREA;
+            let needs_textarea_val =
+                can_collect && !void_or_self && packed == TAG_TEXTAREA && value.is_none();
+
+            self.elements.push(StreamDistilledElement {
+                selector,
+                tag: tag_str,
+                role: role_decoded,
+                label,
+                value,
+                checked,
+                disabled: scanned.disabled,
+                href,
+                interactive,
+            });
+
+            if needs_textarea_val {
+                text_target_index = Some(el_index);
+                text_into_value = true;
+                self.active_collectors.push(TextCollector {
+                    element_index: el_index,
+                    into_value: true,
+                    buf: String::new(),
+                    chars: 0,
+                    last_was_space: false,
+                    truncated: false,
+                    has_non_ascii: false,
+                });
+            } else if needs_inner_text {
+                text_target_index = Some(el_index);
+                text_into_value = false;
+                self.active_collectors.push(TextCollector {
+                    element_index: el_index,
+                    into_value: false,
+                    buf: String::new(),
+                    chars: 0,
+                    last_was_space: false,
+                    truncated: false,
+                    has_non_ascii: false,
+                });
+            }
+        }
+
+        if !void_or_self {
+            let child_in_foreign = next_foreign_state(parent_in_foreign, packed, raw_name);
+            let tag_lower = if packed != 0 {
+                None
+            } else {
+                Some(long_tag_lower.unwrap_or_else(|| {
+                    let mut lower_buf = [0u8; 32];
+                    String::from(to_lower_stack(raw_name, &mut lower_buf).as_ref())
+                }))
+            };
+            self.stack.push(DistillFrame {
+                tag_packed: packed,
+                tag_lower,
+                child_count: 0,
+                nth_child,
+                anchor_id: stable_id,
+                hidden: false,
+                in_foreign: child_in_foreign,
+                text_target_index,
+                text_into_value,
+            });
+            if !parent_in_foreign && is_rawtext_packed(packed, raw_name) {
+                return make_rawtext_transition(raw_name_bytes, packed == TAG_TEXTAREA);
+            }
+        }
+        RawTextTransition::None
+    }
+}
+
+#[inline]
+fn make_rawtext_transition(raw_name_bytes: &[u8], emit_text: bool) -> RawTextTransition {
+    let mut lower_bytes: Vec<u8> = Vec::with_capacity(raw_name_bytes.len());
+    for &b in raw_name_bytes {
+        lower_bytes.push(b.to_ascii_lowercase());
+    }
+    let is_plaintext =
+        std::str::from_utf8(&lower_bytes).is_ok_and(crate::engine_constants::is_rawtext_long);
+    RawTextTransition::Enter {
+        tag_lower: lower_bytes,
+        is_plaintext,
+        emit_text,
+    }
+}
+
+#[inline]
+fn bytes_to_cow_str(bytes: &[u8]) -> Cow<'_, str> {
+    match std::str::from_utf8(bytes) {
+        Ok(s) => Cow::Borrowed(s),
+        Err(_) => String::from_utf8_lossy(bytes),
+    }
+}
+
+#[inline]
+fn commit_collector_into(elements: &mut [StreamDistilledElement], collector: TextCollector) {
+    if collector.buf.is_empty() {
+        return;
+    }
+    let mut final_text = collector.buf;
+    if collector.has_non_ascii {
+        let trimmed_end = final_text.trim_end().len();
+        final_text.truncate(trimmed_end);
+        let trimmed_start = final_text.len() - final_text.trim_start().len();
+        if trimmed_start > 0 {
+            final_text.drain(..trimmed_start);
+        }
+        if final_text.is_empty() {
+            return;
+        }
+    }
+    if collector.truncated {
+        final_text.push('…');
+    }
+    if let Some(el) = elements.get_mut(collector.element_index) {
+        if collector.into_value {
+            if el.value.is_none() {
+                el.value = Some(final_text);
+            }
+        } else if el.label.is_empty() {
+            el.label = final_text;
+        }
+    }
+}
+
+#[inline]
+fn push_ascii_run_into(
+    collector: &mut TextCollector,
+    run: &[u8],
+    limit: usize,
+    reserve_hint: usize,
+) -> bool {
+    if collector.last_was_space {
+        if collector.chars >= limit {
+            collector.truncated = true;
+            return true;
+        }
+        collector.buf.push(' ');
+        collector.chars += 1;
+        collector.last_was_space = false;
+    }
+    let avail = limit - collector.chars;
+    if avail == 0 {
+        collector.truncated = true;
+        return true;
+    }
+    if collector.buf.is_empty() {
+        collector.buf.reserve(reserve_hint);
+    }
+    let take = run.len().min(avail);
+    if let Ok(s) = std::str::from_utf8(&run[..take]) {
+        collector.buf.push_str(s);
+    } else {
+        for &b in &run[..take] {
+            collector.buf.push(b as char);
+        }
+    }
+    collector.chars += take;
+    if take < run.len() {
+        collector.truncated = true;
+        return true;
+    }
+    false
+}
+
+#[inline]
+fn push_decoded_str_into(collector: &mut TextCollector, text: &str, limit: usize) -> bool {
+    if text.is_ascii() {
+        for &b in text.as_bytes() {
+            if DISTILL_WS_LUT[b as usize] != 0 {
+                if !collector.buf.is_empty() && !collector.last_was_space {
+                    collector.last_was_space = true;
+                }
+                continue;
+            }
+            if collector.last_was_space {
+                if collector.chars >= limit {
+                    collector.truncated = true;
+                    return true;
+                }
+                collector.buf.push(' ');
+                collector.chars += 1;
+                collector.last_was_space = false;
+            }
+            if collector.chars >= limit {
+                collector.truncated = true;
+                return true;
+            }
+            if collector.buf.is_empty() {
+                collector.buf.reserve(text.len().max(32).min(limit + 3));
+            }
+            collector.buf.push(b as char);
+            collector.chars += 1;
+        }
+    } else {
+        for ch in text.chars() {
+            if ch.is_ascii_whitespace() {
+                if !collector.buf.is_empty() && !collector.last_was_space {
+                    collector.last_was_space = true;
+                }
+                continue;
+            }
+            if collector.last_was_space {
+                if collector.chars >= limit {
+                    collector.truncated = true;
+                    return true;
+                }
+                collector.buf.push(' ');
+                collector.chars += 1;
+                collector.last_was_space = false;
+            }
+            if collector.chars >= limit {
+                collector.truncated = true;
+                return true;
+            }
+            if collector.buf.is_empty() {
+                collector.buf.reserve(text.len().max(32).min(limit + 3));
+            }
+            if !ch.is_ascii() {
+                collector.has_non_ascii = true;
+            }
+            collector.buf.push(ch);
+            collector.chars += 1;
+        }
+    }
+    false
+}
+
+#[inline]
+fn is_plain_ascii_no_amp(bytes: &[u8]) -> bool {
+    let len = bytes.len();
+    let mut i = 0usize;
+    while i + 8 <= len {
+        let w = u64::from_le_bytes([
+            bytes[i],
+            bytes[i + 1],
+            bytes[i + 2],
+            bytes[i + 3],
+            bytes[i + 4],
+            bytes[i + 5],
+            bytes[i + 6],
+            bytes[i + 7],
+        ]);
+        if (w & crate::engine_constants::SWAR_HIGH_BITS) != 0 {
+            return false;
+        }
+        let x = w ^ crate::engine_constants::SWAR_AMP_MASK;
+        if x.wrapping_sub(crate::engine_constants::SWAR_LOW_BITS)
+            & !x
+            & crate::engine_constants::SWAR_HIGH_BITS
+            != 0
+        {
+            return false;
+        }
+        i += 8;
+    }
+    while i < len {
+        let b = bytes[i];
+        if b >= 0x80 || b == b'&' {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+#[inline]
+fn decode_attr_owned(bytes: &[u8]) -> String {
+    if is_plain_ascii_no_amp(bytes) {
+        if let Ok(s) = std::str::from_utf8(bytes) {
+            return s.to_owned();
+        }
+    }
+    decode_entity_cow(bytes_to_cow_str(bytes).as_ref()).into_owned()
+}
+
+/// Convenience one-shot HTML string distiller.
+#[must_use]
+pub fn distill_html(html: &str, options: &DistillOptions) -> StreamDistillResult {
+    distill_bytes_oneshot(html.as_bytes(), options)
+}
+
+/// Convenience one-shot HTML byte slice distiller.
+#[must_use]
+pub fn distill_html_bytes(html: &[u8], options: &DistillOptions) -> StreamDistillResult {
+    distill_bytes_oneshot(html, options)
+}
+
+use crate::engine_constants::{
+    is_implicit_closeable_packed, CSS_IDENT_SAFE_LUT, DISTILL_ATTR_NAME_END,
+    DISTILL_ONESHOT_NAME_END, DISTILL_TEXT_LUT, HTML_WS_LUT as DISTILL_WS_LUT,
+};
+
+/// Cached 32-byte `Simd<u8, 32>` `<` scanner for one-shot distillation.
+struct SimdLtCursor<'a> {
+    bytes: &'a [u8],
+    block_base: usize,
+    block_end: usize,
+    lt_mask: u32,
+}
+
+impl<'a> SimdLtCursor<'a> {
+    #[inline]
+    fn new(bytes: &'a [u8]) -> Self {
+        Self {
+            bytes,
+            block_base: 0,
+            block_end: 0,
+            lt_mask: 0,
+        }
+    }
+
+    #[inline]
+    fn next_lt(&mut self, from: usize) -> Option<usize> {
+        let len = self.bytes.len();
+        if from >= len {
+            return None;
+        }
+        if from >= self.block_base && from < self.block_end {
+            let rem = self.lt_mask >> (from - self.block_base);
+            if rem != 0 {
+                return Some(from + (rem.trailing_zeros() as usize));
+            }
+            return self.scan_from(self.block_end);
+        }
+        self.scan_from(from)
+    }
+
+    #[inline]
+    fn scan_from(&mut self, mut pos: usize) -> Option<usize> {
+        let len = self.bytes.len();
+        let v_lt = Simd::<u8, 32>::splat(b'<');
+        while pos + 32 <= len {
+            let m = Simd::<u8, 32>::from_slice(&self.bytes[pos..pos + 32])
+                .simd_eq(v_lt)
+                .to_bitmask() as u32;
+            if m != 0 {
+                self.block_base = pos;
+                self.block_end = pos + 32;
+                self.lt_mask = m;
+                return Some(pos + (m.trailing_zeros() as usize));
+            }
+            pos += 32;
+        }
+        while pos < len {
+            if self.bytes[pos] == b'<' {
+                return Some(pos);
+            }
+            pos += 1;
+        }
+        None
+    }
+}
+
+struct BorrowedStringSet<'a> {
+    buckets: Vec<u32>,
+    entries: Vec<Cow<'a, str>>,
+}
+
+impl<'a> BorrowedStringSet<'a> {
+    #[inline]
+    fn with_capacity(cap: usize) -> Self {
+        let bucket_count = cap.next_power_of_two().max(16);
+        Self {
+            buckets: vec![0; bucket_count],
+            entries: Vec::with_capacity((bucket_count * 7) / 10),
+        }
+    }
+
+    #[inline]
+    fn empty() -> Self {
+        Self {
+            buckets: Vec::new(),
+            entries: Vec::new(),
+        }
+    }
+
+    fn grow(&mut self) {
+        let new_cap = (self.buckets.len() * 2).max(16);
+        let mask = new_cap - 1;
+        let mut next = vec![0u32; new_cap];
+        for (i, entry) in self.entries.iter().enumerate() {
+            let mut idx = CompactStringSet::hash_str(entry) & mask;
+            while next[idx] != 0 {
+                idx = (idx + 1) & mask;
+            }
+            next[idx] = (i as u32) + 1;
+        }
+        self.buckets = next;
+    }
+
+    #[inline]
+    fn insert_cow_idx(&mut self, value: Cow<'a, str>) -> Option<u32> {
+        if self.entries.len() * 10 >= self.buckets.len() * 7 {
+            self.grow();
+        }
+        let mask = self.buckets.len() - 1;
+        let mut idx = CompactStringSet::hash_str(&value) & mask;
+        loop {
+            let slot = self.buckets[idx];
+            if slot == 0 {
+                let entry_idx = self.entries.len() as u32;
+                self.entries.push(value);
+                self.buckets[idx] = entry_idx + 1;
+                return Some(entry_idx);
+            }
+            if self.entries[(slot - 1) as usize].as_ref() == value.as_ref() {
+                return None;
+            }
+            idx = (idx + 1) & mask;
+        }
+    }
+
+    #[inline]
+    fn get(&self, idx: u32) -> &str {
+        self.entries[idx as usize].as_ref()
+    }
+}
+
+const FRAME_HIDDEN: u8 = crate::engine_constants::DISTILL_FRAME_HIDDEN;
+const FRAME_IN_FOREIGN: u8 = crate::engine_constants::DISTILL_FRAME_IN_FOREIGN;
+const FRAME_HAD_DISTILLED: u8 = crate::engine_constants::DISTILL_FRAME_HAD_DISTILLED;
+const FRAME_TEXT_VALUE: u8 = crate::engine_constants::DISTILL_FRAME_TEXT_VALUE;
+const FRAME_IMPLICIT_CLOSEABLE: u8 = crate::engine_constants::DISTILL_FRAME_IMPLICIT_CLOSEABLE;
+const NONE_U32: u32 = crate::engine_constants::DISTILL_NONE_U32;
+
+#[inline]
+const fn is_intrinsic_ai_tag(packed: u64, include_landmarks: bool) -> bool {
+    crate::engine_constants::is_ai_interactive_tag_packed(packed)
+        || (include_landmarks && crate::engine_constants::is_ai_landmark_tag_packed(packed))
+}
+
+#[derive(Clone, Copy)]
+struct FastFrame {
+    tag_packed: u64,
+    tag_start: u32,
+    tag_len: u32,
+    child_count: u32,
+    nth_child: u32,
+    anchor_id_idx: u32,
+    cached_sel_idx: u32,
+    text_target_index: u32,
+    flags: u8,
+}
+
+#[inline]
+fn decode_trimmed_cow(raw_bytes: &[u8]) -> Cow<'_, str> {
+    if is_plain_ascii_no_amp(raw_bytes) {
+        let t = trim_ascii_bytes(raw_bytes);
+        if let Ok(s) = std::str::from_utf8(t) {
+            return Cow::Borrowed(s);
+        }
+    }
+    let cow = bytes_to_cow_str(raw_bytes);
+    match decode_entity_cow(cow.as_ref()) {
+        Cow::Borrowed(s) => {
+            let trimmed = s.trim();
+            match cow {
+                Cow::Borrowed(orig) => {
+                    let offset = trimmed.as_ptr() as usize - orig.as_ptr() as usize;
+                    Cow::Borrowed(&orig[offset..offset + trimmed.len()])
+                }
+                Cow::Owned(_) => Cow::Owned(trimmed.to_owned()),
+            }
+        }
+        Cow::Owned(s) => {
+            let trimmed = s.trim();
+            if trimmed.len() == s.len() {
+                Cow::Owned(s)
+            } else {
+                Cow::Owned(trimmed.to_owned())
+            }
+        }
+    }
+}
+
+enum OneShotNonAi<'a> {
+    Hidden(usize, bool),
+    BecameAi,
+    Plain(usize, bool, Option<&'a [u8]>),
+}
+
+#[inline]
+fn scan_non_ai_until_gt(bytes: &[u8], start: usize) -> Option<OneShotNonAi<'_>> {
+    let len = bytes.len();
+    if start < len && bytes[start] == b'>' {
+        return Some(OneShotNonAi::Plain(start + 1, false, None));
+    }
+    let mut id: Option<&[u8]> = None;
+    let mut i = start;
+    let mut saw_slash = false;
+    while i < len {
+        let ws_start = i;
+        while i < len && DISTILL_WS_LUT[bytes[i] as usize] != 0 {
+            i += 1;
+        }
+        if i > ws_start {
+            saw_slash = false;
+        }
+        if i >= len {
+            return None;
+        }
+        let b = bytes[i];
+        if b == b'>' {
+            return Some(OneShotNonAi::Plain(i + 1, saw_slash, id));
+        }
+        if b == b'/' {
+            saw_slash = true;
+            i += 1;
+            continue;
+        }
+        saw_slash = false;
+        let name_start = i;
+        if bytes[i] == b'=' {
+            i += 1;
+        }
+        while i < len && DISTILL_ONESHOT_NAME_END[bytes[i] as usize] == 0 {
+            i += 1;
+        }
+        let k = &bytes[name_start..i];
+        while i < len && DISTILL_WS_LUT[bytes[i] as usize] != 0 {
+            i += 1;
+        }
+        let mut hit_gt = false;
+        let v: &[u8] = if i < len && bytes[i] == b'=' {
+            i += 1;
+            while i < len && DISTILL_WS_LUT[bytes[i] as usize] != 0 {
+                i += 1;
+            }
+            if i >= len {
+                return None;
+            }
+            let c = bytes[i];
+            if c == b'>' {
+                hit_gt = true;
+                b""
+            } else if c == b'"' || c == b'\'' {
+                i += 1;
+                let vs = i;
+                let inline_end = (i + 12).min(len);
+                let mut found_q = usize::MAX;
+                while i < inline_end {
+                    if bytes[i] == c {
+                        found_q = i;
+                        break;
+                    }
+                    i += 1;
+                }
+                if found_q == usize::MAX {
+                    let rel = memchr_byte(c, &bytes[i..])?;
+                    let ve = i + rel;
+                    i = ve + 1;
+                    &bytes[vs..ve]
+                } else {
+                    i = found_q + 1;
+                    &bytes[vs..found_q]
+                }
+            } else {
+                let vs = i;
+                while i < len && DISTILL_WS_LUT[bytes[i] as usize] == 0 && bytes[i] != b'>' {
+                    i += 1;
+                }
+                &bytes[vs..i]
+            }
+        } else {
+            b""
+        };
+        let b0 = k[0] | 0x20;
+        match k.len() {
+            2 => {
+                if b0 == b'i' && (k[1] | 0x20) == b'd' && id.is_none() {
+                    id = Some(v);
+                }
+            }
+            4 => {
+                if b0 == b'r' && k.eq_ignore_ascii_case(b"role") {
+                    return Some(OneShotNonAi::BecameAi);
+                }
+            }
+            5 => {
+                if b0 == b's'
+                    && k.eq_ignore_ascii_case(b"style")
+                    && style_hides_element(bytes_to_cow_str(v).as_ref())
+                {
+                    let (te, sc) = scan_tag_end(bytes, i)?;
+                    return Some(OneShotNonAi::Hidden(te, sc));
+                }
+            }
+            6 => {
+                if b0 == b'h' && k.eq_ignore_ascii_case(b"hidden") {
+                    let (te, sc) = if hit_gt {
+                        (i + 1, false)
+                    } else {
+                        scan_tag_end(bytes, i)?
+                    };
+                    return Some(OneShotNonAi::Hidden(te, sc));
+                }
+            }
+            8 => {
+                if b0 == b't'
+                    && k.eq_ignore_ascii_case(b"tabindex")
+                    && attr_trimmed_is_tabindex_focusable(v)
+                {
+                    return Some(OneShotNonAi::BecameAi);
+                }
+            }
+            11 => {
+                if b0 == b'a'
+                    && k.eq_ignore_ascii_case(b"aria-hidden")
+                    && attr_trimmed_eq_ignore_ascii_case(v, b"true")
+                {
+                    let (te, sc) = scan_tag_end(bytes, i)?;
+                    return Some(OneShotNonAi::Hidden(te, sc));
+                }
+            }
+            15 => {
+                if b0 == b'c'
+                    && k.eq_ignore_ascii_case(b"contenteditable")
+                    && attr_trimmed_is_contenteditable(v)
+                {
+                    return Some(OneShotNonAi::BecameAi);
+                }
+            }
+            _ => {}
+        }
+        if hit_gt {
+            return Some(OneShotNonAi::Plain(i + 1, false, id));
+        }
+    }
+    None
+}
+
+#[inline]
+fn scan_ai_until_gt(
+    packed: u64,
+    bytes: &[u8],
+    start: usize,
+) -> Option<(usize, bool, ScannedRawAttrs<'_>)> {
+    let len = bytes.len();
+    let mut out = ScannedRawAttrs::default();
+    if start < len && bytes[start] == b'>' {
+        return Some((start + 1, false, out));
+    }
+    let mut i = start;
+    let mut saw_slash = false;
+    while i < len {
+        let ws_start = i;
+        while i < len && DISTILL_WS_LUT[bytes[i] as usize] != 0 {
+            i += 1;
+        }
+        if i > ws_start {
+            saw_slash = false;
+        }
+        if i >= len {
+            return None;
+        }
+        let b = bytes[i];
+        if b == b'>' {
+            return Some((i + 1, saw_slash, out));
+        }
+        if b == b'/' {
+            saw_slash = true;
+            i += 1;
+            continue;
+        }
+        saw_slash = false;
+        let name_start = i;
+        if bytes[i] == b'=' {
+            i += 1;
+        }
+        while i < len && DISTILL_ONESHOT_NAME_END[bytes[i] as usize] == 0 {
+            i += 1;
+        }
+        let k = &bytes[name_start..i];
+        while i < len && DISTILL_WS_LUT[bytes[i] as usize] != 0 {
+            i += 1;
+        }
+        let mut hit_gt = false;
+        let v: &[u8] = if i < len && bytes[i] == b'=' {
+            i += 1;
+            while i < len && DISTILL_WS_LUT[bytes[i] as usize] != 0 {
+                i += 1;
+            }
+            if i >= len {
+                return None;
+            }
+            let c = bytes[i];
+            if c == b'>' {
+                hit_gt = true;
+                b""
+            } else if c == b'"' || c == b'\'' {
+                i += 1;
+                let vs = i;
+                let inline_end = (i + 12).min(len);
+                let mut found_q = usize::MAX;
+                while i < inline_end {
+                    if bytes[i] == c {
+                        found_q = i;
+                        break;
+                    }
+                    i += 1;
+                }
+                if found_q == usize::MAX {
+                    let rel = memchr_byte(c, &bytes[i..])?;
+                    let ve = i + rel;
+                    i = ve + 1;
+                    &bytes[vs..ve]
+                } else {
+                    i = found_q + 1;
+                    &bytes[vs..found_q]
+                }
+            } else {
+                let vs = i;
+                while i < len && DISTILL_WS_LUT[bytes[i] as usize] == 0 && bytes[i] != b'>' {
+                    i += 1;
+                }
+                &bytes[vs..i]
+            }
+        } else {
+            b""
+        };
+        let b0 = k[0] | 0x20;
+        match k.len() {
+            2 => {
+                if b0 == b'i' && (k[1] | 0x20) == b'd' && out.id.is_none() {
+                    out.id = Some(v);
+                }
+            }
+            3 => {
+                if b0 == b'a' && k.eq_ignore_ascii_case(b"alt") {
+                    out.alt = Some(v);
+                }
+            }
+            4 => {
+                let w = u32::from_le_bytes([k[0], k[1], k[2], k[3]])
+                    | crate::engine_constants::SWAR_ASCII_CASE_32;
+                if w == u32::from_le_bytes(*b"href") {
+                    out.href = Some(v);
+                } else if w == u32::from_le_bytes(*b"role") {
+                    out.role = Some(v);
+                } else if w == u32::from_le_bytes(*b"name") {
+                    out.name = Some(v);
+                } else if packed == TAG_INPUT && w == u32::from_le_bytes(*b"type") {
+                    out.input_type = Some(v);
+                }
+            }
+            5 => {
+                if b0 == b'c' {
+                    if hit_gt {
+                        return Some((i + 1, false, out));
+                    }
+                    continue;
+                }
+                if b0 == b's' && k.eq_ignore_ascii_case(b"style") {
+                    if style_hides_element(bytes_to_cow_str(v).as_ref()) {
+                        out.hidden = true;
+                        let (te, sc) = if hit_gt {
+                            (i + 1, false)
+                        } else {
+                            scan_tag_end(bytes, i)?
+                        };
+                        return Some((te, sc, out));
+                    }
+                } else if b0 == b't' && k.eq_ignore_ascii_case(b"title") {
+                    out.title = Some(v);
+                } else if b0 == b'v'
+                    && matches!(packed, TAG_INPUT | TAG_TEXTAREA | TAG_SELECT)
+                    && k.eq_ignore_ascii_case(b"value")
+                {
+                    out.value = Some(v);
+                }
+            }
+            6 => {
+                if b0 == b'h' && k.eq_ignore_ascii_case(b"hidden") {
+                    out.hidden = true;
+                    let (te, sc) = if hit_gt {
+                        (i + 1, false)
+                    } else {
+                        scan_tag_end(bytes, i)?
+                    };
+                    return Some((te, sc, out));
+                }
+            }
+            7 => {
+                if b0 == b'c' && k.eq_ignore_ascii_case(b"checked") {
+                    out.has_checked = true;
+                } else if b0 == b'd' && k.eq_ignore_ascii_case(b"data-cy") && out.data_cy.is_none()
+                {
+                    out.data_cy = Some(v);
+                }
+            }
+            8 => {
+                if b0 == b'd' && k.eq_ignore_ascii_case(b"disabled") {
+                    out.disabled = true;
+                } else if b0 == b't'
+                    && k.eq_ignore_ascii_case(b"tabindex")
+                    && attr_trimmed_is_tabindex_focusable(v)
+                {
+                    out.tabindex_focusable = true;
+                }
+            }
+            9 => {
+                if b0 == b'd' && k.eq_ignore_ascii_case(b"data-test") && out.data_test.is_none() {
+                    out.data_test = Some(v);
+                }
+            }
+            10 => {
+                if b0 == b'a' && k.eq_ignore_ascii_case(b"aria-label") {
+                    out.aria_label = Some(v);
+                }
+            }
+            11 => {
+                if b0 == b'a' && k.eq_ignore_ascii_case(b"aria-hidden") {
+                    if attr_trimmed_eq_ignore_ascii_case(v, b"true") {
+                        out.hidden = true;
+                        let (te, sc) = scan_tag_end(bytes, i)?;
+                        return Some((te, sc, out));
+                    }
+                } else if b0 == b'd'
+                    && k.eq_ignore_ascii_case(b"data-testid")
+                    && out.data_testid.is_none()
+                {
+                    out.data_testid = Some(v);
+                } else if b0 == b'p' && k.eq_ignore_ascii_case(b"placeholder") {
+                    out.placeholder = Some(v);
+                }
+            }
+            13 => {
+                if b0 == b'a'
+                    && k.eq_ignore_ascii_case(b"aria-disabled")
+                    && attr_trimmed_eq_ignore_ascii_case(v, b"true")
+                {
+                    out.disabled = true;
+                }
+            }
+            15 => {
+                if b0 == b'c'
+                    && k.eq_ignore_ascii_case(b"contenteditable")
+                    && attr_trimmed_is_contenteditable(v)
+                {
+                    out.contenteditable = true;
+                }
+            }
+            _ => {}
+        }
+        if hit_gt {
+            return Some((i + 1, false, out));
+        }
+    }
+    None
+}
+
+#[inline]
+fn skip_rawtext_oneshot(html: &[u8], start: usize, tag_bytes: &[u8]) -> Option<usize> {
+    let tlen = tag_bytes.len();
+    let len = html.len();
+    let mut search = start;
+    while search < len {
+        let rel = memchr_byte(b'<', &html[search..])?;
+        let lt = search + rel;
+        if lt + 2 + tlen >= len {
+            return None;
+        }
+        if html[lt + 1] == b'/'
+            && html[lt + 2..lt + 2 + tlen].eq_ignore_ascii_case(tag_bytes)
+        {
+            let after = html[lt + 2 + tlen];
+            if after == b'>' || after == b'/' || after.is_ascii_whitespace() {
+                return Some(lt);
+            }
+        }
+        search = lt + 1;
+    }
+    None
+}
+
+#[inline]
+fn push_oneshot_text(
+    bytes: &[u8],
+    limit: usize,
+    active_collectors: &mut Vec<TextCollector>,
+    elements: &mut [StreamDistilledElement],
+) {
+    if active_collectors.is_empty() || bytes.is_empty() || limit == 0 {
+        return;
+    }
+    let len = bytes.len();
+    let mut i = 0usize;
+
+    if active_collectors.len() == 1 {
+        let collector = &mut active_collectors[0];
+        let mut chars = collector.chars;
+        let mut last_ws = collector.last_was_space;
+        while i < len {
+            let cls = DISTILL_TEXT_LUT[bytes[i] as usize];
+            if cls == 1 {
+                i += 1;
+                while i < len && DISTILL_TEXT_LUT[bytes[i] as usize] == 1 {
+                    i += 1;
+                }
+                if !collector.buf.is_empty() {
+                    last_ws = true;
+                }
+                continue;
+            }
+            if cls == 2 {
+                collector.chars = chars;
+                collector.last_was_space = last_ws;
+                let rem = bytes_to_cow_str(&bytes[i..]);
+                let decoded = decode_entity_cow(rem.as_ref());
+                if push_decoded_str_into(collector, decoded.as_ref(), limit) {
+                    if let Some(c) = active_collectors.pop() {
+                        commit_collector_into(elements, c);
+                    }
+                }
+                return;
+            }
+            let run_start = i;
+            i += 1;
+            while i < len && DISTILL_TEXT_LUT[bytes[i] as usize] == 0 {
+                i += 1;
+            }
+            if last_ws {
+                if chars >= limit {
+                    collector.chars = chars;
+                    collector.last_was_space = true;
+                    collector.truncated = true;
+                    if let Some(c) = active_collectors.pop() {
+                        commit_collector_into(elements, c);
+                    }
+                    return;
+                }
+                collector.buf.push(' ');
+                chars += 1;
+                last_ws = false;
+            }
+            let avail = limit - chars;
+            if avail == 0 {
+                collector.chars = chars;
+                collector.last_was_space = false;
+                collector.truncated = true;
+                if let Some(c) = active_collectors.pop() {
+                    commit_collector_into(elements, c);
+                }
+                return;
+            }
+            if collector.buf.is_empty() {
+                collector.buf.reserve((len - run_start).max(32).min(limit + 3));
+            }
+            let run_len = i - run_start;
+            let take = run_len.min(avail);
+            if let Ok(s) = std::str::from_utf8(&bytes[run_start..run_start + take]) {
+                collector.buf.push_str(s);
+            }
+            chars += take;
+            if take < run_len {
+                collector.chars = chars;
+                collector.last_was_space = false;
+                collector.truncated = true;
+                if let Some(c) = active_collectors.pop() {
+                    commit_collector_into(elements, c);
+                }
+                return;
+            }
+        }
+        collector.chars = chars;
+        collector.last_was_space = last_ws;
+        return;
+    }
+
+    let mut any_truncated = false;
+    while i < len && !active_collectors.is_empty() {
+        let cls = DISTILL_TEXT_LUT[bytes[i] as usize];
+        if cls == 1 {
+            i += 1;
+            while i < len && DISTILL_TEXT_LUT[bytes[i] as usize] == 1 {
+                i += 1;
+            }
+            for collector in active_collectors.iter_mut() {
+                if !collector.buf.is_empty() {
+                    collector.last_was_space = true;
+                }
+            }
+            continue;
+        }
+        if cls == 2 {
+            let rem = bytes_to_cow_str(&bytes[i..]);
+            let decoded = decode_entity_cow(rem.as_ref());
+            let text = decoded.as_ref();
+            let mut trunc = false;
+            for collector in active_collectors.iter_mut() {
+                if push_decoded_str_into(collector, text, limit) {
+                    trunc = true;
+                }
+            }
+            if trunc {
+                let mut idx = 0;
+                while idx < active_collectors.len() {
+                    if active_collectors[idx].truncated {
+                        let c = active_collectors.remove(idx);
+                        commit_collector_into(elements, c);
+                    } else {
+                        idx += 1;
+                    }
+                }
+            }
+            return;
+        }
+        let run_start = i;
+        i += 1;
+        while i < len && DISTILL_TEXT_LUT[bytes[i] as usize] == 0 {
+            i += 1;
+        }
+        let run = &bytes[run_start..i];
+        let hint = (len - run_start).max(32).min(limit + 3);
+        for collector in active_collectors.iter_mut() {
+            if !collector.truncated && push_ascii_run_into(collector, run, limit, hint) {
+                any_truncated = true;
+            }
+        }
+        if any_truncated {
+            let mut idx = 0;
+            while idx < active_collectors.len() {
+                if active_collectors[idx].truncated {
+                    let c = active_collectors.remove(idx);
+                    commit_collector_into(elements, c);
+                } else {
+                    idx += 1;
+                }
+            }
+            any_truncated = false;
+        }
+    }
+}
+
+#[inline]
+fn pop_fast_frame(
+    stack: &mut Vec<FastFrame>,
+    active_collectors: &mut Vec<TextCollector>,
+    elements: &mut [StreamDistilledElement],
+) {
+    if let Some(frame) = stack.pop() {
+        if frame.text_target_index != NONE_U32 && !active_collectors.is_empty() {
+            let el_idx = frame.text_target_index as usize;
+            let into_val = (frame.flags & FRAME_TEXT_VALUE) != 0;
+            if let Some(pos) = active_collectors
+                .iter()
+                .rposition(|c| c.element_index == el_idx && c.into_value == into_val)
+            {
+                let collector = active_collectors.remove(pos);
+                commit_collector_into(elements, collector);
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn synthesize_selector_oneshot<'a>(
+    html: &'a [u8],
+    stack: &mut [FastFrame],
+    seen_ids: &BorrowedStringSet<'a>,
+    seen_test_attrs: &mut BorrowedStringSet<'a>,
+    cached_selectors: &mut Vec<String>,
+    tag_lower: &str,
+    nth_child: u32,
+    stable_id_idx: u32,
+    scanned: &ScannedRawAttrs<'a>,
+) -> String {
+    if stable_id_idx != NONE_U32 {
+        let id = seen_ids.get(stable_id_idx);
+        let mut out = String::with_capacity(id.len() + 1);
+        out.push('#');
+        push_css_ident(&mut out, id);
+        return out;
+    }
+    if scanned.data_testid.is_some() || scanned.data_test.is_some() || scanned.data_cy.is_some() {
+        for (attr_name, raw_opt) in [
+            ("data-testid", scanned.data_testid),
+            ("data-test", scanned.data_test),
+            ("data-cy", scanned.data_cy),
+        ] {
+            if let Some(raw_bytes) = raw_opt {
+                let val = decode_trimmed_cow(raw_bytes);
+                let trimmed = val.as_ref();
+                if !trimmed.is_empty() {
+                    let mut key = String::with_capacity(attr_name.len() + 1 + trimmed.len());
+                    key.push_str(attr_name);
+                    key.push('=');
+                    key.push_str(trimmed);
+                    if seen_test_attrs.insert_cow_idx(Cow::Owned(key)).is_some() {
+                        let mut out = String::with_capacity(attr_name.len() + trimmed.len() + 6);
+                        out.push('[');
+                        out.push_str(attr_name);
+                        out.push_str("=\"");
+                        push_css_string_escaped(&mut out, trimmed);
+                        out.push_str("\"]");
+                        return out;
+                    }
+                }
+            }
+        }
+    }
+
+    let stack_len = stack.len();
+    let mut base = stack_len;
+    let mut i = stack_len;
+    while i > 0 {
+        i -= 1;
+        if stack[i].cached_sel_idx != NONE_U32 || stack[i].anchor_id_idx != NONE_U32 {
+            base = i;
+            break;
+        }
+    }
+    let mut out = if base < stack_len {
+        let cidx = stack[base].cached_sel_idx;
+        if cidx == NONE_U32 {
+            let aid = seen_ids.get(stack[base].anchor_id_idx);
+            let mut s = String::with_capacity(
+                aid.len() + 1 + (stack_len - base) * 20 + tag_lower.len() + 18,
+            );
+            s.push('#');
+            push_css_ident(&mut s, aid);
+            if (stack[base].flags & FRAME_HAD_DISTILLED) != 0 {
+                let new_idx = cached_selectors.len() as u32;
+                cached_selectors.push(s.clone());
+                stack[base].cached_sel_idx = new_idx;
+            } else {
+                stack[base].flags |= FRAME_HAD_DISTILLED;
+            }
+            s
+        } else {
+            let cached = &cached_selectors[cidx as usize];
+            let mut s = String::with_capacity(
+                cached.len() + (stack_len - base) * 20 + tag_lower.len() + 18,
+            );
+            s.push_str(cached);
+            s
+        }
+    } else {
+        String::with_capacity(stack_len * 20 + tag_lower.len() + 18)
+    };
+    let start = if base < stack_len { base + 1 } else { 0 };
+    for frame in &mut stack[start..] {
+        if !out.is_empty() {
+            out.push_str(" > ");
+        }
+        if frame.tag_packed != 0 {
+            push_packed_tag(&mut out, frame.tag_packed);
+        } else {
+            let raw = &html[frame.tag_start as usize..(frame.tag_start + frame.tag_len) as usize];
+            let cow = bytes_to_cow_str(raw);
+            let mut lower_buf = [0u8; 32];
+            out.push_str(to_lower_stack(cow.as_ref(), &mut lower_buf).as_ref());
+        }
+        out.push_str(":nth-child(");
+        push_usize(&mut out, frame.nth_child as usize);
+        out.push(')');
+        if (frame.flags & FRAME_HAD_DISTILLED) != 0 {
+            let new_idx = cached_selectors.len() as u32;
+            cached_selectors.push(out.clone());
+            frame.cached_sel_idx = new_idx;
+        } else {
+            frame.flags |= FRAME_HAD_DISTILLED;
+        }
+    }
+    if !out.is_empty() {
+        out.push_str(" > ");
+    }
+    out.push_str(tag_lower);
+    out.push_str(":nth-child(");
+    push_usize(&mut out, nth_child as usize);
+    out.push(')');
+    out
+}
+
+fn distill_bytes_oneshot(html: &[u8], options: &DistillOptions) -> StreamDistillResult {
+    let elem_cap = options.max_elements.min(512);
+    let mut elements: Vec<StreamDistilledElement> = Vec::with_capacity(elem_cap);
+    let mut stack: Vec<FastFrame> = Vec::with_capacity(32);
+    let mut active_collectors: Vec<TextCollector> = Vec::with_capacity(8);
+    let mut seen_ids = BorrowedStringSet::with_capacity(512);
+    let mut seen_test_attrs = BorrowedStringSet::empty();
+    let mut cached_selectors: Vec<String> = Vec::with_capacity(64);
+
+    let mut root_child_count: u32 = 0;
+    let mut total_elements: usize = 0;
+    let mut truncated = false;
+
+    let len = html.len();
+    let mut pos = 0usize;
+    let mut simd = SimdLtCursor::new(html);
+    let max_elements = options.max_elements;
+    let max_text_length = options.max_text_length;
+    let include_landmarks = options.include_landmarks;
+
+    while pos < len {
+        let Some(lt) = simd.next_lt(pos) else {
+            if !active_collectors.is_empty()
+                && stack.last().is_none_or(|f| (f.flags & FRAME_HIDDEN) == 0)
+            {
+                push_oneshot_text(&html[pos..], max_text_length, &mut active_collectors, &mut elements);
+            }
+            break;
+        };
+        if lt > pos
+            && !active_collectors.is_empty()
+            && stack.last().is_none_or(|f| (f.flags & FRAME_HIDDEN) == 0)
+        {
+            push_oneshot_text(
+                &html[pos..lt],
+                max_text_length,
+                &mut active_collectors,
+                &mut elements,
+            );
+        }
+        if lt + 1 >= len {
+            if !active_collectors.is_empty()
+                && stack.last().is_none_or(|f| (f.flags & FRAME_HIDDEN) == 0)
+            {
+                push_oneshot_text(
+                    &html[lt..],
+                    max_text_length,
+                    &mut active_collectors,
+                    &mut elements,
+                );
+            }
+            break;
+        }
+        let b1 = html[lt + 1];
+        if b1 == b'!' {
+            if lt + 4 <= len && html[lt + 2] == b'-' && html[lt + 3] == b'-' {
+                let body = lt + 4;
+                if body < len && html[body] == b'>' {
+                    pos = body + 1;
+                    continue;
+                }
+                if body + 1 < len && html[body] == b'-' && html[body + 1] == b'>' {
+                    pos = body + 2;
+                    continue;
+                }
+                let mut scan = body;
+                let mut closed = false;
+                while scan < len {
+                    let Some(r) = memchr_byte(b'>', &html[scan..]) else {
+                        break;
+                    };
+                    let gt = scan + r;
+                    if (gt >= body + 2 && html[gt - 1] == b'-' && html[gt - 2] == b'-')
+                        || (gt >= body + 3
+                            && html[gt - 1] == b'!'
+                            && html[gt - 2] == b'-'
+                            && html[gt - 3] == b'-')
+                    {
+                        pos = gt + 1;
+                        closed = true;
+                        break;
+                    }
+                    scan = gt + 1;
+                }
+                if !closed {
+                    break;
+                }
+                continue;
+            }
+            if let Some(r) = memchr_byte(b'>', &html[lt + 2..]) {
+                pos = lt + 2 + r + 1;
+                continue;
+            }
+            break;
+        }
+        if b1 == b'?' {
+            if let Some(r) = memchr_byte(b'>', &html[lt + 2..]) {
+                pos = lt + 2 + r + 1;
+                continue;
+            }
+            break;
+        }
+        if b1 == b'/' {
+            let (mut name_end, mut raw_packed) = read_tag_swar(html, lt + 2);
+            let gt = if name_end < len && html[name_end] == b'>' {
+                name_end
+            } else {
+                if name_end < len && html[name_end] == b'/' {
+                    while name_end < len
+                        && html[name_end] != b'>'
+                        && DISTILL_WS_LUT[html[name_end] as usize] == 0
+                    {
+                        name_end += 1;
+                    }
+                    raw_packed = pack_tag_lower_u64(&html[lt + 2..name_end]);
+                }
+                let mut g = name_end;
+                while g < len && html[g] != b'>' {
+                    g += 1;
+                }
+                if g >= len {
+                    break;
+                }
+                g
+            };
+            let tag_end = gt + 1;
+            if name_end > lt + 2 {
+                let raw_bytes = &html[lt + 2..name_end];
+                let packed = if raw_packed != 0 && raw_bytes.last() != Some(&0) {
+                    raw_packed
+                } else {
+                    0
+                };
+                if packed != 0 {
+                    if stack.last().is_some_and(|f| f.tag_packed == packed) {
+                        pop_fast_frame(&mut stack, &mut active_collectors, &mut elements);
+                    } else if let Some(found) = stack.iter().rposition(|f| f.tag_packed == packed) {
+                        while stack.len() > found {
+                            pop_fast_frame(&mut stack, &mut active_collectors, &mut elements);
+                        }
+                    }
+                } else {
+                    let raw_cow = bytes_to_cow_str(raw_bytes);
+                    let raw_name = raw_cow.as_ref();
+                    if let Some(found) = stack.iter().rposition(|f| {
+                        f.tag_packed == 0 && {
+                            let fs = &html[f.tag_start as usize..(f.tag_start + f.tag_len) as usize];
+                            bytes_to_cow_str(fs).eq_ignore_ascii_case(raw_name)
+                        }
+                    }) {
+                        while stack.len() > found {
+                            pop_fast_frame(&mut stack, &mut active_collectors, &mut elements);
+                        }
+                    }
+                }
+            }
+            pos = tag_end;
+            continue;
+        }
+        if !b1.is_ascii_alphabetic() {
+            if !active_collectors.is_empty()
+                && stack.last().is_none_or(|f| (f.flags & FRAME_HIDDEN) == 0)
+            {
+                push_oneshot_text(
+                    &html[lt..=lt],
+                    max_text_length,
+                    &mut active_collectors,
+                    &mut elements,
+                );
+            }
+            pos = lt + 1;
+            continue;
+        }
+
+        let (name_end, raw_packed) = read_tag_swar(html, lt + 1);
+        if name_end >= len {
+            if !active_collectors.is_empty()
+                && stack.last().is_none_or(|f| (f.flags & FRAME_HIDDEN) == 0)
+            {
+                push_oneshot_text(
+                    &html[lt..],
+                    max_text_length,
+                    &mut active_collectors,
+                    &mut elements,
+                );
+            }
+            break;
+        }
+        let raw_name_bytes = &html[lt + 1..name_end];
+        let packed = if raw_packed != 0 && raw_name_bytes.last() != Some(&0) {
+            raw_packed
+        } else {
+            0
+        };
+        let raw_name_cow = if packed == 0 {
+            bytes_to_cow_str(raw_name_bytes)
+        } else {
+            Cow::Borrowed("")
+        };
+        let raw_name = raw_name_cow.as_ref();
+
+        let parent_hidden = stack.last().is_some_and(|f| (f.flags & FRAME_HIDDEN) != 0);
+        let top_will_close = parent_hidden
+            && stack.last().is_some_and(|top| {
+                (top.flags & FRAME_IMPLICIT_CLOSEABLE) != 0
+                    && should_implicitly_close(top.tag_packed, packed, raw_name)
+            });
+        let is_non_rendered_tag = crate::engine_constants::is_non_rendered_packed(packed);
+
+        let (tag_end, self_closing, scanned_opt, plain_id, attr_hidden) =
+            if (parent_hidden && !top_will_close) || is_non_rendered_tag {
+                let Some((te, sc)) = scan_tag_end(html, name_end) else {
+                    if !active_collectors.is_empty() && !parent_hidden {
+                        push_oneshot_text(
+                            &html[lt..],
+                            max_text_length,
+                            &mut active_collectors,
+                            &mut elements,
+                        );
+                    }
+                    break;
+                };
+                (te, sc, None, None, true)
+            } else if !is_intrinsic_ai_tag(packed, include_landmarks) {
+                let Some(non_ai) = scan_non_ai_until_gt(html, name_end) else {
+                    if !active_collectors.is_empty() && !parent_hidden {
+                        push_oneshot_text(
+                            &html[lt..],
+                            max_text_length,
+                            &mut active_collectors,
+                            &mut elements,
+                        );
+                    }
+                    break;
+                };
+                match non_ai {
+                    OneShotNonAi::Hidden(te, sc) => (te, sc, None, None, true),
+                    OneShotNonAi::Plain(te, sc, id) => (te, sc, None, id, false),
+                    OneShotNonAi::BecameAi => {
+                        let Some((te, sc, scanned)) = scan_ai_until_gt(packed, html, name_end)
+                        else {
+                            if !active_collectors.is_empty() && !parent_hidden {
+                                push_oneshot_text(
+                                    &html[lt..],
+                                    max_text_length,
+                                    &mut active_collectors,
+                                    &mut elements,
+                                );
+                            }
+                            break;
+                        };
+                        let h = scanned.hidden;
+                        (te, sc, Some(scanned), None, h)
+                    }
+                }
+            } else {
+                let Some((te, sc, scanned)) = scan_ai_until_gt(packed, html, name_end) else {
+                    if !active_collectors.is_empty() && !parent_hidden {
+                        push_oneshot_text(
+                            &html[lt..],
+                            max_text_length,
+                            &mut active_collectors,
+                            &mut elements,
+                        );
+                    }
+                    break;
+                };
+                let h = scanned.hidden;
+                (te, sc, Some(scanned), None, h)
+            };
+
+        pos = tag_end;
+
+        while let Some(top) = stack.last() {
+            if (top.flags & FRAME_IMPLICIT_CLOSEABLE) != 0
+                && should_implicitly_close(top.tag_packed, packed, raw_name)
+            {
+                pop_fast_frame(&mut stack, &mut active_collectors, &mut elements);
+            } else {
+                break;
+            }
+        }
+
+        let nth_child = if let Some(parent) = stack.last_mut() {
+            parent.child_count = parent.child_count.saturating_add(1);
+            parent.child_count
+        } else {
+            root_child_count = root_child_count.saturating_add(1);
+            root_child_count
+        };
+        total_elements = total_elements.saturating_add(1);
+
+        let cur_parent_hidden = stack.last().is_some_and(|f| (f.flags & FRAME_HIDDEN) != 0);
+        let parent_in_foreign = stack
+            .last()
+            .is_some_and(|f| (f.flags & FRAME_IN_FOREIGN) != 0);
+        let void_or_self =
+            is_effective_void_or_self_closing(packed, self_closing, parent_in_foreign);
+
+        if cur_parent_hidden || is_non_rendered_tag || attr_hidden {
+            if !void_or_self {
+                let child_in_foreign = next_foreign_state(parent_in_foreign, packed, raw_name);
+                let mut flags = FRAME_HIDDEN;
+                if child_in_foreign {
+                    flags |= FRAME_IN_FOREIGN;
+                } else if is_implicit_closeable_packed(packed) {
+                    flags |= FRAME_IMPLICIT_CLOSEABLE;
+                }
+                stack.push(FastFrame {
+                    tag_packed: packed,
+                    tag_start: (lt + 1) as u32,
+                    tag_len: raw_name_bytes.len() as u32,
+                    child_count: 0,
+                    nth_child,
+                    anchor_id_idx: NONE_U32,
+                    cached_sel_idx: NONE_U32,
+                    text_target_index: NONE_U32,
+                    flags,
+                });
+                if !parent_in_foreign && is_rawtext_packed(packed, raw_name) {
+                    if packed == 0 && crate::engine_constants::is_rawtext_long(raw_name) {
+                        break;
+                    }
+                    if let Some(close_lt) = skip_rawtext_oneshot(html, pos, raw_name_bytes) {
+                        pos = close_lt;
+                    } else {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+
+        let Some(scanned) = scanned_opt else {
+            let mut stable_id_idx = NONE_U32;
+            if let Some(raw_id_bytes) = plain_id {
+                let id_cow = decode_trimmed_cow(raw_id_bytes);
+                if !id_cow.is_empty() && !is_volatile_id(id_cow.as_ref()) {
+                    if let Some(idx) = seen_ids.insert_cow_idx(id_cow) {
+                        stable_id_idx = idx;
+                    }
+                }
+            }
+            if !void_or_self {
+                let child_in_foreign = next_foreign_state(parent_in_foreign, packed, raw_name);
+                let mut flags = 0u8;
+                if child_in_foreign {
+                    flags |= FRAME_IN_FOREIGN;
+                } else if is_implicit_closeable_packed(packed) {
+                    flags |= FRAME_IMPLICIT_CLOSEABLE;
+                }
+                stack.push(FastFrame {
+                    tag_packed: packed,
+                    tag_start: (lt + 1) as u32,
+                    tag_len: raw_name_bytes.len() as u32,
+                    child_count: 0,
+                    nth_child,
+                    anchor_id_idx: stable_id_idx,
+                    cached_sel_idx: NONE_U32,
+                    text_target_index: NONE_U32,
+                    flags,
+                });
+                if !parent_in_foreign && is_rawtext_packed(packed, raw_name) {
+                    if packed == 0 && crate::engine_constants::is_rawtext_long(raw_name) {
+                        break;
+                    }
+                    if let Some(close_lt) = skip_rawtext_oneshot(html, pos, raw_name_bytes) {
+                        pos = close_lt;
+                    } else {
+                        break;
+                    }
+                }
+            }
+            continue;
+        };
+
+        let mut stable_id_idx = NONE_U32;
+        if let Some(raw_id_bytes) = scanned.id {
+            let id_cow = decode_trimmed_cow(raw_id_bytes);
+            if !id_cow.is_empty() && !is_volatile_id(id_cow.as_ref()) {
+                if let Some(idx) = seen_ids.insert_cow_idx(id_cow) {
+                    stable_id_idx = idx;
+                }
+            }
+        }
+
+        let role_decoded = scanned.role.and_then(|vb| {
+            let d = decode_trimmed_cow(vb);
+            let t = d.as_ref();
+            if t.is_empty() {
+                None
+            } else {
+                let mut lower_buf = [0u8; 32];
+                Some(String::from(to_lower_stack(t, &mut lower_buf).as_ref()))
+            }
+        });
+        let input_type_decoded = scanned.input_type.map(|vb| {
+            let d = decode_trimmed_cow(vb);
+            let mut lower_buf = [0u8; 32];
+            String::from(to_lower_stack(d.as_ref(), &mut lower_buf).as_ref())
+        });
+
+        let interactive = is_interactive_raw(
+            packed,
+            &scanned,
+            role_decoded.as_deref(),
+            input_type_decoded.as_deref(),
+        );
+        let landmark = !interactive
+            && include_landmarks
+            && is_landmark_raw(packed, role_decoded.is_some());
+
+        let mut text_target_index = NONE_U32;
+        let mut text_into_value = false;
+
+        if interactive || landmark {
+            if elements.len() >= max_elements {
+                truncated = true;
+                break;
+            }
+
+            let tag_str = if packed != 0 {
+                packed_tag_to_string(packed)
+            } else {
+                let mut lower_buf = [0u8; 32];
+                String::from(to_lower_stack(raw_name, &mut lower_buf).as_ref())
+            };
+
+            let selector = synthesize_selector_oneshot(
+                html,
+                &mut stack,
+                &seen_ids,
+                &mut seen_test_attrs,
+                &mut cached_selectors,
+                &tag_str,
+                nth_child,
+                stable_id_idx,
+                &scanned,
+            );
+
+            let label = if scanned.aria_label.is_some()
+                || scanned.title.is_some()
+                || scanned.placeholder.is_some()
+                || scanned.alt.is_some()
+                || scanned.name.is_some()
+            {
+                first_non_empty_label(
+                    &[
+                        scanned.aria_label,
+                        scanned.title,
+                        scanned.placeholder,
+                        scanned.alt,
+                        scanned.name,
+                    ],
+                    max_text_length,
+                )
+            } else {
+                String::new()
+            };
+
+            let checked = if packed == TAG_INPUT
+                && input_type_decoded
+                    .as_deref()
+                    .is_some_and(|t| t == "checkbox" || t == "radio")
+            {
+                Some(scanned.has_checked)
+            } else {
+                None
+            };
+
+            let value = scanned.value.map(decode_attr_owned);
+            let href = if packed == TAG_A {
+                scanned.href.map(decode_attr_owned)
+            } else {
+                None
+            };
+
+            let el_index = elements.len();
+            let can_collect = max_text_length > 0;
+            let needs_inner_text =
+                can_collect && !void_or_self && label.is_empty() && packed != TAG_TEXTAREA;
+            let needs_textarea_val =
+                can_collect && !void_or_self && packed == TAG_TEXTAREA && value.is_none();
+
+            elements.push(StreamDistilledElement {
+                selector,
+                tag: tag_str,
+                role: role_decoded,
+                label,
+                value,
+                checked,
+                disabled: scanned.disabled,
+                href,
+                interactive,
+            });
+
+            if needs_textarea_val {
+                text_target_index = el_index as u32;
+                text_into_value = true;
+                active_collectors.push(TextCollector {
+                    element_index: el_index,
+                    into_value: true,
+                    buf: String::new(),
+                    chars: 0,
+                    last_was_space: false,
+                    truncated: false,
+                    has_non_ascii: false,
+                });
+            } else if needs_inner_text {
+                text_target_index = el_index as u32;
+                text_into_value = false;
+                active_collectors.push(TextCollector {
+                    element_index: el_index,
+                    into_value: false,
+                    buf: String::new(),
+                    chars: 0,
+                    last_was_space: false,
+                    truncated: false,
+                    has_non_ascii: false,
+                });
+            }
+        }
+
+        if !void_or_self {
+            let child_in_foreign = next_foreign_state(parent_in_foreign, packed, raw_name);
+            let mut flags = 0u8;
+            if child_in_foreign {
+                flags |= FRAME_IN_FOREIGN;
+            } else if is_implicit_closeable_packed(packed) {
+                flags |= FRAME_IMPLICIT_CLOSEABLE;
+            }
+            if text_into_value {
+                flags |= FRAME_TEXT_VALUE;
+            }
+            stack.push(FastFrame {
+                tag_packed: packed,
+                tag_start: (lt + 1) as u32,
+                tag_len: raw_name_bytes.len() as u32,
+                child_count: 0,
+                nth_child,
+                anchor_id_idx: stable_id_idx,
+                cached_sel_idx: NONE_U32,
+                text_target_index,
+                flags,
+            });
+            if !parent_in_foreign && is_rawtext_packed(packed, raw_name) {
+                if packed == 0 && crate::engine_constants::is_rawtext_long(raw_name) {
+                    break;
+                }
+                let emit_text = packed == TAG_TEXTAREA;
+                if let Some(close_lt) = skip_rawtext_oneshot(html, pos, raw_name_bytes) {
+                    if emit_text && close_lt > pos && !active_collectors.is_empty() {
+                        push_oneshot_text(
+                            &html[pos..close_lt],
+                            max_text_length,
+                            &mut active_collectors,
+                            &mut elements,
+                        );
+                    }
+                    pos = close_lt;
+                } else {
+                    if emit_text && len > pos && !active_collectors.is_empty() {
+                        push_oneshot_text(
+                            &html[pos..],
+                            max_text_length,
+                            &mut active_collectors,
+                            &mut elements,
+                        );
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    for collector in active_collectors {
+        commit_collector_into(&mut elements, collector);
+    }
+
+    StreamDistillResult {
+        elements,
+        total_elements,
+        truncated,
+    }
+}
+
+#[derive(Default)]
+struct ScannedRawAttrs<'a> {
+    hidden: bool,
+    id: Option<&'a [u8]>,
+    data_testid: Option<&'a [u8]>,
+    data_test: Option<&'a [u8]>,
+    data_cy: Option<&'a [u8]>,
+    role: Option<&'a [u8]>,
+    aria_label: Option<&'a [u8]>,
+    title: Option<&'a [u8]>,
+    placeholder: Option<&'a [u8]>,
+    alt: Option<&'a [u8]>,
+    name: Option<&'a [u8]>,
+    href: Option<&'a [u8]>,
+    value: Option<&'a [u8]>,
+    input_type: Option<&'a [u8]>,
+    tabindex_focusable: bool,
+    contenteditable: bool,
+    has_checked: bool,
+    disabled: bool,
+}
+
+#[inline]
+fn trim_ascii_bytes(mut s: &[u8]) -> &[u8] {
+    while let Some(&b) = s.first() {
+        if b.is_ascii_whitespace() {
+            s = &s[1..];
+        } else {
+            break;
+        }
+    }
+    while let Some(&b) = s.last() {
+        if b.is_ascii_whitespace() {
+            s = &s[..s.len() - 1];
+        } else {
+            break;
+        }
+    }
+    s
+}
+
+#[inline]
+fn attr_trimmed_eq_ignore_ascii_case(v: &[u8], expected: &[u8]) -> bool {
+    if v.is_ascii() {
+        trim_ascii_bytes(v).eq_ignore_ascii_case(expected)
+    } else {
+        bytes_to_cow_str(v)
+            .trim()
+            .as_bytes()
+            .eq_ignore_ascii_case(expected)
+    }
+}
+
+#[inline]
+fn attr_trimmed_is_tabindex_focusable(v: &[u8]) -> bool {
+    if v.is_ascii() {
+        let t = trim_ascii_bytes(v);
+        !t.is_empty() && t != b"-1"
+    } else {
+        let cow = bytes_to_cow_str(v);
+        let t = cow.trim();
+        !t.is_empty() && t != "-1"
+    }
+}
+
+#[inline]
+fn attr_trimmed_is_contenteditable(v: &[u8]) -> bool {
+    if v.is_ascii() {
+        let t = trim_ascii_bytes(v);
+        t.is_empty() || t.eq_ignore_ascii_case(b"true")
+    } else {
+        let cow = bytes_to_cow_str(v);
+        let t = cow.trim();
+        t.is_empty() || t.eq_ignore_ascii_case("true")
+    }
+}
+
+/// Zero-alloc single-pass byte-slice attribute parser + length-switched scanner.
+#[inline]
+fn scan_raw_attrs_direct<'a>(packed: u64, bytes: &'a [u8]) -> ScannedRawAttrs<'a> {
+    let mut out = ScannedRawAttrs::default();
+    let len = bytes.len();
+    let mut i = 0usize;
+    while i < len {
+        while i < len && (DISTILL_WS_LUT[bytes[i] as usize] != 0 || bytes[i] == b'/') {
+            i += 1;
+        }
+        if i >= len {
+            break;
+        }
+        let name_start = i;
+        if bytes[i] == b'=' {
+            i += 1;
+        }
+        while i < len && DISTILL_ATTR_NAME_END[bytes[i] as usize] == 0 {
+            i += 1;
+        }
+        let k = &bytes[name_start..i];
+        while i < len && DISTILL_WS_LUT[bytes[i] as usize] != 0 {
+            i += 1;
+        }
+        let v: &'a [u8] = if i < len && bytes[i] == b'=' {
+            i += 1;
+            while i < len && DISTILL_WS_LUT[bytes[i] as usize] != 0 {
+                i += 1;
+            }
+            if i < len && (bytes[i] == b'"' || bytes[i] == b'\'') {
+                let q = bytes[i];
+                i += 1;
+                let vs = i;
+                let inline_end = (i + 24).min(len);
+                let mut found_q = usize::MAX;
+                while i < inline_end {
+                    if bytes[i] == q {
+                        found_q = i;
+                        break;
+                    }
+                    i += 1;
+                }
+                if found_q != usize::MAX {
+                    i = found_q + 1;
+                    &bytes[vs..found_q]
+                } else if let Some(rel) = crate::nfa::memchr_byte(q, &bytes[i..]) {
+                    let ve = i + rel;
+                    i = ve + 1;
+                    &bytes[vs..ve]
+                } else {
+                    let ve = len;
+                    i = len;
+                    &bytes[vs..ve]
+                }
+            } else {
+                let vs = i;
+                while i < len && DISTILL_WS_LUT[bytes[i] as usize] == 0 {
+                    i += 1;
+                }
+                &bytes[vs..i]
+            }
+        } else {
+            b""
+        };
+        let b0 = k[0] | 0x20;
+        match k.len() {
+            2 => {
+                if b0 == b'i' && (k[1] | 0x20) == b'd' && out.id.is_none() {
+                    out.id = Some(v);
+                }
+            }
+            3 => {
+                if b0 == b'a' && k.eq_ignore_ascii_case(b"alt") {
+                    out.alt = Some(v);
+                }
+            }
+            4 => {
+                if b0 == b'h' && k.eq_ignore_ascii_case(b"href") {
+                    out.href = Some(v);
+                } else if b0 == b'r' && k.eq_ignore_ascii_case(b"role") {
+                    out.role = Some(v);
+                } else if b0 == b'n' && k.eq_ignore_ascii_case(b"name") {
+                    out.name = Some(v);
+                } else if b0 == b't' && packed == TAG_INPUT && k.eq_ignore_ascii_case(b"type") {
+                    out.input_type = Some(v);
+                }
+            }
+            5 => {
+                if b0 == b'c' {
+                    continue;
+                }
+                if b0 == b's' && k.eq_ignore_ascii_case(b"style") {
+                    if style_hides_element(bytes_to_cow_str(v).as_ref()) {
+                        out.hidden = true;
+                        return out;
+                    }
+                } else if b0 == b't' && k.eq_ignore_ascii_case(b"title") {
+                    out.title = Some(v);
+                } else if b0 == b'v'
+                    && matches!(packed, TAG_INPUT | TAG_TEXTAREA | TAG_SELECT)
+                    && k.eq_ignore_ascii_case(b"value")
+                {
+                    out.value = Some(v);
+                }
+            }
+            6 => {
+                if k.eq_ignore_ascii_case(b"hidden") {
+                    out.hidden = true;
+                    return out;
+                }
+            }
+            7 => {
+                if k.eq_ignore_ascii_case(b"checked") {
+                    out.has_checked = true;
+                } else if k.eq_ignore_ascii_case(b"data-cy") && out.data_cy.is_none() {
+                    out.data_cy = Some(v);
+                }
+            }
+            8 => {
+                if k.eq_ignore_ascii_case(b"disabled") {
+                    out.disabled = true;
+                } else if k.eq_ignore_ascii_case(b"tabindex")
+                    && attr_trimmed_is_tabindex_focusable(v)
+                {
+                    out.tabindex_focusable = true;
+                }
+            }
+            9 => {
+                if k.eq_ignore_ascii_case(b"data-test") && out.data_test.is_none() {
+                    out.data_test = Some(v);
+                }
+            }
+            10 => {
+                if k.eq_ignore_ascii_case(b"aria-label") {
+                    out.aria_label = Some(v);
+                }
+            }
+            11 => {
+                if k.eq_ignore_ascii_case(b"aria-hidden") {
+                    if attr_trimmed_eq_ignore_ascii_case(v, b"true") {
+                        out.hidden = true;
+                        return out;
+                    }
+                } else if k.eq_ignore_ascii_case(b"data-testid") && out.data_testid.is_none() {
+                    out.data_testid = Some(v);
+                } else if k.eq_ignore_ascii_case(b"placeholder") {
+                    out.placeholder = Some(v);
+                }
+            }
+            13 => {
+                if k.eq_ignore_ascii_case(b"aria-disabled")
+                    && attr_trimmed_eq_ignore_ascii_case(v, b"true")
+                {
+                    out.disabled = true;
+                }
+            }
+            15 => {
+                if k.eq_ignore_ascii_case(b"contenteditable")
+                    && attr_trimmed_is_contenteditable(v)
+                {
+                    out.contenteditable = true;
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+fn first_non_empty_label(candidates: &[Option<&[u8]>], max_chars: usize) -> String {
+    for &cand in candidates {
+        if let Some(raw_bytes) = cand {
+            let raw = bytes_to_cow_str(raw_bytes);
+            let d = decode_entity_cow(raw.as_ref());
+            if !d.trim().is_empty() {
+                return truncate_collapsed(d.as_ref(), max_chars);
+            }
+        }
+    }
+    String::new()
+}
+
+fn first_non_empty_decoded(candidates: &[Option<&[u8]>]) -> String {
+    for &cand in candidates {
+        if let Some(raw_bytes) = cand {
+            let raw = bytes_to_cow_str(raw_bytes);
+            let d = decode_entity_cow(raw.as_ref());
+            if !d.trim().is_empty() {
+                return d.into_owned();
+            }
+        }
+    }
+    String::new()
+}
+
+#[inline]
+fn is_interactive_raw(
+    packed: u64,
+    attrs: &ScannedRawAttrs<'_>,
+    role: Option<&str>,
+    input_type: Option<&str>,
+) -> bool {
+    match packed {
+        TAG_A => attrs.href.is_some(),
+        TAG_BUTTON | TAG_SELECT | TAG_TEXTAREA | TAG_SUMMARY | TAG_DETAILS => true,
+        TAG_INPUT => input_type.is_none_or(|t| t != "hidden"),
+        _ => {
+            attrs.tabindex_focusable
+                || attrs.contenteditable
+                || role.is_some_and(is_interactive_role)
+        }
+    }
+}
+
+#[inline]
+fn is_interactive_role(role: &str) -> bool {
+    crate::engine_constants::is_ai_interactive_role(role)
+}
+
+#[inline]
+fn is_landmark_raw(packed: u64, has_role: bool) -> bool {
+    crate::engine_constants::is_ai_landmark_tag_packed(packed) || has_role
+}
+
+/// Checks for `display\s*:\s*none` or `visibility\s*:\s*hidden` (ASCII CI)
+/// across `;`-delimited inline style declarations without regex overhead.
+fn style_hides_element(style: &str) -> bool {
+    for decl in style.split(';') {
+        let Some((prop, val)) = decl.split_once(':') else {
+            continue;
+        };
+        let prop = prop.trim();
+        let val = val.trim();
+        // Strip optional `!important` suffix.
+        let val = val.split('!').next().map_or(val, str::trim);
+        if (prop.eq_ignore_ascii_case("display") && val.eq_ignore_ascii_case("none"))
+            || (prop.eq_ignore_ascii_case("visibility") && val.eq_ignore_ascii_case("hidden"))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// Heuristic matching `3-ts` volatile ID detection: skip React `:r0:`, UUIDs,
+/// pure digits, or long hex/numeric generated suffixes.
+fn is_volatile_id(id: &str) -> bool {
+    if id.starts_with(':') || id.bytes().all(|b| b.is_ascii_digit()) {
+        return true;
+    }
+    if id.len() >= 16 && id.bytes().filter(u8::is_ascii_hexdigit).count() * 4 >= id.len() * 3 {
+        let has_digit = id.bytes().any(|b| b.is_ascii_digit());
+        if has_digit {
+            return true;
+        }
+    }
+    false
+}
+
+fn truncate_collapsed(input: &str, max_chars: usize) -> String {
+    if input.is_empty() || max_chars == 0 {
+        return String::new();
+    }
+    let mut out = String::with_capacity(input.len().min(max_chars + 4));
+    let mut chars = 0usize;
+    let mut last_space = false;
+    let mut truncated = false;
+    for ch in input.chars() {
+        if ch.is_ascii_whitespace() {
+            if !out.is_empty() && !last_space {
+                last_space = true;
+            }
+            continue;
+        }
+        if last_space {
+            if chars >= max_chars {
+                truncated = true;
+                break;
+            }
+            out.push(' ');
+            chars += 1;
+            last_space = false;
+        }
+        if chars >= max_chars {
+            truncated = true;
+            break;
+        }
+        out.push(ch);
+        chars += 1;
+    }
+    if truncated {
+        out.push('…');
+    }
+    out
+}
+
+#[inline]
+fn push_css_ident(out: &mut String, ident: &str) {
+    let bytes = ident.as_bytes();
+    if !bytes.is_empty()
+        && !bytes[0].is_ascii_digit()
+        && bytes.iter().all(|&b| CSS_IDENT_SAFE_LUT[b as usize] != 0)
+    {
+        out.push_str(ident);
+        return;
+    }
+    for (idx, ch) in ident.chars().enumerate() {
+        if idx == 0 && ch.is_ascii_digit() {
+            out.push('\\');
+            out.push('3');
+            out.push(ch);
+            out.push(' ');
+        } else if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' || !ch.is_ascii() {
+            out.push(ch);
+        } else {
+            out.push('\\');
+            out.push(ch);
+        }
+    }
+}
+
+fn push_css_string_escaped(out: &mut String, val: &str) {
+    for ch in val.chars() {
+        if ch == '\\' || ch == '"' {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+}
+
+fn push_json_string(out: &mut String, s: &str) {
+    out.push('"');
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => {
+                let hex = crate::engine_constants::HEX_LOWER_DIGITS;
+                let code = c as u32;
+                out.push_str("\\u00");
+                out.push(hex[((code >> 4) & 0xf) as usize] as char);
+                out.push(hex[(code & 0xf) as usize] as char);
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+}
+
+#[inline]
+fn push_usize(out: &mut String, mut n: usize) {
+    if n < 10 {
+        out.push((b'0' + n as u8) as char);
+        return;
+    }
+    if n < 100 {
+        out.push((b'0' + (n / 10) as u8) as char);
+        out.push((b'0' + (n % 10) as u8) as char);
+        return;
+    }
+    let mut buf = [0u8; 20];
+    let mut idx = buf.len();
+    while n > 0 {
+        idx -= 1;
+        buf[idx] = b'0' + (n % 10) as u8;
+        n /= 10;
+    }
+    if let Ok(s) = std::str::from_utf8(&buf[idx..]) {
+        out.push_str(s);
+    }
+}
+
+#[inline]
+fn find_trailing_incomplete_entity(s: &str) -> usize {
+    let bytes = s.as_bytes();
+    let len = bytes.len();
+    let min_start = len.saturating_sub(12);
+    let mut i = len;
+    while i > min_start {
+        i -= 1;
+        let b = bytes[i];
+        if b == b'&' {
+            return i;
+        }
+        if !(b.is_ascii_alphanumeric() || b == b'#') {
+            return len;
+        }
+    }
+    len
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn streaming_distiller_skips_hidden_subtrees_and_synthesizes_selectors() {
+        let html = concat!(
+            "<!DOCTYPE html><html><head><title>Ignored</title></head><body>",
+            "<main id=\"app\">",
+            "<h1>Welcome &amp; Hello   World</h1>",
+            "<div hidden><button id=\"secret-btn\">Hidden 1</button></div>",
+            "<div aria-hidden=\"true\"><a href=\"/secret\">Hidden 2</a></div>",
+            "<div style=\"color:red; display: none !important\"><input type=\"text\" placeholder=\"Hidden 3\"></div>",
+            "<div style=\"visibility: hidden\"><button>Hidden 4</button></div>",
+            "<input type=\"hidden\" name=\"csrf\" value=\"tok\">",
+            "<a href=\"/docs\" data-testid=\"docs-link\">Docs</a>",
+            "<button id=\"submit-btn\" disabled>  Submit   Order </button>",
+            "<input type=\"checkbox\" checked name=\"agree\">",
+            "<textarea name=\"bio\">Hello   world</textarea>",
+            "</main></body></html>"
+        );
+
+        let res = distill_html(html, &DistillOptions::default());
+        assert!(!res.truncated);
+        let selectors: Vec<&str> = res.elements.iter().map(|e| e.selector.as_str()).collect();
+        assert_eq!(
+            selectors,
+            vec![
+                "#app",
+                "#app > h1:nth-child(1)",
+                "[data-testid=\"docs-link\"]",
+                "#submit-btn",
+                "#app > input:nth-child(9)",
+                "#app > textarea:nth-child(10)",
+            ]
+        );
+        assert_eq!(res.elements[1].label, "Welcome & Hello World");
+        assert_eq!(res.elements[2].href.as_deref(), Some("/docs"));
+        assert!(res.elements[2].interactive);
+        assert_eq!(res.elements[3].label, "Submit Order");
+        assert!(res.elements[3].disabled);
+        assert_eq!(res.elements[4].checked, Some(true));
+        assert_eq!(res.elements[5].value.as_deref(), Some("Hello world"));
+
+        let json = res.to_json();
+        assert!(json.contains("\"selector\":\"#submit-btn\""));
+        assert!(json.contains("\"truncated\":false"));
+    }
+
+    #[test]
+    fn streaming_distiller_early_aborts_at_max_elements_and_is_chunk_invariant() {
+        use std::fmt::Write as _;
+        let mut html = String::from("<html><body><main id=\"list\">");
+        for i in 0..50 {
+            let _ = write!(html, "<button>Item {i} café</button>");
+        }
+        html.push_str("</main></body></html>");
+
+        let opts = DistillOptions {
+            max_elements: 5,
+            max_text_length: 12,
+            include_landmarks: false,
+            ..DistillOptions::default()
+        };
+
+        let expected = distill_html(&html, &opts);
+        assert!(expected.truncated);
+        assert_eq!(expected.elements.len(), 5);
+        assert_eq!(expected.elements[0].label, "Item 0 café");
+
+        for chunk_size in [1, 3, 7, 19, 64] {
+            let mut distiller = StreamingDistiller::new(opts.clone());
+            let mut aborted_early = false;
+            let mut bytes_fed = 0usize;
+            for chunk in html.as_bytes().chunks(chunk_size) {
+                bytes_fed += chunk.len();
+                if distiller.write(chunk) {
+                    aborted_early = true;
+                    break;
+                }
+            }
+            assert!(
+                aborted_early,
+                "expected early abort at chunk_size={chunk_size}"
+            );
+            assert!(
+                bytes_fed < html.len(),
+                "expected to stop reading before EOF at chunk_size={chunk_size}"
+            );
+            let actual = distiller.finish();
+            assert_eq!(
+                actual, expected,
+                "chunk invariance mismatch at chunk_size={chunk_size}"
+            );
+        }
+    }
+
+    #[test]
+    fn streaming_distiller_decodes_split_entities_and_svg_title_across_1_byte_chunks() {
+        let html = concat!(
+            "<main>",
+            "<button id=\"ent\">Tom &amp; Jerry &lt;3&#39;s &quot;Go&quot;</button>",
+            "<svg><title><button id=\"svg-btn\">Inside &amp; Title</button></title></svg>",
+            "<!-- comment --!><button id=\"after-bang\">After 🚀</button>",
+            "</main>"
+        );
+        let opts = DistillOptions {
+            include_landmarks: false,
+            ..DistillOptions::default()
+        };
+        let expected = distill_html(html, &opts);
+        assert_eq!(expected.elements.len(), 3);
+        assert_eq!(expected.elements[0].label, "Tom & Jerry <3's \"Go\"");
+        assert_eq!(expected.elements[1].selector, "#svg-btn");
+        assert_eq!(expected.elements[1].label, "Inside & Title");
+        assert_eq!(expected.elements[2].selector, "#after-bang");
+        assert_eq!(expected.elements[2].label, "After 🚀");
+
+        for chunk_size in [1, 2, 3, 5, 11] {
+            let mut distiller = StreamingDistiller::new(opts.clone());
+            for chunk in html.as_bytes().chunks(chunk_size) {
+                let _ = distiller.write(chunk);
+            }
+            let actual = distiller.finish();
+            assert_eq!(
+                actual, expected,
+                "entity/svg-title/bang-comment chunk invariance mismatch at chunk_size={chunk_size}"
+            );
+        }
+    }
+
+    #[test]
+    fn oneshot_matches_streaming_on_implicit_close_hidden_and_edge_cases() {
+        let html = concat!(
+            "<p hidden>Secret<div id=\"vis\"><button>Visible After Implicit Close</button></div>",
+            "<div id=\"123:a.b\"><a href=\"/x\"></a><a href=\"/y\">   </a>",
+            "<a href=\"/z\">\u{00A0}NBSP\u{00A0}</a>",
+            "<a href=\"/amp?a=1&amp;b=2\">A &amp; B</a></div>",
+            "<nav id=\"big\">",
+            "0123456789 0123456789 0123456789 ",
+            "<a href=\"/inner\">Inner Link</a>",
+            "</nav>",
+            "<div><button>StillOpen</button></div/><span>AfterBadEnd</span></div>",
+            "<div role=\"button\" style=\"display:none\">HiddenRole</div>",
+            "<div style=\"display:none\" role=\"button\">HiddenRole2</div>",
+            "<a href=\"/unclosed"
+        );
+        let opts = DistillOptions {
+            max_text_length: 20,
+            ..DistillOptions::default()
+        };
+        let oneshot = distill_html_bytes(html.as_bytes(), &opts);
+        let mut streaming = StreamingDistiller::new(opts.clone());
+        for chunk in html.as_bytes().chunks(5) {
+            let _ = streaming.write(chunk);
+        }
+        assert_eq!(oneshot, streaming.finish());
+        assert_eq!(oneshot.elements[0].label, "Visible After Implic…");
+        assert_eq!(oneshot.elements[1].label, "");
+        assert_eq!(oneshot.elements[2].label, "");
+        assert_eq!(oneshot.elements[3].label, "NBSP");
+        assert_eq!(oneshot.elements[4].href.as_deref(), Some("/amp?a=1&b=2"));
+        assert_eq!(oneshot.elements[5].selector, "#big");
+        assert_eq!(oneshot.elements[6].label, "Inner Link");
+        assert_eq!(oneshot.elements[7].label, "StillOpen");
+        assert_eq!(oneshot.elements.len(), 8);
+    }
+
+    #[test]
+    fn adversarial_oneshot_vs_streaming_parity() {
+        let cases: &[(&str, &[u8])] = &[
+            ("hidden_p_unclosed_div", b"<nav><p hidden><div id=\"unclosed"),
+            ("hidden_p_unclosed_h1", b"<nav><p hidden><h1 id=\"unclosed"),
+            ("hidden_p_unclosed_role", b"<nav><p hidden><div role=\"button\" id=\"unclosed"),
+            ("stray_eq_quoted_gt_a", b"<a =\"b>c\" href=\"/ok\">Link</a>"),
+            ("stray_eq_quoted_gt_div", b"<div =\"b>c\" id=\"x\"><button>Go</button></div>"),
+            ("stray_eq_nested_quotes", b"<td =\"a=\"b>c\"\" / checked='checkbox' />"),
+            ("svg_slash_space_gt", b"<svg aria-label=x/style=\"-1\" / ><script><b>no</b></script></svg>"),
+            ("nul_in_tag_end", b"<a\0 role=\"button\">Bad</a\0>"),
+            ("unicode_ws_attrs", "<button aria-hidden=\"\u{00A0}true\">H0</button><button aria-hidden=\"\u{2003}true\">H1</button><div tabindex=\"\u{00A0}-1\">No</div><button aria-disabled=\"\u{00A0}true\">Dis</button><div contenteditable=\"\u{00A0}true\">Edit</div>".as_bytes()),
+            ("invalid_utf8_lead_space", b"<button>\xc3 hello   world</button>"),
+            ("comment_variants", b"<nav><!--><button>1</button><!---><button>2</button><!----><button>3</button><!----!><button>4</button><!---!>still--><button>5</button></nav>"),
+        ];
+        let opts = DistillOptions {
+            max_text_length: 40,
+            ..DistillOptions::default()
+        };
+        for &(name, input) in cases {
+            let oneshot = distill_html_bytes(input, &opts);
+            let mut s1 = StreamingDistiller::new(opts.clone());
+            for chunk in input.chunks(1) {
+                let _ = s1.write(chunk);
+            }
+            assert_eq!(oneshot, s1.finish(), "mismatch on case {name}");
+        }
+        // Verify Unicode whitespace attributes match Rust semantics
+        let u_res = distill_html(
+            "<button aria-hidden=\"\u{00A0}true\">H0</button><button aria-hidden=\"\u{2003}true\">H1</button><div tabindex=\"\u{00A0}-1\">No</div><button aria-disabled=\"\u{00A0}true\">Dis</button><div contenteditable=\"\u{00A0}true\">Edit</div>",
+            &opts,
+        );
+        assert_eq!(u_res.elements.len(), 2);
+        assert!(u_res.elements[0].disabled);
+        assert!(u_res.elements[1].interactive);
+
+        // Exercise to_json escaping, CompactStringSet/BorrowedStringSet growth (>40 IDs),
+        // volatile IDs, duplicate IDs, interactive roles, placeholder/name/title/aria-label/value,
+        // long text truncation, plaintext, svg/math, implicit close, StreamingDistiller::write_str.
+        let mut big = String::from(
+            r#"<!DOCTYPE html><html><head><title>Page "Title" \ Line</title></head><body>"#,
+        );
+        for i in 0..300 {
+            big.push_str(&format!(
+                r#"<button id="btn-{i}" data-k="v">Btn {i}</button>"#
+            ));
+        }
+        big.push_str(concat!(
+            r#"<details><summary>Sum</summary><label for="u">Lbl</label><form><fieldset><legend>Leg</legend></fieldset></form></details>"#,
+            r#"<button>a<!-- c -->b &amp; &lt; &gt; &quot; &apos; c <span hidden>no</span> <span style="display:none">no2</span> <span>yes</span></button>"#,
+            r#"<button>café 🚀 naïve</button>"#,
+            r#"<button id="dup-id">D1</button><button id="dup-id">D2</button>"#,
+            r#"<button id="react-123456789">Volatile1</button>"#,
+            r#"<button id="a1b2c3d4-e5f6-7890-abcd-ef1234567890">Volatile2</button>"#,
+            r#"<input type="text" placeholder="Enter name" name="user" value="val\"\\\n\r\t\x01">"#,
+            r#"<input type="submit" value="Go">"#,
+            r#"<textarea aria-label="Bio" title="Your bio">Initial</textarea>"#,
+            r#"<select name="sel"><option>Opt1</option></select>"#,
+            r#"<div role="button" tabindex="0">RoleBtn</div>"#,
+            r#"<div role="link">R1</div><div role="tab">R2</div><div role="checkbox">R3</div>"#,
+            r#"<div role="menuitem">R4</div><div role="option">R5</div><div role="radio">R6</div>"#,
+            r#"<div role="switch">R7</div><div role="textbox">R8</div><div role="combobox">R9</div>"#,
+            r#"<div role="searchbox">R10</div><div role="slider">R11</div><div role="spinbutton">R12</div>"#,
+            r#"<div role="treeitem">R13</div>"#,
+            r#"<div onclick="x()" contenteditable="true">ClickMe</div>"#,
+            r#"<a href="/go" title="Tip"></a>"#,
+            r#"<div style="display: none"><button>Hidden1</button></div>"#,
+            r#"<div style="visibility: hidden"><button>Hidden2</button></div>"#,
+            r#"<div hidden><button>Hidden3</button></div>"#,
+            r#"<svg><title>SvgTitle</title><g><rect/></g></svg><math><mi>x</mi></math>"#,
+            r#"<button id="esc:id.1/2">"#,
+            "Very long text label that definitely exceeds forty characters and forces truncation with ellipsis at the end of the button text ",
+            "and even more words to trigger ASCII and Unicode \u{3000} whitespace collapsing café 🚀",
+            r#"</button>"#,
+            r#"<p>Para1<p>Para2<ul><li>L1<li>L2</ul><table><tr><td>T1<td>T2</table>"#,
+            r#"<button a='sq' b=unq disabled>Attrs</button>"#,
+            r#"<plaintext><button>AfterPlaintext</button>"#,
+        ));
+        let res_big = distill_html(&big, &opts);
+        assert!(res_big.elements.len() > 50);
+        let json = res_big.to_json();
+        assert!(json.contains("\"elements\""));
+        assert!(json.contains("…"));
+
+        let mut sd = StreamingDistiller::new(opts.clone());
+        sd.write_str(&big);
+        let res_sd = sd.finish();
+        assert_eq!(res_big, res_sd);
+        let mut sd_def = StreamingDistiller::default();
+        sd_def.write_str("<button>ok</button>");
+        assert_eq!(sd_def.finish().elements.len(), 1);
+
+        // Cover oneshot + streaming with real control chars (\n\r\t\x01), header/footer/h2/h3,
+        // script/style/textarea rawtext, long custom tag names, attr entities, truncated ASCII & Unicode,
+        // and chunk-split UTF-8 & invalid UTF-8 tail flushing.
+        let mut rich_bytes: Vec<u8> = Vec::new();
+        rich_bytes.extend_from_slice(
+            b"<!DOCTYPE html><html><head><title>T</title><style>body{}</style><script>var s='<button>no</button>';</script></head><body>",
+        );
+        rich_bytes.extend_from_slice(
+            b"<header><nav><h2>H2</h2><h3>H3</h3></nav></header><main>",
+        );
+        rich_bytes.extend_from_slice(
+            b"<custom-very-long-element-name role=\"button\" aria-label=\" &amp; spaced \">  hello &amp; world  </custom-very-long-element-name>",
+        );
+        rich_bytes.extend_from_slice(
+            b"<input type=\"text\" value=\"a\nb\rc\td\x01e\" placeholder=\"  ph &lt;1&gt;  \" />",
+        );
+        rich_bytes.extend_from_slice(
+            b"<a href=\"/x\" data-a=1 / ><span class=\"c1 c2\">aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</span></a>",
+        );
+        rich_bytes.extend_from_slice(
+            b"<button>caf\xc3\xa9 \xf0\x9f\x9a\x80 caf\xc3\xa9 \xf0\x9f\x9a\x80 caf\xc3\xa9 \xf0\x9f\x9a\x80 caf\xc3\xa9</button>",
+        );
+        rich_bytes.extend_from_slice(b"<button>tail\xc3</button>");
+        rich_bytes.extend_from_slice(
+            b"<textarea>raw text <button>no</button></textarea><footer><a href=\"/f\" data-testid=\"ft-link\">Foot</a></footer></main><button>trailing<",
+        );
+        let one_rich = distill_html_bytes(&rich_bytes, &opts);
+        let json_rich = one_rich.to_json();
+        assert!(json_rich.contains("\\n"));
+        assert!(json_rich.contains("\\r"));
+        assert!(json_rich.contains("\\t"));
+        assert!(json_rich.contains("\\u0001"));
+        let mut sd_rich = StreamingDistiller::new(opts.clone());
+        for ch in rich_bytes.chunks(2) {
+            let _ = sd_rich.write(ch);
+        }
+        assert_eq!(one_rich, sd_rich.finish());
+
+        // Exercise CompactStringSet::insert + grow directly and via data-testid/data-cy/data-test
+        let mut cset = CompactStringSet::with_capacity(4);
+        for i in 0..32 {
+            assert!(cset.insert(format!("k{i}")));
+            assert!(!cset.insert(format!("k{i}")));
+        }
+        let oneshot_edges = b"<?pi?><!DOCTYPE html><button data-testid=\"t1\">A</button><button data-testid=\"t1\">B</button><button>eof text";
+        let r_edge = distill_html_bytes(oneshot_edges, &opts);
+        assert!(r_edge.elements.len() >= 3);
+
+        // Exercise max_elements early stop + duplicate text-only selectors (CompactStringSet::insert + grow)
+        let mut many_btns = String::from("<html><body><div>");
+        for i in 0..80 {
+            many_btns.push_str(&format!("<button data-x=\"{i}\">Same</button>"));
+        }
+        many_btns.push_str("</div></body></html>");
+        let opts_many = DistillOptions {
+            max_elements: 60,
+            max_text_length: 20,
+            ..DistillOptions::default()
+        };
+        let r_many = distill_html(&many_btns, &opts_many);
+        assert_eq!(r_many.elements.len(), 60);
+        let mut sd_many = StreamingDistiller::new(opts_many);
+        for ch in many_btns.as_bytes().chunks(5) {
+            if sd_many.write(ch) {
+                break;
+            }
+        }
+        assert_eq!(r_many, sd_many.finish());
+
+        // Cover oneshot + streaming malformed/truncated/EOF/UTF-8 edge paths:
+        // - stray `<` in text (`<button>a < b</button>`), EOF at `<`, `<!`, `<!--`, `</`, `<div`, `<script>`, `<textarea>`
+        // - truncation hitting both whitespace-end and non-whitespace-end collectors (ASCII & Unicode)
+        // - invalid UTF-8 bytes split across streaming chunks (0xFF, 0xC3 followed by ASCII, 0xE2 0x82 followed by ASCII)
+        // - hidden ancestor with rawtext & malformed tags
+        let trunc_opts = DistillOptions {
+            max_elements: 100,
+            max_text_length: 5,
+            ..DistillOptions::default()
+        };
+        for doc in [
+            "<button>a < b</button>",
+            "<button>a <",
+            "<button>a <div",
+            "<button>a <script x=1",
+            "<button>a <div role=\"button\" x=1",
+            "<button>a <a href=\"/x\"",
+            "<button>a <!-- unclosed comment",
+            "<button>a <!unclosed bang",
+            "<button>a </unclosed",
+            "<button>a <span unclosed",
+            "<button>a <?pi unclosed",
+            "<button><textarea>raw text without close",
+            "<button><script>unclosed script",
+            "<button>abcde fghij</button>",
+            "<button>abc   defgh</button>",
+            "<button>abcdefghij</button>",
+            "<button><button>nestedabcdefghij</button></button>",
+            "<button><button>nested   abc   def</button></button>",
+            "<custom-very-long-ancestor-tag><button>inside long</button></custom-very-long-ancestor-tag>",
+            "<button>café  naïve  extra</button>",
+            "<button>café🚀extra</button>",
+            "<button>  \u{3000}hello\u{3000}world  </button>",
+            "<div hidden><button>a < b</button><button>eof<",
+            "<button aria-hidden=\"true\">skip</button><button aria-hidden=\"false\">keep</button>",
+            "<button style=\"DISPLAY: NONE\">skip</button><button style=\"opacity:0\">keep</button>",
+            "<button id=\"12345\">num-id</button><button id=\"a-b_c\">ok-id</button>",
+            "<input type=\"hidden\" value=\"sec\"><input type=\"checkbox\" checked name=\"cb\"><input type=\"radio\" name=\"r\">",
+            "<a href=\"#\">empty-link</a><a name=\"anchor\">not-href</a><img alt=\"pic\" src=\"x.png\">",
+            "<h1 id=\"h1\">Head1</h1><h4>Head4</h4><h5>Head5</h5><h6>Head6</h6>",
+            "<article><section><aside><table><thead><tr><th>TH</th></tr></thead><tbody><tr><td>TD</td></tr></tbody></table></aside></section></article>",
+            "<button>1&amp;2&lt;3&gt;4&quot;5&apos;6&nbsp;7&#65;8&#x42;9&unknown;0&#x110000;&#xD800;&#;1</button>",
+        ] {
+            let one = distill_html(doc, &trunc_opts);
+            let mut st = StreamingDistiller::new(trunc_opts.clone());
+            for ch in doc.as_bytes().chunks(2) {
+                let _ = st.write(ch);
+            }
+            let two = st.finish();
+            assert_eq!(one.elements.len(), two.elements.len(), "doc={doc:?}");
+        }
+        // Invalid UTF-8 bytes split across streaming chunks
+        let bad_utf8: &[&[u8]] = &[
+            b"<button>ok\xc3",
+            b"X\xe2\x82",
+            b"Y\xf0\x9f\x9a",
+            b"Z\xff\xfe",
+            b"end\xc3\xa9</button>",
+        ];
+        let mut st_bad = StreamingDistiller::new(trunc_opts.clone());
+        for chunk in bad_utf8 {
+            st_bad.write(chunk);
+        }
+        let r_bad = st_bad.finish();
+        assert_eq!(r_bad.elements.len(), 1);
+
+        // Additional distill coverage sweep:
+        // - <dialog>, empty write chunk & write after abort, max_text_length=0
+        // - split invalid UTF-8 tail with remaining tail bytes + >3B invalid UTF-8 tail + truncated entity_tail at </button>
+        // - empty end tag </>, long custom tag inside hidden & non-AI, <script>/<style>/<plaintext> inside hidden
+        // - data-cy, data-test, empty data-testid/id/href, alt on <img>, button hidden, attr with `=` before `>` (`a=>`), ws after `=`
+        // - nested collectors truncating with ASCII and entities, style with malformed decl, truncate_collapsed on aria-label/placeholder,
+        // - CSS selector escaping of `\"` and `\\` in data-testid, skip_rawtext_oneshot EOF, BorrowedStringSet grow
+        let mut st_empty = StreamingDistiller::new(DistillOptions {
+            max_elements: 1,
+            max_text_length: 0,
+            ..DistillOptions::default()
+        });
+        assert!(!st_empty.write(b""));
+        assert!(st_empty.write(b"<dialog>Dlg</dialog><button>One</button><button>Two</button>"));
+        assert!(st_empty.write(b"<button>AfterAbort</button>"));
+        let _ = st_empty.finish();
+
+        // Split UTF-8 bad lead followed by incomplete byte in tail + >3B invalid tail + mid-entity close tag
+        let mut st_utf = StreamingDistiller::new(DistillOptions {
+            max_text_length: 8,
+            ..DistillOptions::default()
+        });
+        st_utf.write(b"<button>\xc3\xc3");
+        st_utf.write(b"\xa9 ok \xff\xff\xff\xff</button><button>a&am");
+        st_utf.write(b"</button><button>abcdefghijkl</button><button>caf\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9</button>");
+        let _ = st_utf.finish();
+
+        // One-shot & streaming parity on comprehensive edge cases
+        let edge_opts = DistillOptions {
+            max_elements: 200,
+            max_text_length: 8,
+            ..DistillOptions::default()
+        };
+        let mut edge_html = String::from(concat!(
+            r#"<dialog id="dlg">Dialog</dialog>"#,
+            r#"<div hidden><custom-very-long-hidden-tag><script>var a=1;</script><style>a{}</style></custom-very-long-hidden-tag></div>"#,
+            r#"<custom-very-long-non-ai-tag><button>InsideLong</button></custom-very-long-non-ai-tag>"#,
+            r#"<button data-cy="cy-1">CY</button><button data-test="dt-1">DT</button>"#,
+            r#"<button data-testid="">EmptyTid</button><button id="">EmptyId</button><a href="">EmptyHref</a>"#,
+            r#"<button data-testid='a"b\c'>EscTid</button>"#,
+            r#"<button hidden>HidBtn</button><button hidden="1">HidBtn2</button>"#,
+            r#"<button aria-label="  &amp; very long aria label text  " placeholder="  very long placeholder text  ">B</button>"#,
+            r#"<button aria-label="   " placeholder="   " title="   "></button>"#,
+            r#"<button style="no_colon; display: none">StyleHid</button>"#,
+            r#"<div style="no_colon; display: none"><button>InStyleHid</button></div>"#,
+            r#"<div a = "1" id = "spaced" b=>Spaced</div>"#,
+            r#"<button a = "1" b=>SpacedBtn</button>"#,
+            r#"<div hidden=>HidEq</div><div style="display:none"=>HidStEq</div><div aria-hidden="true"=>HidAhEq</div>"#,
+            r#"<div tabindex="0">Tab0</div><div contenteditable="true">CE</div><div onclick="f()">OC</div>"#,
+            r#"<img alt="AltText" src="x.png" role="button"/>"#,
+            r#"<input type="hidden"=>HidIn>"#,
+            r#"<button style="display:none"=>BtnStEq</button><button aria-hidden="true"=>BtnAhEq</button>"#,
+            r#"<nav><button>01234567890123456789</button></nav>"#,
+            r#"<nav><button>a&amp;b&amp;c&amp;d&amp;e&amp;f</button></nav>"#,
+            r#"<nav><button>café naïve extra long text</button></nav>"#,
+            r#"<a href="  /foo&amp;bar  ">AmpHref</a><a href="  /café  ">UtfHref</a>"#,
+            r#"<svg><g><button>InSvg</button></g></svg>"#,
+            r#"<p>a</><p>b</p>"#,
+        ));
+        // >40 distinct data-testid values to force BorrowedStringSet grow in oneshot
+        for i in 0..45 {
+            edge_html.push_str(&format!(r#"<button data-testid="tid-{i}">B{i}</button>"#));
+        }
+        let one_e = distill_html(&edge_html, &edge_opts);
+        assert!(!one_e.elements.is_empty());
+        let mut st_e = StreamingDistiller::new(edge_opts.clone());
+        for ch in edge_html.as_bytes().chunks(3) {
+            let _ = st_e.write(ch);
+        }
+        assert_eq!(one_e, st_e.finish());
+
+        // Visible non-AI rawtext (<xmp>, <noembed>, <iframe ...>, <plaintext>), nested partial truncation,
+        // hit_gt (`hidden=>`, `type=>`, `style=>`, `aria-hidden=>`), max_text_length=0 oneshot,
+        // and non-ASCII packed tag / utf8 tail with rem_t > 0
+        for raw_doc in [
+            "<div hidden><plaintext>ignored",
+            "<div hidden><script>unclosed script",
+            "<div hidden><script>ok</script></div><button>after</button>",
+            "<xmp><button>ignored</button></xmp><button>after-xmp</button>",
+            "<xmp>unclosed xmp",
+            "<noembed>raw</noembed>",
+            "<iframe src=\"/x\">fallback</iframe>",
+            "<nav>12345 <button>67890</button></nav>",
+            "<nav>12345 <button>67890&amp;123</button></nav>",
+            "<nav>1234567890 <button>abc</button></nav>",
+            "<nav>1234567 <button>ab cd ef</button></nav>",
+            "<div hidden=><button>x</button></div>",
+            "<button hidden=>x</button>",
+            "<input type=>",
+            "<button aria-hidden=>x</button>",
+            "<button style=>x</button>",
+            "<div style=><button>x</button></div>",
+            "<div aria-hidden=><button>x</button></div>",
+            "<div a = ",
+            "<button a = ",
+            "<button a=\"unclosed",
+            "<div a=\"unclosed",
+            "<script>a</scr",
+            "<textarea>a</text",
+            "<plaintext>tail",
+            "<button>plain text no close",
+            "<div hidden><xmp>h</xmp></div>",
+            "<button>   </button>",
+            "<button aria-label=\"ab cd ef gh\">x</button>",
+            "<nav>01234567<button>a&amp;b</button></nav>",
+            "<nav>0123456<button>   xyz</button></nav>",
+            "<textarea>   </textarea>",
+        ] {
+            let _ = distill_html(raw_doc, &edge_opts);
+            let mut st_r = StreamingDistiller::new(edge_opts.clone());
+            st_r.write_str(raw_doc);
+            let _ = st_r.finish();
+        }
+        // Zero max_text_length in oneshot
+        let _ = distill_html("<button>abc</button>", &DistillOptions { max_text_length: 0, ..DistillOptions::default() });
+        // Split 3-byte invalid UTF-8 tail where bad < tlen (e.g. \xe2\x82 followed by \xc3\xa9)
+        let mut st_u2 = StreamingDistiller::new(edge_opts.clone());
+        st_u2.write(b"<button>\xe2\x82");
+        st_u2.write(b"\xc3\xa9</button>");
+        let _ = st_u2.finish();
+        // Direct helper coverage for push_packed_tag(0), trim_ascii_bytes, decode_trimmed_cow with invalid UTF-8
+        let mut tmp_s = String::new();
+        push_packed_tag(&mut tmp_s, 0);
+        assert!(tmp_s.is_empty());
+        assert_eq!(trim_ascii_bytes(b"  abc  "), b"abc");
+        let _ = decode_trimmed_cow(b" \xff ");
+        let _ = decode_trimmed_cow(b"a&amp;b");
+        let _ = decode_trimmed_cow(b" a&amp;b ");
+        let _ = decode_trimmed_cow("  caf\u{00e9}  ".as_bytes());
+        assert!(first_non_empty_label(&[None, Some(b"   ".as_slice())], 10).is_empty());
+        // Direct push_ascii_run_into / push_decoded_str_into / truncate_collapsed edge guards
+        let mut tc = TextCollector { element_index: 0, into_value: false, buf: String::new(), chars: 0, last_was_space: false, truncated: false, has_non_ascii: false };
+        assert!(push_ascii_run_into(&mut tc, b"abcdef", 3, 8));
+        let mut tc2 = TextCollector { element_index: 0, into_value: false, buf: "abc".to_owned(), chars: 3, last_was_space: true, truncated: false, has_non_ascii: false };
+        assert!(push_ascii_run_into(&mut tc2, b"def", 3, 8));
+        let mut tc3 = TextCollector { element_index: 0, into_value: false, buf: "abc".to_owned(), chars: 3, last_was_space: true, truncated: false, has_non_ascii: false };
+        assert!(push_decoded_str_into(&mut tc3, "café", 3));
+        // Non-UTF-8 bytes in push_ascii_run_into fallback loop & non-ASCII packed tag fallback
+        let mut tc4 = TextCollector { element_index: 0, into_value: false, buf: String::new(), chars: 0, last_was_space: false, truncated: false, has_non_ascii: false };
+        let _ = push_ascii_run_into(&mut tc4, b"\xff\xfe", 5, 8);
+        let mut bad_tag = String::new();
+        push_packed_tag(&mut bad_tag, 0xffu64);
+        assert!(!bad_tag.is_empty());
+        // Already-populated label/value false branches in commit_collector_into (`aria-label` + text, `textarea value` + text)
+        let _ = distill_html("<button aria-label=\"Preset\">InnerText</button><textarea value=\"PresetVal\">InnerTa</textarea>", &edge_opts);
+        let mut st_pre = StreamingDistiller::new(edge_opts.clone());
+        st_pre.write_str("<button aria-label=\"Preset\">InnerText</button><textarea value=\"PresetVal\">InnerTa</textarea>");
+        let _ = st_pre.finish();
+        // `<div hidden><script>x</script>` in streaming + `<custom-long-tag><script>x</script></custom-long-tag>` in hidden
+        let mut st_hid = StreamingDistiller::new(edge_opts.clone());
+        st_hid.write_str("<div hidden><custom-very-long-hid><script>a</script></custom-very-long-hid><textarea>t</textarea></div>");
+        let _ = st_hid.finish();
+        // `<custom-long-tag hidden>`, `<textarea hidden>`, `<img hidden>`, plus duplicate attrs to cover `is_none()` false branches
+        let dup_and_hid = concat!(
+            r#"<custom-very-long-hidden-self hidden>x</custom-very-long-hidden-self>"#,
+            r#"<textarea hidden>hidden ta</textarea><img hidden src="x.png"/>"#,
+            r#"<input id="a" id="b" type="text" type="email" value="v1" value="v2" data-test="t1" data-test="t2" data-cy="c1" data-cy="c2" aria-label="l1" aria-label="l2" placeholder="p1" placeholder="p2" contenteditable="false">"#,
+            r#"<div id="d1" id="d2" role="presentation" tabindex="-1" contenteditable="false" style="color:red">plain</div>"#,
+            r#"<div style="display:block"><button>vis</button></div>"#,
+            r#"<button id="   " name="   " title="   ">ws-id</button><a href="   " name="   ">ws-href</a>"#,
+            r#"<p role="button">imp-ai<p>next</p>"#,
+            r#"<nav>12345 <button>67890 &amp; x</button></nav>"#,
+            r#"<nav>1234567 <button>890</button></nav>"#,
+            r#"<nav>12345 <button>67890</button></nav>"#,
+            r#"<input type="text" value="v1" aria-label="l1" placeholder="p1" id="i1" type="email" value="v2" aria-label="l2" placeholder="p2" id="i2">"#,
+            r#"<plaintext role="button">pt-ai"#,
+        );
+        let _ = distill_html(dup_and_hid, &edge_opts);
+        let mut st_dup = StreamingDistiller::new(edge_opts.clone());
+        st_dup.write_str(dup_and_hid);
+        let _ = st_dup.finish();
+        // Direct call on DistillState::push_decoded_text with empty raw & max_text_length=0
+        let mut st_zero = StreamingDistiller::new(DistillOptions { max_text_length: 0, ..DistillOptions::default() });
+        st_zero.write_str("<button>abc</button>");
+        let _ = st_zero.finish();
+        // Unquoted attr at EOF in streaming scan_raw_attrs_direct (`a="unclosed` directly)
+        let _ = scan_raw_attrs_direct(0, b"id=\"unclosed");
+        let _ = scan_raw_attrs_direct(0, b"id=unq");
+        // Multi-byte invalid tail where valid_up_to == 0 and bad < tlen (3-byte tail `\xe2\x82\x20` + next chunk)
+        let mut st_u3 = StreamingDistiller::new(edge_opts.clone());
+        st_u3.write(b"<button>\xf0\x9f");
+        st_u3.write(b"a</button>");
+        let _ = st_u3.finish();
+        assert!(!truncate_collapsed("ab cd ef", 3).is_empty());
+        let mut bs = BorrowedStringSet::with_capacity(4);
+        assert!(bs.insert_cow_idx(Cow::Borrowed("a")).is_some());
+        // Pass 6: target remaining uncovered lines in distill.rt
+        // - Streaming max_text_length=0 with non-ASCII (hits push_decoded_text limit == 0)
+        // - Empty/entity-space input type & empty entity-space button text (lines 890, 1078, 2660)
+        // - Unquoted hit_gt=true for style/aria-hidden/class (lines 1648, 1679, 1819, 1827, 1886)
+        // - Trailing ws inside open tag at EOF (lines 1563, 1725)
+        // - Non-ASCII followed by ASCII in push_ascii_run_into (lines 2028-2029)
+        // - Truncated collector before entity/non-ASCII in same text run (lines 2065-2076, 2094)
+        // - Closing tag with whitespace before `>` (line 2385)
+        let mut st_zero_u = StreamingDistiller::new(DistillOptions { max_text_length: 0, ..DistillOptions::default() });
+        st_zero_u.write_str("<button>café</button>");
+        let _ = st_zero_u.finish();
+        for extra_doc in [
+            "<input type=\"&#x20;\"><button>&#x20;</button>",
+            "<div style=display:none><button>x</button></div>",
+            "<div aria-hidden=true><button>x</button></div>",
+            "<button class=foo>x</button>",
+            "<button style=display:none>x</button>",
+            "<button aria-hidden=true>x</button>",
+            "<div a=1 ",
+            "<button a=1 ",
+            "<button>café abcdefghijkl</button>",
+            "<button>01234567890123456789&amp;x</button>",
+            "<nav>12<button>0123456789012345&amp;x</button></nav>",
+            "<nav>12<button>34&amp;567890123456</button></nav>",
+            "<nav>01234567<button>89&amp;0123456789</button></nav>",
+            "<div><button>ok</button   ></div   >",
+        ] {
+            let _ = distill_html(extra_doc, &edge_opts);
+            let mut st_ex = StreamingDistiller::new(edge_opts.clone());
+            st_ex.write_str(extra_doc);
+            let _ = st_ex.finish();
+        }
+        let mut tc_empty = TextCollector { element_index: 0, into_value: false, buf: String::new(), chars: 0, last_was_space: false, truncated: false, has_non_ascii: false };
+        assert!(!push_decoded_str_into(&mut tc_empty, "", 10));
+        assert!(push_decoded_str_into(&mut tc_empty, "abc", 0));
+
+        // Pass 7: close remaining coverable gaps in distill.rt
+        // 1) push_decoded_text empty raw & max_text_length=0 via direct entity/non-ASCII streaming
+        let mut st_z2 = StreamingDistiller::new(DistillOptions { max_text_length: 0, ..DistillOptions::default() });
+        st_z2.write_str("<button>a&amp;b</button>");
+        let _ = st_z2.finish();
+        // 2) commit_collector_into with non-ASCII whitespace-only text (trims to empty -> return)
+        let _ = distill_html("<button>\u{00A0}\u{2003}</button>", &DistillOptions::default());
+        // 3) hit_gt = true on `<button class=>`, attr-length non-matches (4/5/10/11/15) on both AI & non-AI
+        let attr_edges = concat!(
+            r#"<div data="x" title="y" xxxxxxxxxxxxxxx="z" id="dup">"#,
+            r#"<span id="dup"></span>"#,
+            r#"<div id="react-abcdefgh"></div>"#,
+            r#"<button class=>gt</button>"#,
+            r#"<button type="submit" title="y" background="z" crossorigin="w">ok</button>"#,
+            r#"<input type="   ">"#,
+            r#"<script>unclosed_rawtext_at_eof"#,
+        );
+        let _ = distill_html(attr_edges, &DistillOptions::default());
+        let mut st_ae = StreamingDistiller::new(DistillOptions::default());
+        st_ae.write_str(attr_edges);
+        let _ = st_ae.finish();
+        // 4) Nested AI elements (2+ active_collectors) hitting multi-collector truncation before `&amp;`
+        let small_opts = DistillOptions { max_text_length: 10, ..DistillOptions::default() };
+        for nested in [
+            r#"<a href="/">12345 <button>67890123456789&amp;x</button></a>"#,
+            r#"<a href="/">1234567 <button>890123&amp;x</button></a>"#,
+            r#"<a href="/">12345678 <button>&amp;ab</button></a>"#,
+            r#"<a href="/">12345678 <button>901234567890</button></a>"#,
+        ] {
+            let _ = distill_html(nested, &small_opts);
+            let mut st_n = StreamingDistiller::new(small_opts.clone());
+            st_n.write_str(nested);
+            let _ = st_n.finish();
+        }
+        // 5) Direct push_oneshot_text edge cases (limit==0, empty bytes, invalid UTF-8 bytes)
+        let mut els_one = vec![StreamDistilledElement {
+            tag: "button".to_owned(),
+            role: None,
+            label: String::new(),
+            href: None,
+            value: None,
+            checked: None,
+            disabled: false,
+            interactive: true,
+            selector: "button".to_owned(),
+        }];
+        let mut cols_one = vec![TextCollector {
+            element_index: 0,
+            into_value: false,
+            buf: String::new(),
+            chars: 0,
+            last_was_space: false,
+            truncated: false,
+            has_non_ascii: false,
+        }];
+        push_oneshot_text(b"abc", 0, &mut cols_one, &mut els_one);
+        push_oneshot_text(b"", 10, &mut cols_one, &mut els_one);
+        // Non-UTF-8 bytes in single-collector path (hits fallback loop at push_oneshot_text)
+        push_oneshot_text(b"\x80\x81", 10, &mut cols_one, &mut els_one);
+        // 6) Direct SimdLtCursor::next_lt(len) at EOF & skip_rawtext_oneshot None
+        let mut lts = SimdLtCursor::new(b"abc");
+        assert_eq!(lts.next_lt(3), None);
+        assert_eq!(skip_rawtext_oneshot(b"no close tag", 0, b"script"), None);
+        assert_eq!(skip_rawtext_oneshot(b"abc", 3, b"script"), None);
+
+        // Pass 8: role="   ", multi-collector push_oneshot_text truncation before `&`,
+        // and direct DistillState push_decoded_text + utf8_tail recovery
+        let role_ws = r#"<button role="   ">ok</button>"#;
+        let _ = distill_html(role_ws, &DistillOptions::default());
+        let mut st_rw = StreamingDistiller::new(DistillOptions::default());
+        st_rw.write_str(role_ws);
+        let _ = st_rw.finish();
+
+        // Multi-collector truncation before `&amp;` (both all-truncated and partial-truncated)
+        let mk_el = || StreamDistilledElement {
+            tag: "button".to_owned(),
+            role: None,
+            label: String::new(),
+            href: None,
+            value: None,
+            checked: None,
+            disabled: false,
+            interactive: true,
+            selector: "button".to_owned(),
+        };
+        let mut els_m = vec![mk_el(), mk_el()];
+        let mut cols_m1 = vec![
+            TextCollector { element_index: 0, into_value: false, buf: String::new(), chars: 0, last_was_space: false, truncated: false, has_non_ascii: false },
+            TextCollector { element_index: 1, into_value: false, buf: String::new(), chars: 0, last_was_space: false, truncated: false, has_non_ascii: false },
+        ];
+        push_oneshot_text(b"0123456789012345&amp;x", 10, &mut cols_m1, &mut els_m);
+        let mut cols_m2 = vec![
+            TextCollector { element_index: 0, into_value: false, buf: "12345".to_owned(), chars: 5, last_was_space: false, truncated: false, has_non_ascii: false },
+            TextCollector { element_index: 1, into_value: false, buf: String::new(), chars: 0, last_was_space: false, truncated: false, has_non_ascii: false },
+        ];
+        push_oneshot_text(b"0123456&amp;x", 10, &mut cols_m2, &mut els_m);
+        let mut cols_m3 = vec![
+            TextCollector { element_index: 0, into_value: false, buf: "12345678".to_owned(), chars: 8, last_was_space: false, truncated: false, has_non_ascii: false },
+            TextCollector { element_index: 1, into_value: false, buf: String::new(), chars: 0, last_was_space: false, truncated: false, has_non_ascii: false },
+        ];
+        push_oneshot_text(b"&amp;ab", 10, &mut cols_m3, &mut els_m);
+
+        // Direct DistillState push_decoded_text (empty raw & limit==0) + utf8_tail recovery
+        let mut st_dir = StreamingDistiller::new(DistillOptions { max_text_length: 0, ..DistillOptions::default() });
+        st_dir.state.active_collectors.push(TextCollector {
+            element_index: 0,
+            into_value: false,
+            buf: String::new(),
+            chars: 0,
+            last_was_space: false,
+            truncated: false,
+            has_non_ascii: false,
+        });
+        st_dir.state.push_decoded_text("");
+        st_dir.state.push_decoded_text("hello");
+        let mut st_u = StreamingDistiller::new(DistillOptions::default());
+        st_u.state.elements.push(mk_el());
+        st_u.state.active_collectors.push(TextCollector {
+            element_index: 0,
+            into_value: false,
+            buf: String::new(),
+            chars: 0,
+            last_was_space: false,
+            truncated: false,
+            has_non_ascii: false,
+        });
+        // bad < tlen (0xff is 1-byte invalid, followed by remaining tail byte 0x61 and chunk "bc")
+        st_u.state.utf8_tail[0] = 0xff;
+        st_u.state.utf8_tail[1] = b'a';
+        st_u.state.utf8_tail_len = 2;
+        st_u.state.on_text_bytes(b"bc");
+        // remaining_in_stack == 0 (1-byte invalid tail, empty next slice)
+        st_u.state.utf8_tail[0] = 0xff;
+        st_u.state.utf8_tail_len = 1;
+        st_u.state.on_text_bytes(b"");
+        // valid > 0 && valid < tlen fallback? Wait: valid=1 ("a"), tlen=2 ([b'a', 0xff]) -> valid < tlen!
+        st_u.state.utf8_tail[0] = b'a';
+        st_u.state.utf8_tail[1] = 0xff;
+        st_u.state.utf8_tail_len = 2;
+        st_u.state.on_text_bytes(b"bc");
+
+        // Pass 9: commit_collector_into edge guards, <svg hidden><script>, attr len 5/6 mismatches,
+        // is_volatile_id hex-without-digit, pop_fast_frame empty/already-removed collector
+        let mut el_pre = mk_el();
+        el_pre.label = "preset".to_owned();
+        el_pre.value = Some("preset-v".to_owned());
+        let mut els_pre = vec![el_pre];
+        commit_collector_into(&mut els_pre, TextCollector {
+            element_index: 999, into_value: false, buf: "x".to_owned(), chars: 1, last_was_space: false, truncated: false, has_non_ascii: false,
+        });
+        commit_collector_into(&mut els_pre, TextCollector {
+            element_index: 0, into_value: true, buf: "x".to_owned(), chars: 1, last_was_space: false, truncated: false, has_non_ascii: false,
+        });
+        commit_collector_into(&mut els_pre, TextCollector {
+            element_index: 0, into_value: false, buf: "x".to_owned(), chars: 1, last_was_space: false, truncated: false, has_non_ascii: false,
+        });
+        assert!(!is_volatile_id("abcdefabcdefabcdef"));
+        let extra9 = concat!(
+            r#"<svg hidden><script>x</script></svg>"#,
+            r#"<svg><div hidden><script>x</script></div></svg>"#,
+            r#"<div height="10"><input vvvvv="1" value="ok"><button id="   ">b</button><button id="react-1234">c</button></div>"#,
+            r#"<div hidden>trailing-hidden"#,
+        );
+        let _ = distill_html(extra9, &DistillOptions::default());
+        let mut st9 = StreamingDistiller::new(DistillOptions::default());
+        st9.write_str(extra9);
+        let _ = st9.finish();
+        let mut empty_stack: Vec<FastFrame> = Vec::new();
+        let mut empty_cols: Vec<TextCollector> = Vec::new();
+        pop_fast_frame(&mut empty_stack, &mut empty_cols, &mut els_pre);
+        // Frame with text_target_index != NONE_U32 when collector does not match (already truncated/removed)
+        empty_stack.push(FastFrame {
+            tag_packed: TAG_BUTTON,
+            tag_start: 0,
+            tag_len: 6,
+            child_count: 0,
+            nth_child: 1,
+            anchor_id_idx: NONE_U32,
+            cached_sel_idx: NONE_U32,
+            text_target_index: 42,
+            flags: 0,
+        });
+        empty_cols.push(TextCollector {
+            element_index: 0, into_value: false, buf: String::new(), chars: 0, last_was_space: false, truncated: false, has_non_ascii: false,
+        });
+        pop_fast_frame(&mut empty_stack, &mut empty_cols, &mut els_pre);
+        // Trailing EOF text with NO active collectors & unclosed comment/open tag with no active collectors
+        for tail9 in ["<div>plain_eof", "<div unclosed", "<!-- unclosed", "<script>raw_eof"] {
+            let _ = distill_html(tail9, &DistillOptions::default());
+        }
+    }
+}

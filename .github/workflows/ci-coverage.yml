@@ -1,0 +1,42 @@
+name: 'ci: coverage'
+run-name: 'ci: coverage'
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  coverage:
+    runs-on: ubuntu-26.04
+    env:
+      pnpm_config_store_dir: ${{ github.workspace }}/.cache/pnpm-store
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: ./.github/actions/repo/cache-tools
+      - name: Install integrity-verified contributor tools
+        run: node scripts/setup/tools.mts --github-path
+      - name: Install workspace dependencies
+        uses: ./.github/actions/repo/install-workspace
+      - name: Install Chrome system dependencies
+        uses: ./.github/actions/repo/setup-chrome-deps
+      - name: Run full coverage
+        run: pnpm run cover
+      - name: Check the generated coverage asset
+        run: pnpm run gen:coverage -- --check
+      - name: Preserve coverage output on failure
+        if: failure()
+        uses: ./.github/actions/repo/upload-artifact
+        with:
+          name: coverage-failure-${{ github.run_attempt }}
+          path: coverage/
+          if-no-files-found: ignore

@@ -1,0 +1,127 @@
+#![dialect(Rust)]
+
+pub mod engine_constants;
+pub mod has_policy;
+pub mod simd;
+pub mod verified;
+
+use std::collections::HashSet;
+use std::hash::Hash;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Relationship {
+    Child,
+    Descendant,
+}
+
+pub fn filter_anchors<H: Copy + Eq + Hash>(
+    anchors: impl IntoIterator<Item = H>,
+    witnesses: impl IntoIterator<Item = H>,
+    relationship: Relationship,
+    mut parent: impl FnMut(H) -> Option<H>,
+) -> Vec<H> {
+    let mut marked = HashSet::new();
+    for witness in witnesses {
+        let mut ancestor = parent(witness);
+        while let Some(node) = ancestor {
+            if !marked.insert(node) || relationship == Relationship::Child {
+                break;
+            }
+            ancestor = parent(node);
+        }
+    }
+    anchors
+        .into_iter()
+        .filter(|anchor| marked.contains(anchor))
+        .collect()
+}
+
+pub fn smoke_add(a: u32, b: u32) -> u32 {
+    a.wrapping_add(b)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{filter_anchors, Relationship};
+
+    #[test]
+    fn preserves_anchor_order_and_strict_relationships() {
+        let parents = [
+            None,
+            Some(0),
+            Some(1),
+            Some(2),
+            Some(1),
+            Some(0),
+            Some(5),
+            Some(0),
+            None,
+        ];
+        let anchors = [0, 1, 2, 3, 5, 7, 8];
+        let witnesses = [6, 4, 3, 3, 8];
+        let parent = |node: usize| parents[node];
+
+        assert_eq!(
+            filter_anchors(anchors, witnesses, Relationship::Child, parent),
+            vec![1, 2, 5]
+        );
+        assert_eq!(
+            filter_anchors(anchors, witnesses, Relationship::Descendant, parent),
+            vec![0, 1, 2, 5]
+        );
+        assert_eq!(super::smoke_add(u32::MAX, 1), 0);
+        assert_eq!(super::verified::checked_soa_count_bound(3, 10), 4);
+    }
+
+    #[test]
+    fn generated_engine_constants_helpers_edge_cases() {
+        use super::engine_constants::{
+            fast_parse_tag_flags, is_void_packed, lookup_preinterned_attr_packed,
+            lookup_preinterned_tag_packed, pack_lower_u64, FAST_PARSE_TF_BAILOUT,
+            FAST_PARSE_TF_CLOSES_P, FAST_PARSE_TF_INBODY_SPECIAL, FAST_PARSE_TF_VOID,
+            PREINTERNED_ATTR_NAMES, PREINTERNED_TAG_NAMES, PTAG_FIELDSET, PTAG_PARAM,
+        };
+
+        for (idx, &name) in PREINTERNED_TAG_NAMES.iter().enumerate() {
+            if name.starts_with('#') {
+                continue;
+            }
+            let packed = pack_lower_u64(name.to_ascii_uppercase().as_bytes());
+            assert_eq!(lookup_preinterned_tag_packed(packed), Some(idx as u32));
+        }
+        for (idx, &name) in PREINTERNED_ATTR_NAMES.iter().enumerate() {
+            let packed = pack_lower_u64(name.to_ascii_uppercase().as_bytes());
+            assert_eq!(lookup_preinterned_attr_packed(packed), Some(idx as u32));
+        }
+        assert_eq!(pack_lower_u64(b""), 0);
+        assert_eq!(pack_lower_u64(b"123456789"), 0);
+        assert_eq!(pack_lower_u64(b"\0"), 0);
+        assert_eq!(pack_lower_u64(b"a\0"), 0);
+        assert_eq!(pack_lower_u64(b"div\0"), 0);
+        assert_eq!(pack_lower_u64(b"1234567\0"), 0);
+        assert_eq!(pack_lower_u64(b"FIELDSET"), PTAG_FIELDSET);
+        assert!(is_void_packed(PTAG_PARAM));
+        assert_ne!(
+            fast_parse_tag_flags(PTAG_FIELDSET, "fieldset") & FAST_PARSE_TF_CLOSES_P,
+            0
+        );
+        assert_ne!(
+            fast_parse_tag_flags(PTAG_PARAM, "param") & FAST_PARSE_TF_VOID,
+            0
+        );
+        assert_eq!(
+            fast_parse_tag_flags(0, "blockquote"),
+            FAST_PARSE_TF_CLOSES_P | FAST_PARSE_TF_INBODY_SPECIAL
+        );
+        assert_eq!(fast_parse_tag_flags(0, "plaintext"), FAST_PARSE_TF_BAILOUT);
+        assert!(crate::engine_constants::is_serialize_void_packed(
+            crate::engine_constants::PTAG_KEYGEN
+        ));
+        assert!(crate::engine_constants::is_serialize_rawtext(
+            crate::engine_constants::PTAG_STYLE,
+            "style"
+        ));
+        assert!(crate::engine_constants::is_serialize_rawtext(0, "plaintext"));
+        assert!(!crate::engine_constants::is_serialize_rawtext(0, "div"));
+    }
+}
