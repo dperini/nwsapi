@@ -420,3 +420,70 @@ test('match, first, sharedPlans, has, bulkHas, siblingChain, ancestor, and insta
   document.replaceChild(newHtml, document.documentElement)
   assert.equal(engine.match('html', newHtml, () => {}), true)
 })
+
+test('cache byteLimit, native :open/:closed delegation, EOF string continuations, non-forgiving fallbacks, and escaped bulk :has probes', t => {
+  const { document, engine } = setup(
+    t,
+    '<!doctype html><html><body><div id="cont" data-v="hello world"></div><div id="eof\ufffd"></div><div id="ab" class="a-b" data-k=":has(em)"></div><div id="bs" data-a="\\" data-k=":has(em)"></div></body></html>',
+  )
+
+  // Exported cache byteLimit() reflects default and reconfigured CACHE_BYTES
+  const prevBytes = engine.Config.CACHE_BYTES
+  assert.equal(engine.selectResolvers.byteLimit(), prevBytes)
+  assert.equal(engine.matchLambdas.byteLimit(), prevBytes)
+  engine.configure({ CACHE_BYTES: 32768 })
+  assert.equal(engine.selectResolvers.byteLimit(), 32768)
+  engine.configure({ CACHE_BYTES: prevBytes })
+  assert.equal(engine.selectResolvers.byteLimit(), prevBytes)
+
+  // escapeIdentifier unescaped quote branch via closest(:scope) and custom attribute operator
+  const quotedIdEl = document.createElement('div')
+  quotedIdEl.id = '\\61 "b'
+  document.body.append(quotedIdEl)
+  assert.equal(engine.closest(':scope', quotedIdEl), null)
+  engine.registerOperator('!=', { p1: '^', p2: '$', p3: 'false' })
+  quotedIdEl.setAttribute('data-q', "ab'c")
+  assert.equal(engine.match('[data-q!="a\\62 \'c"]', quotedIdEl), false)
+  assert.equal(engine.match('[data-q!="other\\62 \'c"]', quotedIdEl), true)
+
+  // stringContinuations trailing EOF backslash inside and outside unclosed strings
+  const cont = document.getElementById('cont')
+  const eof = document.getElementById('eof\ufffd')
+  assert.deepEqual(engine.select('[data-v="hello \\\nworld\\', document), [cont])
+  assert.deepEqual(engine.select('body\n#eof\\', document), [eof])
+
+  // Non-forgiving silent parse failure (parsed === null -> `parsed || []` in first and select)
+  engine.configure({ FORGIVING: false, VERBOSITY: false, LOGERRORS: false })
+  assert.equal(engine.first('>', document), null)
+  assert.deepEqual(engine.select('+', document), [])
+  engine.configure({ FORGIVING: true })
+
+  // bulkHasPlan escape handling before quoted `:has(` probe and invalid Snapshot.has block
+  const ab = document.getElementById('ab')
+  const bs = document.getElementById('bs')
+  assert.deepEqual(engine.select('.a\\-b[data-k=":has(em)"]', document), [ab])
+  assert.deepEqual(engine.select('[data-a="\\\\"][data-k=":has(em)"]', document), [bs])
+  assert.equal(engine.Snapshot.has(['[bad)'], document.body), false)
+  assert.equal(engine.Snapshot.has([':unknown-pseudo-xyz'], document.body), false)
+  assert.deepEqual(engine.select('div:nth-of-type(9), div:nth-child(9)', document), [])
+
+  // matchesNative non-throwing host :open / :closed support (e.g. native picker state)
+  const pickerDom = new JSDOM(
+    '<!doctype html><html><body><select id="picker"></select></body></html>',
+  )
+  t.after(() => pickerDom.window.close())
+  const origMatches = pickerDom.window.Element.prototype.matches
+  pickerDom.window.Element.prototype.matches = function (sel) {
+    if (sel === ':open') return this.dataset.pickerOpen === '1'
+    if (sel === ':closed') return this.dataset.pickerOpen !== '1'
+    return origMatches.call(this, sel)
+  }
+  const pickerEngine = factory(pickerDom.window)
+  pickerEngine.configure({ VERBOSITY: false, LOGERRORS: false })
+  const picker = pickerDom.window.document.getElementById('picker')
+  assert.equal(pickerEngine.match(':open', picker), false)
+  assert.equal(pickerEngine.match(':closed', picker), true)
+  picker.dataset.pickerOpen = '1'
+  assert.equal(pickerEngine.match(':open', picker), true)
+  assert.equal(pickerEngine.match(':closed', picker), false)
+})

@@ -349,14 +349,6 @@
       var emptyNL;
 
       return function(nodeArray) {
-        if (!Config.NODE_LIST) return nodeArray;
-
-        // check if it is already a nodelist
-        if (isInstanceOf(nodeArray)) return nodeArray;
-
-        // if it's a single element, wrap it in a classic array
-        if (!Array.isArray(nodeArray)) nodeArray = [nodeArray];
-
         if (!emptyNL) {
           emptyNL = doc.createDocumentFragment().childNodes;
         }
@@ -1083,18 +1075,18 @@
   // installed itself, _matches retains the native implementation
   matchesNative =
     function(node, selector) {
-      var matcher = _matches || NATIVE_MATCHES;
+      var matcher = _matches || NATIVE_MATCHES, result;
       // the captured matcher can still be a host wrapper that delegates back
       // to this engine, in which case the outer answer is the only one
       if (!matcher || matchingNative) { return false; }
       try {
         matchingNative = true;
-        return matcher.call(node, selector);
+        result = matcher.call(node, selector);
       } catch (e) {
-        return false;
-      } finally {
-        matchingNative = false;
+        result = false;
       }
+      matchingNative = false;
+      return result;
     },
 
   // set while the captured host matcher runs, see NATIVE_MATCHES
@@ -2024,7 +2016,7 @@
       if (!guards[0].length && !guards[1].length && !guards[2].length) { return source; }
       var tests = guards[0].concat(guards[1], guards[2]);
       guards[0].length = guards[1].length = guards[2].length = 0;
-      return tests.length ? 'if(' + tests.join('&&') + '){' + source + '}' : source;
+      return 'if(' + tests.join('&&') + '){' + source + '}';
     },
 
   // build conditional code to check components of selector strings
@@ -2034,8 +2026,7 @@
       var a, b, n, f, k = 0, compat, name,
       NS, expr, match, result, status, symbol,
       test, type, selector = expression, vars, guards = [[], [], []],
-      simple = compileSimple(selectorInfo(expression), source, callback, seed,
-        mode === 3 ? true : mode);
+      simple = compileSimple(selectorInfo(expression), source, callback, seed, mode);
 
       if (simple !== null) { return simple; }
 
@@ -2171,7 +2162,6 @@
 
           // *** Descendant combinator
           // E F (E ancestor of F)
-          case '\x09':
           case '\x20':
             match = selector.match(Patterns.ancestor);
             source = 'var N' + k + '=e;while(e&&(e=e.parentElement)){' + source + '}e=N' + k + ';';
@@ -2847,10 +2837,7 @@
       var parsed, key, cached, previousErrors = errors;
 
       // arguments validation
-      if (arguments.length === 0) {
-        emit(qsNotArgs, TypeError);
-        return Config.VERBOSITY ? undefined : (type ? none : false);
-      } else if (arguments[0] === '') {
+      if (arguments[0] === '') {
         emit('\'\'' + qsInvalid);
         return Config.VERBOSITY ? undefined : (type ? none : false);
       } else if (/^[.#]?\d/.test(selectors)) {
