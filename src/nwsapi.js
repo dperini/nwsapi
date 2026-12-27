@@ -1722,29 +1722,26 @@
         checks = [];
         for (i = 0; i < group.length; ++i) {
           item = group[i];
-          if (!item.operator) { checks.push(variable + '!==null'); }
-          else {
-            exact = null;
-            for (j = 0; j < group.length; ++j) {
-              if (group[j].operator == '=' && group[j].folding == item.folding && j != i) { exact = group[j]; break; }
-            }
-            if (exact && item.operator != '=' && (!item.folding || item.folding == 1)) {
-              value = attributeValueTest(item.folding ? asciiLower(exact.value) : exact.value,
-                item.operator, item.folding ? asciiLower(item.value) : item.value) ? 'true' : 'false';
-            } else {
-              value = attributeGuard(variable, item.operator, item.value);
-              if (value == 'false') { return 'false'; }
-              if (item.folding) {
-                folding = attributeGuard('s.asciiLower(' + variable + ')', item.operator, asciiLower(item.value));
-                value = '(' + variable + '!==null&&' + (item.folding == 1 ? folding :
-                  '(e.namespaceURI==="http://www.w3.org/1999/xhtml"?' + folding + ':' + value + ')') + ')';
-              }
-            }
-            if (value == 'false') { return 'false'; }
-            if (value != 'true') { checks.push(value); }
+          exact = null;
+          for (j = 0; j < group.length; ++j) {
+            if (group[j].operator == '=' && group[j].folding == item.folding && j != i) { exact = group[j]; break; }
           }
+          if (exact && item.operator != '=' && (!item.folding || item.folding == 1)) {
+            value = attributeValueTest(item.folding ? asciiLower(exact.value) : exact.value,
+              item.operator, item.folding ? asciiLower(item.value) : item.value) ? 'true' : 'false';
+          } else {
+            value = attributeGuard(variable, item.operator, item.value);
+            if (value == 'false') { return 'false'; }
+            if (item.folding) {
+              folding = attributeGuard('s.asciiLower(' + variable + ')', item.operator, asciiLower(item.value));
+              value = '(' + variable + '!==null&&' + (item.folding == 1 ? folding :
+                '(e.namespaceURI==="http://www.w3.org/1999/xhtml"?' + folding + ':' + value + ')') + ')';
+            }
+          }
+          if (value == 'false') { return 'false'; }
+          if (value != 'true') { checks.push(value); }
         }
-        tests.push('(' + expression + (checks.join('&&') || 'true') + ')');
+        tests.push('(' + expression + checks.join('&&') + ')');
       }
       for (i = 0; i < compound.logical.length; ++i) {
         item = compound.logical[i]; branches = [];
@@ -1983,8 +1980,8 @@
           cleanup += 'if(!--s.nthTypeDepth)s.nthOfType(null,2);';
         }
 
-        if (S_VARS[0] || M_VARS[0] || N_VARS[0]) {
-          vars = ',' + (S_VARS.join(',') || M_VARS.join(',') || N_VARS[0]);
+        if (S_VARS[0] || M_VARS[0]) {
+          vars = ',' + (S_VARS[0] ? S_VARS.join(',') : M_VARS.join(','));
           S_VARS.length = 0;
           M_VARS.length = 0;
           N_VARS.length = 0;
@@ -2219,9 +2216,6 @@
                 case 'first-of-type':
                   source = 'if(' + stateExpression({ name: match[1] }) + '){' + source + '}';
                   break;
-                default:
-                  emit('\'' + expression + '\'' + qsInvalid);
-                  break;
               }
             }
 
@@ -2267,8 +2261,8 @@
                       test = (b ? '(n' + (b > 0 ? '-' : '+') + Math.abs(b) + ')' : 'n') + '%' + a + '==0' ;
                       test =
                         a >= +1 ? (f ? 'n>' + (b - 1) + (Math.abs(a) != 1 ? '&&' + test : '') : 'n==' + a) :
-                        a <= -1 ? (f ? 'n<' + (b + 1) + (Math.abs(a) != 1 ? '&&' + test : '') : 'n==' + a) :
-                        a === 0 ? (n[0] ? 'n==' + b : 'n>' + (b - 1)) : 'false';
+                        a <= -1 ? 'n<' + (b + 1) + (Math.abs(a) != 1 ? '&&' + test : '') :
+                        (n[0] ? 'n==' + b : 'n>' + (b - 1));
                     }
                     expr = expr ? 'OfType' : 'Element';
                     type = type ? 'true' : 'false';
@@ -2276,9 +2270,6 @@
                   } else {
                     emit('\'' + expression + '\'' + qsInvalid);
                   }
-                  break;
-                default:
-                  emit('\'' + expression + '\'' + qsInvalid);
                   break;
               }
             }
@@ -2331,9 +2322,6 @@
                     source = 'if(s.has(' + JSON.stringify(match[2]) + ',e)){' + source + '}';
                   }
                   break;
-                default:
-                  emit('\'' + expression + '\'' + qsInvalid);
-                  break;
               }
             }
 
@@ -2355,9 +2343,6 @@
                     '(e.isConnected&&(e.lang==""&&(p=s.ancestor("[lang]",e)))&&' +
                     '(p.lang=="' + match[2] + '")||/'+ expr +'/i.test(e.lang)))' +
                     '){' + source + '};';
-                  break;
-                default:
-                  emit('\'' + expression + '\'' + qsInvalid);
                   break;
               }
             }
@@ -2381,9 +2366,6 @@
                   break;
                 case 'defined':
                   source = 'if(s.isDefined(e)){' + source + '}';
-                  break;
-                default:
-                  emit('\'' + expression + '\'' + qsInvalid);
                   break;
               }
             }
@@ -2410,9 +2392,6 @@
                   break;
                 case 'focus-within':
                   source = 'if(s.doc.activeElement&&!s.isDefaultActiveElement(s.doc.activeElement,s.doc)&&e.contains(s.doc.activeElement)){' + source + '}';
-                  break;
-                default:
-                  emit('\'' + expression + '\'' + qsInvalid);
                   break;
               }
             }
@@ -2477,9 +2456,6 @@
                       '((/^option$/i.test(e.localName))&&e.defaultSelected)||' +
                       '(("|radio|checkbox|".includes("|"+e.type+"|"))&&e.defaultChecked)' +
                     ')){' + source + '}';
-                  break;
-                default:
-                  emit('\'' + expression + '\'' + qsInvalid);
                   break;
               }
             }
@@ -2546,9 +2522,6 @@
                       '("range"==e.type||e.getAttribute("min")||e.getAttribute("max"))' +
                     '){' + source + '}';
                   break;
-                default:
-                  emit('\'' + expression + '\'' + qsInvalid);
-                  break;
               }
             }
 
@@ -2574,8 +2547,6 @@
                   source = 'if(e.localName=="audio"&&e.getAttribute("muted")){' + source + '}';
                   break;
                 case 'volume-locked':
-                  break;
-                default:
                   break;
               }
             }
@@ -2603,9 +2574,6 @@
                 case 'popover':
                 case 'popover-open':
                   source = 'if(s.isPopoverOpen(e)){' + source + '}';
-                  break;
-                default:
-                  emit('\'' + expression + '\'' + qsInvalid);
                   break;
               }
             }
@@ -2665,15 +2633,6 @@
                   return '';
                 }
                 emit('unknown pseudo-class selector \'' + selector + '\'');
-                return '';
-              }
-
-              if (!expr) {
-                if (Config.FORGIVING &&
-                  selector.match(/(:(?:is|where)\x28)/)) {
-                  return '';
-                }
-                emit('unknown token in selector \'' + selector + '\'');
                 return '';
               }
 
@@ -2839,10 +2798,10 @@
       // arguments validation
       if (arguments[0] === '') {
         emit('\'\'' + qsInvalid);
-        return Config.VERBOSITY ? undefined : (type ? none : false);
+        return type ? none : false;
       } else if (/^[.#]?\d/.test(selectors)) {
         emit('\'\'' + qsInvalid);
-        return Config.VERBOSITY ? undefined : (type ? none : false);
+        return type ? none : false;
       }
 
       // input NULL or UNDEFINED
@@ -2868,7 +2827,7 @@
         selectors = splitList(parsed);
         if (selectors.some(function(selector) { return !selector; })) {
           emit(qsInvalid);
-          return Config.VERBOSITY ? undefined : (type ? none : false);
+          return type ? none : false;
         }
       } else {
         if (Config.FORGIVING) {
@@ -2877,7 +2836,7 @@
             // 'selectors' holds the fragments the validator did match,
             // which read as a mangled selector once joined by String()
             emit('\'' + parsed + '\'' + qsInvalid);
-            return Config.VERBOSITY ? undefined : (type ? none : false);
+            return type ? none : false;
           }
           // The validator cannot read this selector, but it holds a
           // forgiving list, which may be where the part it cannot read

@@ -24,6 +24,7 @@ if (result.stderr) process.stderr.write(result.stderr)
 
 const output = `${result.stdout || ''}\n${result.stderr || ''}`
 const match = /all files\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)/.exec(output)
+let failed = !match
 if (match) {
   const [, linePct, branchPct, funcPct] = match
   for (const [label, pct] of [
@@ -32,9 +33,10 @@ if (match) {
     ['functions', Number(funcPct)],
   ]) {
     if (pct < 100) {
+      failed = true
       console.log(`[coverage] FLAG: ${label} ${pct}% is below 100% target`)
     }
   }
 }
 
-process.exit(result.status ?? 1)
+process.exit(result.status || (failed ? 1 : 0))

@@ -473,12 +473,21 @@ test('cache byteLimit, native :open/:closed delegation, EOF string continuations
   )
   t.after(() => pickerDom.window.close())
   const origMatches = pickerDom.window.Element.prototype.matches
+  let mode = 'normal'
+  let pickerEngine
   pickerDom.window.Element.prototype.matches = function (sel) {
+    if (mode === 'reenter') {
+      assert.equal(pickerEngine.match(':open', this), false)
+      return true
+    }
+    if (mode === 'throw') {
+      throw new Error('host matcher failure')
+    }
     if (sel === ':open') return this.dataset.pickerOpen === '1'
     if (sel === ':closed') return this.dataset.pickerOpen !== '1'
     return origMatches.call(this, sel)
   }
-  const pickerEngine = factory(pickerDom.window)
+  pickerEngine = factory(pickerDom.window)
   pickerEngine.configure({ VERBOSITY: false, LOGERRORS: false })
   const picker = pickerDom.window.document.getElementById('picker')
   assert.equal(pickerEngine.match(':open', picker), false)
@@ -486,4 +495,255 @@ test('cache byteLimit, native :open/:closed delegation, EOF string continuations
   picker.dataset.pickerOpen = '1'
   assert.equal(pickerEngine.match(':open', picker), true)
   assert.equal(pickerEngine.match(':closed', picker), false)
+
+  // Re-entrant host matches delegation + throw still resets matchingNative cleanly
+  mode = 'reenter'
+  assert.equal(pickerEngine.match(':open', picker), true)
+  mode = 'throw'
+  assert.equal(pickerEngine.match(':open', picker), false)
+  mode = 'normal'
+  assert.equal(pickerEngine.match(':open', picker), true)
+})
+
+test('byId context.all, quirks fragment byClass, NODE_LIST instanceof, detached radio root, disabled fieldset non-legend child, XML namespaces, and full compileSelector branches', t => {
+  const { window, document, engine } = setup(
+    t,
+    '<!doctype html><html dir="ltr"><body>' +
+      '<div id="wrap" class="grp" data-x="abc" data-a="1" type="text">' +
+        '<b class="k"></b><u class="m" data-b="2"></u>' +
+      '</div>' +
+      '<fieldset id="fs" disabled><span></span><legend><input id="in-leg"></legend><input id="out-leg"></fieldset>' +
+      '<a id="esc-a"></a>' +
+      '<div id="crlf" data-v="ab"></div>' +
+      '<div id="hex-eof" data-v="a"></div>' +
+      '</body></html>',
+  )
+
+  // byId context.all branches: single element match, id === 'length' miss, and collection match
+  const singleEl = document.getElementById('wrap')
+  assert.deepEqual(
+    engine.byId('wrap', {
+      ownerDocument: document,
+      all: { wrap: singleEl },
+    }),
+    [singleEl],
+  )
+  assert.deepEqual(
+    engine.byId('length', {
+      ownerDocument: document,
+      all: { length: 2 },
+      getElementById: () => null,
+    }),
+    [],
+  )
+  const dupA = document.createElement('div')
+  dupA.id = 'dup'
+  const dupOther = document.createElement('div')
+  dupOther.id = 'other'
+  assert.deepEqual(
+    engine.byId('dup', {
+      ownerDocument: document,
+      all: { dup: [dupA, dupOther] },
+    }),
+    [dupA],
+  )
+
+  // Snapshot.classOf fallback to '' when className is missing or non-string baseVal
+  assert.equal(engine.Snapshot.classOf({}), '')
+  assert.equal(engine.Snapshot.classOf({ className: { baseVal: 42 } }), '')
+
+  // Quirks-mode DocumentFragment byClass: single non-matching child fast path and multi-child case-insensitive match
+  const quirksDom = new JSDOM('<html><body></body></html>')
+  t.after(() => quirksDom.window.close())
+  const qDoc = quirksDom.window.document
+  const qEngine = factory(quirksDom.window)
+  qEngine.configure({ VERBOSITY: false, LOGERRORS: false })
+  const fragSingle = qDoc.createDocumentFragment()
+  const outer = qDoc.createElement('div')
+  outer.className = 'other'
+  const inner = qDoc.createElement('span')
+  inner.className = 'Target'
+  outer.append(inner)
+  fragSingle.append(outer)
+  assert.deepEqual(qEngine.byClass('target', fragSingle), [inner])
+
+  const fragMulti = qDoc.createDocumentFragment()
+  const m1 = qDoc.createElement('div')
+  m1.className = 'TARGET'
+  const m2 = qDoc.createElement('div')
+  m2.className = 'miss'
+  fragMulti.append(m1, m2)
+  assert.deepEqual(qEngine.byClass('target', fragMulti), [m1])
+
+  // NODE_LIST: true when nodes is already recognized by isInstanceOf(nodes)
+  function FakeNodeList() {}
+  Object.defineProperty(FakeNodeList, Symbol.hasInstance, {
+    value: arr => Array.isArray(arr),
+  })
+  const nlWin = {
+    NodeList: FakeNodeList,
+    Element: window.Element,
+    HTMLElement: window.HTMLElement,
+    Document: window.Document,
+    DocumentFragment: window.DocumentFragment,
+    DOMException: window.DOMException,
+    WeakSet,
+    WeakMap,
+    document,
+  }
+  const nlEngine = factory(nlWin)
+  nlEngine.configure({ NODE_LIST: true, VERBOSITY: false, LOGERRORS: false })
+  const emptyFrag = document.createDocumentFragment()
+  assert.deepEqual(nlEngine.byTag('div', emptyFrag), [])
+  assert.deepEqual(nlEngine.byClass('grp', emptyFrag), [])
+  assert.equal(nlEngine.select('div', document).length > 0, true)
+
+  // isRadioGroupChecked: detached checked radio root containing unchecked radio child, plus root without querySelectorAll
+  const rootRadio = document.createElement('input')
+  rootRadio.type = 'radio'
+  rootRadio.name = 'rg'
+  rootRadio.checked = true
+  const childRadio = document.createElement('input')
+  childRadio.type = 'radio'
+  childRadio.name = 'rg'
+  rootRadio.appendChild(childRadio)
+  assert.equal(engine.match(':indeterminate', childRadio), false)
+
+  const orphanRadio = {
+    nodeType: 1,
+    localName: 'input',
+    type: 'radio',
+    name: 'rg2',
+    checked: false,
+    form: null,
+    ownerDocument: document,
+    parentNode: { parentNode: null },
+  }
+  assert.equal(engine.match(':indeterminate', orphanRadio), true)
+
+  // isDisabled: disabled fieldset whose firstElementChild is not <legend>
+  assert.equal(engine.match(':disabled', document.getElementById('in-leg')), false)
+  assert.equal(engine.match(':disabled', document.getElementById('out-leg')), true)
+
+  // XML document with null namespaceURI element (:nth-of-type) and prefixed root element (compileSelector namespace guards)
+  const xmlDom = new JSDOM('<ns:root xmlns:ns="urn:test"><ns:item/><plain/></ns:root>', {
+    contentType: 'text/xml',
+  })
+  t.after(() => xmlDom.window.close())
+  const xmlDoc = xmlDom.window.document
+  const xmlEngine = factory(xmlDom.window)
+  xmlEngine.configure({ VERBOSITY: false, LOGERRORS: false })
+  const nullNs1 = xmlDoc.createElementNS(null, 'bare')
+  const nullNs2 = xmlDoc.createElementNS(null, 'bare')
+  xmlDoc.documentElement.append(nullNs1, nullNs2)
+  assert.deepEqual(xmlEngine.select('bare:nth-of-type(2n+1)', xmlDoc), [nullNs1])
+  assert.equal(typeof xmlEngine.compile('*|item:hover', false), 'function')
+  assert.equal(typeof xmlEngine.compile('|bare:hover', false), 'function')
+  assert.equal(typeof xmlEngine.compile('ns|item:hover', false), 'function')
+  assert.equal(typeof xmlEngine.compile('unknownns|item:hover', false), 'function')
+
+  // normalizeSelector whitespace immediately before backslash escapes
+  const escA = document.getElementById('esc-a')
+  assert.equal(typeof engine.compile('body \\#esc-a', false), 'function')
+  assert.equal(typeof engine.compile('body > \\#esc-a', false), 'function')
+  assert.equal(typeof engine.compile(' \\#esc-a', false), 'function')
+  assert.deepEqual(engine.select('body #esc\\-a', document), [escA])
+
+  // readCompound invalid branches inside forgiving :is(), stateExpression 0n, and compoundExpression attribute folding
+  assert.equal(engine.select(':is(#, ., -, \\, [123], #wrap)', document).length, 1)
+  assert.deepEqual(engine.select('div:nth-child(0n)', document), [])
+  assert.deepEqual(engine.select('div[data-x][data-x="abc"]', document), [singleEl])
+  assert.deepEqual(engine.select('div[data-x="abc"][data-x^="a"]', document), [singleEl])
+  assert.deepEqual(engine.select('div[data-x="abc" i][data-x^="A" i]', document), [singleEl])
+  assert.deepEqual(engine.select('div[data-x="abc"][data-x^="z"]', document), [])
+  assert.deepEqual(engine.select('div[type="text"]', document), [singleEl])
+  assert.deepEqual(engine.select('div:is([data-x^=""])', document), [])
+  assert.equal(engine.select('div:not([data-x^=""])', document).length > 0, true)
+
+  // compileSimple multi-part with callback (mode=true + callback) and memoized '~' with left/right attribute vars
+  const selectCbFn = engine.compile('div u', true, () => true)
+  assert.equal(selectCbFn([document.querySelector('u')], () => true, document, []).length, 1)
+  assert.equal(engine.select('b[class="k"] ~ u[data-b="2"]', document).length, 1)
+
+  // compile mode === null with callback
+  const itemFn = engine.compile('div:hover', null, () => true)
+  const fakeCol = { item: i => (i === 0 ? singleEl : null) }
+  engine.Snapshot.HOVER = singleEl
+  assert.deepEqual(itemFn(fakeCol, () => true, document, []), [singleEl])
+  engine.Snapshot.HOVER = null
+
+  // compileSelector non-simple paths (forced past compileSimple via :hover or non-pure constructs)
+  engine.registerOperator('!=', { p1: '^', p2: '$', p3: 'false' })
+  assert.deepEqual(engine.select('[xml:lang="en"]:hover', document), [])
+  assert.deepEqual(engine.select('[data-x=""]:hover', document), [])
+  assert.deepEqual(engine.select('[*|data-x~=""]:hover', document), [])
+  assert.deepEqual(engine.select('[*|data-x=""]:hover', document), [])
+  assert.deepEqual(engine.select('[*|data-x!=""]:hover', document), [])
+  assert.deepEqual(engine.select('[*|data-x~="a b"]:hover', document), [])
+  assert.deepEqual(engine.select('[*|data-x~="ab"]:hover', document), [])
+
+  engine.configure({ FORGIVING: false })
+  assert.equal(engine.compile(':is(+):hover', false).empty, true)
+  assert.equal(engine.compile(':is(div):hover', false).empty, false)
+  assert.equal(engine.compile(':matches(+):hover', false).empty, true)
+  assert.equal(typeof engine.compile('\\', false), 'function')
+  engine.configure({ FORGIVING: true })
+
+  const savedCaret = engine.Operators['^=']
+  delete engine.Operators['^=']
+  try {
+    const fnMissingOp = engine.compile('[a^="x"]:hover', false)
+    assert.equal(fnMissingOp.empty, true)
+  } finally {
+    engine.Operators['^='] = savedCaret
+  }
+
+  assert.equal(engine.match(':root:hover', document.documentElement), false)
+  for (const sel of [
+    'u:hover:nth-last-child(1)',
+    'b:hover:nth-of-type(1)',
+    'div:hover:nth-last-of-type(9)',
+    'div:hover:nth-child(+n-2)',
+    'div:hover:nth-child(+n+2)',
+    'div:hover:nth-child(3n+1)',
+    'div:hover:nth-child(-3n+5)',
+    'div:hover:nth-child(0n+2)',
+    'div:hover:nth-child(n+0)',
+    'div:hover:is(*)',
+    'div:hover:matches(div)',
+    'div:hover:matches([bad)',
+    'div:has(::before)',
+    'b:has(+ *)',
+    'div:dir(ltr)',
+    'div:popover',
+  ]) {
+    assert.equal(Array.isArray(engine.select(sel, document)), true, sel)
+  }
+
+  assert.equal(engine.compile(':hover:nth-child()', false).empty, false)
+  assert.equal(
+    engine.match('div:before', { element: singleEl, type: '::before', ownerDocument: document }),
+    true,
+  )
+  assert.equal(
+    engine.match('div::after', { element: singleEl, type: '::after', ownerDocument: document }),
+    true,
+  )
+  assert.equal(engine.compile(':unknownxyz:is(div)', false).empty, true)
+  assert.equal(engine.compile('[]:is(div)', false).empty, true)
+  assert.equal(engine.compile('[]', false).empty, true)
+
+  // stringContinuations hex escape + CRLF in string and hex escape at EOF of unclosed string
+  assert.deepEqual(engine.select('[data-v="\\61\r\nb"]', document), [document.getElementById('crlf')])
+  assert.deepEqual(engine.select('[data-v="\\\n\\61', document), [document.getElementById('hex-eof')])
+
+  // parse invalid blocks & empty list branch via match() (type === false)
+  assert.equal(engine.match('[bad)', document.body), false)
+  assert.equal(engine.match('div, ', document.body), false)
+
+  // first() effectful multi-branch fallback returning null, parseSiblingChildChain & siblingChain tag tail
+  assert.equal(engine.first('b:invalid, u:invalid', document), null)
+  assert.equal(engine.select('.grp > b.k ~ u.m', document).length, 1)
+  assert.equal(engine.select('> :is(b.k) ~ u.m', singleEl).length, 1)
+  assert.equal(engine.select('b ~ u', document).length, 1)
 })

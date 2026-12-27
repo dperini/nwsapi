@@ -31,21 +31,41 @@ test('hasClassValue whitespace delimiters, vendor MatchesSelector, and nested sw
     assert.equal(engine.select(cls, document).length, 1, cls)
   }
 
-  // Vendor *MatchesSelector mocks
+  // Vendor *MatchesSelector mocks on Element.prototype
   for (const prop of ['webkitMatchesSelector', 'mozMatchesSelector', 'msMatchesSelector']) {
+    let calledWith = null
+    const mockEl = {
+      nodeType: 1,
+      localName: 'select',
+      ownerDocument: null,
+    }
     const mockWin = {
+      Element: {
+        prototype: {
+          [prop](sel) {
+            calledWith = sel
+            return sel === ':open'
+          },
+        },
+      },
       document: {
+        nodeType: 9,
         documentElement: {
-          [prop]: () => true,
+          nodeType: 1,
+          localName: 'html',
+          namespaceURI: 'http://www.w3.org/1999/xhtml',
         },
         compatMode: 'CSS1Compat',
+        contentType: 'text/html',
         createElement: tag => document.createElement(tag),
         addEventListener: () => {},
         createDocumentFragment: () => document.createDocumentFragment(),
       },
     }
+    mockEl.ownerDocument = mockWin.document
     const eng = factory(mockWin)
-    assert.equal(typeof eng.select, 'function')
+    assert.equal(eng.match(':open', mockEl), true, prop)
+    assert.equal(calledWith, ':open', prop)
   }
 
   // Nested switchContext inside callback
