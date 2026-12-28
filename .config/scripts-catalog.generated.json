@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "generator": "scripts/codify/catalog/update.mts",
   "commandCount": 222,
-  "entrypointCount": 229,
-  "indexedScriptCount": 570,
+  "entrypointCount": 230,
+  "indexedScriptCount": 571,
   "commands": [
     {
       "name": "agents:check",
@@ -5927,6 +5927,19 @@
       "flagCount": 0,
       "guarded": false,
       "help": false
+    },
+    {
+      "file": "scripts/ci/cancel/run.mts",
+      "exports": [
+        "cancelWorkflowRun",
+        "commandMeta",
+        "main",
+        "readCancelInputs"
+      ],
+      "hasCommandMeta": true,
+      "flagCount": 0,
+      "guarded": true,
+      "help": true
     },
     {
       "file": "scripts/ci/chrome/setup-deps.mts",

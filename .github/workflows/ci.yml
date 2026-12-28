@@ -29,6 +29,9 @@ jobs:
       unitShards: ${{ steps.test-plan.outputs.unitShards }}
       unitShardCount: ${{ steps.test-plan.outputs.unitShardCount }}
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -43,11 +46,21 @@ jobs:
         env:
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
         run: node scripts/test/ci.mts --github-output
+      - name: Fail fast and cancel sibling jobs
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: node scripts/ci/cancel/run.mts
 
   checks:
     name: 'ci: checks'
     needs: plan
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: write
     env:
       pnpm_config_store_dir: ${{ github.workspace }}/.cache/pnpm-store
     steps:
@@ -69,12 +82,22 @@ jobs:
         run: pnpm run check
       - name: Audit workflows and agent configuration
         run: pnpm run security
+      - name: Fail fast and cancel sibling jobs
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: node scripts/ci/cancel/run.mts
 
   runtime:
     name: 'ci: runtime'
     needs: plan
     if: ${{ !cancelled() && (needs.plan.outputs.node == 'true' || needs.plan.outputs.fuzz == 'true' || needs.plan.outputs.package == 'true') }}
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: write
     env:
       pnpm_config_store_dir: ${{ github.workspace }}/.cache/pnpm-store
     steps:
@@ -125,12 +148,22 @@ jobs:
           path: .vitiate/
           if-no-files-found: warn
           retention-days: 14
+      - name: Fail fast and cancel sibling jobs
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: node scripts/ci/cancel/run.mts
 
   browser:
     name: 'ci: browser'
     needs: plan
     if: ${{ !cancelled() && (needs.plan.outputs.browser == 'true' || needs.plan.outputs.upstream == 'true') }}
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: write
     env:
       pnpm_config_store_dir: ${{ github.workspace }}/.cache/pnpm-store
     steps:
@@ -153,12 +186,22 @@ jobs:
       - name: Test upstream WPT selectors
         if: needs.plan.outputs.upstream == 'true'
         run: pnpm run test:wpt
+      - name: Fail fast and cancel sibling jobs
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: node scripts/ci/cancel/run.mts
 
   unit:
     name: 'test: unit shard'
     needs: plan
     if: ${{ !cancelled() && needs.plan.outputs.fullNode == 'true' }}
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: write
     strategy:
       fail-fast: true
       matrix:
@@ -191,6 +234,13 @@ jobs:
           path: ${{ runner.temp }}/unit-reports
           if-no-files-found: error
           retention-days: 7
+      - name: Fail fast and cancel sibling jobs
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: node scripts/ci/cancel/run.mts
 
   node:
     name: 'ci: summary'
@@ -234,6 +284,9 @@ jobs:
     name: 'ci: onboarding'
     needs: node
     if: needs.node.result == 'success'
+    permissions:
+      contents: read
+      actions: write
     uses: ./.github/workflows/onboarding.yml
 
   perf:

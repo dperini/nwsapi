@@ -10,6 +10,9 @@ jobs:
   plan:
     name: onboarding changes
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: write
     outputs:
       run: ${{ steps.plan.outputs.run }}
     steps:
@@ -26,12 +29,22 @@ jobs:
         env:
           ONBOARDING_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: node scripts/test/onboarding/plan.mts
+      - name: Fail fast and cancel sibling jobs
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: node scripts/ci/cancel/run.mts
 
   bootstrap:
     needs: plan
     if: needs.plan.outputs.run == 'true'
     name: 'bootstrap (${{ matrix.os }})'
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      actions: write
     timeout-minutes: 35
     strategy:
       fail-fast: true
@@ -56,12 +69,22 @@ jobs:
           path: .cache/onboarding/
           if-no-files-found: warn
           retention-days: 14
+      - name: Fail fast and cancel sibling jobs
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: node scripts/ci/cancel/run.mts
 
   journey:
     needs: plan
     if: needs.plan.outputs.run == 'true'
     name: "${{ matrix.manager == 'npm' && 'npm entry -> pnpm workflow' || 'pnpm workflow' }} (${{ matrix.os }})"
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      actions: write
     timeout-minutes: 90
     strategy:
       fail-fast: true
@@ -101,3 +124,10 @@ jobs:
           PLATFORM: ${{ matrix.os }}
           JOB_STATUS: ${{ job.status }}
         run: node scripts/test/onboarding/summarize.mts
+      - name: Fail fast and cancel sibling jobs
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: node scripts/ci/cancel/run.mts
