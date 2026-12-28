@@ -8,10 +8,10 @@ const args = [
   '--test-coverage-lines=99',
   '--test-coverage-functions=99',
   '--test-coverage-branches=99',
-  'test/repo/integration/*.test.mjs',
-  'test/repo/integration/fastpaths/*.test.mjs',
-  'test/repo/integration/setup/*.test.mjs',
-  'test/repo/release/*.test.mjs',
+  'test/integration/*.test.mjs',
+  'test/integration/fastpaths/*.test.mjs',
+  'test/integration/setup/*.test.mjs',
+  'test/release/*.test.mjs',
 ]
 
 const result = spawnSync(process.execPath, args, {

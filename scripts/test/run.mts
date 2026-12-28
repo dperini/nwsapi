@@ -5,7 +5,7 @@ import { managedEnvironment } from '../lib/tools/setup.mjs'
 import { REPO_ROOT, isMainModule } from '../lib/paths.mts'
 
 export function testFiles(root = REPO_ROOT) {
-  const directory = path.join(root, 'test/repo')
+  const directory = path.join(root, 'test')
   return readdirSync(directory, { recursive: true, withFileTypes: true })
     .filter(entry => entry.isFile() && /\.test\.(?:mjs|mts)$/.test(entry.name))
     .map(entry => path.join(entry.parentPath, entry.name))
