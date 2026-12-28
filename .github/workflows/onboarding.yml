@@ -1,0 +1,160 @@
+name: 'ci: onboarding'
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: onboarding changes
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+    steps:
+      - name: Checkout repository
+        shell: bash
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          CHECKOUT_REF: ${{ github.ref }}
+          CHECKOUT_SHA: ${{ github.sha }}
+          FETCH_DEPTH: '0'
+        run: |
+          set -euo pipefail
+          git init -q .
+          git remote add origin "$REPO_URL"
+          git fetch -q --no-tags origin "$CHECKOUT_REF"
+          git checkout -q --force --detach FETCH_HEAD
+          [ "$(git rev-parse HEAD)" = "$CHECKOUT_SHA" ] || { git fetch -q --no-tags origin "$CHECKOUT_SHA" && git checkout -q --force --detach FETCH_HEAD; }
+      - uses: ./.github/actions/setup-node
+        with:
+          node-version: '22.23.4'
+      - name: Compare onboarding inputs
+        id: plan
+        env:
+          ONBOARDING_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node scripts/test/onboarding/plan.mts
+      - name: Fail fast and cancel sibling jobs
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: node scripts/ci/cancel/run.mts
+
+  bootstrap:
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    name: 'bootstrap (${{ matrix.os }})'
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      actions: write
+    timeout-minutes: 35
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [ubuntu-26.04]
+    steps:
+      - name: Checkout repository
+        shell: bash
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          CHECKOUT_REF: ${{ github.ref }}
+          CHECKOUT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git init -q .
+          git remote add origin "$REPO_URL"
+          git fetch -q --no-tags --depth=1 origin "$CHECKOUT_REF"
+          git checkout -q --force --detach FETCH_HEAD
+          [ "$(git rev-parse HEAD)" = "$CHECKOUT_SHA" ] || { git fetch -q --no-tags --depth=1 origin "$CHECKOUT_SHA" && git checkout -q --force --detach FETCH_HEAD; }
+      - uses: ./.github/actions/setup-node
+        with:
+          node-version: '22.23.4'
+      - name: Bootstrap from the minimum Node version
+        timeout-minutes: 30
+        run: node scripts/test/onboarding/ci.mts bootstrap
+      - name: Upload bootstrap diagnostics
+        if: always()
+        uses: ./.github/actions/upload-artifact
+        with:
+          name: onboarding-bootstrap-${{ matrix.os }}-${{ github.run_id }}
+          path: .cache/onboarding/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Fail fast and cancel sibling jobs
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: node scripts/ci/cancel/run.mts
+
+  journey:
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    name: "${{ matrix.manager == 'npm' && 'npm entry -> pnpm workflow' || 'pnpm workflow' }} (${{ matrix.os }})"
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      actions: write
+    timeout-minutes: 90
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [ubuntu-26.04]
+        manager: [npm, pnpm]
+    steps:
+      - name: Checkout repository
+        shell: bash
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          CHECKOUT_REF: ${{ github.ref }}
+          CHECKOUT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git init -q .
+          git remote add origin "$REPO_URL"
+          git fetch -q --no-tags --depth=1 origin "$CHECKOUT_REF"
+          git checkout -q --force --detach FETCH_HEAD
+          [ "$(git rev-parse HEAD)" = "$CHECKOUT_SHA" ] || { git fetch -q --no-tags --depth=1 origin "$CHECKOUT_SHA" && git checkout -q --force --detach FETCH_HEAD; }
+      - uses: ./.github/actions/setup-node
+        with:
+          node-version: '26.12.1'
+      - name: Provision the entry package manager
+        timeout-minutes: 15
+        env:
+          ENTRY_MANAGER: ${{ matrix.manager }}
+        run: node scripts/test/onboarding/ci.mts install-manager
+      - name: Install, use the wizard, and complete the developer journey
+        timeout-minutes: 60
+        env:
+          ENTRY_MANAGER: ${{ matrix.manager }}
+        run: node scripts/test/onboarding/ci.mts journey
+      - name: Upload onboarding diagnostics
+        if: always()
+        uses: ./.github/actions/upload-artifact
+        with:
+          name: onboarding-${{ matrix.os }}-${{ matrix.manager }}-${{ github.run_id }}
+          path: .cache/onboarding/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Summarize onboarding journey
+        if: always()
+        env:
+          ENTRY_MANAGER: ${{ matrix.manager }}
+          PLATFORM: ${{ matrix.os }}
+          JOB_STATUS: ${{ job.status }}
+        run: node scripts/test/onboarding/summarize.mts
+      - name: Fail fast and cancel sibling jobs
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: node scripts/ci/cancel/run.mts

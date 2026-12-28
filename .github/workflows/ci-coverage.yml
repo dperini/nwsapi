@@ -1,0 +1,51 @@
+name: 'ci: coverage'
+run-name: 'ci: coverage'
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  coverage:
+    runs-on: ubuntu-26.04
+    env:
+      pnpm_config_store_dir: ${{ github.workspace }}/.cache/pnpm-store
+    steps:
+      - name: Checkout repository
+        shell: bash
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          CHECKOUT_REF: ${{ github.ref }}
+          CHECKOUT_SHA: ${{ github.sha }}
+          FETCH_DEPTH: '0'
+        run: |
+          set -euo pipefail
+          git init -q .
+          git remote add origin "$REPO_URL"
+          git fetch -q --no-tags origin "$CHECKOUT_REF"
+          git checkout -q --force --detach FETCH_HEAD
+          [ "$(git rev-parse HEAD)" = "$CHECKOUT_SHA" ] || { git fetch -q --no-tags origin "$CHECKOUT_SHA" && git checkout -q --force --detach FETCH_HEAD; }
+      - uses: ./.github/actions/cache-tools
+      - name: Install integrity-verified contributor tools
+        run: node scripts/setup/tools.mts --github-path
+      - name: Install workspace dependencies
+        uses: ./.github/actions/install-workspace
+      - name: Install Chrome system dependencies
+        uses: ./.github/actions/setup-chrome-deps
+      - name: Run full coverage
+        run: pnpm run cover
+      - name: Check the generated coverage asset
+        run: pnpm run gen:coverage -- --check
+      - name: Preserve coverage output on failure
+        if: failure()
+        uses: ./.github/actions/upload-artifact
+        with:
+          name: coverage-failure-${{ github.run_attempt }}
+          path: coverage/
+          if-no-files-found: ignore

@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "workspaceManifest": "rust/Cargo.toml",
+  "crates": [
+    {
+      "name": "nwsapi-has",
+      "path": ".",
+      "role": "selector-core",
+      "targets": ["native", "wasm32-unknown-unknown"],
+      "optionalFeatures": ["jit"],
+      "bannedDefaultCrates": [
+        "cranelift-codegen",
+        "cranelift-frontend",
+        "cranelift-jit",
+        "cranelift-module"
+      ]
+    },
+    {
+      "name": "nwsapi",
+      "path": "dom",
+      "role": "dom-and-selectors",
+      "targets": ["native", "wasm32-unknown-unknown"],
+      "optionalFeatures": ["bidi-tables", "html-parser", "css-cascade", "full-dom", "jit"],
+      "bannedDefaultCrates": [
+        "cranelift-codegen",
+        "cranelift-frontend",
+        "cranelift-jit",
+        "cranelift-module"
+      ]
+    },
+    {
+      "name": "nwsapi-macros",
+      "path": "macros",
+      "role": "proc-macros",
+      "targets": ["native"],
+      "optionalFeatures": [],
+      "bannedDefaultCrates": []
+    },
+    {
+      "name": "nwsapi-node",
+      "path": "node",
+      "role": "napi-addon",
+      "targets": ["native"],
+      "optionalFeatures": ["jit"],
+      "bannedDefaultCrates": [
+        "cranelift-codegen",
+        "cranelift-frontend",
+        "cranelift-jit",
+        "cranelift-module"
+      ]
+    },
+    {
+      "name": "nwsapi-stream",
+      "path": "stream",
+      "role": "streaming-nfa",
+      "targets": ["native", "wasm32-unknown-unknown"],
+      "optionalFeatures": [],
+      "bannedDefaultCrates": [
+        "cranelift-codegen",
+        "html5ever",
+        "log"
+      ]
+    },
+    {
+      "name": "nwsapi-stream-wasm",
+      "path": "stream-wasm",
+      "role": "streaming-wasm-cdylib",
+      "targets": ["wasm32-unknown-unknown"],
+      "optionalFeatures": [],
+      "bannedDefaultCrates": [
+        "cranelift-codegen",
+        "html5ever",
+        "log"
+      ]
+    },
+    {
+      "name": "nwsapi-wasm",
+      "path": "wasm",
+      "role": "browser-wasm-cdylib",
+      "targets": ["wasm32-unknown-unknown"],
+      "optionalFeatures": ["full-dom", "html-parser"],
+      "bannedDefaultCrates": [
+        "cranelift-codegen",
+        "html5ever",
+        "cssparser",
+        "unicode-bidi",
+        "log"
+      ]
+    }
+  ]
+}

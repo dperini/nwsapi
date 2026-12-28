@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "browser": "154.0.8037.0",
+  "revision": "fd983776a7cd19ebcda7a2bcb69c74330ee5d8c9",
+  "finalized": true,
+  "inference": "35b9efe4991d94d9cc25166ba585cd1c846b893ad70e243f7bda428ca0e4026b",
+  "durationMs": 1638994,
+  "runs": 1,
+  "processes": 10,
+  "platform": "mac",
+  "arch": "arm",
+  "planned": 11013,
+  "observed": 11013,
+  "disabled": 0,
+  "nativePassing": 1267001,
+  "selected": 14674,
+  "selectedPages": 568,
+  "totals": {
+    "other-api": 1141529,
+    "selector-matching": 11805,
+    "css-values": 32710,
+    "rendering": 78088,
+    "mixed-selector": 1083,
+    "selector-parsing": 1786
+  },
+  "supportSha256": "8128bf7fc307849e3b46260ff1d24b6aca9836e26cde0fcacedad58c4d748d93",
+  "categoriesSha256": "cf51c7ffdddce3ff4ec5375e0d6079b9ada9b1aa52c9510ec5e5a5d8857072f4",
+  "inputs": [
+    {
+      "file": "plan.json",
+      "sha256": "2ec867628efb32995333ebec7f3a926110e2952f99a868184cffa12c4d1d78d4"
+    },
+    {
+      "file": "report.json",
+      "sha256": "b20bf9001f8fa84ae4b01dc60f92d524abb899a298963ee8bd19ba0fa268a0ed"
+    },
+    {
+      "file": "discovery.json",
+      "sha256": "613a28d78e58a4e5d6552fc7486a2206ddf151ae1a1596bc2b607a88ebdc7e93"
+    }
+  ]
+}

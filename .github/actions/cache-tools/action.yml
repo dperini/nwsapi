@@ -1,0 +1,36 @@
+name: Cache tools and pnpm store
+description: Restore verified tool downloads, pnpm store, and optional Rust toolchain/build caches.
+
+inputs:
+  engine:
+    description: Restore and save Rust toolchain, cargo, and target caches
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Restore tool and package caches
+      uses: ./.github/actions/cache
+      with:
+        path: |
+          .cache/external-tools
+          .cache/nub
+          .cache/pnpm-store
+        key: nwsapi-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', '.config/external-tools.json') }}
+        restore-keys: |
+          nwsapi-v1-${{ runner.os }}-${{ runner.arch }}-
+    - name: Restore Rust toolchain and build caches
+      if: inputs.engine == 'true'
+      uses: ./.github/actions/cache
+      with:
+        path: |
+          ~/.cargo/bin
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          ~/.rustup/toolchains
+          rust/target
+        key: nwsapi-rust-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', 'rust/Cargo.lock', 'rust/Cargo.toml', 'rust/**/Cargo.toml', 'rust/budgets.json') }}
+        restore-keys: |
+          nwsapi-rust-v1-${{ runner.os }}-${{ runner.arch }}-

@@ -1,0 +1,27 @@
+{
+  "codify": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|Bash|exec_command|write_file|edit_file|Edit|Write|MultiEdit|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/codify/hooks/dist.generated.mjs --event PreToolUse --format agents",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/codify/hooks/dist.generated.mjs --event UserPromptSubmit",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+
+message_file=${1:?commit message file is required}
+subject=$(sed -n '1p' "$message_file")
+pattern='^(build|chore|ci|docs|feat|fix|perf|refactor|release|revert|style|test)(\([[:alnum:]][[:alnum:]./_-]*\))?!?: .+'
+
+case "$subject" in
+  "Merge "*|"Revert "*) exit 0 ;;
+esac
+
+if ! printf '%s\n' "$subject" | grep -Eq "$pattern"; then
+  cat >&2 <<'MESSAGE'
+Commit subject must follow Conventional Commits:
+  type(scope): description
+Examples:
+  chore: initial commit
+  feat(cli): add status command
+MESSAGE
+  exit 1
+fi

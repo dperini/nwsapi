@@ -1,0 +1,35 @@
+[package]
+name = "nwsapi-node"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.101.0"
+publish = false
+license = "MIT"
+description = "Optional Node-API bridge for the native NWSAPI selector engine"
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+default = []
+jit = ["nwsapi/jit"]
+
+[dependencies]
+napi = { version = "=3.8.4", default-features = false, features = ["napi6"] }
+napi-derive = "=3.5.3"
+nwsapi = { path = "../dom", default-features = false, features = ["bidi-tables", "html-parser"] }
+nwsapi-has = { path = "..", version = "0.1.0", default-features = false }
+rustc-hash = "=2.1.3"
+
+[build-dependencies]
+napi-build = "=2.3.1"
+
+[dev-dependencies]
+divan = "=0.1.21"
+
+[[bench]]
+name = "addon"
+harness = false
+
+[lints]
+workspace = true
