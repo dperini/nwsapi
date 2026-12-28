@@ -146,14 +146,14 @@
     },
     {
       "output": "src/core/lookup/type-union-route-decision.generated.mts",
-      "generator": "scripts/gen/type-union-route-decision.mts",
+      "generator": "scripts/gen/route-decision/type-union.mts",
       "checkArgs": ["--check"],
       "mode": "verify",
       "description": "Generated type-union route decision table."
     },
     {
       "output": "src/core/select/has/route-decision.generated.mts",
-      "generator": "scripts/gen/has-route-decision.mts",
+      "generator": "scripts/gen/route-decision/has.mts",
       "checkArgs": ["--check"],
       "mode": "verify",
       "description": "Generated :has() selector route decision table."
@@ -192,21 +192,21 @@
       "dir": "assets/bench",
       "ext": ".svg",
       "recursive": true,
-      "generator": "scripts/gen/benchmark-charts.mts",
+      "generator": "scripts/gen/charts/benchmark.mts",
       "description": "Generated benchmark, compliance, footprint, and atlas SVG charts."
     },
     {
       "dir": "assets",
       "ext": "coverage.svg",
       "recursive": false,
-      "generator": "scripts/gen/coverage-badge.mts",
+      "generator": "scripts/gen/badge/coverage.mts",
       "description": "Generated repository coverage badge SVG (prerelease/3-ts)."
     },
     {
       "dir": "assets",
       "ext": "coverage.generated.svg",
       "recursive": false,
-      "generator": "scripts/gen/coverage-badge.mts",
+      "generator": "scripts/gen/badge/coverage.mts",
       "description": "Generated repository coverage badge SVG (prerelease/3-rs)."
     }
   ]

@@ -432,7 +432,7 @@ export function MenuApp({
         ui('text', () => ({
           content: disabled()
             ? `1–${tasks().length} / ↑↓ choose task · ${menuExitHelp(!!state.group)}`
-            : `${menuHelp(tasks().length, process.platform, !!state.group)} · ? options${!state.group && selectedTask().script === 'review' ? ' · m more' : ''}`,
+            : `${menuHelp(tasks().length, undefined, !!state.group)} · ? options${!state.group && selectedTask().script === 'review' ? ' · m more' : ''}`,
           fg: COLORS.title,
           height: 1,
           flexShrink: 0,

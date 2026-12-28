@@ -121,7 +121,7 @@ vi.mock('../../../../scripts/bench/footprint/shared.mts', async () => {
       createHash('sha256').update(input).digest('hex'),
   }
 })
-vi.mock('../../../../scripts/gen/jsdom-benchmark.mts', () => ({
+vi.mock('../../../../scripts/gen/perf/jsdom-benchmark.mts', () => ({
   writeJsdomBenchmark: state.generate,
 }))
 beforeEach(() => {

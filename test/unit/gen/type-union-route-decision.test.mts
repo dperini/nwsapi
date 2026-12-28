@@ -7,7 +7,7 @@ import { transformSync } from '@swc/core'
 import {
   renderTypeUnionRouteDecision,
   writeTypeUnionRouteDecision,
-} from '../../../scripts/gen/type-union-route-decision.mts'
+} from '../../../scripts/gen/route-decision/type-union.mts'
 
 const repository = path.resolve('.')
 const input = path.join(
@@ -116,7 +116,7 @@ test('CLI rejects invalid formatting without writing an output', async () => {
   }))
   try {
     await expect(
-      import('../../../scripts/gen/type-union-route-decision.mts'),
+      import('../../../scripts/gen/route-decision/type-union.mts'),
     ).rejects.toThrow()
   } finally {
     vi.doUnmock('oxfmt')

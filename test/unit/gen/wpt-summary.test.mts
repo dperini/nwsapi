@@ -69,7 +69,7 @@ function report(pages: unknown[], status = 'expected') {
 }
 async function run(value: unknown) {
   mocks.read.mockReturnValue(JSON.stringify(value))
-  await import('../../../scripts/gen/wpt-summary.mts')
+  await import('../../../scripts/gen/wpt/summary.mts')
 }
 beforeEach(() => {
   vi.resetModules()

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { localCiStatus } from '../../../scripts/setup/local-ci.mts'
+import { localCiStatus } from '../../../scripts/setup/ci/local.mts'
 import type { CheckoutReadiness } from '../../../scripts/setup/readiness.mts'
 
 const ready: CheckoutReadiness = {

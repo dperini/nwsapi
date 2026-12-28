@@ -31,7 +31,7 @@ vi.mock('../../../.config/build.config.mts', () => ({
 vi.mock('../../../scripts/lib/run-node.mts', () => ({
   isMainModule: () => state.main,
 }))
-vi.mock('../../../scripts/check/legacy-hooks.mts', () => ({
+vi.mock('../../../scripts/hooks/legacy.mts', () => ({
   checkLegacyHooks: state.hooks,
 }))
 vi.mock('../../../scripts/build/post/annotate-cjs-exports.mts', () => ({

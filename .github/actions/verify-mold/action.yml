@@ -5,4 +5,4 @@ runs:
   steps:
     - name: Verify the pinned Mold linker
       shell: bash
-      run: node scripts/ci/verify-mold.mts
+      run: node scripts/ci/verify/mold.mts

@@ -3,7 +3,7 @@ import { JSDOM } from 'jsdom'
 import { agrees, chart, splitCharts } from '../../../scripts/bench/charts.mts'
 import type { Measurement } from '../../../scripts/bench/charts.mts'
 import { geometricSpeedup } from '../../../scripts/bench/summary-chart.mts'
-import { isSvgOptimized } from '../../../scripts/gen/svg-optimize.mts'
+import { isSvgOptimized } from '../../../scripts/gen/svg/optimize.mts'
 
 const row = (selector = 'a'): Measurement => ({
   category: 'basic',

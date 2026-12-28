@@ -63,7 +63,7 @@ test('zero-dependency onboarding and discovery entrypoints avoid static node_mod
     'scripts/setup/tools.mts',
     'scripts/setup/doctor.mts',
     'scripts/setup/prepare.mts',
-    'scripts/setup/node-preflight.mts',
+    'scripts/setup/node/preflight.mts',
     'scripts/develop/run.mts',
     'scripts/develop/voiceover.mts',
     'scripts/clean.mts',

@@ -1,16 +1,10 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { REPO_ROOT } from '../../lib/paths.mts'
-import { renderBlood } from './render-blood.mts'
-import { renderRust } from './rust.mts'
 import { CONST_SPECS } from './specs.mts'
 import type { ConstSpec, EngineConstantsManifest } from './specs.mts'
 import { validateConstants } from './validate.mts'
-import {
-  checkBloodInvariants,
-  checkEngineConsumers,
-  checkTypeScriptParity,
-} from './verify.mts'
+import { checkEngineConsumers, checkTypeScriptParity } from './verify.mts'
 
 export {
   packAsciiLowerLe64,
@@ -18,17 +12,6 @@ export {
   preinternedAttrConstName,
   preinternedTagConstName,
 } from './pack.mts'
-export { renderBlood } from './render-blood.mts'
-export {
-  appendRustAsciiLuts,
-  appendRustHasArrays,
-  appendRustPackedHtmlTags,
-  appendRustPackedTagPredicate,
-  appendRustPreinternedDom,
-  appendRustSimdWeights,
-  renderRust,
-} from './rust.mts'
-export { appendRustSwarAndLookups } from './swar.mts'
 export type { EngineConstantsManifest, PresetSelectorEntry } from './specs.mts'
 
 export function loadEngineConstants(
@@ -194,42 +177,6 @@ export function collectTargets(
   c: EngineConstantsManifest,
 ): ConstantTarget[] {
   const targets: ConstantTarget[] = []
-  if (existsSync(path.join(root, 'rust/src'))) {
-    targets.push({
-      relPath: 'rust/src/engine_constants.rs',
-      content: renderRust(c, 'has', false),
-    })
-  }
-  if (existsSync(path.join(root, 'rust/stream/src'))) {
-    targets.push({
-      relPath: 'rust/stream/src/engine_constants.rs',
-      content: renderRust(c, 'stream', false),
-    })
-  }
-  if (existsSync(path.join(root, 'blood/has'))) {
-    targets.push({
-      relPath: 'blood/has/engine_constants.blood',
-      content: renderBlood(c, 'has', filterSpecs('has', true)),
-    })
-  }
-  if (existsSync(path.join(root, 'blood/stream'))) {
-    targets.push({
-      relPath: 'blood/stream/engine_constants.blood',
-      content: renderBlood(c, 'stream', filterSpecs('stream', true)),
-    })
-  }
-  if (existsSync(path.join(root, 'rattle/has/src'))) {
-    targets.push({
-      relPath: 'rattle/has/src/engine_constants.rt',
-      content: renderRust(c, 'has', true),
-    })
-  }
-  if (existsSync(path.join(root, 'rattle/stream/src'))) {
-    targets.push({
-      relPath: 'rattle/stream/src/engine_constants.rt',
-      content: renderRust(c, 'stream', true),
-    })
-  }
   if (existsSync(path.join(root, 'src/core/unicode'))) {
     targets.push({
       relPath: 'src/core/unicode/constants.generated.mts',
@@ -271,7 +218,6 @@ export function syncEngineConstants(
       }
     }
   }
-  drifted.push(...checkBloodInvariants(root, c))
   drifted.push(...checkEngineConsumers(root))
   drifted.push(...checkTypeScriptParity(root, c))
   return { ok: drifted.length === 0, drifted, written }

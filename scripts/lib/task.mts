@@ -1,4 +1,6 @@
+import { spawn } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { normalizePath, toForwardSlashes, REPO_ROOT } from './paths.mts'
 import { runNode } from './run-node.mts'
@@ -50,15 +52,6 @@ export function packageTask(
 
 export function discoverTasks(kind: TaskKind, root = REPO_ROOT): Task[] {
   root = path.resolve(root)
-  const hasRustWorkspace = existsSync(path.join(root, 'rust'))
-  const isRustOnlyEntry = (entry: string) => {
-    const rel = toForwardSlashes(path.relative(root, entry))
-    return (
-      rel.startsWith('scripts/rust/') ||
-      rel.startsWith('scripts/selector-api/') ||
-      rel.startsWith('scripts/sync/3-ts/')
-    )
-  }
   const pkg = JSON.parse(
     readFileSync(path.join(root, 'package.json'), 'utf8'),
   ) as {
@@ -72,9 +65,7 @@ export function discoverTasks(kind: TaskKind, root = REPO_ROOT): Task[] {
     }
     if (name.endsWith(`:${kind}`)) {
       const task = packageTask(name, command, kind, root)
-      if (hasRustWorkspace || !isRustOnlyEntry(task.entry)) {
-        tasks.set(task.entry, task)
-      }
+      tasks.set(task.entry, task)
     }
   }
   const directory = path.join(root, 'scripts')
@@ -82,11 +73,7 @@ export function discoverTasks(kind: TaskKind, root = REPO_ROOT): Task[] {
     for (const entry of files(directory, kind)) {
       const parent = path.dirname(entry)
       // Root compatibility loaders delegate to the umbrella, so exclude them.
-      if (
-        parent !== directory &&
-        !tasks.has(entry) &&
-        (hasRustWorkspace || !isRustOnlyEntry(entry))
-      ) {
+      if (parent !== directory && !tasks.has(entry)) {
         tasks.set(entry, {
           name: toForwardSlashes(path.relative(directory, parent)),
           entry,
@@ -110,7 +97,6 @@ export const ARTIFACT_DEPENDENT_TASKS = new Set([
   'es5-helpers:check',
   'size:check',
 ])
-export const ARTIFACT_SKIPPABLE_TASKS = new Set(['rust:budget:check'])
 
 export function runTasks(
   kind: TaskKind,
@@ -118,7 +104,6 @@ export function runTasks(
   run = runNode,
   options: {
     skipArtifacts?: boolean | undefined
-    skipRustArtifacts?: boolean | undefined
   } = {},
 ) {
   const tasks = discoverTasks(kind)
@@ -128,14 +113,7 @@ export function runTasks(
       console.log(`[${kind}] ${task.name} (skipped: --skip-artifacts)`)
       continue
     }
-    const skipRust = options.skipArtifacts || options.skipRustArtifacts
-    const taskArgs = [
-      ...task.args,
-      ...(skipRust && ARTIFACT_SKIPPABLE_TASKS.has(task.name)
-        ? ['--skip-artifacts']
-        : []),
-      ...args,
-    ]
+    const taskArgs = [...task.args, ...args]
     console.log(`[${kind}] ${task.name}`)
     try {
       run(task.entry, taskArgs)
@@ -146,6 +124,85 @@ export function runTasks(
       failures.push(new Error(`${task.name}: ${String(error)}`))
     }
   }
+  if (failures.length) {
+    throw new AggregateError(
+      failures,
+      `${failures.length} checks failed:\n${failures.map(error => error.message).join('\n')}`,
+    )
+  }
+}
+
+export function spawnTask(
+  task: Task,
+  taskArgs: string[],
+): Promise<{ output: string; error?: Error }> {
+  return new Promise(resolve => {
+    const child = spawn(process.execPath, [task.entry, ...taskArgs], {
+      cwd: REPO_ROOT,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    const chunks: Buffer[] = []
+    child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk))
+    child.stderr.on('data', (chunk: Buffer) => chunks.push(chunk))
+    child.on('error', err => {
+      resolve({
+        output: Buffer.concat(chunks).toString('utf8'),
+        error: new Error(`${task.name}: ${err.message}`),
+      })
+    })
+    child.on('close', code => {
+      const output = Buffer.concat(chunks).toString('utf8')
+      resolve(
+        code === 0
+          ? { output }
+          : {
+              output,
+              error: new Error(
+                `${task.name}: exited with code ${String(code)}`,
+              ),
+            },
+      )
+    })
+  })
+}
+
+export async function runTasksAsync(
+  kind: TaskKind,
+  args: string[] = [],
+  options: {
+    skipArtifacts?: boolean | undefined
+    concurrency?: number | undefined
+  } = {},
+): Promise<void> {
+  const tasks = discoverTasks(kind).filter(task => {
+    if (options.skipArtifacts && ARTIFACT_DEPENDENT_TASKS.has(task.name)) {
+      console.log(`[${kind}] ${task.name} (skipped: --skip-artifacts)`)
+      return false
+    }
+    return true
+  })
+  const limit = Math.max(
+    1,
+    Math.min(options.concurrency ?? 6, os.availableParallelism()),
+  )
+  const failures: Error[] = []
+  let nextIndex = 0
+  async function worker() {
+    while (nextIndex < tasks.length) {
+      const task = tasks[nextIndex++]!
+      const result = await spawnTask(task, [...task.args, ...args])
+      console.log(`[${kind}] ${task.name}`)
+      if (result.output) {
+        process.stdout.write(result.output)
+      }
+      if (result.error) {
+        failures.push(result.error)
+      }
+    }
+  }
+  await Promise.all(
+    Array.from({ length: Math.min(limit, tasks.length) }, () => worker()),
+  )
   if (failures.length) {
     throw new AggregateError(
       failures,

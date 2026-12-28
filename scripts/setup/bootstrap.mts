@@ -22,7 +22,7 @@ import {
 import manifest from '../../.config/external-tools.json' with { type: 'json' }
 import { recordSetupProgress } from './progress.mts'
 import type { VoiceOverChoice, VoiceOverOptions } from './voiceover/run.mts'
-import { bootstrapNodeIssue } from './node-version.mts'
+import { bootstrapNodeIssue } from './node/version.mts'
 
 const HELP_SHOWN: unique symbol = Symbol('Optique help shown')
 

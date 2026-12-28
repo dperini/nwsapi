@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { IMPORTANT_ICON_REL_PATH, REPO_ROOT } from '../lib/paths.mts'
 import { isMainModule } from '../lib/run-node.mts'
-import { optimiseSvg } from '../gen/svg-optimize.mts'
+import { optimiseSvg } from '../gen/svg/optimize.mts'
 
 export interface SvgDrift {
   after: number

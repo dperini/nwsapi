@@ -25,7 +25,7 @@ import {
   main,
   modelTrainingPlan,
   setupModelTraining,
-} from '../../../scripts/setup/model-training.mts'
+} from '../../../scripts/setup/model/training.mts'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -80,6 +80,6 @@ test('model training dry run lists its checkout environment without installing',
 test('CLI runs the same pinned setup', async () => {
   vi.resetModules()
   state.main = true
-  await import('../../../scripts/setup/model-training.mts')
+  await import('../../../scripts/setup/model/training.mts')
   expect(state.install).toHaveBeenCalledOnce()
 })

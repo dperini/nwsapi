@@ -5,4 +5,4 @@ runs:
   steps:
     - name: Install workspace dependencies
       shell: bash
-      run: node scripts/ci/install-workspace.mts
+      run: node scripts/ci/workspace/install.mts

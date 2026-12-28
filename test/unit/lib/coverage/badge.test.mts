@@ -10,7 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { JSDOM } from 'jsdom'
 import { afterEach, expect, test, type TestContext } from 'vitest'
-import { makeCoverageBadge } from '../../../../scripts/gen/coverage-badge.mts'
+import { makeCoverageBadge } from '../../../../scripts/gen/badge/coverage.mts'
 import {
   badgeColor,
   coverageBadgeSvg,

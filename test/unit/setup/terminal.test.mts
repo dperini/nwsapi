@@ -181,6 +181,8 @@ function runDeveloperWizard(
           ...process.env,
           TERM:
             fixture?.scenario === 'fallback-error' ? 'linux' : 'xterm-256color',
+          COLORTERM: 'truecolor',
+          NWSAPI_WIZARD_PLATFORM: 'darwin',
           NO_COLOR: '1',
           SOCKET_SHIM_ACTIVE_PNPM: '1',
           NWSAPI_WIZARD_ANIMATIONS: '0',

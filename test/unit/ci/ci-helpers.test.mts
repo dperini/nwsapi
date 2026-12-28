@@ -7,15 +7,15 @@ import {
   checkTemplateInjection,
   checkUnlabelledActionSha,
   checkWorkflowPermissions,
-} from '../../../scripts/check/workflows.mts'
-import { downloadUnitReports } from '../../../scripts/ci/download-unit-reports.mts'
+} from '../../../scripts/workflows/verify.mts'
+import { downloadUnitReports } from '../../../scripts/ci/unit/download-reports.mts'
 import {
   buildGitExecPathEnv,
   runInstallWorkspace,
-} from '../../../scripts/ci/install-workspace.mts'
+} from '../../../scripts/ci/workspace/install.mts'
 import { resolvePruneEnvSettings } from '../../../scripts/ci/prune/run.mts'
-import { isReleaseEnabled } from '../../../scripts/ci/release-enabled.mts'
-import { runSetupChromeDeps } from '../../../scripts/ci/setup-chrome-deps.mts'
+import { isReleaseEnabled } from '../../../scripts/ci/release/enabled.mts'
+import { runSetupChromeDeps } from '../../../scripts/ci/chrome/setup-deps.mts'
 import { ciWatchArgs, queryCiStatus } from '../../../scripts/ci/status/run.mts'
 import {
   classifyCiFailure,
@@ -24,8 +24,8 @@ import {
 import {
   runVerifyMold,
   writeGithubEnvVar,
-} from '../../../scripts/ci/verify-mold.mts'
-import { verifyCiSummary } from '../../../scripts/ci/verify-summary.mts'
+} from '../../../scripts/ci/verify/mold.mts'
+import { verifyCiSummary } from '../../../scripts/ci/verify/summary.mts'
 import { REPO_ROOT } from '../../../scripts/lib/paths.mts'
 
 const tempDirs: string[] = []

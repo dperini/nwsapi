@@ -11,9 +11,8 @@ if (isMainModule(import.meta.url)) {
       message`Check memory benchmark baselines.`,
     )
   ) {
-    runNode(
-      fileURLToPath(new URL('../gen/memory-performance.mts', import.meta.url)),
-      ['--check'],
-    )
+    runNode(fileURLToPath(new URL('../gen/perf/memory.mts', import.meta.url)), [
+      '--check',
+    ])
   }
 }

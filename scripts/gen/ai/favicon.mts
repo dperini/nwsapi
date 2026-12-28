@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { REPO_ROOT } from '../../lib/paths.mts'
 import { isMainModule } from '../../lib/run-node.mts'
-import { optimiseSvg } from '../svg-optimize.mts'
+import { optimiseSvg } from '../svg/optimize.mts'
 
 export const NWBOX_COLORS = Object.freeze({
   yellow: '#ffe600',

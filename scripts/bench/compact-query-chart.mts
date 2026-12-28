@@ -7,7 +7,7 @@ import {
   chartTextStyles,
 } from './chart-theme.mts'
 import type { QueryChartOptions } from './query-chart.mts'
-import { optimiseSvg } from '../gen/svg-optimize.mts'
+import { optimiseSvg } from '../gen/svg/optimize.mts'
 
 // Four query highlights share the category charts' viewport and typography.
 export function compactQueryChart(options: QueryChartOptions) {

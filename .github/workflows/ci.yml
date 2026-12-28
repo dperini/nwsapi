@@ -67,8 +67,6 @@ jobs:
         run: pnpm run build
       - name: Check repository code and generated files
         run: pnpm run check
-      - name: Verify unified codify governance gates
-        run: pnpm run check:codify
       - name: Audit workflows and agent configuration
         run: pnpm run security
 
@@ -95,6 +93,12 @@ jobs:
       - name: Provision upstream WPT checkout
         if: needs.plan.outputs.node == 'true'
         run: node scripts/run.mts scripts/setup/wpt.mts
+      - name: Install Chrome system dependencies
+        if: needs.plan.outputs.node == 'true'
+        uses: ./.github/actions/setup-chrome-deps
+      - name: Provision Chrome for Testing
+        if: needs.plan.outputs.node == 'true'
+        run: pnpm run setup:browser
       - name: Test affected Node behavior
         if: needs.plan.outputs.node == 'true'
         env:
@@ -208,7 +212,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: node scripts/ci/download-unit-reports.mts
+        run: node scripts/ci/unit/download-reports.mts
       - name: Verify complete unit test inventory
         if: needs.plan.outputs.fullNode == 'true'
         run: >-
@@ -224,7 +228,7 @@ jobs:
           BROWSER_NEEDED: ${{ needs.plan.outputs.browser == 'true' || needs.plan.outputs.upstream == 'true' }}
           UNIT_RESULT: ${{ needs.unit.result }}
           FULL_NODE: ${{ needs.plan.outputs.fullNode }}
-        run: node scripts/ci/verify-summary.mts
+        run: node scripts/ci/verify/summary.mts
 
   onboarding:
     name: 'ci: onboarding'

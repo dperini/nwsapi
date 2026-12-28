@@ -1,6 +1,6 @@
 import { browserLaunchOptions } from '../browser.mts'
 import { chromium } from '@playwright/test'
-import { optimiseSvg } from '../gen/svg-optimize.mts'
+import { optimiseSvg } from '../gen/svg/optimize.mts'
 import { escapeText, unitText } from './charts.mts'
 import {
   chartBackground,

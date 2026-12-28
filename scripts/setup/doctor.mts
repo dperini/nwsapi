@@ -19,7 +19,7 @@ import {
 import { setupProgress } from './progress.mts'
 import { checkoutReadiness, readinessForTask } from './readiness.mts'
 import { preflightVoiceOver } from './voiceover/preflight.mts'
-import { nodeMeetsSecurityFloor, nodeSecurityMinimum } from './node-version.mts'
+import { nodeMeetsSecurityFloor, nodeSecurityMinimum } from './node/version.mts'
 
 const FALLBACK_HELP_SHOWN: unique symbol = Symbol('doctor help shown')
 

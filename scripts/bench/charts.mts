@@ -1,4 +1,4 @@
-import { optimiseSvg } from '../gen/svg-optimize.mts'
+import { optimiseSvg } from '../gen/svg/optimize.mts'
 import {
   chartBackground,
   chartColors,

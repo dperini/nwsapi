@@ -14,7 +14,7 @@ import { transformSync } from '@swc/core'
 import {
   renderHasRouteDecision,
   writeHasRouteDecision,
-} from '../../../scripts/gen/has-route-decision.mts'
+} from '../../../scripts/gen/route-decision/has.mts'
 
 const repository = path.resolve('.')
 const model = path.join(repository, 'assets/pytorch/model')
@@ -181,7 +181,7 @@ test('CLI rejects formatting failures before publishing generated policy', async
   }))
   try {
     await expect(
-      import('../../../scripts/gen/has-route-decision.mts'),
+      import('../../../scripts/gen/route-decision/has.mts'),
     ).rejects.toThrow()
   } finally {
     vi.doUnmock('oxfmt')
@@ -209,7 +209,7 @@ test('rejects incomplete helper declarations returned by the parser', async () =
   }))
   try {
     const { renderHasRouteDecision: renderMalformedPolicy } =
-      await import('../../../scripts/gen/has-route-decision.mts')
+      await import('../../../scripts/gen/route-decision/has.mts')
     await expect(renderMalformedPolicy()).rejects.toThrow()
   } finally {
     vi.doUnmock('acorn')

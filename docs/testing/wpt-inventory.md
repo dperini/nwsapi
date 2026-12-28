@@ -79,7 +79,7 @@ The classifier does not evaluate upstream tests during replay. Unknown source fo
 
 The generated [summary](../../assets/bench/wpt-native-summary.json) records the pins, measured duration, category totals, input hashes, and inference fingerprint. The [support pool](../../assets/bench/wpt-native-support.json) records the exact case names and their selector requirements. The [category report](../../assets/bench/wpt-native-categories.json) accounts for the complete passing pool by page, with source evidence. Raw browser events and the full native report stay in the temporary artifact directory.
 
-The [documentation generator](../../scripts/gen/wpt-native-summary.mts) refreshes the summary from recorded data. Prose changes do not invalidate native results.
+The [documentation generator](../../scripts/gen/wpt/native-summary.mts) refreshes the summary from recorded data. Prose changes do not invalidate native results.
 
 The [contract check](../../scripts/wpt/native/contract/check.mts) runs as part of `pnpm run check`. It rejects unresolved cases, unknown categories, incomplete totals, an empty support pool, altered generated artifacts, and stale browser, WPT, inference, or dependency inputs. Category totals must account for every qualified native pass exactly once. Eligible totals must match the support case count. The writer refuses to replace the tracked contract while any scope decision remains unresolved. Replay also refuses to finalize when the current discovery contains URLs absent from the recorded execution plans. Regression tests read pinned WPT fixtures for method aliases, transformed collections, direction helpers, and syntax acceptance. These prevent a zero-unresolved total from hiding known selector cases in other categories.
 

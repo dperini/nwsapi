@@ -8,7 +8,7 @@ import {
   isSvgOptimized,
   optimiseSvg,
   SVG_FLOAT_PRECISION,
-} from '../../../scripts/gen/svg-optimize.mts'
+} from '../../../scripts/gen/svg/optimize.mts'
 import {
   checkSvgs,
   findUnoptimizedSvgs,

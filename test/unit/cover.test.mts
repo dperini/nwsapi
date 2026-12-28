@@ -88,7 +88,7 @@ test('coverage combines both browser modes and Node tiers before enforcing gates
     ['scripts/test.mts', 'all', '--coverage'],
     ['scripts/test.mts', 'upstream'],
     ['scripts/test.mts', 'upstream'],
-    ['scripts/gen/coverage-badge.mts'],
+    ['scripts/gen/badge/coverage.mts'],
   ])
   expect(
     state.execute.mock.calls.slice(1, 3).map(call => call[2].env.NWSAPI_LEGACY),

@@ -1,5 +1,5 @@
 import { message } from '@optique/core/message'
-import { checkInlineWorkflowsResult } from '../check/workflows.mts'
+import { checkInlineWorkflowsResult } from './verify.mts'
 import { runStandardEntrypoint } from '../lib/cli/entrypoint.mts'
 import { REPO_ROOT } from '../lib/paths.mts'
 import { isMainModule } from '../lib/run-node.mts'

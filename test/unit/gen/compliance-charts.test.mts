@@ -1,6 +1,6 @@
 import { JSDOM } from 'jsdom'
 import { expect, test, vi } from 'vitest'
-import { summarizeCompliance } from '../../../scripts/gen/compliance-charts.mts'
+import { summarizeCompliance } from '../../../scripts/gen/charts/compliance.mts'
 
 function fixture() {
   const native = { value: ['one', 'two'] }
@@ -80,7 +80,7 @@ test.each(['valid', 'stale', 'boundaries'])(
         }),
       }),
     }))
-    vi.doMock('../../../scripts/gen/chart-references.mts', () => ({
+    vi.doMock('../../../scripts/gen/charts/references.mts', () => ({
       refreshChartReferences: vi.fn(),
     }))
     vi.doMock('../../../scripts/lib/run-node.mts', () => ({
@@ -90,7 +90,7 @@ test.each(['valid', 'stale', 'boundaries'])(
       CHROME_VERSION: '154.0.8037.0',
     }))
     const { writeComplianceCharts } =
-      await import('../../../scripts/gen/compliance-charts.mts')
+      await import('../../../scripts/gen/charts/compliance.mts')
     if (mode !== 'valid') {
       expect(writeComplianceCharts).toThrow()
       expect(write).toHaveBeenCalledTimes(mode === 'stale' ? 0 : 3)
@@ -113,7 +113,7 @@ test.each(['valid', 'stale', 'boundaries'])(
     }
     vi.doUnmock('node:fs')
     vi.doUnmock('node:crypto')
-    vi.doUnmock('../../../scripts/gen/chart-references.mts')
+    vi.doUnmock('../../../scripts/gen/charts/references.mts')
     vi.doUnmock('../../../scripts/lib/run-node.mts')
     vi.doUnmock('../../../scripts/browser.mts')
   },

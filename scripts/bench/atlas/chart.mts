@@ -1,6 +1,6 @@
 import { escapeText } from '../charts.mts'
 import type { Measurement } from '../charts.mts'
-import { optimiseSvg } from '../../gen/svg-optimize.mts'
+import { optimiseSvg } from '../../gen/svg/optimize.mts'
 import { duration, ratioLabel } from './model.mts'
 import { chartGradients } from '../chart-theme.mts'
 

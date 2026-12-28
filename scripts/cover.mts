@@ -153,7 +153,7 @@ if (isMainModule(import.meta.url)) {
       `Accumulated coverage: execution ${execution.lines.pct}% lines; types ${types.pct}% identifiers`,
     )
     checkCoverageThresholds(execution)
-    run('scripts/gen/coverage-badge.mts', [])
+    run('scripts/gen/badge/coverage.mts', [])
   } finally {
     rmSync(raw, { recursive: true, force: true })
   }

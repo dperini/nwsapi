@@ -5,4 +5,4 @@ runs:
   steps:
     - name: Prepare Chrome system dependencies
       shell: bash
-      run: node scripts/ci/setup-chrome-deps.mts
+      run: node scripts/ci/chrome/setup-deps.mts

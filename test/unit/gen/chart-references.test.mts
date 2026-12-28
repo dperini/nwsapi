@@ -7,7 +7,7 @@ import {
   chartBaseUrl,
   chartReference,
   refreshChartReferences,
-} from '../../../scripts/gen/chart-references.mts'
+} from '../../../scripts/gen/charts/references.mts'
 
 test('chart references use artifact hashes and preserve the same target across document locations', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nwsapi-chart-refs-'))

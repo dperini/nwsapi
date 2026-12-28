@@ -1,11 +1,14 @@
 import { expect, test, vi } from 'vitest'
 import { checkCode } from '../../../scripts/check/run.mts'
-import { runTasks } from '../../../scripts/lib/task.mts'
+import { runTasks, runTasksAsync } from '../../../scripts/lib/task.mts'
 import { runNode } from '../../../scripts/lib/run-node.mts'
 import type * as NodeRunner from '../../../scripts/lib/run-node.mts'
 
 const state = vi.hoisted(() => ({ main: false }))
-vi.mock('../../../scripts/lib/task.mts', () => ({ runTasks: vi.fn() }))
+vi.mock('../../../scripts/lib/task.mts', () => ({
+  runTasks: vi.fn(),
+  runTasksAsync: vi.fn(async () => {}),
+}))
 vi.mock('../../../scripts/lib/run-node.mts', async importOriginal => ({
   ...(await importOriginal<typeof NodeRunner>()),
   isMainModule: (url: string) => state.main && url.endsWith('/check/run.mts'),
@@ -37,7 +40,9 @@ test('check CLI accepts the complete check lane, rejects unknown flags and provi
       process.argv = ['node', 'run.mts', ...options[i]!]
       vi.resetModules()
       await import('../../../scripts/check/run.mts')
-      expect(runTasks).toHaveBeenLastCalledWith('check', [], runNode)
+      expect(runTasksAsync).toHaveBeenLastCalledWith('check', [], {
+        skipArtifacts: false,
+      })
     }
   } finally {
     process.argv = argv

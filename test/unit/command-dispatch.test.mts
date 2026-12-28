@@ -54,7 +54,7 @@ vi.mock('../../scripts/external-tools.mts', () => ({
 vi.mock('../../scripts/schema/run.mts', () => ({
   generateSchemas: (check: boolean) => state.task('schema', check),
 }))
-vi.mock('../../scripts/check/workflows.mts', () => ({
+vi.mock('../../scripts/workflows/verify.mts', () => ({
   checkInlineWorkflows: () => state.task('workflows'),
   checkInlineWorkflowsResult: () => {
     state.task('workflows')
@@ -79,7 +79,7 @@ const routes = [
   ['api', 'gen/api/markdown.mts', ['--check']],
   ['format', 'format.mts', ['--check']],
   ['lint', 'lint.mts', []],
-  ['memory', 'gen/memory-performance.mts', ['--check']],
+  ['memory', 'gen/perf/memory.mts', ['--check']],
   ['soak', 'soak.mts', ['--check']],
   ['wpt/candidates', 'check/wpt/candidates.mts', [], { externalGit: true }],
   ['wpt/inventory', 'check/wpt/inventory.mts', [], { externalGit: true }],
@@ -149,7 +149,7 @@ test('coverage checks only run when execution evidence exists', async () => {
   state.exists = true
   await import('../../scripts/coverage/check.mts')
   expect(state.run).toHaveBeenCalledExactlyOnceWith(
-    path.join(REPO_ROOT, 'scripts/gen/coverage-badge.mts'),
+    path.join(REPO_ROOT, 'scripts/gen/badge/coverage.mts'),
     ['--check'],
   )
   vi.resetModules()

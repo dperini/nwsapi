@@ -16,7 +16,7 @@ import { cases } from '../cases.mts'
 import { DOCUMENTS } from '../documents.mts'
 import { compareTiming } from '../compare/timing.mts'
 import { provenance, sha256 } from '../footprint/shared.mts'
-import { writeJsdomBenchmark } from '../../gen/jsdom-benchmark.mts'
+import { writeJsdomBenchmark } from '../../gen/perf/jsdom-benchmark.mts'
 import { isMainModule } from '../../lib/run-node.mts'
 import type { Measurement } from '../charts.mts'
 

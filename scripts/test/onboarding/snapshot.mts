@@ -17,7 +17,7 @@ import type { CommandRunner } from './scenario.mts'
 import {
   bootstrapNodeIssue,
   nodeMeetsSecurityFloor,
-} from '../../setup/node-version.mts'
+} from '../../setup/node/version.mts'
 
 export interface SnapshotContext {
   gitExecutable: string

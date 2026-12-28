@@ -15,7 +15,7 @@ vi.mock('../../../scripts/bench/charts.mts', () => ({
 vi.mock('../../../scripts/bench/summary-chart.mts', () => ({
   geometricSpeedup: mocks.ratio,
 }))
-import { writeJsdomBenchmark } from '../../../scripts/gen/jsdom-benchmark.mts'
+import { writeJsdomBenchmark } from '../../../scripts/gen/perf/jsdom-benchmark.mts'
 const selectors = [
   '.card',
   '[data-testid]',
@@ -70,7 +70,7 @@ test('CLI entry point writes both artifacts', async () => {
   vi.doMock('../../../scripts/lib/run-node.mts', () => ({
     isMainModule: () => true,
   }))
-  await import('../../../scripts/gen/jsdom-benchmark.mts')
+  await import('../../../scripts/gen/perf/jsdom-benchmark.mts')
   expect(mocks.write).toHaveBeenCalledTimes(2)
   vi.doUnmock('../../../scripts/lib/run-node.mts')
 })

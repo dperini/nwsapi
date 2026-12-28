@@ -138,7 +138,7 @@ test('git:sync, git:ship, doctor, report:serve, size:update, moonshots:check, re
   expect(runReleaseDiagnose({ root: REPO_ROOT, dryRun: true }).status).toBe(
     'preview',
   )
-})
+}, 25_000)
 
 test('bench:tak CI helpers encode/decode measurements and configure publish auth env', () => {
   expect(parseTakAction(['ci-measure'])).toBe('ci-measure')

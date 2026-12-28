@@ -1,4 +1,6 @@
-export function menuKeys(platform = process.platform) {
+export function menuKeys(
+  platform = process.env['NWSAPI_WIZARD_PLATFORM'] || process.platform,
+) {
   return platform === 'darwin'
     ? { run: 'Return', quit: 'Esc', page: 'fn ↑↓' }
     : { run: 'Enter', quit: 'Esc', page: 'PgUp/PgDn' }
@@ -6,7 +8,7 @@ export function menuKeys(platform = process.platform) {
 
 export function menuHelp(
   count: number,
-  platform = process.platform,
+  platform = process.env['NWSAPI_WIZARD_PLATFORM'] || process.platform,
   submenu = false,
 ) {
   const keys = menuKeys(platform)

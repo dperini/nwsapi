@@ -11,7 +11,7 @@ import noShortPowershellTimeout from '../../../.config/oxlint-plugin/rules/no-sh
 import {
   checkBranchPinConsistency,
   checkForbiddenInlineCommands,
-} from '../../../scripts/check/workflows.mts'
+} from '../../../scripts/workflows/verify.mts'
 import { checkMarkdownFileLinks } from '../../../scripts/docs/links/check.mts'
 import {
   checkCacheDefaultsDocs,

@@ -13,14 +13,7 @@ export {
   parsePolicyWeights,
   parseRangePair,
   parseUnitWeights,
-} from './ts-parity.mts'
-export {
-  checkBloodCoreInvariants,
-  checkBloodDtags,
-  checkBloodInvariants,
-  checkBloodStorageAndHasInvariants,
-  checkBloodTreeInvariants,
-} from './blood-verify.mts'
+} from './ts/parity.mts'
 
 export function checkRtCoreConsumers(root: string): string[] {
   const mismatches: string[] = []

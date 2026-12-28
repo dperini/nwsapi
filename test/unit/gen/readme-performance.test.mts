@@ -12,12 +12,12 @@ vi.mock('node:fs', async original => ({
   ...(await original<typeof Fs>()),
   writeFileSync: mocks.write,
 }))
-vi.mock('../../../scripts/gen/chart-references.mts', () => ({
+vi.mock('../../../scripts/gen/charts/references.mts', () => ({
   refreshChartReferences: mocks.refresh,
 }))
 
 test('hero and first-match charts use aligned production measurements', async () => {
-  await import('../../../scripts/gen/readme-performance.mts')
+  await import('../../../scripts/gen/perf/readme.mts')
   expect(mocks.write).toHaveBeenCalledTimes(2)
   expect(
     mocks.write.mock.calls.map(([url]) => url.pathname.split('/').at(-1)),
@@ -48,9 +48,7 @@ test('rejects non-browser measurements before publishing charts', async () => {
       return JSON.stringify(data)
     },
   }))
-  await expect(
-    import('../../../scripts/gen/readme-performance.mts'),
-  ).rejects.toThrow()
+  await expect(import('../../../scripts/gen/perf/readme.mts')).rejects.toThrow()
   expect(mocks.write).not.toHaveBeenCalled()
   vi.doUnmock('node:fs')
 })
@@ -77,7 +75,7 @@ test('charts honestly represent a slower, larger candidate', async () => {
     ...(await original<typeof SummaryChart>()),
     geometricSpeedup: () => 0.5,
   }))
-  await import('../../../scripts/gen/readme-performance.mts')
+  await import('../../../scripts/gen/perf/readme.mts')
   const dom = new JSDOM(mocks.write.mock.calls[1]![1], {
     contentType: 'image/svg+xml',
   })

@@ -3,7 +3,7 @@
   "generator": "scripts/codify/catalog/update.mts",
   "commandCount": 222,
   "entrypointCount": 229,
-  "indexedScriptCount": 575,
+  "indexedScriptCount": 570,
   "commands": [
     {
       "name": "agents:check",
@@ -644,7 +644,7 @@
       "name": "ci:download-unit-reports",
       "category": "ci",
       "description": "Download all unit test shard reports for the current GitHub Actions run.",
-      "entry": "scripts/ci/download-unit-reports.mts",
+      "entry": "scripts/ci/unit/download-reports.mts",
       "mutates": true,
       "dryRun": false,
       "json": "runner",
@@ -660,7 +660,7 @@
       "name": "ci:install-workspace",
       "category": "ci",
       "description": "Prepend real git --exec-path to PATH and install frozen pnpm workspace dependencies offline-first.",
-      "entry": "scripts/ci/install-workspace.mts",
+      "entry": "scripts/ci/workspace/install.mts",
       "mutates": true,
       "dryRun": true,
       "json": "native",
@@ -708,7 +708,7 @@
       "name": "ci:release-enabled",
       "category": "ci",
       "description": "Read .config/release-request.json and emit whether the release workflow is enabled.",
-      "entry": "scripts/ci/release-enabled.mts",
+      "entry": "scripts/ci/release/enabled.mts",
       "mutates": false,
       "dryRun": false,
       "json": "runner",
@@ -724,7 +724,7 @@
       "name": "ci:setup-chrome-deps",
       "category": "ci",
       "description": "Disable stale system Chrome APT sources and install Chromium system deps and pinned Chrome.",
-      "entry": "scripts/ci/setup-chrome-deps.mts",
+      "entry": "scripts/ci/chrome/setup-deps.mts",
       "mutates": true,
       "dryRun": true,
       "json": "native",
@@ -785,7 +785,7 @@
       "name": "ci:verify-mold",
       "category": "ci",
       "description": "Verify the pinned Mold linker with a C smoke binary and export MOLD_LIBDIR.",
-      "entry": "scripts/ci/verify-mold.mts",
+      "entry": "scripts/ci/verify/mold.mts",
       "mutates": false,
       "dryRun": true,
       "json": "native",
@@ -801,7 +801,7 @@
       "name": "ci:verify-summary",
       "category": "ci",
       "description": "Verify CI runtime and unit-shard gate results for the summary job.",
-      "entry": "scripts/ci/verify-summary.mts",
+      "entry": "scripts/ci/verify/summary.mts",
       "mutates": false,
       "dryRun": false,
       "json": "native",
@@ -1771,7 +1771,7 @@
       "name": "gen:bench",
       "category": "gen",
       "description": "Regenerate benchmark charts, README performance tables, and footprint SVGs.",
-      "entry": "scripts/gen/benchmark-charts.mts",
+      "entry": "scripts/gen/charts/benchmark.mts",
       "mutates": true,
       "dryRun": false,
       "json": "runner",
@@ -1787,7 +1787,7 @@
       "name": "gen:compliance",
       "category": "gen",
       "description": "Regenerate CSS selector compliance chart SVGs from test results.",
-      "entry": "scripts/gen/compliance-charts.mts",
+      "entry": "scripts/gen/charts/compliance.mts",
       "mutates": true,
       "dryRun": false,
       "json": "runner",
@@ -1803,7 +1803,7 @@
       "name": "gen:coverage",
       "category": "gen",
       "description": "Regenerate assets/coverage.svg badge from coverage summary data.",
-      "entry": "scripts/gen/coverage-badge.mts",
+      "entry": "scripts/gen/badge/coverage.mts",
       "mutates": true,
       "dryRun": false,
       "json": "runner",
@@ -1851,7 +1851,7 @@
       "name": "gen:has-route-decision",
       "category": "gen",
       "description": "Regenerate src/core/select/has/route-decision.generated.mts from model weights.",
-      "entry": "scripts/gen/has-route-decision.mts",
+      "entry": "scripts/gen/route-decision/has.mts",
       "mutates": true,
       "dryRun": false,
       "json": "runner",
@@ -1867,7 +1867,7 @@
       "name": "gen:memory",
       "category": "gen",
       "description": "Regenerate memory performance benchmark charts and markdown summaries.",
-      "entry": "scripts/gen/memory-performance.mts",
+      "entry": "scripts/gen/perf/memory.mts",
       "mutates": true,
       "dryRun": false,
       "json": "runner",
@@ -1914,7 +1914,7 @@
       "name": "gen:type-union-route-decision",
       "category": "gen",
       "description": "Regenerate src/core/lookup/type-union-route-decision.generated.mts from model weights.",
-      "entry": "scripts/gen/type-union-route-decision.mts",
+      "entry": "scripts/gen/route-decision/type-union.mts",
       "mutates": true,
       "dryRun": false,
       "json": "runner",
@@ -2305,7 +2305,7 @@
       "name": "preinstall",
       "category": "setup",
       "description": "Verify minimum Node.js version and package manager prerequisites before install.",
-      "entry": "scripts/setup/node-preflight.mts",
+      "entry": "scripts/setup/node/preflight.mts",
       "mutates": true,
       "dryRun": false,
       "json": "runner",
@@ -2838,7 +2838,7 @@
       "name": "setup:model-training",
       "category": "setup",
       "description": "Install Python/PyTorch dependencies for selector planner model training.",
-      "entry": "scripts/setup/model-training.mts",
+      "entry": "scripts/setup/model/training.mts",
       "mutates": true,
       "dryRun": true,
       "json": "runner",
@@ -2950,7 +2950,7 @@
       "name": "setup:wpt",
       "category": "setup",
       "description": "Prepare pinned Chromium and WPT checkout prerequisites for browser tests.",
-      "entry": "scripts/setup/browser-tests.mts",
+      "entry": "scripts/setup/browser/tests.mts",
       "mutates": true,
       "dryRun": true,
       "json": "runner",
@@ -5665,54 +5665,12 @@
       "help": false
     },
     {
-      "file": "scripts/check/legacy-hooks.mts",
-      "exports": ["bindings", "checkLegacyHooks"],
-      "hasCommandMeta": false,
-      "flagCount": 0,
-      "guarded": false,
-      "help": false
-    },
-    {
       "file": "scripts/check/run.mts",
       "exports": ["checkCode"],
       "hasCommandMeta": false,
       "flagCount": 3,
       "guarded": true,
       "help": true
-    },
-    {
-      "file": "scripts/check/workflow-branches.mts",
-      "exports": ["checkBranchPinConsistency", "checkCoverageBranchAgnostic"],
-      "hasCommandMeta": false,
-      "flagCount": 0,
-      "guarded": false,
-      "help": false
-    },
-    {
-      "file": "scripts/check/workflows.mts",
-      "exports": [
-        "actionReferences",
-        "checkCheckoutBeforeLocalActions",
-        "checkForbiddenInlineCommands",
-        "checkInlineWorkflows",
-        "checkInlineWorkflowsResult",
-        "checkJobCheckoutSteps",
-        "checkReusableWorkflow",
-        "checkTemplateInjection",
-        "checkUnlabelledActionSha",
-        "checkWorkflowPermissions",
-        "checkWorkflowRunLineCap",
-        "checkZeroDepDirectWorkflowScripts",
-        "collectWorkflowActionFindings",
-        "extractStaticImportsAst",
-        "findTransitiveThirdPartyImport",
-        "MAX_WORKFLOW_RUN_LINES",
-        "runStepScripts"
-      ],
-      "hasCommandMeta": false,
-      "flagCount": 0,
-      "guarded": false,
-      "help": false
     },
     {
       "file": "scripts/check/wpt/candidates.mts",
@@ -5971,20 +5929,12 @@
       "help": false
     },
     {
-      "file": "scripts/ci/download-unit-reports.mts",
-      "exports": ["downloadUnitReports", "sleepSeconds"],
-      "hasCommandMeta": false,
-      "flagCount": 0,
-      "guarded": true,
-      "help": true
-    },
-    {
-      "file": "scripts/ci/install-workspace.mts",
+      "file": "scripts/ci/chrome/setup-deps.mts",
       "exports": [
-        "buildGitExecPathEnv",
         "commandMeta",
         "main",
-        "runInstallWorkspace"
+        "runSetupChromeDeps",
+        "STALE_CHROME_APT_SOURCES"
       ],
       "hasCommandMeta": true,
       "flagCount": 0,
@@ -6033,7 +5983,7 @@
       "help": true
     },
     {
-      "file": "scripts/ci/release-enabled.mts",
+      "file": "scripts/ci/release/enabled.mts",
       "exports": ["isReleaseEnabled", "writeReleaseEnabledOutput"],
       "hasCommandMeta": false,
       "flagCount": 0,
@@ -6047,19 +5997,6 @@
       "flagCount": 0,
       "guarded": false,
       "help": false
-    },
-    {
-      "file": "scripts/ci/setup-chrome-deps.mts",
-      "exports": [
-        "commandMeta",
-        "main",
-        "runSetupChromeDeps",
-        "STALE_CHROME_APT_SOURCES"
-      ],
-      "hasCommandMeta": true,
-      "flagCount": 0,
-      "guarded": true,
-      "help": true
     },
     {
       "file": "scripts/ci/status/run.mts",
@@ -6088,7 +6025,15 @@
       "help": true
     },
     {
-      "file": "scripts/ci/verify-mold.mts",
+      "file": "scripts/ci/unit/download-reports.mts",
+      "exports": ["downloadUnitReports", "sleepSeconds"],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": true,
+      "help": true
+    },
+    {
+      "file": "scripts/ci/verify/mold.mts",
       "exports": [
         "commandMeta",
         "findExecutableOnPath",
@@ -6104,13 +6049,26 @@
       "help": true
     },
     {
-      "file": "scripts/ci/verify-summary.mts",
+      "file": "scripts/ci/verify/summary.mts",
       "exports": [
         "checkLaneResult",
         "commandMeta",
         "main",
         "readSummaryInputs",
         "verifyCiSummary"
+      ],
+      "hasCommandMeta": true,
+      "flagCount": 0,
+      "guarded": true,
+      "help": true
+    },
+    {
+      "file": "scripts/ci/workspace/install.mts",
+      "exports": [
+        "buildGitExecPathEnv",
+        "commandMeta",
+        "main",
+        "runInstallWorkspace"
       ],
       "hasCommandMeta": true,
       "flagCount": 0,
@@ -7564,28 +7522,6 @@
       "help": true
     },
     {
-      "file": "scripts/engine/constants/blood-tables.mts",
-      "exports": ["appendBloodSwarAndLookups"],
-      "hasCommandMeta": false,
-      "flagCount": 0,
-      "guarded": false,
-      "help": false
-    },
-    {
-      "file": "scripts/engine/constants/blood-verify.mts",
-      "exports": [
-        "checkBloodCoreInvariants",
-        "checkBloodDtags",
-        "checkBloodInvariants",
-        "checkBloodStorageAndHasInvariants",
-        "checkBloodTreeInvariants"
-      ],
-      "hasCommandMeta": false,
-      "flagCount": 0,
-      "guarded": false,
-      "help": false
-    },
-    {
       "file": "scripts/engine/constants/format.mts",
       "exports": [
         "BLOOD_TYPES",
@@ -7641,48 +7577,8 @@
       "help": false
     },
     {
-      "file": "scripts/engine/constants/render-blood.mts",
-      "exports": [
-        "appendBloodAsciiLuts",
-        "appendBloodHasArrays",
-        "appendBloodPackedHtmlTags",
-        "appendBloodPackedTagPredicate",
-        "appendBloodPreinternedDom",
-        "buildAsciiLut",
-        "renderBlood"
-      ],
-      "hasCommandMeta": false,
-      "flagCount": 0,
-      "guarded": false,
-      "help": false
-    },
-    {
-      "file": "scripts/engine/constants/rust.mts",
-      "exports": [
-        "appendRustAsciiLuts",
-        "appendRustHasArrays",
-        "appendRustPackedHtmlTags",
-        "appendRustPackedTagPredicate",
-        "appendRustPreinternedDom",
-        "appendRustSimdWeights",
-        "renderRust"
-      ],
-      "hasCommandMeta": false,
-      "flagCount": 0,
-      "guarded": false,
-      "help": false
-    },
-    {
       "file": "scripts/engine/constants/specs.mts",
       "exports": ["CONST_SPECS", "HAS_POLICY_WEIGHT_SPECS"],
-      "hasCommandMeta": false,
-      "flagCount": 0,
-      "guarded": false,
-      "help": false
-    },
-    {
-      "file": "scripts/engine/constants/swar.mts",
-      "exports": ["appendRustSwarAndLookups"],
       "hasCommandMeta": false,
       "flagCount": 0,
       "guarded": false,
@@ -7706,7 +7602,7 @@
       "help": false
     },
     {
-      "file": "scripts/engine/constants/ts-parity.mts",
+      "file": "scripts/engine/constants/ts/parity.mts",
       "exports": [
         "checkTsParityRule",
         "checkTypeScriptParity",
@@ -7722,7 +7618,7 @@
       "help": false
     },
     {
-      "file": "scripts/engine/constants/ts-route-parity.mts",
+      "file": "scripts/engine/constants/ts/route-parity.mts",
       "exports": [
         "checkTsRouteBounds",
         "checkTsRouteWeights",
@@ -8073,7 +7969,15 @@
       "help": true
     },
     {
-      "file": "scripts/gen/benchmark-charts.mts",
+      "file": "scripts/gen/badge/coverage.mts",
+      "exports": ["main", "makeCoverageBadge", "parseCoverageBadgeArgs"],
+      "hasCommandMeta": false,
+      "flagCount": 1,
+      "guarded": true,
+      "help": true
+    },
+    {
+      "file": "scripts/gen/charts/benchmark.mts",
       "exports": [],
       "hasCommandMeta": false,
       "flagCount": 0,
@@ -8081,23 +7985,7 @@
       "help": true
     },
     {
-      "file": "scripts/gen/chart-references.mts",
-      "exports": ["chartBaseUrl", "chartReference", "refreshChartReferences"],
-      "hasCommandMeta": false,
-      "flagCount": 0,
-      "guarded": false,
-      "help": false
-    },
-    {
-      "file": "scripts/gen/compilation-report.mts",
-      "exports": ["escape", "preparationRatio", "ratio", "renderRows", "time"],
-      "hasCommandMeta": false,
-      "flagCount": 0,
-      "guarded": false,
-      "help": false
-    },
-    {
-      "file": "scripts/gen/compliance-charts.mts",
+      "file": "scripts/gen/charts/compliance.mts",
       "exports": [
         "complianceChart",
         "reviewedExtension",
@@ -8112,20 +8000,20 @@
       "help": true
     },
     {
-      "file": "scripts/gen/coverage-badge.mts",
-      "exports": ["main", "makeCoverageBadge", "parseCoverageBadgeArgs"],
-      "hasCommandMeta": false,
-      "flagCount": 1,
-      "guarded": true,
-      "help": true
-    },
-    {
-      "file": "scripts/gen/footprint-charts.mts",
+      "file": "scripts/gen/charts/footprint.mts",
       "exports": ["render"],
       "hasCommandMeta": false,
       "flagCount": 0,
       "guarded": true,
       "help": true
+    },
+    {
+      "file": "scripts/gen/charts/references.mts",
+      "exports": ["chartBaseUrl", "chartReference", "refreshChartReferences"],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": false,
+      "help": false
     },
     {
       "file": "scripts/gen/guide/alignment.mts",
@@ -8176,7 +8064,39 @@
       "help": false
     },
     {
-      "file": "scripts/gen/has-route-decision.mts",
+      "file": "scripts/gen/perf/compilation-report.mts",
+      "exports": ["escape", "preparationRatio", "ratio", "renderRows", "time"],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": false,
+      "help": false
+    },
+    {
+      "file": "scripts/gen/perf/jsdom-benchmark.mts",
+      "exports": ["writeJsdomBenchmark"],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": true,
+      "help": true
+    },
+    {
+      "file": "scripts/gen/perf/memory.mts",
+      "exports": ["heapMetrics", "median", "metric"],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": true,
+      "help": true
+    },
+    {
+      "file": "scripts/gen/perf/readme.mts",
+      "exports": ["reduction"],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": true,
+      "help": true
+    },
+    {
+      "file": "scripts/gen/route-decision/has.mts",
       "exports": [
         "modelSource",
         "renderHasRouteDecision",
@@ -8190,39 +8110,7 @@
       "help": true
     },
     {
-      "file": "scripts/gen/jsdom-benchmark.mts",
-      "exports": ["writeJsdomBenchmark"],
-      "hasCommandMeta": false,
-      "flagCount": 0,
-      "guarded": true,
-      "help": true
-    },
-    {
-      "file": "scripts/gen/memory-performance.mts",
-      "exports": ["heapMetrics", "median", "metric"],
-      "hasCommandMeta": false,
-      "flagCount": 0,
-      "guarded": true,
-      "help": true
-    },
-    {
-      "file": "scripts/gen/readme-performance.mts",
-      "exports": ["reduction"],
-      "hasCommandMeta": false,
-      "flagCount": 0,
-      "guarded": true,
-      "help": true
-    },
-    {
-      "file": "scripts/gen/svg-optimize.mts",
-      "exports": ["isSvgOptimized", "optimiseSvg", "SVG_FLOAT_PRECISION"],
-      "hasCommandMeta": false,
-      "flagCount": 0,
-      "guarded": false,
-      "help": false
-    },
-    {
-      "file": "scripts/gen/type-union-route-decision.mts",
+      "file": "scripts/gen/route-decision/type-union.mts",
       "exports": [
         "renderTypeUnionRouteDecision",
         "writeTypeUnionRouteDecision"
@@ -8233,7 +8121,15 @@
       "help": true
     },
     {
-      "file": "scripts/gen/wpt-native-summary.mts",
+      "file": "scripts/gen/svg/optimize.mts",
+      "exports": ["isSvgOptimized", "optimiseSvg", "SVG_FLOAT_PRECISION"],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": false,
+      "help": false
+    },
+    {
+      "file": "scripts/gen/wpt/native-summary.mts",
       "exports": [
         "nativeSummaryDocumentation",
         "writeNativeSummaryDocumentation"
@@ -8244,7 +8140,7 @@
       "help": true
     },
     {
-      "file": "scripts/gen/wpt-summary.mts",
+      "file": "scripts/gen/wpt/summary.mts",
       "exports": ["collect"],
       "hasCommandMeta": false,
       "flagCount": 2,
@@ -8494,6 +8390,14 @@
       "flagCount": 0,
       "guarded": true,
       "help": true
+    },
+    {
+      "file": "scripts/hooks/legacy.mts",
+      "exports": ["bindings", "checkLegacyHooks"],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": false,
+      "help": false
     },
     {
       "file": "scripts/lib/agent-browser.mts",
@@ -8797,11 +8701,12 @@
       "file": "scripts/lib/task.mts",
       "exports": [
         "ARTIFACT_DEPENDENT_TASKS",
-        "ARTIFACT_SKIPPABLE_TASKS",
         "discoverTasks",
         "files",
         "packageTask",
-        "runTasks"
+        "runTasks",
+        "runTasksAsync",
+        "spawnTask"
       ],
       "hasCommandMeta": false,
       "flagCount": 0,
@@ -9513,7 +9418,7 @@
       "help": true
     },
     {
-      "file": "scripts/setup/browser-tests.mts",
+      "file": "scripts/setup/browser/tests.mts",
       "exports": [
         "browserTestsPlan",
         "describeBrowserTestsSetup",
@@ -9529,6 +9434,19 @@
     {
       "file": "scripts/setup/build.mts",
       "exports": ["buildReadiness", "buildRequiredFiles"],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": false,
+      "help": false
+    },
+    {
+      "file": "scripts/setup/ci/local.mts",
+      "exports": [
+        "hasLocalCiDockerSocket",
+        "localCiDockerGuidance",
+        "localCiStatus",
+        "taskStatus"
+      ],
       "hasCommandMeta": false,
       "flagCount": 0,
       "guarded": false,
@@ -9679,19 +9597,6 @@
       "help": false
     },
     {
-      "file": "scripts/setup/local-ci.mts",
-      "exports": [
-        "hasLocalCiDockerSocket",
-        "localCiDockerGuidance",
-        "localCiStatus",
-        "taskStatus"
-      ],
-      "hasCommandMeta": false,
-      "flagCount": 0,
-      "guarded": false,
-      "help": false
-    },
-    {
       "file": "scripts/setup/manager.mts",
       "exports": [
         "cachedToolchain",
@@ -9718,7 +9623,7 @@
       "help": false
     },
     {
-      "file": "scripts/setup/model-training.mts",
+      "file": "scripts/setup/model/training.mts",
       "exports": [
         "describeModelTrainingSetup",
         "formatModelTrainingPlan",
@@ -9732,7 +9637,7 @@
       "help": true
     },
     {
-      "file": "scripts/setup/node-preflight.mts",
+      "file": "scripts/setup/node/preflight.mts",
       "exports": ["main"],
       "hasCommandMeta": false,
       "flagCount": 0,
@@ -9740,7 +9645,7 @@
       "help": true
     },
     {
-      "file": "scripts/setup/node-version.mts",
+      "file": "scripts/setup/node/version.mts",
       "exports": [
         "bootstrapNodeIssue",
         "nodeMeetsSecurityFloor",
@@ -10767,12 +10672,46 @@
       "help": false
     },
     {
+      "file": "scripts/workflows/branches.mts",
+      "exports": ["checkBranchPinConsistency", "checkCoverageBranchAgnostic"],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": false,
+      "help": false
+    },
+    {
       "file": "scripts/workflows/check.mts",
       "exports": ["main"],
       "hasCommandMeta": false,
       "flagCount": 0,
       "guarded": true,
       "help": true
+    },
+    {
+      "file": "scripts/workflows/verify.mts",
+      "exports": [
+        "actionReferences",
+        "checkCheckoutBeforeLocalActions",
+        "checkForbiddenInlineCommands",
+        "checkInlineWorkflows",
+        "checkInlineWorkflowsResult",
+        "checkJobCheckoutSteps",
+        "checkReusableWorkflow",
+        "checkTemplateInjection",
+        "checkUnlabelledActionSha",
+        "checkWorkflowPermissions",
+        "checkWorkflowRunLineCap",
+        "checkZeroDepDirectWorkflowScripts",
+        "collectWorkflowActionFindings",
+        "extractStaticImportsAst",
+        "findTransitiveThirdPartyImport",
+        "MAX_WORKFLOW_RUN_LINES",
+        "runStepScripts"
+      ],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": false,
+      "help": false
     },
     {
       "file": "scripts/worktree/create/run.mts",

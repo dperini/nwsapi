@@ -14,7 +14,7 @@ import {
   actionReferences,
   checkCheckoutBeforeLocalActions,
   checkInlineWorkflows,
-} from '../../../scripts/check/workflows.mts'
+} from '../../../scripts/workflows/verify.mts'
 import { REPO_ROOT } from '../../../scripts/lib/paths.mts'
 
 const PINNED_CHECKOUT =

@@ -29,7 +29,7 @@ jobs:
           ref: ${{ github.sha }}
       - name: Read release request
         id: request
-        run: node scripts/ci/release-enabled.mts
+        run: node scripts/ci/release/enabled.mts
   stage:
     needs: request
     if: needs.request.outputs.enabled == 'true'

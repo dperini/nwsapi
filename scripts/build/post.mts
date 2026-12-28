@@ -17,7 +17,7 @@ import {
   outputs,
 } from '../../.config/build.config.mts'
 import { isMainModule } from '../lib/run-node.mts'
-import { checkLegacyHooks } from '../check/legacy-hooks.mts'
+import { checkLegacyHooks } from '../hooks/legacy.mts'
 import { checkEs5Helpers } from './es5-helpers.mts'
 import { annotateCommonJsExports } from './post/annotate-cjs-exports.mts'
 import { formatOutput } from './post/format.mts'

@@ -26,7 +26,7 @@ test('the lint runner includes source, tests, scripts, and config', () => {
     'src/adapter/dom-selector.mts',
     'src/extension/jquery/register.mts',
     'scripts/lint.mts',
-    'scripts/gen/coverage-badge.mts',
+    'scripts/gen/badge/coverage.mts',
     'test/integration/lib/tooling-scope.test.mts',
     'test/e2e/jsdom-adapter-package.mts',
     'test/e2e/upstream/wpt.spec.mts',

@@ -7,7 +7,7 @@ import {
   chartFrame,
   chartTextStyles,
 } from './chart-theme.mts'
-import { optimiseSvg } from '../gen/svg-optimize.mts'
+import { optimiseSvg } from '../gen/svg/optimize.mts'
 
 // Equal weight per query; averaging ratios arithmetically favors outliers.
 export function geometricSpeedup(rows: Measurement[]) {

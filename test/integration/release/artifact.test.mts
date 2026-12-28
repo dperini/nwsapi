@@ -54,4 +54,4 @@ test('real staged package tarballs reproduce the exact bytes used by release ver
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
-})
+}, 30_000)

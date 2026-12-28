@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { installedPackage } from './dependency.mts'
 import { managedReady, managedVersions } from './diagnostics.mts'
-import { hasLocalCiDockerSocket, localCiStatus } from './local-ci.mts'
+import { hasLocalCiDockerSocket, localCiStatus } from './ci/local.mts'
 import { buildReadiness } from './build.mts'
 export { buildReadiness } from './build.mts'
 

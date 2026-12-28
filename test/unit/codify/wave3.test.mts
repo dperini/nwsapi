@@ -12,7 +12,7 @@ import {
   checkInlineWorkflowsResult,
   findTransitiveThirdPartyImport,
   MAX_WORKFLOW_RUN_LINES,
-} from '../../../scripts/check/workflows.mts'
+} from '../../../scripts/workflows/verify.mts'
 import {
   computeGateFingerprint,
   readCodifyGateCache,
@@ -84,7 +84,7 @@ test('script-tests AST import extraction and live surface verification pass', ()
     readFileSync(path.join(REPO_ROOT, selfRel), 'utf8'),
   )
   expect(imports.has('scripts/naming/check.mts')).toBe(true)
-  expect(imports.has('scripts/check/workflows.mts')).toBe(true)
+  expect(imports.has('scripts/workflows/verify.mts')).toBe(true)
 
   const live = checkScriptsTestsAndSurface(REPO_ROOT)
   expect(live.status).toBe('passed')

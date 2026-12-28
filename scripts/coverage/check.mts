@@ -102,7 +102,7 @@ export function checkCoverage(
     })
   }
   const run = options.run ?? runNode
-  run(fileURLToPath(new URL('../gen/coverage-badge.mts', import.meta.url)), [
+  run(fileURLToPath(new URL('../gen/badge/coverage.mts', import.meta.url)), [
     '--check',
   ])
   return createResult({

@@ -12,7 +12,7 @@ import {
   writeNativeContract,
 } from '../../../../../scripts/check/wpt/native/contract.mts'
 import { REPO_ROOT } from '../../../../../scripts/lib/paths.mts'
-import { writeNativeSummaryDocumentation } from '../../../../../scripts/gen/wpt-native-summary.mts'
+import { writeNativeSummaryDocumentation } from '../../../../../scripts/gen/wpt/native-summary.mts'
 
 const artifacts = vi.hoisted(() => new Map<string, string>())
 const cli = vi.hoisted(() => ({ active: false }))
@@ -36,7 +36,7 @@ vi.mock('node:fs', async importOriginal => {
     writeFileSync: (file: string, data: string) => artifacts.set(file, data),
   }
 })
-vi.mock('../../../../../scripts/gen/wpt-native-summary.mts', () => ({
+vi.mock('../../../../../scripts/gen/wpt/native-summary.mts', () => ({
   writeNativeSummaryDocumentation: vi.fn(),
 }))
 

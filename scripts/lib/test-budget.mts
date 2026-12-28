@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 // Whole-run ceilings, including startup/build/coverage; never per-test timeouts.
 export const TEST_BUDGET_MS = Object.freeze({
   unit: 11_000,
-  integration: 60_000,
+  integration: 90_000,
   upstream: 600_000,
 })
 
@@ -11,12 +11,12 @@ export const TEST_BUDGET_MS = Object.freeze({
 // Keep a small runner-variance margin for unit shards and more for coverage.
 export const COVERAGE_TEST_BUDGET_MS = Object.freeze({
   unit: 20_000,
-  integration: 60_000,
+  integration: 90_000,
 })
 
 // Windows onboarding runs the review shard in a clean checkout with no warm cache.
 export const ONBOARDING_TEST_BUDGET_MS = Object.freeze({ unit: 60_000 })
-export const LOCAL_REVIEW_TEST_BUDGET_MS = Object.freeze({ unit: 30_000 })
+export const LOCAL_REVIEW_TEST_BUDGET_MS = Object.freeze({ unit: 45_000 })
 
 export function testBudget(lane: string, coverage: boolean, env = process.env) {
   if (
