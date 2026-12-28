@@ -36,9 +36,7 @@ function models(
   )
 }
 
-test(
-  'scalar parity proves deterministic randomized and boundary cases in both hosts',
-  async () => {
+test('scalar parity proves deterministic randomized and boundary cases in both hosts', async () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-parity-'))
   const valid = path.join(directory, 'valid')
   try {
