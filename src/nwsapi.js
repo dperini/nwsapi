@@ -5,9 +5,9 @@
  * nwsapi.js - Fast CSS Selectors API Engine
  *
  * Author: Diego Perini <diego.perini at gmail com>
- * Version: 2.2.28
+ * Version: 2.2.29
  * Created: 20070722
- * Release: 20260918
+ * Release: 20261218
  *
  * License:
  *  https://javascript.nwbox.com/nwsapi/MIT-LICENSE
@@ -30,7 +30,7 @@
 
 })(this, function Factory(global, Export) {
 
-  var version = 'nwsapi-2.2.28',
+  var version = 'nwsapi-2.2.29',
 
   doc = global.document,
   root = doc.documentElement,
