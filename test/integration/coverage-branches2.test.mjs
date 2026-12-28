@@ -20,7 +20,7 @@ function setup(t, html = '<!doctype html><html lang="en"><body><main></main></bo
 }
 
 test('configure, emit, isDefined, isRequired, isDisabled, isFocusable, and attributeMatches branches', t => {
-  const { window, document, engine } = setup(
+  const { document, engine } = setup(
     t,
     '<!doctype html><html><body>' +
       '<form>' +

@@ -19,7 +19,7 @@ export function testTarball(tarball, directory, inspect = () => {}) {
   if (JSON.stringify(entries.sort()) !== JSON.stringify(allowed.sort())) {
     throw new Error(`Unexpected tarball entries: ${JSON.stringify(entries)}`)
   }
-  if (run('tar', ['-tvzf', tarball]).split('\n').some(line => !line.startsWith('-'))) throw new Error('The tarball must contain only regular files.')
+  if (run('tar', ['-tvzf', tarball]).split(/\r?\n/).some(line => !line.startsWith('-'))) throw new Error('The tarball must contain only regular files.')
   run('tar', ['-xzf', tarball, '-C', extracted])
   const manifest = readJson(path.join(extracted, 'package/package.json'))
   inspect(path.join(extracted, 'package'), manifest)
@@ -106,7 +106,7 @@ export function loadReservation(version, directory, requireSuccessfulRun = true)
   const receipt = validateReceipt(readJson(path.join(directory, 'release.json')), version)
   assertDigest(path.join(directory, receipt.filename), receipt)
   git(['fetch', '--no-tags', 'origin', `refs/tags/v${version}`, 'refs/heads/master'])
-  const refs = git(['ls-remote', 'origin', `refs/tags/v${version}`, `refs/tags/v${version}^{}`]).split('\n').map(line => line.split(/\s+/))
+  const refs = git(['ls-remote', 'origin', `refs/tags/v${version}`, `refs/tags/v${version}^{}`]).split(/\r?\n/).map(line => line.split(/\s+/))
   const source = (refs.find(row => row[1]?.endsWith('^{}')) || refs.find(row => row[1] === `refs/tags/v${version}`))?.[0]
   if (source !== receipt.source) throw new Error('The release tag and artifact source differ.')
   if (git(['rev-parse', `${source}^`]) !== receipt.base) throw new Error('The reservation is not a direct child of the tested source.')

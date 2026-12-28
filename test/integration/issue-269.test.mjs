@@ -6,7 +6,7 @@ import vm from 'node:vm'
 
 const require = createRequire(import.meta.url)
 const { JSDOM } = require('jsdom')
-const factory = require('../../src/nwsapi.js')
+const factory = require(process.env.NWSAPI_TEST_SOURCE || '../../src/nwsapi.js')
 
 function setup(t, html) {
   const { window } = new JSDOM(html)

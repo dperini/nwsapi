@@ -59,10 +59,10 @@ numbered prompts. You can leave the menu and return between tasks.
 
 | Task                   | Start here                                                   | While editing                             |
 | ---------------------- | ------------------------------------------------------------ | ----------------------------------------- |
-| Use the library        | [Installation and examples](../../../README.md#installation) | [API reference](../../../README.md#api)   |
+| Use the library        | [Installation and examples](../../README.md#installation) | [API reference](../../README.md#api)   |
 | Change engine behavior | Authored JavaScript in `src/` and its matching tests         | Run one test file with Node's test runner |
 | Improve documentation  | Maintained Markdown in `docs/`                          | Inspect the rendered page or diff         |
-| Investigate a failure  | [Development setup](../../../README.md#development-setup)    | Follow the recovery command in the report |
+| Investigate a failure  | [Development setup](../../README.md#development-setup)    | Follow the recovery command in the report |
 
 V2 has no local documentation server. Read and edit the Markdown files in your
 editor.
@@ -97,7 +97,7 @@ exit result. Fix a failure, then run review again.
 | ---------------------------- | ------------------------------------------------------------------ | --------------------------------------------- |
 | JavaScript source            | `.cache/bin/npm run lint`                                          | Source changes need the repository lint check |
 | Selector or browser behavior | `.cache/bin/npm run setup:full` then `.cache/bin/npm run wpt:test` | The change affects browser conformance        |
-| Package publishing           | [Release guide](../../releases.md)                                 | You are preparing a v2 release                |
+| Package publishing           | [Release guide](../releases.md)                                 | You are preparing a v2 release                |
 
 WPT setup may download the upstream checkout and browser on first use. The
 guided review does not run these longer checks automatically.

@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import process from 'node:process'
+import { testFiles } from './test/run.mts'
 
 const args = [
   '--test',
@@ -8,10 +9,7 @@ const args = [
   '--test-coverage-lines=99',
   '--test-coverage-functions=99',
   '--test-coverage-branches=99',
-  'test/integration/*.test.mjs',
-  'test/integration/fastpaths/*.test.mjs',
-  'test/integration/setup/*.test.mjs',
-  'test/release/*.test.mjs',
+  ...testFiles(),
 ]
 
 const result = spawnSync(process.execPath, args, {

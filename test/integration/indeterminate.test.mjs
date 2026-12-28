@@ -4,7 +4,7 @@ import { test } from 'node:test'
 
 const require = createRequire(import.meta.url)
 const { JSDOM } = require('jsdom')
-const factory = require('../../src/nwsapi.js')
+const factory = require(process.env.NWSAPI_TEST_SOURCE || '../../src/nwsapi.js')
 
 function setup(t) {
   const { window } = new JSDOM('<!doctype html>')

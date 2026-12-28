@@ -244,7 +244,7 @@ test('effectful extensions cannot reuse sibling ranks across DOM mutations', t =
   const parent = document.getElementsByTagName('main')[0]
   engine.registerSelector('mutate', /^:mutate\b(.*)/, (match, next) => ({ source: 's.mutate(e);' + next, status: true }))
   let visits = 0
-  engine.Snapshot.mutate = node => { if (++visits === 2) parent.prepend(document.createElement('b')) }
+  engine.Snapshot.mutate = _node => { if (++visits === 2) parent.prepend(document.createElement('b')) }
   const resolver = engine.compile(':nth-child(2n):mutate', true)
   // Each extension runs before the next sibling-position lookup.
   const nodes = Array.from(parent.children)

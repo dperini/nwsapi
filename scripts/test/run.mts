@@ -1,7 +1,6 @@
 import { readdirSync } from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { managedEnvironment } from '../lib/tools/setup.mjs'
 import { REPO_ROOT, isMainModule } from '../lib/paths.mts'
 
 export function testFiles(root = REPO_ROOT) {
@@ -18,7 +17,7 @@ export function runTests(args = process.argv.slice(2)) {
     ['--test', ...args, ...testFiles()],
     {
       cwd: REPO_ROOT,
-      env: managedEnvironment(),
+      env: process.env,
       stdio: 'inherit',
     },
   )

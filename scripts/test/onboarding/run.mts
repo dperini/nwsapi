@@ -479,7 +479,6 @@ async function runBootstrapFlow(
 
 async function runJourney(
   context: OnboardingContext,
-  steps: JourneyStep[],
   node: string,
   phase: OnboardingPhase,
 ) {
@@ -575,7 +574,7 @@ export async function runOnboarding(scenario = 'journey', source = REPO_ROOT) {
       process.platform === 'win32' ? 'node.exe' : 'node',
     )
     await verifyReadme(steps, node, phase)
-    await runJourney(context, steps, node, phase)
+    await runJourney(context, node, phase)
     await verifyPinnedTools(context, node, phase)
     assertUnchanged(before, immutableInputs(context.checkout))
     context.summary.status = 'completed'

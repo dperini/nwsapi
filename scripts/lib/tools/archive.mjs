@@ -9,6 +9,11 @@ import {
 } from 'node:fs'
 import path from 'node:path'
 
+/**
+ * @param {string} asset
+ * @param {string} directory
+ * @param {{ platform?: NodeJS.Platform, run?: (command: string, args: string[], options: any) => unknown }} [options]
+ */
 export function extractArchive(
   asset,
   directory,

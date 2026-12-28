@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { JSDOM } from 'jsdom'
-import nwsapi from '../../../src/nwsapi.js'
+
+const require = createRequire(import.meta.url)
+const nwsapi = require(process.env.NWSAPI_TEST_SOURCE || '../../../src/nwsapi.js')
 
 function setup(html) {
   const dom = new JSDOM('<!doctype html><html><body>' + html + '</body></html>')

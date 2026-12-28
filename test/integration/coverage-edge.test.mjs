@@ -38,7 +38,7 @@ test('UMD AMD and browser-global initialization', t => {
 })
 
 test('NODE_LIST true, switchContext cache clear, and escapeIdentifier / codePoint fallbacks', t => {
-  const { window, document, engine } = setup(
+  const { document, engine } = setup(
     t,
     '<!doctype html><html><body><div id="a" class="x" data-q="a&quot;b"></div></body></html>',
   )
@@ -119,7 +119,7 @@ test('validateLogical, DocumentFragment byTag/byClass, nth cache, and form/conte
 })
 
 test('compileSelector structural pseudos, custom combinator, bulkHasScan, and siblingChain', t => {
-  const { window, document, engine } = setup(
+  const { document, engine } = setup(
     t,
     '<!doctype html><html lang="en"><body>' +
       '<section><p id="p1"></p></section>' +
