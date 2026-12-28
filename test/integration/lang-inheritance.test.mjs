@@ -4,7 +4,7 @@ import { test } from 'node:test'
 
 const require = createRequire(import.meta.url)
 const { JSDOM } = require('jsdom')
-const factory = require('../../src/nwsapi.js')
+const factory = require(process.env.NWSAPI_TEST_SOURCE || '../../src/nwsapi.js')
 
 const HTML = '<!doctype html><html lang="en-US"><body>' +
   '<div id="us" lang="en-US"><p id="us-child"></p>' +
@@ -49,5 +49,7 @@ test(':lang() inherits inside a detached tree', t => {
   root.lang = 'de-AT'
   root.innerHTML = '<p></p>'
   assert.equal(engine.match('p:lang(de)', root.firstChild), true)
+  assert.equal(engine.match('p:lang(en)', root.firstChild), false)
+  root.removeAttribute('lang')
   assert.equal(engine.match('p:lang(en)', root.firstChild), false)
 })
