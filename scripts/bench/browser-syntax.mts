@@ -50,7 +50,7 @@ try {
     return output
   })
   writeFileSync(
-    'assets/repo/bench/bounded-browser-syntax.json',
+    'assets/bench/bounded-browser-syntax.json',
     JSON.stringify({ browser: browser.version(), rows }, null, 2) + '\n',
   )
 } finally {

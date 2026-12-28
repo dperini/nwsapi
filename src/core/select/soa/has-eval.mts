@@ -1,8 +1,9 @@
+import { NATIVE_SOA_MAX_SCRATCH } from '../../unicode/constants.generated.mts'
 import type { ResolvedHasRel, ResolvedStep } from './plan/plan.mts'
 import { matchesStepBase } from './match.mts'
 import type { SoaExecCtx } from './match.mts'
 
-const MAX_RETAINED_SCRATCH = 16384
+const MAX_RETAINED_SCRATCH = NATIVE_SOA_MAX_SCRATCH
 let hasStampBuf = new Uint32Array(256)
 let hasStampCur = 0
 let eulerWalkStack = new Int32Array(64)

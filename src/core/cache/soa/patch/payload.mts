@@ -1,3 +1,4 @@
+import { HTML_NS as XHTML_NS } from '../../../unicode/constants.generated.mts'
 import {
   patchAttrIndexEntry,
   patchAttrIndexEntryWithVal,
@@ -24,7 +25,6 @@ import { asciiLower } from '../snapshot.mts'
 import type { SoaSnapshot } from '../snapshot.mts'
 import { recomputeSubtreeBlooms } from '../splice/splice.mts'
 
-const XHTML_NS = 'http://www.w3.org/1999/xhtml'
 const FORM_ATTR_SET = new Set([
   'disabled',
   'readonly',

@@ -33,7 +33,7 @@ export function updateNative(
   }
   if (check) {
     console.log(
-      'A changed native contract requires cached results or a new candidate run. See the generated run estimate in docs/repo/testing/wpt-inventory.md.',
+      'A changed native contract requires cached results or a new candidate run. See the generated run estimate in docs/testing/wpt-inventory.md.',
     )
     return
   }

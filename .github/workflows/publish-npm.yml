@@ -48,11 +48,11 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
           ref: ${{ github.sha }}
-      - uses: ./.github/actions/repo/cache-tools
+      - uses: ./.github/actions/cache-tools
       - name: Install verified contributor tools
         run: node scripts/setup/tools.mts --github-path
       - name: Install dependencies and security tools
-        uses: ./.github/actions/repo/install-workspace
+        uses: ./.github/actions/install-workspace
       - name: Build distribution artifacts
         run: pnpm run build
       - parallel:
@@ -61,7 +61,7 @@ jobs:
           - name: Audit publishing security
             run: pnpm run security
       - name: Install Chrome system dependencies
-        uses: ./.github/actions/repo/setup-chrome-deps
+        uses: ./.github/actions/setup-chrome-deps
       - name: Qualify release bytes
         run: pnpm run release:qualify -- --release-bytes
       - name: Reserve artifacts and stage through OIDC

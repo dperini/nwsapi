@@ -10,8 +10,8 @@ export const DEFAULT_PROSE_RECIPE_PATTERNS = [
   'AGENTS.md',
   'README.md',
   'agents/**/*.md',
-  'docs/repo/**/*.md',
-  'docs/shared/**/*.md',
+  'docs/**/*.md',
+  'docs/**/*.md',
   '.claude/skills/**/*.md',
   'rust/**/*.md',
 ] as const

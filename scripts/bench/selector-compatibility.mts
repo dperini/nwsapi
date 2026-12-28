@@ -81,7 +81,7 @@ const { values } = parseArgs({
     competitor: { type: 'string', default: '../domSelector' },
     output: {
       type: 'string',
-      default: 'assets/repo/bench/selector-compatibility.json',
+      default: 'assets/bench/selector-compatibility.json',
     },
   },
 })
@@ -172,7 +172,7 @@ export async function bundle(input: string, name: string) {
 }
 const casesPath = path.join(
   REPO_ROOT,
-  'test/repo/common/fixture/selector/compatibility.json',
+  'test/common/fixture/selector/compatibility.json',
 )
 const inputs = readFileSync(casesPath, 'utf8')
 const fixtureCases = JSON.parse(inputs) as Cases

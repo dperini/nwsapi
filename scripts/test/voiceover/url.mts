@@ -1,5 +1,5 @@
 export const API_READING_PATH = '/model-guide-reading.html'
-export const API_DOCUMENT_QUERY = 'doc=docs/repo/selector/api.md'
+export const API_DOCUMENT_QUERY = 'doc=docs/selector/api.md'
 
 export function validateNarrationUrl(value: string): URL {
   let url: URL
@@ -19,7 +19,7 @@ export function validateNarrationUrl(value: string): URL {
     url.hash
   ) {
     throw new Error(
-      'Use the local API reader URL: http://127.0.0.1:<port>/model-guide-reading.html?doc=docs/repo/selector/api.md',
+      'Use the local API reader URL: http://127.0.0.1:<port>/model-guide-reading.html?doc=docs/selector/api.md',
     )
   }
   return url

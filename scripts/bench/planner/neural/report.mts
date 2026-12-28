@@ -22,8 +22,7 @@ type HostResult = {
   }
 }
 
-const directory =
-  process.argv[2] || 'assets/repo/bench/planner-neural-2026-10-04'
+const directory = process.argv[2] || 'assets/bench/planner-neural-2026-10-04'
 const evaluation = JSON.parse(
   readFileSync(path.join(directory, 'evaluation.json'), 'utf8'),
 ) as {
@@ -142,7 +141,7 @@ const inferenceRows = Object.entries(inference.results)
   )
   .join('')
 const output = path.join(
-  'assets/repo/bench/survey-2026-10-03',
+  'assets/bench/survey-2026-10-03',
   'neural-planner.html',
 )
 writeFileSync(

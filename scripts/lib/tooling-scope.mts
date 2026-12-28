@@ -9,13 +9,13 @@ export function toolingFiles(root = REPO_ROOT) {
       'src/external/*.js',
       'src/**/*.d.ts',
       'scripts/**/*.mts',
-      'test/repo/**/*.mts',
+      'test/**/*.mts',
       '.config/*.mts',
-      '.config/repo/**/*.mts',
+      '.config/**/*.mts',
       '.config/*.d.ts',
       '.github/**/*.mts',
     ],
-    { cwd: root },
+    { cwd: root, exclude: ['.config/generated/**'] },
   )
     .map(normalizePath)
     .toSorted()

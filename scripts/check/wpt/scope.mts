@@ -3,8 +3,8 @@ import { stripTypeScriptTypes } from 'node:module'
 import { parse } from 'acorn'
 import type { AnyNode } from 'acorn'
 import { JSDOM, VirtualConsole } from 'jsdom'
-import { manifest } from '../../../test/repo/e2e/upstream/manifest.mts'
-import type { WptEntry } from '../../../test/repo/e2e/upstream/manifest.mts'
+import { manifest } from '../../../test/e2e/upstream/manifest.mts'
+import type { WptEntry } from '../../../test/e2e/upstream/manifest.mts'
 import {
   pageContentType,
   pageSource,
@@ -235,7 +235,7 @@ export function inspectWptScope(
         const file =
           entry.parsing && url === '/css/support/parsing-testcommon.js'
             ? wptFile(
-                '/_repo/test/repo/e2e/fixture/upstream/parsing-helpers.js',
+                '/_repo/test/e2e/fixture/upstream/parsing-helpers.js',
                 root,
               )
             : wptFile(url, root)

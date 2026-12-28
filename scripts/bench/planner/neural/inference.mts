@@ -7,8 +7,7 @@ type Model = {
   chooseInverse(features: number[], host: string): boolean
 }
 
-const directory =
-  process.argv[2] || 'assets/repo/bench/planner-neural-2026-10-04'
+const directory = process.argv[2] || 'assets/bench/planner-neural-2026-10-04'
 const model = (await import(moduleFileUrl(directory, 'model.mjs'))) as Model
 const modelBytes = readFileSync(path.join(directory, 'model.mjs')).byteLength
 const cases: Array<{

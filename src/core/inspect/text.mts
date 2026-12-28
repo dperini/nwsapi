@@ -1,45 +1,18 @@
 import type { SoaSnapshot } from '../cache/soa/snapshot.mts'
+import {
+  AI_LABEL_ATTR_NAMES,
+  INTERACTIVE_ROLE_NAMES,
+  INTERACTIVE_TAG_NAMES,
+  LANDMARK_TAG_NAMES,
+} from './ai-constants.generated.mts'
 
-export const INTERACTIVE_TAGS = new Set([
-  'a',
-  'button',
-  'input',
-  'select',
-  'textarea',
-  'summary',
-  'details',
-])
+export const INTERACTIVE_TAGS = new Set<string>(INTERACTIVE_TAG_NAMES)
 
-export const INTERACTIVE_ROLES = new Set([
-  'button',
-  'link',
-  'checkbox',
-  'radio',
-  'textbox',
-  'combobox',
-  'listbox',
-  'menuitem',
-  'option',
-  'searchbox',
-  'slider',
-  'spinbutton',
-  'switch',
-  'tab',
-])
+export const INTERACTIVE_ROLES = new Set<string>(INTERACTIVE_ROLE_NAMES)
 
-export const LANDMARK_TAGS = new Set([
-  'main',
-  'nav',
-  'header',
-  'footer',
-  'form',
-  'h1',
-  'h2',
-  'h3',
-  'dialog',
-])
+export const LANDMARK_TAGS = new Set<string>(LANDMARK_TAG_NAMES)
 
-const LABEL_ATTRS = ['aria-label', 'placeholder', 'title', 'alt'] as const
+const LABEL_ATTRS = AI_LABEL_ATTR_NAMES
 
 function pushChildrenReversed(stack: Node[], node: Node): void {
   const base = stack.length

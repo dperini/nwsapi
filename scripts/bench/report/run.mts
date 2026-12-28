@@ -21,7 +21,7 @@ if (isMainModule(import.meta.url)) {
   }
   const { values } = parseArgs({
     options: {
-      output: { type: 'string', default: 'assets/repo/bench' },
+      output: { type: 'string', default: 'assets/bench' },
       rounds: { type: 'string', default: '9' },
       iterations: { type: 'string', default: '1000' },
       'min-round-ms': { type: 'string', default: '50' },
@@ -119,7 +119,7 @@ if (isMainModule(import.meta.url)) {
       }
       const selectors = JSON.parse(
         readFileSync(
-          path.join(REPO_ROOT, 'assets/repo/bench/first-query-states.json'),
+          path.join(REPO_ROOT, 'assets/bench/first-query-states.json'),
           'utf8',
         ),
       ).rows.map((row: { selector: string }) => ({

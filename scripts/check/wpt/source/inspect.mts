@@ -3,11 +3,11 @@ import { parse } from 'acorn'
 import { tokenize, tokenTypes } from 'css-tree'
 import { JSDOM } from 'jsdom'
 import { readFileSync } from 'node:fs'
-import type { WptEntry } from '../../../../test/repo/e2e/upstream/manifest.mts'
+import type { WptEntry } from '../../../../test/e2e/upstream/manifest.mts'
 import {
   adaptAnPlusB,
   adaptSelectorInputs,
-} from '../../../../test/repo/e2e/upstream/parsing.mts'
+} from '../../../../test/e2e/upstream/parsing.mts'
 import { REPO_ROOT } from '../../../lib/paths.mts'
 import { namedTest, scriptPage, testName, walkAst, wptFile } from './ast.mts'
 

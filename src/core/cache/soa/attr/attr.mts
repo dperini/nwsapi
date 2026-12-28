@@ -1,3 +1,4 @@
+import { HTML_NS as XHTML_NS } from '../../../unicode/constants.generated.mts'
 import type { EngineState } from '../../../state/types.mts'
 import { bitsetWordCount, setBitsetBit } from '../bitset/bitset.mts'
 import { patchSortedInt32InPlace } from '../bucket-ops.mts'
@@ -33,8 +34,6 @@ export function allocInt32WithHeadroom(arr: number[]): Int32Array {
   }
   return view
 }
-
-const XHTML_NS = 'http://www.w3.org/1999/xhtml'
 
 function isCssSpace(c: number): boolean {
   return c === 32 || c === 9 || c === 10 || c === 12 || c === 13

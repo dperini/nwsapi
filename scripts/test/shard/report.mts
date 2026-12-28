@@ -38,7 +38,7 @@ export interface UnitShardIdentity {
 }
 
 export function unitTestFiles(root = REPO_ROOT): string[] {
-  return globSync('test/repo/unit/**/*.test.mts', { cwd: root })
+  return globSync('test/unit/**/*.test.mts', { cwd: root })
     .map(normalizePath)
     .toSorted()
 }

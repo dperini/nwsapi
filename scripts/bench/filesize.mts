@@ -88,7 +88,7 @@ if (isMainModule(import.meta.url)) {
   } else {
     const { values } = parseArgs({
       options: {
-        output: { type: 'string', default: 'assets/repo/bench/file-size.json' },
+        output: { type: 'string', default: 'assets/bench/file-size.json' },
         help: { type: 'boolean' },
       },
     })

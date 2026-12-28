@@ -1,4 +1,13 @@
+import { popcount32 } from '../cache/soa/bitset/bitset.mts'
 import { readClassString } from '../cache/soa/buckets.mts'
+import {
+  BLOOM_H1_SHIFT,
+  BLOOM_H2_PRIME,
+  BLOOM_H2_SEED,
+  BLOOM_H2_SHIFT,
+  FNV1A_32_OFFSET,
+  FNV1A_32_PRIME,
+} from '../cache/soa/hash-constants.generated.mts'
 import { asciiLower } from '../cache/soa/snapshot.mts'
 import type { SoaSnapshot } from '../cache/soa/snapshot.mts'
 import { readBoundedText } from './text.mts'
@@ -43,16 +52,7 @@ const SIMHASH_ATTRS: ReadonlyArray<readonly [string, number]> = [
 
 const scratchAcc = new Int32Array(64)
 
-/**
- * Branchless SWAR 32-bit population count (`~1 ns` in V8).
- */
-export function popcount32(x: number): number {
-  let v = x >>> 0
-  v -= (v >>> 1) & 0x55555555
-  v = (v & 0x33333333) + ((v >>> 2) & 0x33333333)
-  v = (v + (v >>> 4)) & 0x0f0f0f0f
-  return Math.imul(v, 0x01010101) >>> 24
-}
+export { popcount32 }
 
 /**
  * Computes the exact 64-bit Hamming distance (`0..64`) between two
@@ -76,17 +76,17 @@ function finalizeShingle(
   let h1 = h1In
   let h2 = h2In
   // Murmur3 fmix32 finalizers for strong bit avalanche across all 64 bits
-  h1 ^= h1 >>> 16
-  h1 = Math.imul(h1, 0x85ebca6b)
-  h1 ^= h1 >>> 13
+  h1 ^= h1 >>> BLOOM_H1_SHIFT
+  h1 = Math.imul(h1, BLOOM_H2_PRIME)
+  h1 ^= h1 >>> BLOOM_H2_SHIFT
   h1 = Math.imul(h1, 0xc2b2ae35)
-  h1 ^= h1 >>> 16
+  h1 ^= h1 >>> BLOOM_H1_SHIFT
 
-  h2 ^= h2 >>> 16
+  h2 ^= h2 >>> BLOOM_H1_SHIFT
   h2 = Math.imul(h2, 0xc2b2ae35)
-  h2 ^= h2 >>> 13
-  h2 = Math.imul(h2, 0x85ebca6b)
-  h2 ^= h2 >>> 16
+  h2 ^= h2 >>> BLOOM_H2_SHIFT
+  h2 = Math.imul(h2, BLOOM_H2_PRIME)
+  h2 ^= h2 >>> BLOOM_H1_SHIFT
 
   const u1 = h1 >>> 0
   const u2 = h2 >>> 0
@@ -102,12 +102,12 @@ function addWeightedShingle(
   token: string,
   weight: number,
 ): void {
-  let h1 = Math.imul(0x811c9dc5 ^ prefix, 0x01000193)
-  let h2 = Math.imul(0x9e3779b9 ^ prefix, 0x85ebca6b)
+  let h1 = Math.imul(FNV1A_32_OFFSET ^ prefix, FNV1A_32_PRIME)
+  let h2 = Math.imul(BLOOM_H2_SEED ^ prefix, BLOOM_H2_PRIME)
   for (let i = 0, len = token.length; i < len; i++) {
     const ch = token.charCodeAt(i)
-    h1 = Math.imul(h1 ^ ch, 0x01000193)
-    h2 = Math.imul(h2 ^ ch, 0x85ebca6b)
+    h1 = Math.imul(h1 ^ ch, FNV1A_32_PRIME)
+    h2 = Math.imul(h2 ^ ch, BLOOM_H2_PRIME)
   }
   finalizeShingle(acc, h1, h2, weight)
 }
@@ -121,15 +121,15 @@ function addWeightedShingleRange(
   weight: number,
   lowerAscii: boolean,
 ): void {
-  let h1 = Math.imul(0x811c9dc5 ^ prefix, 0x01000193)
-  let h2 = Math.imul(0x9e3779b9 ^ prefix, 0x85ebca6b)
+  let h1 = Math.imul(FNV1A_32_OFFSET ^ prefix, FNV1A_32_PRIME)
+  let h2 = Math.imul(BLOOM_H2_SEED ^ prefix, BLOOM_H2_PRIME)
   for (let i = start; i < end; i++) {
     let ch = text.charCodeAt(i)
     if (lowerAscii && ch >= 65 && ch <= 90) {
       ch += 32
     }
-    h1 = Math.imul(h1 ^ ch, 0x01000193)
-    h2 = Math.imul(h2 ^ ch, 0x85ebca6b)
+    h1 = Math.imul(h1 ^ ch, FNV1A_32_PRIME)
+    h2 = Math.imul(h2 ^ ch, BLOOM_H2_PRIME)
   }
   finalizeShingle(acc, h1, h2, weight)
 }
@@ -141,19 +141,19 @@ function addWeightedAttrShingle(
   val: string,
   weight: number,
 ): void {
-  let h1 = Math.imul(0x811c9dc5 ^ prefix, 0x01000193)
-  let h2 = Math.imul(0x9e3779b9 ^ prefix, 0x85ebca6b)
+  let h1 = Math.imul(FNV1A_32_OFFSET ^ prefix, FNV1A_32_PRIME)
+  let h2 = Math.imul(BLOOM_H2_SEED ^ prefix, BLOOM_H2_PRIME)
   for (let i = 0, len = name.length; i < len; i++) {
     const ch = name.charCodeAt(i)
-    h1 = Math.imul(h1 ^ ch, 0x01000193)
-    h2 = Math.imul(h2 ^ ch, 0x85ebca6b)
+    h1 = Math.imul(h1 ^ ch, FNV1A_32_PRIME)
+    h2 = Math.imul(h2 ^ ch, BLOOM_H2_PRIME)
   }
-  h1 = Math.imul(h1 ^ 61, 0x01000193)
-  h2 = Math.imul(h2 ^ 61, 0x85ebca6b)
+  h1 = Math.imul(h1 ^ 61, FNV1A_32_PRIME)
+  h2 = Math.imul(h2 ^ 61, BLOOM_H2_PRIME)
   for (let i = 0, len = val.length; i < len; i++) {
     const ch = val.charCodeAt(i)
-    h1 = Math.imul(h1 ^ ch, 0x01000193)
-    h2 = Math.imul(h2 ^ ch, 0x85ebca6b)
+    h1 = Math.imul(h1 ^ ch, FNV1A_32_PRIME)
+    h2 = Math.imul(h2 ^ ch, BLOOM_H2_PRIME)
   }
   finalizeShingle(acc, h1, h2, weight)
 }

@@ -1,4 +1,4 @@
-import transcript from '../../../assets/repo/model-guide/narration/transcript.json' with { type: 'json' }
+import transcript from '../../../assets/model-guide/narration/transcript.json' with { type: 'json' }
 
 const pronunciations: Record<string, string> = transcript.pronunciations
 const names = Object.keys(pronunciations)

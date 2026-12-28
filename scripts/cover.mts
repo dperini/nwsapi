@@ -20,7 +20,7 @@ import { parse } from 'acorn'
 import libCoverage from 'istanbul-lib-coverage'
 import libReport from 'istanbul-lib-report'
 import reports from 'istanbul-reports'
-import { manifest } from '../test/repo/e2e/upstream/manifest.mts'
+import { manifest } from '../test/e2e/upstream/manifest.mts'
 import { REPO_ROOT } from './lib/paths.mts'
 import { isMainModule } from './lib/run-node.mts'
 import {

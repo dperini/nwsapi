@@ -13,7 +13,7 @@ const { values } = parseArgs({
   options: {
     baseline: { type: 'string' },
     candidate: { type: 'string', default: 'dist/nwsapi.js' },
-    output: { type: 'string', default: 'assets/repo/bench/has.json' },
+    output: { type: 'string', default: 'assets/bench/has.json' },
     profile: { type: 'boolean', default: false },
   },
 })

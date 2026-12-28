@@ -1,7 +1,7 @@
+import { HTML_NS, NODE_TYPE_DOCUMENT_FRAGMENT } from './constants.generated.mts'
+
 export function htmlName(element: Element): string {
-  return element.namespaceURI === 'http://www.w3.org/1999/xhtml'
-    ? element.localName
-    : ''
+  return element.namespaceURI === HTML_NS ? element.localName : ''
 }
 
 export function explicitDirection(element: Element): string {
@@ -11,7 +11,9 @@ export function explicitDirection(element: Element): string {
 }
 
 export function shadowHost(node: Node): Element | null {
-  return node.nodeType === 11 ? (node as ShadowRoot).host || null : null
+  return node.nodeType === NODE_TYPE_DOCUMENT_FRAGMENT
+    ? (node as ShadowRoot).host || null
+    : null
 }
 
 export function directionParent(element: Element): Element | null {

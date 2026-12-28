@@ -1,10 +1,15 @@
 import { ensureAncestorBlooms } from '../../cache/soa/bloom.mts'
 import type { SoaSnapshot } from '../../cache/soa/snapshot.mts'
+import {
+  NATIVE_SOA_FIRST_CHUNK,
+  NATIVE_SOA_MAX_SCRATCH,
+  NATIVE_SOA_SCAN_MIN_LEN,
+} from '../../unicode/constants.generated.mts'
 import { isSimpleStep, matchesArm } from './match.mts'
 import type { SoaExecCtx } from './match.mts'
 import type { Arm, ResolvedStep } from './plan/plan.mts'
 
-export const NATIVE_SOA_SCAN_MIN_LEN = 512
+export { NATIVE_SOA_SCAN_MIN_LEN }
 
 export type NativeSoaV2Filter = (
   tagId: Uint32Array,
@@ -62,15 +67,16 @@ function getViewCache(): WeakMap<SoaSnapshot, CachedU32Views> | null {
   return viewCache
 }
 
-const MAX_NATIVE_SCRATCH = 16384
-const NATIVE_FIRST_CHUNK = 1024
+const MAX_NATIVE_SCRATCH = NATIVE_SOA_MAX_SCRATCH
+const NATIVE_FIRST_CHUNK = NATIVE_SOA_FIRST_CHUNK
 
 function getScratchOut(minLen: number): Uint32Array {
   if (minLen > MAX_NATIVE_SCRATCH) {
     return new Uint32Array(minLen)
   }
   if (!scratchOut || scratchOut.length < minLen) {
-    let cap = scratchOut && scratchOut.length ? scratchOut.length : 1024
+    let cap =
+      scratchOut && scratchOut.length ? scratchOut.length : NATIVE_FIRST_CHUNK
     while (cap < minLen) {
       cap *= 2
     }

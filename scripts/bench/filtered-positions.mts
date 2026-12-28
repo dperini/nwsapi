@@ -18,7 +18,7 @@ const { values } = parseArgs({
     baseline: { type: 'string' },
     output: {
       type: 'string',
-      default: 'assets/repo/bench/filtered-positions.json',
+      default: 'assets/bench/filtered-positions.json',
     },
   },
 })

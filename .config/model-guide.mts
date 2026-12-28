@@ -6,25 +6,19 @@ import { optimiseSvg } from '../scripts/gen/svg-optimize.mts'
 import {
   READING_MODE_KEY,
   COLOR_MODE_KEY,
-} from '../docs/repo/perf/pytorch-has-routing/reading-mode.mts'
+} from '../docs/perf/pytorch-has-routing/reading-mode.mts'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const criticalStyles = path.join(
   root,
-  'docs/repo/perf/pytorch-has-routing/critical.css',
+  'docs/perf/pytorch-has-routing/critical.css',
 )
-const languageIcon = path.join(
-  root,
-  'assets/repo/model-guide/icons/language.svg',
-)
-const readingIcon = path.join(root, 'assets/repo/model-guide/icons/reading.svg')
-const colorIcon = path.join(
-  root,
-  'assets/repo/model-guide/icons/color-mode.svg',
-)
+const languageIcon = path.join(root, 'assets/model-guide/icons/language.svg')
+const readingIcon = path.join(root, 'assets/model-guide/icons/reading.svg')
+const colorIcon = path.join(root, 'assets/model-guide/icons/color-mode.svg')
 
 export default defineConfig({
-  root: path.join(root, 'docs/repo/perf'),
+  root: path.join(root, 'docs/perf'),
   plugins: [
     {
       name: 'guide-catalog-alias',
@@ -65,7 +59,7 @@ export default defineConfig({
           }
           const documentPath = path.relative(
             root,
-            path.resolve(root, 'docs/repo/perf', source),
+            path.resolve(root, 'docs/perf', source),
           )
           const href = `../model-guide-reading.html?doc=${encodeURIComponent(documentPath)}`
           this.emitFile({
@@ -116,9 +110,9 @@ export default defineConfig({
             )
           }
           if (context.server || !context.bundle) {
-            const fontBase = `/@fs${path.join(root, 'assets/repo/model-guide/fonts')}/`
+            const fontBase = `/@fs${path.join(root, 'assets/model-guide/fonts')}/`
             html = html.replaceAll(
-              '../../../assets/repo/model-guide/fonts/',
+              '../../../assets/model-guide/fonts/',
               fontBase,
             )
           }
@@ -146,9 +140,9 @@ export default defineConfig({
     emptyOutDir: true,
     rolldownOptions: {
       input: [
-        path.join(root, 'docs/repo/perf/pytorch-has-routing.html'),
-        path.join(root, 'docs/repo/perf/model-guide-reading.html'),
-        path.join(root, 'docs/repo/perf/index.html'),
+        path.join(root, 'docs/perf/pytorch-has-routing.html'),
+        path.join(root, 'docs/perf/model-guide-reading.html'),
+        path.join(root, 'docs/perf/index.html'),
       ],
     },
   },

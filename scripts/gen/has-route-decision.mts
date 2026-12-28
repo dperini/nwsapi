@@ -1,13 +1,15 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { format } from 'oxfmt'
 import type { FormatConfig } from 'oxfmt'
 import { parse } from 'acorn'
 import formatterConfig from '../../.config/oxfmt.json' with { type: 'json' }
+import { syncEngineConstants } from '../engine/constants/sync.mts'
+import { extractHasPolicyFromTsSource } from '../engine/constants/verify.mts'
 import { REPO_ROOT } from '../lib/paths.mts'
 import { isMainModule } from '../lib/run-node.mts'
 
-const MODEL_DIR = path.join(REPO_ROOT, 'assets/repo/pytorch/model')
+const MODEL_DIR = path.join(REPO_ROOT, 'assets/pytorch/model')
 const OUTPUT = path.join(
   REPO_ROOT,
   'src/core/select/has/route-decision.generated.mts',
@@ -165,6 +167,47 @@ export async function renderHasRouteDecision(modelDirectory = MODEL_DIR) {
   ].join('\n\n')
 }
 
+export async function syncHasPolicyManifest(
+  formatted: string,
+  check: boolean,
+  root: string = REPO_ROOT,
+) {
+  const manifestPath = path.join(root, '.config/engine-constants.json')
+  if (!existsSync(manifestPath)) {
+    return
+  }
+  if (check) {
+    const res = syncEngineConstants(root, false)
+    if (!res.ok) {
+      throw new Error(
+        `engine-constants out of sync after has-route-decision check: ${res.drifted.join(', ')}`,
+      )
+    }
+    return
+  }
+  const extracted = extractHasPolicyFromTsSource(formatted)
+  if (!extracted) {
+    throw new Error(
+      'Failed to extract hasPolicy weights/bounds from generated route-decision.generated.mts',
+    )
+  }
+  const raw = readFileSync(manifestPath, 'utf8')
+  const manifest = JSON.parse(raw) as Record<string, unknown>
+  if (JSON.stringify(manifest['hasPolicy']) !== JSON.stringify(extracted)) {
+    const updatedJson = `${JSON.stringify({ ...manifest, hasPolicy: extracted }, null, 2)}\n`
+    const formattedJson = (
+      await format(manifestPath, updatedJson, formatterConfig as FormatConfig)
+    ).code
+    writeFileSync(manifestPath, formattedJson, 'utf8')
+  }
+  const res = syncEngineConstants(root, true)
+  if (!res.ok) {
+    throw new Error(
+      `engine-constants drift after sync: ${res.drifted.join(', ')}`,
+    )
+  }
+}
+
 export async function writeHasRouteDecision(
   options: {
     check?: boolean
@@ -186,10 +229,16 @@ export async function writeHasRouteDecision(
         `${path.relative(REPO_ROOT, output)} is stale; run gen:has-route-decision.`,
       )
     }
+    if (output === OUTPUT) {
+      await syncHasPolicyManifest(formatted, true)
+    }
     return
   }
   mkdirSync(path.dirname(output), { recursive: true })
   writeFileSync(output, formatted)
+  if (output === OUTPUT) {
+    await syncHasPolicyManifest(formatted, false)
+  }
 }
 
 if (isMainModule(import.meta.url)) {

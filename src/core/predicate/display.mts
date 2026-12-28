@@ -1,3 +1,4 @@
+import { HTML_NS } from '../unicode/constants.generated.mts'
 import type { EngineState, EngineElement } from '../state/types.mts'
 
 export function isOpen(engine: EngineState, node: EngineElement) {
@@ -54,7 +55,7 @@ export function isModal(engine: EngineState, node: EngineElement) {
   var fullscreen = engine.fullscreenState(node)
   if (
     fullscreen === false &&
-    node.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
+    node.namespaceURI === HTML_NS &&
     engine.tagOf(node) !== 'dialog'
   ) {
     return false

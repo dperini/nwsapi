@@ -4,7 +4,7 @@ Run with Node.js ≥ 22:
 
 ```sh
 pnpm install
-pnpm run test:node test/repo/e2e/relative-has.test.mts test/repo/unit/has-anchor-isolation.test.mts
+pnpm run test:node test/e2e/relative-has.test.mts test/unit/has-anchor-isolation.test.mts
 ```
 
 For native Chromium comparisons:
@@ -12,7 +12,7 @@ For native Chromium comparisons:
 ```sh
 pnpm install
 pnpm exec playwright install chromium
-NWSAPI_BROWSER=1 pnpm run test:node test/repo/e2e/relative-has.test.mts
+NWSAPI_BROWSER=1 pnpm run test:node test/e2e/relative-has.test.mts
 ```
 
 The 23 browser selectors run against document, element, and detached contexts.

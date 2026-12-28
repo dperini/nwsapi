@@ -15,7 +15,7 @@ export const nativeCachePath = path.join(
   os.tmpdir(),
   'nwsapi-native-wpt-latest.json',
 )
-const artifactRoot = path.join(REPO_ROOT, 'assets/repo/bench')
+const artifactRoot = path.join(REPO_ROOT, 'assets/bench')
 const summaryPath = path.join(artifactRoot, 'wpt-native-summary.json')
 const supportPath = path.join(artifactRoot, 'wpt-native-support.json')
 const categoriesPath = path.join(artifactRoot, 'wpt-native-categories.json')

@@ -13,7 +13,7 @@ import {
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import manifest from '../../../.config/guide-narration.json' with { type: 'json' }
-import transcript from '../../../assets/repo/model-guide/narration/transcript.json' with { type: 'json' }
+import transcript from '../../../assets/model-guide/narration/transcript.json' with { type: 'json' }
 import { REPO_ROOT } from '../../lib/paths.mts'
 import { isMainModule } from '../../lib/run-node.mts'
 import { loadNarrationAligner } from './alignment.mts'
@@ -189,8 +189,7 @@ export async function loadSpeechEngine(
 
 export async function generateGuideNarration(options: NarrationOptions = {}) {
   const directory =
-    options.directory ??
-    path.join(REPO_ROOT, 'assets/repo/model-guide/narration')
+    options.directory ?? path.join(REPO_ROOT, 'assets/model-guide/narration')
   const modelDirectory =
     options.modelDirectory ??
     path.join(REPO_ROOT, '.cache/narration-model', manifest.revision)

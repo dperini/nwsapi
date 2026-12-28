@@ -3,7 +3,7 @@
  *   badge SVG + README reference from a coverage run) and
  *   check/coverage-badge-is-current.mts (asserts the badge matches actual
  *   coverage). The badge is a repo-local optimized SVG asset — no third-party
- *   badge host — generated at `assets/repo/coverage.svg` and referenced by the
+ *   badge host — generated at `assets/coverage.svg` and referenced by the
  *   README as a dimensioned `<img>` (standardized `height="20"` + the SVG's
  *   exact width, so the badge row aligns with no layout shift) whose src is the
  *   asset's absolute raw-GitHub URL on the v3 branch. One place owns the SVG
@@ -23,11 +23,11 @@ import { percentBadgeColor } from '../percent-badge.mts'
 import { rawAssetUrl } from '../github-raw-url.mts'
 import { COVERAGE_SUMMARY_PATH, REPO_ROOT } from '../paths.mts'
 
-// Where the generated badge lives, relative to the repo root. `assets/repo/`
+// Where the generated badge lives, relative to the repo root. `assets/`
 // is the repo-owned asset tier, never cascade-synced, so each repo's percent
 // is its own. Seeded as a preset placeholder ("n/a", grey) so a fresh README
 // never references a missing image.
-export const BADGE_ASSET_PATH = 'assets/repo/coverage.svg'
+export const BADGE_ASSET_PATH = 'assets/coverage.svg'
 
 // Standardized badge height (px) — every README badge <img> carries it so the
 // row aligns regardless of each SVG's own metrics. The width is set per-badge
@@ -51,7 +51,7 @@ export function svgWidth(svg: string): string | undefined {
 }
 
 /**
- * Match Socket's height-only badge markup. GitHub adds a 6px CSS corner
+ * Use height-only badge markup. GitHub adds a 6px CSS corner
  * radius to images with explicit width and height, which clips the SVG's
  * own 3px corners. Let the SVG supply its width instead.
  */
@@ -106,9 +106,9 @@ const RELATIVE_IMG_BADGE_RE =
   /<img src="assets\/repo\/coverage\.svg(?:\?[^"<>]*)?"[^>]*\/>/
 
 // Both PRE-TIER img paths, relative or absolute, matched only to migrate: the
-// root-flat `assets/coverage.svg` that predates the repo/shared tiers, and the
-// `assets/repo/badges/` family subfolder that predates the flatten. The
-// alternation stops short of `assets/repo/coverage.svg`, the current path.
+// root-flat `assets/coverage.svg` that predates `assets/`, and the
+// `assets/badges/` family subfolder that predates the flatten. The
+// alternation stops short of `assets/coverage.svg`, the current path.
 const LEGACY_IMG_BADGE_RE =
   /<img src="(?:https:\/\/raw\.githubusercontent\.com\/[^"]+\/)?assets\/(?:coverage\.svg|repo\/badges\/coverage\.svg)"[^>]*\/>/
 
@@ -238,7 +238,7 @@ export function textWidth(text: string): number {
       w += 6.5
     }
   }
-  // Socket badges use odd text widths to align letters to the pixel grid.
+  // Odd text widths align letters to the SVG pixel grid.
   const width = Math.round(w)
   return width % 2 === 0 ? width + 1 : width
 }
@@ -356,7 +356,7 @@ export function readCoveragePct(repoRoot: string): number | undefined {
     : undefined
 }
 
-// The coverage script names a shared repo may declare, in preference order. The
+// The coverage script names a repository may declare, in preference order. The
 // first one present in package.json `scripts` is the repo's coverage entry.
 const COVERAGE_SCRIPT_NAMES = [
   'test:coverage',

@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url)
 const jsdomRequire = createRequire(require.resolve('jsdom'))
 const html = components()
 const previous: { rows: Array<{ selector: string }> } = JSON.parse(
-  readFileSync('assets/repo/bench/first-match-results.json', 'utf8'),
+  readFileSync('assets/bench/first-match-results.json', 'utf8'),
 )
 const selectors = previous.rows
   .map(row => row.selector)
@@ -23,7 +23,7 @@ const { values } = parseArgs({
     iterations: { type: 'string', default: '1000' },
     output: {
       type: 'string',
-      default: 'assets/repo/bench/first-query-states.json',
+      default: 'assets/bench/first-query-states.json',
     },
   },
 })

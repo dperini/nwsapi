@@ -347,8 +347,7 @@ if (values.worker) {
     samples,
   }
   const output =
-    values.output ||
-    path.join(REPO_ROOT, 'assets/repo/bench/jsdom-workload.json')
+    values.output || path.join(REPO_ROOT, 'assets/bench/jsdom-workload.json')
   writeFileSync(output, JSON.stringify(report, null, 2) + '\n')
   console.log(output)
 }

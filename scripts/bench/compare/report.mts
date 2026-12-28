@@ -12,7 +12,7 @@ interface TimingReport {
     measurements: Array<Array<{ round: number; p50Ns: number }>>
   }>
 }
-const root = new URL('../../../assets/repo/bench/', import.meta.url)
+const root = new URL('../../../assets/bench/', import.meta.url)
 const reports = readdirSync(root)
   .filter(
     name => name.startsWith('validation-') && name.endsWith('-timing.json'),

@@ -1,4 +1,4 @@
-// ZIP headers adapted from Repository's artifact client.
+// ZIP local and central directory header builders for streaming artifact uploads.
 const LOCAL_HEADER_SIGNATURE = 0x04_03_4b_50
 const CENTRAL_HEADER_SIGNATURE = 0x02_01_4b_50
 const END_OF_CENTRAL_DIRECTORY_SIGNATURE = 0x06_05_4b_50

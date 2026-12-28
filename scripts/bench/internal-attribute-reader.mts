@@ -102,7 +102,7 @@ try {
     }
   }
   writeFileSync(
-    process.argv[2] || 'assets/repo/bench/internal-attribute-reader.json',
+    process.argv[2] || 'assets/bench/internal-attribute-reader.json',
     JSON.stringify(
       {
         node: process.version,

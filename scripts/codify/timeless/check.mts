@@ -1,4 +1,10 @@
-import { existsSync, globSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  globSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import path from 'node:path'
 import { message } from '@optique/core/message'
 import { withDefault } from '@optique/core/modifiers'
@@ -33,7 +39,7 @@ export const DEFAULT_TIMELESS_DOC_PATTERNS = [
   'AGENTS.md',
   'README.md',
   'agents/**/*.md',
-  'docs/repo/**/*.md',
+  'docs/**/*.md',
   '.claude/skills/**/SKILL.md',
 ] as const
 
@@ -73,8 +79,10 @@ export function collectTimelessDocFiles(
   for (const pattern of patterns) {
     for (const file of globSync(pattern, { cwd: root })) {
       const normalized = normalizePath(file)
+      const abs = path.join(root, normalized)
       if (
-        existsSync(path.join(root, normalized)) &&
+        existsSync(abs) &&
+        statSync(abs).isFile() &&
         !TIMELESS_HISTORICAL_ARCHIVE_RE.test(normalized)
       ) {
         found.add(normalized)

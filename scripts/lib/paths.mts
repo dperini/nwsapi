@@ -14,7 +14,7 @@ export const NAMING_CHECK_PATH = path.join(
   REPO_ROOT,
   'scripts/naming/check.mts',
 )
-export const IMPORTANT_ICON_REL_PATH = 'assets/repo/important.svg'
+export const IMPORTANT_ICON_REL_PATH = 'assets/important.svg'
 export const SVG_CHECK_SCRIPT_PATH = path.join(
   REPO_ROOT,
   'scripts/svg/check.mts',
@@ -27,7 +27,7 @@ export const SCRIPT_ENTRYPOINT_CHECK_PATH = path.join(
   REPO_ROOT,
   'scripts/script-entrypoints/check.mts',
 )
-export const API_DOC_PATH = path.join(REPO_ROOT, 'docs/repo/selector/api.md')
+export const API_DOC_PATH = path.join(REPO_ROOT, 'docs/selector/api.md')
 export const API_SCRIPT_PATH = path.join(
   REPO_ROOT,
   'scripts/gen/api/markdown.mts',
@@ -101,8 +101,7 @@ export const COVERAGE_SUMMARY_PATH = path.join(
   'coverage/coverage-summary.json',
 )
 
-// Extracted from dperini/nwsapi src/paths/shared.mts at 5ddd9989dcfcdf57d7b3380bbf2a2020a299354b.
-// Internal imports use Node built-ins here so tests have no shared-lib dependency.
+// Path helpers using Node built-ins without external dependencies.
 const WIN32 = process.platform === 'win32'
 const DRIVE_LETTER_REGEXP = /^[A-Za-z]:$/
 const msysDriveRegExp = /^\/([a-zA-Z])($|\/)/
@@ -118,7 +117,7 @@ export function uvExecutablePath(
   return path.join(root, '.cache/bin', platform === 'win32' ? 'uv.exe' : 'uv')
 }
 
-// Extracted from dperini/nwsapi src/eco/npm/registry/tarball/shared.mts at 42407687c51f1e75e6c2140ba3b3822fd45e1418.
+// Normalize path separators to forward slashes.
 export function toForwardSlashes(name: string): string {
   return name.replaceAll('\\', '/')
 }
@@ -306,7 +305,7 @@ export function normalizeSinglePathSegment(
   return msysDriveToNative(prefix + segment)
 }
 
-// Extracted from dperini/nwsapi src/paths/shared.mts at 5ddd9989dcfcdf57d7b3380bbf2a2020a299354b.
+// Fold paths for platform-appropriate comparison.
 export function foldPathForCompare(pathLike: string): string {
   let normalized = normalizePath(pathLike)
   if (normalized.length > 1 && normalized.endsWith('/')) {
@@ -315,7 +314,7 @@ export function foldPathForCompare(pathLike: string): string {
   return WIN32 ? normalized.toLowerCase() : normalized
 }
 
-// Extracted from dperini/nwsapi src/paths/predicates.mts at 5ddd9989dcfcdf57d7b3380bbf2a2020a299354b.
+// Check whether a candidate path stays within a root directory.
 export function isPathWithinRoot(candidate: string, root: string): boolean {
   const left = foldPathForCompare(candidate)
   const right = foldPathForCompare(root)

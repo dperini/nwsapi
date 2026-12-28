@@ -1,13 +1,13 @@
 # Agent instructions
 
-- [Prose](docs/shared/development/documentation.md) — Package naming, chart context paragraphs, and unit formatting.
-- [Documentation](docs/repo/development/toolchain.md) — `docs/repo/` vs `docs/shared/`, benchmark assets, and translations.
-- [Developer workflow](docs/shared/development/commands.md) — Guided tasks, managed sessions, and async CI monitoring.
-- [Branches and worktrees](docs/shared/development/worktrees.md) — Worktree placement, branch ownership, and cleanup.
-- [Usability and shared agent guidance](docs/shared/design/usability.md) — Skills, state machines, null-prototype rules, and aliases.
-- [Style](docs/shared/style/practices.md) — `.mts` types, test mirroring, complexity, and comment limits.
-- [Module loading](docs/shared/agents.md/code-style.md) — `.mts` automation and static imports over dynamic `import()`.
-- [Benchmarking and iteration](docs/shared/perf/practices.md) — Skip re-testing reverted states and move to the next hypothesis.
+- [Prose](docs/development/documentation.md) — Package naming, chart context paragraphs, and unit formatting.
+- [Documentation](docs/development/toolchain.md) — `docs/` vs `docs/`, benchmark assets, and translations.
+- [Developer workflow](docs/development/commands.md) — Guided tasks, managed sessions, and async CI monitoring.
+- [Branches and worktrees](docs/development/worktrees.md) — Worktree placement, branch ownership, and cleanup.
+- [Usability and shared agent guidance](docs/design/usability.md) — Skills, state machines, null-prototype rules, and aliases.
+- [Style](docs/style/practices.md) — `.mts` types, test mirroring, complexity, and comment limits.
+- [Module loading](docs/agents.md/code-style.md) — `.mts` automation and static imports over dynamic `import()`.
+- [Benchmarking and iteration](docs/perf/practices.md) — Skip re-testing reverted states and move to the next hypothesis.
 - [Codify and intent routing](agents/codify.md) — Deterministic governance gates (`check:codify`, `fix:codify`), wiring checks, and intent routing (`do`, aliases: `code-is-law`, `code-as-law`).
 
 <!-- commands:start -->
@@ -24,7 +24,7 @@
 | `pnpm run check:codify` | check | Run unified codify governance gates (wiring, commands, agents, docs links, entrypoints, naming, workflows, and budgets). |
 | `pnpm run codify:wiring:check` | check | Verify every script, hook, workflow, and manifest path referenced in repo wiring exists on disk. |
 | `pnpm run commands:check` | check | Validate .config/commands.json parity with package.json, mise.toml, DRY_RUN_ENTRIES, and AGENTS.md. |
-| `pnpm run docs:links:check` | check | Verify relative Markdown links across AGENTS.md, README.md, docs/repo/, and skills. |
+| `pnpm run docs:links:check` | check | Verify relative Markdown links across AGENTS.md, README.md, docs/, and skills. |
 | `pnpm run es5-helpers:check` | check | Verify built browser bundles emit zero SWC ES5 runtime helpers. |
 | `pnpm run format:check` | check | Check repository code formatting without modifying files. |
 | `pnpm run get-green` | check | Run scoped repository verification (staged, changed, or all). |

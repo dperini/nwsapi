@@ -1,15 +1,15 @@
 # [NWSAPI](http://dperini.github.io/nwsapi/)
 
-<picture><img src="https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/repo/coverage.svg?v=d3f1fd881dda" height="20" alt="Coverage" /></picture>
+<picture><img src="https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/coverage.svg?v=d3f1fd881dda" height="20" alt="Coverage" /></picture>
 
 Fast CSS selectors API engine with zero dependencies that works in Node.js and browsers.
 
 `nwsapi` builds on [`nwmatcher`](https://github.com/dperini/nwmatcher) with [Selectors Level 4](https://drafts.csswg.org/selectors-4/) features such as `:is()`, `:where()`, and `:has()`, plus state selectors such as `:open` and `:modal`.
-See the [measured selector compatibility](docs/repo/selector/compatibility.md) and [API reference](docs/repo/selector/api.md).
+See the [measured selector compatibility](docs/selector/compatibility.md) and [API reference](docs/selector/api.md).
 
 ## Performance
 
-[![nwsapi vs @asamuzakjp/dom-selector: query time, retained heap, and Brotli size on native Chromium DOMs](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/repo/bench/perf-hero.svg?v=33dd96ce56b7)](docs/repo/perf/benchmarks.md)
+[![nwsapi vs @asamuzakjp/dom-selector: query time, retained heap, and Brotli size on native Chromium DOMs](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/bench/perf-hero.svg?v=33dd96ce56b7)](docs/perf/benchmarks.md)
 
 <details>
 <summary>How the benchmarks work</summary>
@@ -18,11 +18,11 @@ See the [measured selector compatibility](docs/repo/selector/compatibility.md) a
 - **Memory:** retained heap after 100 distinct queries and garbage collection.
 - **Size:** Brotli-compressed browser libraries. No `jsdom`.
 
-- [Cases, methodology, and recorded samples](docs/repo/perf/benchmarks.md).
+- [Cases, methodology, and recorded samples](docs/perf/benchmarks.md).
 
 </details>
 
-[Performance](docs/repo/perf/benchmarks.md) · [Chart SVG](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/repo/bench/perf-hero.svg?v=33dd96ce56b7) · [Memory](docs/repo/perf/benchmarks.md#memory-footprint) · [File size](docs/repo/perf/benchmarks.md#file-size) · [Compliance](docs/repo/selector/compatibility.md#comparison-results) · [Inside the compiler](docs/repo/perf/design.md)
+[Performance](docs/perf/benchmarks.md) · [Chart SVG](https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/bench/perf-hero.svg?v=33dd96ce56b7) · [Memory](docs/perf/benchmarks.md#memory-footprint) · [File size](docs/perf/benchmarks.md#file-size) · [Compliance](docs/selector/compatibility.md#comparison-results) · [Inside the compiler](docs/perf/design.md)
 
 ## Install
 
@@ -44,7 +44,7 @@ const items = nw.select('.item', window.document)
 window.close()
 ```
 
-[Why `nwsapi` is faster](docs/repo/perf/jsdom.md#why-nwsapi-is-faster-than-asamuzakjpdom-selector) · [Replace the `jsdom` selector engine](docs/repo/perf/jsdom.md#override-and-peer-dependency) · [Query benchmarks](docs/repo/perf/jsdom.md)
+[Why `nwsapi` is faster](docs/perf/jsdom.md#why-nwsapi-is-faster-than-asamuzakjpdom-selector) · [Replace the `jsdom` selector engine](docs/perf/jsdom.md#override-and-peer-dependency) · [Query benchmarks](docs/perf/jsdom.md)
 
 ## In browser
 
@@ -62,7 +62,7 @@ To try experimental WebMCP in Chrome, enable `chrome://flags/#enable-webmcp-test
 
 ## API
 
-See the [full API reference](docs/repo/selector/api.md) for all methods, options, and adapter APIs.
+See the [full API reference](docs/selector/api.md) for all methods, options, and adapter APIs.
 
 <!-- <onboarding> -->
 
@@ -81,7 +81,7 @@ pnpm run wiz
 
 This installs dependencies, prepares pinned tools, builds the package, and opens the setup wizard.
 
-[Make your first change](docs/repo/development/first-change.md) · [Toolchain and setup help](docs/repo/development/toolchain.md)
+[Make your first change](docs/development/first-change.md) · [Toolchain and setup help](docs/development/toolchain.md)
 
 <details>
 <summary>Use npm or repair setup</summary>
@@ -114,7 +114,7 @@ With npm, run `npm run go`. If a package-manager command cannot start, run Node 
 node scripts/setup/bootstrap.mts
 ```
 
-[Missing tools? Start here](docs/repo/development/toolchain.md).
+[Missing tools? Start here](docs/development/toolchain.md).
 
 </blockquote>
 
@@ -145,7 +145,7 @@ pnpm --silent run wiz --task setup:check --json
 
 <!-- onboarding:readiness:end -->
 
-[Agent task contract](docs/repo/development/toolchain.md#agent-harnesses).
+[Agent task contract](docs/development/toolchain.md#agent-harnesses).
 
 </blockquote>
 
@@ -153,7 +153,7 @@ pnpm --silent run wiz --task setup:check --json
 
 <!-- </onboarding> -->
 
-[Testing](docs/repo/testing/upstream.md) · [Build and packaging](docs/repo/build/design.md) · [Contributor tools](docs/repo/development/contributor-tools.md)
+[Testing](docs/testing/upstream.md) · [Build and packaging](docs/build/design.md) · [Contributor tools](docs/development/contributor-tools.md)
 
 ## Sponsor
 

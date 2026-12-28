@@ -4,7 +4,7 @@
     "denyWarnings": true
   },
   "plugins": ["oxc", "typescript", "unicorn", "import"],
-  "jsPlugins": ["eslint-plugin-compat", "./repo/oxlint-plugin/index.mts"],
+  "jsPlugins": ["eslint-plugin-compat", "./oxlint-plugin/index.mts"],
   "settings": {
     "lintAllEsApis": true
   },
@@ -190,5 +190,5 @@
       }
     }
   ],
-  "extends": ["./shared/oxlint/complexity.json"]
+  "extends": ["./oxlint/complexity.json"]
 }

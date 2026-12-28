@@ -1,3 +1,4 @@
+import { HTML_NS } from '../../core/unicode/constants.generated.mts'
 import type { LegacyContext } from '../../core/state/legacy.mts'
 type EngineElement = Element & { style?: CSSStyleDeclaration }
 
@@ -153,8 +154,7 @@ export function createAttributes(context: LegacyContext) {
       lower = name.toLowerCase()
       node = legacyAttrNode(
         e,
-        context.isHTML() &&
-          (!e.namespaceURI || e.namespaceURI == 'http://www.w3.org/1999/xhtml')
+        context.isHTML() && (!e.namespaceURI || e.namespaceURI == HTML_NS)
           ? lower
           : name,
       )

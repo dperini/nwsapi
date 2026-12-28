@@ -69,7 +69,7 @@ try {
     }
   }
   writeFileSync(
-    'assets/repo/bench/attribute-identity-browser-retention.json',
+    'assets/bench/attribute-identity-browser-retention.json',
     JSON.stringify(
       {
         browser: browser.version(),

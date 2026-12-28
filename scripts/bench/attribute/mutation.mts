@@ -110,7 +110,7 @@ for (const route of ['core', 'adapter']) {
   }
 }
 writeFileSync(
-  'assets/repo/bench/attribute-mutation.json',
+  'assets/bench/attribute-mutation.json',
   JSON.stringify(
     {
       node: process.version,

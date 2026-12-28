@@ -71,7 +71,7 @@ export function coldBenchmark(output: string, baselinePath?: string) {
   const baseline = gunzipSync(
     readFileSync(
       baselinePath ||
-        'assets/repo/bench/planner-dispatch-jit-2026-10-05-r1/chromium-variant-0.cjs.gz',
+        'assets/bench/planner-dispatch-jit-2026-10-05-r1/chromium-variant-0.cjs.gz',
     ),
   ).toString()
   const current = readFileSync('dist/nwsapi.js', 'utf8')

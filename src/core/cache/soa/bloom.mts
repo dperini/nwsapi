@@ -5,11 +5,16 @@ import {
   readClassString,
 } from './buckets.mts'
 import { collectLivePreorder, lowerBoundByEnterKey } from './euler/euler.mts'
+import {
+  BLOOM_H1_SHIFT,
+  BLOOM_H2_PRIME,
+  BLOOM_H2_SEED,
+  BLOOM_H2_SHIFT,
+  FNV1A_32_OFFSET,
+  FNV1A_32_PRIME,
+} from './hash-constants.generated.mts'
 import { asciiLower } from './snapshot.mts'
 import type { SoaSnapshot } from './snapshot.mts'
-
-const FNV_OFFSET = 0x811c9dc5
-const FNV_PRIME = 0x01000193
 
 /**
  * Scratch outputs for zero-allocation Bloom hashing.
@@ -22,17 +27,17 @@ export let bloomTmpHi = 0
  * `bloomTmpHi`.
  */
 export function computeBloomBits(prefix: number, token: string): void {
-  let h1 = FNV_OFFSET ^ prefix
-  h1 = Math.imul(h1, FNV_PRIME)
-  let h2 = 0x9e3779b9 ^ prefix
+  let h1 = FNV1A_32_OFFSET ^ prefix
+  h1 = Math.imul(h1, FNV1A_32_PRIME)
+  let h2 = BLOOM_H2_SEED ^ prefix
   for (let i = 0, len = token.length; i < len; i++) {
     const ch = token.charCodeAt(i)
     h1 ^= ch
-    h1 = Math.imul(h1, FNV_PRIME)
-    h2 = Math.imul(h2 ^ ch, 0x85ebca6b)
+    h1 = Math.imul(h1, FNV1A_32_PRIME)
+    h2 = Math.imul(h2 ^ ch, BLOOM_H2_PRIME)
   }
-  h1 ^= h1 >>> 16
-  h2 ^= h2 >>> 13
+  h1 ^= h1 >>> BLOOM_H1_SHIFT
+  h2 ^= h2 >>> BLOOM_H2_SHIFT
   const b1 = h1 & 63
   const b2 = h2 & 63
   let lo = 0

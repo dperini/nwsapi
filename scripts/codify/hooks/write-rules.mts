@@ -68,15 +68,10 @@ export function evaluateWriteContentRules(
 const PLAN_FILENAME_RE = /(?:^|\/)(?:PLAN\.md|[^/]+-plan\.md)$/iu
 const REPORT_FILENAME_RE =
   /(?:^|\/)(?:REPORT\.md|[^/]+-(?:report|audit)\.md)$/iu
-const ALLOWED_PLAN_PREFIXES = [
-  '.claude/plans/',
-  'docs/repo/',
-  'docs/shared/',
-  '.cache/',
-]
+const ALLOWED_PLAN_PREFIXES = ['.claude/plans/', 'docs/', 'docs/', '.cache/']
 const ALLOWED_REPORT_PREFIXES = [
-  'docs/repo/',
-  'docs/shared/',
+  'docs/',
+  'docs/',
   '.cache/',
   '.claude/reports/',
 ]
@@ -91,7 +86,7 @@ export function evaluatePathLocationRules(normalized: string): HookViolation[] {
       rule: 'plan-location',
       message: `Plan document "${normalized}" is outside allowed plan directories.`,
       guidance:
-        'Store plans under `.claude/plans/`, `.cache/`, or `docs/repo/` rather than repository root.',
+        'Store plans under `.claude/plans/`, `.cache/`, or `docs/` rather than repository root.',
     })
   }
   if (
@@ -102,7 +97,7 @@ export function evaluatePathLocationRules(normalized: string): HookViolation[] {
       rule: 'report-location',
       message: `Report document "${normalized}" is outside allowed report directories.`,
       guidance:
-        'Store maintained reports under `docs/repo/` or transient captures under `.cache/`.',
+        'Store maintained reports under `docs/` or transient captures under `.cache/`.',
     })
   }
   return violations

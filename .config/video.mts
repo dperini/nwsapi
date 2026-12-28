@@ -6,8 +6,8 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const preview = process.env['PORTLESS_URL']
 
 export default defineConfig({
-  root: path.join(root, 'docs/repo/development'),
-  publicDir: path.join(root, 'assets/repo/video'),
+  root: path.join(root, 'docs/development'),
+  publicDir: path.join(root, 'assets/video'),
   appType: 'mpa',
   server: {
     host: '127.0.0.1',

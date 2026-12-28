@@ -55,7 +55,7 @@ const report = {
 }
 writeFileSync(
   new URL(
-    '../../../../assets/repo/bench/display-state-reentry.json',
+    '../../../../assets/bench/display-state-reentry.json',
     import.meta.url,
   ),
   JSON.stringify(report, null, 2) + '\n',

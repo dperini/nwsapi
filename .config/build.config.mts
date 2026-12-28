@@ -2,7 +2,7 @@ import type { FormatConfig } from 'oxfmt'
 import { assetFiles } from '../scripts/cli/ui/asset-manifest.mts'
 
 // Generated files use tabs and wider lines to keep readable output compact.
-// Measurements are recorded in assets/repo/bench/build-compression.json.
+// Measurements are recorded in assets/bench/build-compression.json.
 export const outputFormat = {
   // Compared with two-space indentation at 160 columns, tabs saved 30,271
   // raw bytes (16.5%), 934 gzip bytes (2.5%), and 642 Brotli bytes (2.1%)

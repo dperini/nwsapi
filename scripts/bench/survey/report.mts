@@ -5,11 +5,8 @@ import path from 'node:path'
 import { REPO_ROOT, toForwardSlashes } from '../../lib/paths.mts'
 import { escapeText } from '../charts.mts'
 
-const source = path.join(REPO_ROOT, 'docs/repo/perf/survey-2026-10-03.md')
-const output = path.join(
-  REPO_ROOT,
-  'assets/repo/bench/survey-2026-10-03/index.html',
-)
+const source = path.join(REPO_ROOT, 'docs/perf/survey-2026-10-03.md')
+const output = path.join(REPO_ROOT, 'assets/bench/survey-2026-10-03/index.html')
 
 export function render() {
   const revision = execFileSync('git', ['rev-parse', 'HEAD'], {

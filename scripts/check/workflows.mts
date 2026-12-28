@@ -1,5 +1,6 @@
 import { existsSync, globSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { stripTypeScriptTypes } from 'node:module'
 import { parse as parseAst } from 'acorn'
 import { parse } from 'yaml'
 import { normalizePath, REPO_ROOT } from '../lib/paths.mts'
@@ -50,7 +51,7 @@ const FORBIDDEN_WORKFLOW_COMMANDS = [
   {
     name: 'raw-playwright-deps',
     pattern: /\bplaywright\s+install-deps\b/m,
-    hint: 'Use ./.github/actions/repo/setup-chrome-deps instead of duplicating inline Chrome setup bash.',
+    hint: 'Use ./.github/actions/setup-chrome-deps instead of duplicating inline Chrome setup bash.',
   },
   {
     name: 'github-env-shell-write',
@@ -282,10 +283,9 @@ export function checkWorkflowRunLineCap(
 export function extractStaticImportsAst(code: string): string[] {
   const specs: string[] = []
   try {
-    const ast = parseAst(code, {
+    const ast = parseAst(stripTypeScriptTypes(code), {
       ecmaVersion: 'latest',
       sourceType: 'module',
-      typescript: true,
     }) as unknown as {
       body?: Array<{
         type?: string

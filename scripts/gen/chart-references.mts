@@ -12,7 +12,7 @@ export function chartReference(
   document: string,
   root = REPO_ROOT,
 ) {
-  const chartRoot = path.join(root, 'assets/repo/bench') + path.sep
+  const chartRoot = path.join(root, 'assets/bench') + path.sep
   const asset = href.startsWith(chartBaseUrl)
     ? path.resolve(root, href.slice(chartBaseUrl.length))
     : path.resolve(path.dirname(document), href)
@@ -32,9 +32,9 @@ export function chartReference(
 export function refreshChartReferences(root = REPO_ROOT) {
   for (const relative of [
     'README.md',
-    'docs/repo/perf/benchmarks.md',
-    'docs/repo/perf/jsdom.md',
-    'docs/repo/selector/compatibility.md',
+    'docs/perf/benchmarks.md',
+    'docs/perf/jsdom.md',
+    'docs/selector/compatibility.md',
   ]) {
     const document = path.join(root, relative)
     if (!fs.existsSync(document)) {

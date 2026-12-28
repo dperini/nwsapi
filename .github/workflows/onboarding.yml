@@ -50,7 +50,7 @@ jobs:
         run: node scripts/test/onboarding/ci.mts bootstrap
       - name: Upload bootstrap diagnostics
         if: always()
-        uses: ./.github/actions/repo/upload-artifact
+        uses: ./.github/actions/upload-artifact
         with:
           name: onboarding-bootstrap-${{ matrix.os }}-${{ github.run_id }}
           path: .cache/onboarding/
@@ -88,7 +88,7 @@ jobs:
         run: node scripts/test/onboarding/ci.mts journey
       - name: Upload onboarding diagnostics
         if: always()
-        uses: ./.github/actions/repo/upload-artifact
+        uses: ./.github/actions/upload-artifact
         with:
           name: onboarding-${{ matrix.os }}-${{ matrix.manager }}-${{ github.run_id }}
           path: .cache/onboarding/

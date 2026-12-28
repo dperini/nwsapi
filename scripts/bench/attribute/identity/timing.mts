@@ -87,7 +87,7 @@ for (const route of ['core', 'adapter']) {
   }
 }
 writeFileSync(
-  process.argv[3] || 'assets/repo/bench/attribute-identity.json',
+  process.argv[3] || 'assets/bench/attribute-identity.json',
   JSON.stringify(
     {
       node: process.version,

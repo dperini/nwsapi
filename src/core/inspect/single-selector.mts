@@ -8,6 +8,10 @@ import {
   readClassString,
 } from '../cache/soa/buckets.mts'
 import { asciiLower } from '../cache/soa/snapshot.mts'
+import {
+  AI_TEST_ATTR_NAMES,
+  VOLATILE_ID_RE,
+} from './ai-constants.generated.mts'
 import type { SoaSnapshot } from '../cache/soa/snapshot.mts'
 import type { EngineContext, EngineState } from '../state/types.mts'
 import { getSnapClassNames, getSnapIdNames } from './text.mts'
@@ -23,16 +27,10 @@ import {
 } from './uniqueness.mts'
 import type { ScoredClass } from './uniqueness.mts'
 
-const VOLATILE_ID_RE =
-  /^(?::r[\da-z]+:|react-|ember\d+|mui-\d+|radix-|headlessui-|[0-9a-f]{8}-[0-9a-f]{4}-)/i
-const STABLE_ATTRS = [
-  'data-testid',
-  'data-test',
-  'data-cy',
-  'aria-label',
-  'name',
-  'role',
-]
+const STABLE_ATTRS: readonly string[] = ([] as string[]).concat(
+  AI_TEST_ATTR_NAMES,
+  ['aria-label', 'name', 'role'],
+)
 const EMPTY_SCORED: ScoredClass[] = []
 
 export function resolveTagName(
@@ -75,6 +73,7 @@ export function getElementScoredClasses(
             cls,
             cid,
             bucket,
+            // canon: ignore-next(sentinel-literal) -- JS signed 32-bit SMI infinity sentinel for selector scoring, distinct from STRPOOL_ARENA_MASK in .config/engine-constants.json
             count: bucket ? bucket.length : 0x7fffffff,
           }
         }
@@ -91,6 +90,7 @@ export function getElementScoredClasses(
             cls,
             cid,
             bucket,
+            // canon: ignore-next(sentinel-literal) -- JS signed 32-bit SMI infinity sentinel for selector scoring, distinct from STRPOOL_ARENA_MASK in .config/engine-constants.json
             count: bucket ? bucket.length : 0x7fffffff,
           }
         }

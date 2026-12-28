@@ -19,10 +19,7 @@ import { isMainModule } from '../../lib/run-node.mts'
 import { walkAst } from './source/inspect.mts'
 import { staticName } from './scope.mts'
 
-const inventoryPath = path.join(
-  REPO_ROOT,
-  'test/repo/e2e/upstream/inventory.json',
-)
+const inventoryPath = path.join(REPO_ROOT, 'test/e2e/upstream/inventory.json')
 const methods = new Set([
   'querySelector',
   'querySelectorAll',

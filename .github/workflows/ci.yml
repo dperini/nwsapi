@@ -32,13 +32,13 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.sha }}
-      - uses: ./.github/actions/repo/cache-tools
+      - uses: ./.github/actions/cache-tools
       - name: Install integrity-verified contributor tools
         run: node scripts/setup/tools.mts --github-path --full
       - name: Verify the pinned Mold linker
-        uses: ./.github/actions/repo/verify-mold
+        uses: ./.github/actions/verify-mold
       - name: Install workspace dependencies
-        uses: ./.github/actions/repo/install-workspace
+        uses: ./.github/actions/install-workspace
       - name: Build distribution artifacts
         run: pnpm run build
       - name: Check repository code and generated files
@@ -72,7 +72,7 @@ jobs:
         run: pnpm run test:package
       - name: Install Chrome system dependencies
         if: steps.test-plan.outputs.browser == 'true' || steps.test-plan.outputs.upstream == 'true'
-        uses: ./.github/actions/repo/setup-chrome-deps
+        uses: ./.github/actions/setup-chrome-deps
       - name: Test native browser behavior
         if: steps.test-plan.outputs.browser == 'true'
         run: pnpm run test:browser
@@ -81,7 +81,7 @@ jobs:
         run: pnpm run test:wpt
       - name: Upload fuzz corpus
         if: always() && steps.test-plan.outputs.fuzz == 'true' && (steps.fuzz.outcome != 'skipped' || steps.fuzz-replay.outcome == 'failure')
-        uses: ./.github/actions/repo/upload-artifact
+        uses: ./.github/actions/upload-artifact
         with:
           name: fuzz-corpus-${{ github.run_id }}
           path: .vitiate/
@@ -104,11 +104,11 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
-      - uses: ./.github/actions/repo/cache-tools
+      - uses: ./.github/actions/cache-tools
       - name: Install integrity-verified contributor tools
         run: node scripts/setup/tools.mts --github-path
       - name: Install workspace dependencies
-        uses: ./.github/actions/repo/install-workspace
+        uses: ./.github/actions/install-workspace
       - name: Run unit shard within its normal budget
         env:
           SHARD_INDEX: ${{ matrix.shard }}
@@ -119,7 +119,7 @@ jobs:
           --directory "$RUNNER_TEMP/unit-reports"
       - name: Upload unit shard diagnostics
         if: always()
-        uses: ./.github/actions/repo/upload-artifact
+        uses: ./.github/actions/upload-artifact
         with:
           name: unit-shard-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
           path: ${{ runner.temp }}/unit-reports

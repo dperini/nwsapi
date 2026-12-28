@@ -133,10 +133,7 @@ export async function updateWpt(check = false, request: typeof fetch = fetch) {
       externalGit: true,
     })
   }
-  const inventory = path.join(
-    REPO_ROOT,
-    'test/repo/e2e/upstream/inventory.json',
-  )
+  const inventory = path.join(REPO_ROOT, 'test/e2e/upstream/inventory.json')
   if (JSON.parse(readFileSync(inventory, 'utf8')).revision !== sha) {
     runNode(
       path.join(REPO_ROOT, 'scripts/wpt/inventory/check.mts'),

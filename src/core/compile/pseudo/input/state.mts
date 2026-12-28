@@ -1,4 +1,12 @@
+import {
+  FORM_READWRITE_INPUT_TYPES,
+  HTML_NS,
+} from '../../../unicode/constants.generated.mts'
 import type { CompileState } from '../../state.mts'
+
+const READWRITE_INPUT_TYPE_EXPR = FORM_READWRITE_INPUT_TYPES.map(
+  t => `_t=="${t}"`,
+).join('||')
 
 export function compilePseudoInput(
   state: CompileState,
@@ -25,9 +33,7 @@ export function compilePseudoInput(
     // Missing HTML input type is text. Avoid the host's type
     // normalization getter on this common path.
     case 'read-only':
-    case '-moz-read-only':
     case 'read-write':
-    case '-moz-read-write':
       compileReadonlyInput(state)
       break
     case 'autofill':
@@ -60,19 +66,26 @@ export function compilePseudoInput(
       if (state.engine.S_VARS.indexOf('_d') < 0) {
         state.engine.S_VARS.push('_d=0')
       }
+      if (state.engine.S_VARS.indexOf('_v') < 0) {
+        state.engine.S_VARS.push('_v')
+      }
       state.source =
         '_u=e.localName;_t=e.type;' +
         'if(("form" in e&&(o=e.form))){' +
-        '_d=0;n=null;' +
-        'if(_t=="image")n=o.getElementsByTagName("input");' +
-        '_t=="submit"&&(n=o.elements);' +
-        'while(n&&n[_d]&&e!==n[_d]){' +
-        'if(n[_d].type=="image")break;' +
-        'if(n[_d].type=="submit")break;' +
+        '_v=null;n=o.elements;_d=0;' +
+        'while(n&&n[_d]){if(n[_d].type=="submit"){_v=n[_d];break;}_d++;}' +
+        'n=o.getElementsByTagName("input");_d=0;' +
+        'while(n&&n[_d]){' +
+        'if(n[_d].form===o&&n[_d].type=="image"&&(!_v||(_v.compareDocumentPosition(n[_d])&2))){_v=n[_d];}' +
+        '_d++;' +
+        '}' +
+        'n=o.ownerDocument.getElementsByTagName("input");_d=0;' +
+        'while(n&&n[_d]){' +
+        'if(n[_d].form===o&&n[_d].type=="image"&&(!_v||(_v.compareDocumentPosition(n[_d])&2))){_v=n[_d];}' +
         '_d++;' +
         '}' +
         '}' +
-        'if((o=e.form)&&((n&&e===n[_d])&&s.includes("|image|submit|","|"+_t+"|"))||' +
+        'if((o=e.form)&&(e===_v)&&s.includes("|image|submit|","|"+_t+"|")||' +
         '(("option"==_u||/^option$/i.test(_u))&&e.defaultSelected)||' +
         '((s.includes("|radio|checkbox|","|"+_t+"|"))&&e.defaultChecked)' +
         '){' +
@@ -94,7 +107,11 @@ function compileReadonlyInput(state: CompileState) {
     'n=e.localName;if(' +
     (state.match![1]!.indexOf('read-only') >= 0 ? '!' : '') +
     '(("input"==n||/^input$/i.test(n))?' +
-    '((e.namespaceURI=="http://www.w3.org/1999/xhtml"&&!e.hasAttribute("type")||(_t=e.type,_t=="date"||_t=="datetime-local"||_t=="email"||_t=="month"||_t=="number"||_t=="password"||_t=="search"||_t=="tel"||_t=="text"||_t=="time"||_t=="url"||_t=="week"))&&!e.readOnly&&!s.isDisabled(e)):' +
+    '((e.namespaceURI=="' +
+    HTML_NS +
+    '"&&!e.hasAttribute("type")||(_t=e.type,' +
+    READWRITE_INPUT_TYPE_EXPR +
+    '))&&!e.readOnly&&!s.isDisabled(e)):' +
     '("textarea"==n||/^textarea$/i.test(n))?!e.readOnly&&!s.isDisabled(e):s.isContentEditable(e))' +
     '){' +
     state.source +

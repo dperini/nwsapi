@@ -1,3 +1,4 @@
+import { stripTypeScriptTypes } from 'node:module'
 import { parse } from 'acorn'
 import type { CommandEntry } from '../../develop/lookup/run.mts'
 
@@ -87,10 +88,9 @@ export function extractCommandMetaFromAstObject(
 }
 
 export function inspectScriptAst(source: string): ScriptAstMetadata {
-  const ast = parse(source, {
+  const ast = parse(stripTypeScriptTypes(source), {
     ecmaVersion: 'latest',
     sourceType: 'module',
-    typescript: true,
   }) as unknown as LooseAstNode
   const exports = new Set<string>()
   let commandMeta:

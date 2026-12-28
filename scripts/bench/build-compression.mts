@@ -157,7 +157,7 @@ if (isMainModule(import.meta.url)) {
   if (process.argv.includes('--help') || process.argv.includes('-h')) {
     console.log(`Usage: pnpm run report:build --baseline <revision> [options]
 --baseline <revision>  Commit to compare with the current build.
---output <file>        JSON report path (default: assets/repo/bench/build-compression.json).
+--output <file>        JSON report path (default: assets/bench/build-compression.json).
 -h, --help  Show this help without creating a checkout or building either revision.`)
     process.exit(0)
   }
@@ -166,7 +166,7 @@ if (isMainModule(import.meta.url)) {
       baseline: { type: 'string' },
       output: {
         type: 'string',
-        default: 'assets/repo/bench/build-compression.json',
+        default: 'assets/bench/build-compression.json',
       },
     },
   })

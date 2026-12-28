@@ -1,3 +1,4 @@
+import { HTML_NS } from '../unicode/constants.generated.mts'
 import type { EngineState } from '../state/types.mts'
 export function isMediaState(
   engine: EngineState,
@@ -9,7 +10,7 @@ export function isMediaState(
     return native
   }
   if (
-    media.namespaceURI !== 'http://www.w3.org/1999/xhtml' ||
+    media.namespaceURI !== HTML_NS ||
     !/^(audio|video)$/i.test(engine.tagOf(media))
   ) {
     return false

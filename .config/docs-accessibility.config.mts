@@ -12,7 +12,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
 }
 
 export default defineConfig({
-  testDir: '../test/repo/e2e/docs-accessibility',
+  testDir: '../test/e2e/docs-accessibility',
   testMatch: 'docs.spec.mts',
   outputDir: '../.cache/docs-accessibility-results',
   reporter: isAgent() ? 'dot' : 'list',

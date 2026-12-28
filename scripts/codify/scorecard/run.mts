@@ -7,7 +7,7 @@ import { flag } from '@optique/core/primitives'
 import { checkAgents } from '../../agents/check.mts'
 import { checkInlineWorkflowsResult } from '../../check/workflows.mts'
 import { checkCommands } from '../../commands/check.mts'
-import { auditFleetEnforcers } from '../../docs/enforcers/check.mts'
+import { auditDocEnforcers } from '../../docs/enforcers/check.mts'
 import { checkDocsLinks } from '../../docs/links/check.mts'
 import { inspectEs5Helpers } from '../../es5-helpers/check.mts'
 import { runStandardEntrypoint } from '../../lib/cli/entrypoint.mts'
@@ -214,7 +214,7 @@ export const CORE_SCORECARD_RUNNERS: Readonly<
   'codify:state-machines:check': checkExplicitStateMachines,
   'agents:check': checkAgents,
   'docs:links:check': checkDocsLinks,
-  'docs:enforcers:check': auditFleetEnforcers,
+  'docs:enforcers:check': auditDocEnforcers,
   'script-entrypoints:check': root =>
     checkScriptEntrypointsResult(root, { strict: true }),
   'scripts:tests:check': checkScriptsTestsAndSurface,

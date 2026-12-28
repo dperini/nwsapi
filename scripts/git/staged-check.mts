@@ -85,18 +85,18 @@ export function createStagedSnapshot(sourceRoot = REPO_ROOT) {
         ':(glob)scripts/**/*.mts',
         ':(glob)scripts/**/*.mjs',
         ':(glob)scripts/**/*.py',
-        ':(glob)test/repo/**/*.mts',
+        ':(glob)test/**/*.mts',
         ':(glob)docs/**/*.mts',
         ':(glob)docs/**/*.json',
         ':(glob)docs/**/*.md',
         ':(glob)docs/**/*.html',
-        ':(glob)assets/repo/**',
+        ':(glob)assets/**',
         ':(glob).config/*.mts',
         ':(glob).config/generated/*.mts',
-        ':(glob).config/repo/**/*.mts',
+        ':(glob).config/**/*.mts',
         ':(glob).config/*.d.ts',
         ':(glob).config/*.json',
-        ':(glob).config/repo/**/*.json',
+        ':(glob).config/**/*.json',
         ':(glob).github/**',
         ':(glob).claude/**',
         ':(glob).agents/**',
@@ -156,8 +156,8 @@ export async function checkStagedTranslations(
     file =>
       file === 'README.md' ||
       file.startsWith('docs/') ||
-      file.startsWith('assets/repo/model-guide/') ||
-      file.startsWith('assets/repo/bench/survey-2026-10-03/') ||
+      file.startsWith('assets/model-guide/') ||
+      file.startsWith('assets/bench/survey-2026-10-03/') ||
       file.startsWith('scripts/translation/'),
   )
   if (!changed) {

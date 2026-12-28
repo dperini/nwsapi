@@ -1,8 +1,8 @@
 /**
- * @file Colors used by Socket's package score badges.
+ * @file Threshold colors for percentage badges.
  */
 
-// Match the badge API in scanner: green at 80, orange at 60, and red below 60.
+// Green at 80, orange at 60, and red below 60.
 export function percentBadgeColor(pct: number): string {
   if (pct >= 80) {
     return '#48bb78'

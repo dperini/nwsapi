@@ -197,7 +197,7 @@ This command has no workload options.
       rows,
     }
     writeFileSync(
-      'assets/repo/bench/jsdom-override.json',
+      'assets/bench/jsdom-override.json',
       JSON.stringify(report) + '\n',
     )
     writeJsdomBenchmark()

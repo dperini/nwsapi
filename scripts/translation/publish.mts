@@ -12,7 +12,7 @@ import { REPO_ROOT } from '../lib/paths.mts'
 import { isMainModule } from '../lib/run-node.mts'
 
 const cache = path.join(REPO_ROOT, '.cache/docs-localization')
-const output = path.join(REPO_ROOT, 'assets/repo/model-guide/locales')
+const output = path.join(REPO_ROOT, 'assets/model-guide/locales')
 
 export function write(name: string, data: unknown) {
   writeFileSync(path.join(output, name), JSON.stringify(data, null, 2) + '\n')

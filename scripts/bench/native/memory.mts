@@ -29,7 +29,7 @@ if (isMainModule(import.meta.url)) {
       rounds: { type: 'string', default: '5' },
       output: {
         type: 'string',
-        default: 'assets/repo/bench/memory-footprint.json',
+        default: 'assets/bench/memory-footprint.json',
       },
       help: { type: 'boolean' },
     },

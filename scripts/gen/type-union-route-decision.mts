@@ -8,7 +8,7 @@ import { isMainModule } from '../lib/run-node.mts'
 
 const INPUT = path.join(
   REPO_ROOT,
-  'assets/repo/bench/planner-2026-10-03/shared-model.json',
+  'assets/bench/planner-2026-10-03/shared-model.json',
 )
 const OUTPUT = path.join(
   REPO_ROOT,

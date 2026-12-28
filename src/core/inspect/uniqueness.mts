@@ -122,6 +122,7 @@ function bucketRangeWindow(
   snap?: SoaSnapshot,
 ): { lo: number; hi: number } {
   const fullEnd =
+    // canon: ignore-next(sentinel-literal) -- JS signed 32-bit SMI infinity sentinel for selector scoring, distinct from STRPOOL_ARENA_MASK in .config/engine-constants.json
     scopeEnd >= 0x7fffffff ||
     (snap !== undefined && scopeEnd >= snap.nodes.length)
   if (scopeStart === 0 && fullEnd) {

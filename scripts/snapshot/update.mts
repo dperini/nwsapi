@@ -9,14 +9,14 @@ import { REPO_ROOT } from '../lib/paths.mts'
 import { createResult, emitResult } from '../lib/result.mts'
 import { isMainModule } from '../lib/run-node.mts'
 
-export const SNAPSHOT_TEST_FILE = 'test/repo/unit/setup/terminal.test.mts'
+export const SNAPSHOT_TEST_FILE = 'test/unit/setup/terminal.test.mts'
 
 export function snapshotVitestArgs(check: boolean): string[] {
   return [
     'node_modules/vitest/vitest.mjs',
     'run',
     '--config',
-    '.config/repo/vitest.config.mts',
+    '.config/vitest.config.mts',
     SNAPSHOT_TEST_FILE,
     ...(check ? [] : ['--update']),
   ]

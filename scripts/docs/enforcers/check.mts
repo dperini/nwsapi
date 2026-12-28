@@ -14,20 +14,18 @@ import {
 import { isMainModule } from '../../lib/run-node.mts'
 import { collectMarkdownFiles } from '../links/check.mts'
 
-export const FLEET_ENFORCER_PATTERNS = [
-  'docs/shared/agents.md/**/*.md',
-  'docs/shared/development/commands.md',
+export const SHARED_ENFORCER_PATTERNS = [
+  'docs/agents.md/**/*.md',
+  'docs/development/commands.md',
 ] as const
 
-export const MEMBER_ENFORCER_PATTERNS = ['AGENTS.md', 'agents/**/*.md'] as const
+export const REPO_ENFORCER_PATTERNS = ['AGENTS.md', 'agents/**/*.md'] as const
 
-export const FLEET_TO_MEMBER_ENFORCER_MAP: Readonly<Record<string, string>> = {
+export const SHARED_TO_REPO_ENFORCER_MAP: Readonly<Record<string, string>> = {
   'scripts/check/check-names.mts': 'scripts/naming/check.mts',
   'scripts/check/no-burn-down-lists.mts':
-    '.config/repo/oxlint-plugin/rules/no-burn-down-lists/index.mts',
-  '.config/repo/oxlintrc.json': '.config/oxlint.json',
-  '.claude/hooks/shared/inline-script-defer-guard/':
-    'scripts/codify/hooks/run.mts',
+    '.config/oxlint-plugin/rules/no-burn-down-lists/index.mts',
+  '.config/oxlintrc.json': '.config/oxlint.json',
 }
 
 export interface EnforcerReference {
@@ -50,7 +48,7 @@ export function extractEnforcerPaths(content: string): string[] {
   return [...refs].toSorted((left, right) => left.localeCompare(right))
 }
 
-export function auditMemberEnforcerDocs(
+export function auditRepoEnforcerDocs(
   root: string,
   patterns: readonly string[],
   references: EnforcerReference[],
@@ -92,18 +90,18 @@ export function auditMemberEnforcerDocs(
   return files.length
 }
 
-export function auditFleetEnforcers(
+export function auditDocEnforcers(
   root = REPO_ROOT,
   strict = false,
-  patterns: readonly string[] = FLEET_ENFORCER_PATTERNS,
+  patterns: readonly string[] = SHARED_ENFORCER_PATTERNS,
 ) {
   const startedAt = performance.now()
   const files = collectMarkdownFiles(root, patterns)
   const references: EnforcerReference[] = []
   const findings: ResultFinding[] = []
-  const memberFiles = auditMemberEnforcerDocs(
+  const repoFiles = auditRepoEnforcerDocs(
     root,
-    MEMBER_ENFORCER_PATTERNS,
+    REPO_ENFORCER_PATTERNS,
     references,
     findings,
   )
@@ -113,7 +111,7 @@ export function auditFleetEnforcers(
     const content = readFileSync(path.join(root, file), 'utf8')
     for (const target of extractEnforcerPaths(content)) {
       const exists = existsSync(path.join(root, target))
-      const equivalent = FLEET_TO_MEMBER_ENFORCER_MAP[target]
+      const equivalent = SHARED_TO_REPO_ENFORCER_MAP[target]
       references.push({
         file: normalized,
         target,
@@ -126,9 +124,9 @@ export function auditFleetEnforcers(
         } else {
           findings.push({
             severity: 'error',
-            code: 'MISSING_MEMBER_EQUIVALENT',
+            code: 'MISSING_REPO_EQUIVALENT',
             file: normalized,
-            message: `Mapped member enforcer "${equivalent}" for shared target "${target}" does not exist on disk.`,
+            message: `Mapped repository enforcer "${equivalent}" for shared target "${target}" does not exist on disk.`,
           })
         }
         continue
@@ -136,20 +134,11 @@ export function auditFleetEnforcers(
       if (!exists) {
         findings.push({
           severity: strict ? 'error' : 'info',
-          code: 'FLEET_TEMPLATE_ENFORCER',
+          code: 'SHARED_TEMPLATE_ENFORCER',
           file: normalized,
-          message: `Shared doc cites template-only enforcer not present in member checkout: ${target}`,
+          message: `Shared doc cites enforcer not present in checkout: ${target}`,
         })
       }
-    }
-    if (content.includes('node:util')) {
-      findings.push({
-        severity: strict ? 'error' : 'warning',
-        code: 'FLEET_POLICY_DIVERGENCE',
-        file: normalized,
-        message:
-          'Shared doc references node:util, which catalog:check disallows in this member repo.',
-      })
     }
   }
   const hasErrors = findings.some(item => item.severity === 'error')
@@ -159,9 +148,9 @@ export function auditFleetEnforcers(
     startedAt,
     findings,
     data: {
-      scannedFiles: files.length + memberFiles,
-      fleetFiles: files.length,
-      memberFiles,
+      scannedFiles: files.length + repoFiles,
+      sharedFiles: files.length,
+      repoFiles,
       totalReferences: references.length,
       mappedEquivalentsVerified,
       missingReferences: references.filter(
@@ -187,13 +176,13 @@ export function main(
     'docs:enforcers:check',
     args[0] === '--' ? args.slice(1) : args,
     {
-      brief: message`Audit member and shared documentation enforcer references against actual checkout files.`,
+      brief: message`Audit repository and shared documentation enforcer references against actual checkout files.`,
     },
   )
   if (values === HELP_SHOWN) {
     return 0
   }
-  const result = auditFleetEnforcers(root, values.strict)
+  const result = auditDocEnforcers(root, values.strict)
   return emitResult(result, values.json, log)
 }
 

@@ -1,4 +1,10 @@
 import type { EngineState, PlanCache } from '../state/types.mts'
+import {
+  BLOOM_H1_SHIFT,
+  BLOOM_H2_PRIME,
+  FNV1A_32_OFFSET,
+  FNV1A_32_PRIME,
+} from './soa/hash-constants.generated.mts'
 
 export interface CacheBudget<Value> {
   bytes?: number
@@ -18,16 +24,16 @@ const CMS_BYTES = 256
 const CMS_RESET_INTERVAL = 256
 
 function hashKey32(key: string): number {
-  let h = 2166136261
+  let h = FNV1A_32_OFFSET
   for (let i = 0, len = key.length; i < len; i++) {
     h ^= key.charCodeAt(i)
-    h = Math.imul(h, 16777619)
+    h = Math.imul(h, FNV1A_32_PRIME)
   }
   return h >>> 0
 }
 
 function cmsIncrementAndEst(sketch: Uint8Array, h1: number): number {
-  const h2 = (Math.imul(h1 ^ (h1 >>> 16), 0x85ebca6b) >>> 0) | 1
+  const h2 = (Math.imul(h1 ^ (h1 >>> BLOOM_H1_SHIFT), BLOOM_H2_PRIME) >>> 0) | 1
   let minVal = 15
   for (let row = 0; row < 4; row++) {
     const slot = ((h1 + Math.imul(row, h2)) >>> 0) & 127
@@ -53,7 +59,7 @@ function cmsIncrementAndEst(sketch: Uint8Array, h1: number): number {
 }
 
 function cmsEstimate(sketch: Uint8Array, h1: number): number {
-  const h2 = (Math.imul(h1 ^ (h1 >>> 16), 0x85ebca6b) >>> 0) | 1
+  const h2 = (Math.imul(h1 ^ (h1 >>> BLOOM_H1_SHIFT), BLOOM_H2_PRIME) >>> 0) | 1
   let minVal = 15
   for (let row = 0; row < 4; row++) {
     const slot = ((h1 + Math.imul(row, h2)) >>> 0) & 127

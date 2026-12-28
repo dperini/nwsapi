@@ -1,3 +1,4 @@
+import { SWAR_LOW_BITS_32 } from '../hash-constants.generated.mts'
 import type { SoaSnapshot } from '../types.mts'
 
 export const BITSET_WORD_SHIFT = 5
@@ -13,9 +14,10 @@ export function bitsetWordCount(count: number): number {
  * Fast 32-bit Hamming weight (SWAR popcount).
  */
 export function popcount32(x: number): number {
-  let v = x - ((x >>> 1) & 0x55555555)
+  let v = x >>> 0
+  v -= (v >>> 1) & 0x55555555
   v = (v & 0x33333333) + ((v >>> 2) & 0x33333333)
-  return Math.imul((v + (v >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24
+  return Math.imul((v + (v >>> 4)) & 0x0f0f0f0f, SWAR_LOW_BITS_32) >>> 24
 }
 
 /**

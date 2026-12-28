@@ -83,7 +83,7 @@ export function nativeSummaryDocumentation(
 }
 
 export function writeNativeSummaryDocumentation(summary: NativeSummary) {
-  const file = path.join(REPO_ROOT, 'docs/repo/testing/wpt-inventory.md')
+  const file = path.join(REPO_ROOT, 'docs/testing/wpt-inventory.md')
   writeFileSync(
     file,
     nativeSummaryDocumentation(readFileSync(file, 'utf8'), summary),
@@ -96,7 +96,7 @@ if (isMainModule(import.meta.url)) {
   } else {
     const summary = JSON.parse(
       readFileSync(
-        path.join(REPO_ROOT, 'assets/repo/bench/wpt-native-summary.json'),
+        path.join(REPO_ROOT, 'assets/bench/wpt-native-summary.json'),
         'utf8',
       ),
     )

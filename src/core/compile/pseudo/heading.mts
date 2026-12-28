@@ -1,3 +1,4 @@
+import { HTML_NS } from '../../unicode/constants.generated.mts'
 import type { CompileState } from '../state.mts'
 
 export function compilePseudoHeading(
@@ -35,7 +36,9 @@ export function compilePseudoHeading(
           return '"h' + level + '"'
         })
         .join('||n==') +
-      '){if(e.namespaceURI=="http://www.w3.org/1999/xhtml"){' +
+      '){if(e.namespaceURI=="' +
+      HTML_NS +
+      '"){' +
       state.source +
       '}}'
   return undefined

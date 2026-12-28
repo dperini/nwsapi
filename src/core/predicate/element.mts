@@ -1,8 +1,17 @@
+import {
+  FORM_NON_REQUIRED_INPUT_TYPES,
+  HTML_NS,
+  NODE_TYPE_DOCUMENT,
+} from '../unicode/constants.generated.mts'
 import type { EngineState, EngineElement } from '../state/types.mts'
+
+const NON_REQUIRED_INPUT_TYPE_RE = new RegExp(
+  `^(?:${FORM_NON_REQUIRED_INPUT_TYPES.join('|')})$`,
+)
 
 export function isHTML(_engine: EngineState, node: Node) {
   var doc = (node.ownerDocument || node) as Document
-  return doc.nodeType == 9 &&
+  return doc.nodeType == NODE_TYPE_DOCUMENT &&
     // contentType not in IE <= 11
     'contentType' in doc
     ? doc.contentType.indexOf('/html') > 0
@@ -16,7 +25,7 @@ export function isDefined(engine: EngineState, element: EngineElement) {
     registry: CustomElementRegistry | null,
     view: (Window & typeof globalThis) | null
 
-  if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml') {
+  if (element.namespaceURI !== HTML_NS) {
     return true
   }
   native = engine.matchesNative(element, ':defined', undefined)
@@ -44,6 +53,6 @@ export function isRequired(engine: EngineState, node: EngineElement) {
     !!node.required &&
     (/^(select|textarea)$/.test(engine.tagOf(node)) ||
       (engine.tagOf(node) == 'input' &&
-        !/^(hidden|range|color|button|submit|reset|image)$/.test(node.type!)))
+        !NON_REQUIRED_INPUT_TYPE_RE.test(node.type!)))
   )
 }

@@ -84,7 +84,7 @@ export async function executeShard(
       'node_modules/vitest/vitest.mjs',
       'run',
       '--config',
-      '.config/repo/vitest.config.mts',
+      '.config/vitest.config.mts',
       `--shard=${index}/${count}`,
       '--reporter=default',
       '--reporter=json',

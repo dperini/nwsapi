@@ -95,7 +95,7 @@ export async function runtime(
   const cached = readBuild(cachedPath)
   const archived = gunzipSync(
     readFileSync(
-      'assets/repo/bench/planner-dispatch-jit-2026-10-05-r1/chromium-variant-0.cjs.gz',
+      'assets/bench/planner-dispatch-jit-2026-10-05-r1/chromium-variant-0.cjs.gz',
     ),
   ).toString()
   writeFileSync(path.join(output, 'uncached.cjs.gz'), gzipSync(uncached))
@@ -121,7 +121,7 @@ export async function runtime(
     ]
     const choose = (await import(
       moduleFileUrl(
-        'assets/repo/bench/planner-dispatch-crossed-model-2026-10-05-r1',
+        'assets/bench/planner-dispatch-crossed-model-2026-10-05-r1',
         `${host}.mjs`,
       )
     )) as { dispatchOverride: Override }

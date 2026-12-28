@@ -13,7 +13,7 @@ interface Row {
 const root = new URL('../../', import.meta.url)
 const report = JSON.parse(
   readFileSync(
-    new URL('assets/repo/bench/compilation-followup-2026-10-01.json', root),
+    new URL('assets/bench/compilation-followup-2026-10-01.json', root),
     'utf8',
   ),
 ) as {
@@ -25,7 +25,7 @@ const report = JSON.parse(
 }
 const preparation = JSON.parse(
   readFileSync(
-    new URL('assets/repo/bench/preparation-2026-10-01.json', root),
+    new URL('assets/bench/preparation-2026-10-01.json', root),
     'utf8',
   ),
 ) as typeof report
@@ -122,7 +122,7 @@ const html = `<!doctype html>
 <details><summary>08 · Unbound factory reuse — implemented for switching engines; standalone AOT remains</summary><p>After the first document switch, an engine can reuse an unbound factory keyed by the complete generated source. Each invocation binds the current snapshot and fresh filter state. Single-document engines do not allocate the extra cache. It is capped at 64 entries and 32,768 UTF-16 source units, excluding sources over 8,192 units.</p><p>A ten-call alternating-document regression observes two <code>Function()</code> constructions, after which the factory is reused. Bound plans still invalidate on semantic changes. A complete build-time module format, cross-engine sharing, and general dependency preparation remain future work.</p></details>
 <details><summary>Other conditional opportunities</summary><p>Mixed-type sibling indexing, balanced sparse type-union merging, inherited language and disabled-state reuse, and tiered execution for one-off selectors warrant targeted workloads first. Existing grouped merging, weak snapshot ownership, early probes, and adaptive ancestor filtering should be preserved.</p></details>
 </section>
-<section id="evidence"><div class="eyebrow">07 / Evidence &amp; reproduction</div><h2>Inspect the inputs behind the results</h2><div class="links"><a href="preparation-2026-10-01.json" download>Download second-batch samples</a><a href="compilation-followup-2026-10-01.json" download>Download measured samples</a><a href="compilation-review-2026-10-01.json" download>Download original audit evidence</a><a href="../../docs/repo/perf/compilation-review-2026-10-01.md">Original detailed review</a><a href="../../docs/repo/perf/journal.md">Performance journal</a><a href="../../scripts/bench/compilation-followup.mts">Benchmark runner</a></div><details><summary>Build hashes and reproduction command</summary><p>Baseline commit: <code>f04f47f8bb8cc4a86df33c41c141ace83d5ca963</code>. The first implementation is committed as <code>64abc81</code>; the second as <code>e602507</code>. Both are pushed to the configured v3 upstream, <code>prerelease/3.0.0</code>.</p><p class="hash">Baseline SHA-256<br><code>${report.sources[0]!.sha256}</code></p><p class="hash">Patched SHA-256<br><code>${report.sources[1]!.sha256}</code></p><p>Save the baseline and patched readable builds, then run:</p><p class="hash"><code>node scripts/bench/compilation-followup.mts before.cjs after.cjs assets/repo/bench/compilation-followup-2026-10-01.json</code></p><p class="hash">Second-batch SHA-256<br><code>${preparation.sources[1]!.sha256}</code></p><p class="hash"><code>node scripts/bench/preparation.mts first-batch.cjs second-batch.cjs assets/repo/bench/preparation-2026-10-01.json</code></p><p>The original audit JSON includes source hashes, diagnostic scripts, probe outputs, and dependency lock data. Original audit probes loaded source modules directly; the follow-up timing above measures bundled builds.</p></details></section>
+<section id="evidence"><div class="eyebrow">07 / Evidence &amp; reproduction</div><h2>Inspect the inputs behind the results</h2><div class="links"><a href="preparation-2026-10-01.json" download>Download second-batch samples</a><a href="compilation-followup-2026-10-01.json" download>Download measured samples</a><a href="compilation-review-2026-10-01.json" download>Download original audit evidence</a><a href="../../docs/perf/compilation-review-2026-10-01.md">Original detailed review</a><a href="../../docs/perf/journal.md">Performance journal</a><a href="../../scripts/bench/compilation-followup.mts">Benchmark runner</a></div><details><summary>Build hashes and reproduction command</summary><p>Baseline commit: <code>f04f47f8bb8cc4a86df33c41c141ace83d5ca963</code>. The first implementation is committed as <code>64abc81</code>; the second as <code>e602507</code>. Both are pushed to the configured v3 upstream, <code>prerelease/3.0.0</code>.</p><p class="hash">Baseline SHA-256<br><code>${report.sources[0]!.sha256}</code></p><p class="hash">Patched SHA-256<br><code>${report.sources[1]!.sha256}</code></p><p>Save the baseline and patched readable builds, then run:</p><p class="hash"><code>node scripts/bench/compilation-followup.mts before.cjs after.cjs assets/bench/compilation-followup-2026-10-01.json</code></p><p class="hash">Second-batch SHA-256<br><code>${preparation.sources[1]!.sha256}</code></p><p class="hash"><code>node scripts/bench/preparation.mts first-batch.cjs second-batch.cjs assets/bench/preparation-2026-10-01.json</code></p><p>The original audit JSON includes source hashes, diagnostic scripts, probe outputs, and dependency lock data. Original audit probes loaded source modules directly; the follow-up timing above measures bundled builds.</p></details></section>
 <footer><span><code>nwsapi</code> · Compilation and memory review · v3</span><button type="button" id="print">Print / save PDF</button></footer></main>
 <script>
 document.getElementById('operation').addEventListener('change', function () {
@@ -136,6 +136,6 @@ document.getElementById('operation').addEventListener('change', function () {
 document.getElementById('print').addEventListener('click', () => window.print());
 </script></body></html>`
 
-const output = new URL('assets/repo/bench/compilation-report.html', root)
+const output = new URL('assets/bench/compilation-report.html', root)
 writeFileSync(output, html)
 console.log(output.pathname)

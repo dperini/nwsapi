@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import transcript from '../../../assets/repo/model-guide/locales/narration.it.json' with { type: 'json' }
+import transcript from '../../../assets/model-guide/locales/narration.it.json' with { type: 'json' }
 import { REPO_ROOT, uvExecutablePath } from '../../lib/paths.mts'
 import { isMainModule } from '../../lib/run-node.mts'
 

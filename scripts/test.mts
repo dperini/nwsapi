@@ -120,7 +120,7 @@ if (isMainModule(import.meta.url)) {
           'node_modules/vitest/vitest.mjs',
           'run',
           '--config',
-          '.config/repo/vitest.config.mts',
+          '.config/vitest.config.mts',
         ]
     const code = await runLane(
       lane,

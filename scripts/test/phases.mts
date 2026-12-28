@@ -1,6 +1,6 @@
 import { runBudgeted } from '../lib/test-budget.mts'
 
-const CLEAN_CHECKOUT_TEST = 'test/repo/integration/typecheck-clean.test.mts'
+const CLEAN_CHECKOUT_TEST = 'test/integration/typecheck-clean.test.mts'
 
 export interface TestPhase {
   args: string[]

@@ -28,10 +28,7 @@ if (isMainModule(import.meta.url)) {
       cpu: string
     }
   } = JSON.parse(
-    readFileSync(
-      new URL('assets/repo/bench/first-query-states.json', root),
-      'utf8',
-    ),
+    readFileSync(new URL('assets/bench/first-query-states.json', root), 'utf8'),
   )
   if (!data.metadata.runtime?.startsWith('Chromium')) {
     throw new Error(
@@ -43,9 +40,7 @@ if (isMainModule(import.meta.url)) {
     'documentation/results.json',
     'atomic/results.json',
   ].map(file =>
-    JSON.parse(
-      readFileSync(new URL('assets/repo/bench/' + file, root), 'utf8'),
-    ),
+    JSON.parse(readFileSync(new URL('assets/bench/' + file, root), 'utf8')),
   )
   const rows = reports.flatMap(report => report.rows)
   const speedup = geometricSpeedup(rows)
@@ -53,14 +48,11 @@ if (isMainModule(import.meta.url)) {
     metadata: ReportIdentity & { queries: number }
     rows: Array<{ queried: { median: number } }>
   } = JSON.parse(
-    readFileSync(
-      new URL('assets/repo/bench/memory-footprint.json', root),
-      'utf8',
-    ),
+    readFileSync(new URL('assets/bench/memory-footprint.json', root), 'utf8'),
   )
   const sizes: { metadata: ReportIdentity; rows: Array<{ brotli: number }> } =
     JSON.parse(
-      readFileSync(new URL('assets/repo/bench/file-size.json', root), 'utf8'),
+      readFileSync(new URL('assets/bench/file-size.json', root), 'utf8'),
     )
   assertReportIdentity(data.metadata, [
     ...reports.map(report => report.metadata),
@@ -68,7 +60,7 @@ if (isMainModule(import.meta.url)) {
     sizes.metadata,
   ])
   writeFileSync(
-    new URL('assets/repo/bench/first-matches.svg', root),
+    new URL('assets/bench/first-matches.svg', root),
     compactQueryChart({
       names: ['nwsapi', '@asamuzakjp/dom-selector'],
       rows: data.rows
@@ -87,7 +79,7 @@ if (isMainModule(import.meta.url)) {
   ]
   const bytes: [number, number] = [sizes.rows[0]!.brotli, sizes.rows[1]!.brotli]
   writeFileSync(
-    new URL('assets/repo/bench/perf-hero.svg', root),
+    new URL('assets/bench/perf-hero.svg', root),
     summaryChart(
       [
         {
@@ -115,7 +107,7 @@ if (isMainModule(import.meta.url)) {
       [
         'Standalone libraries, no jsdom. Performance: geometric mean of query speedups. Memory: native DOM excluded.',
         `Browser core / full comparison bundle · Brotli quality 11 · ${data.metadata.runtime} · ${data.metadata.cpu}`,
-        `nwsapi v${data.metadata.candidateVersion} · @asamuzakjp/dom-selector v${data.metadata.competitor} · Methodology: docs/repo/perf/benchmarks.md`,
+        `nwsapi v${data.metadata.candidateVersion} · @asamuzakjp/dom-selector v${data.metadata.competitor} · Methodology: docs/perf/benchmarks.md`,
       ],
       `@asamuzakjp/dom-selector ${data.metadata.competitor}`,
     ),

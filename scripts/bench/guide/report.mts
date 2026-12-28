@@ -11,7 +11,7 @@ interface Report {
   audits: Record<string, Audit>
 }
 const directory = new URL(
-  '../../../assets/repo/bench/guide-rendering-2026-10-08/',
+  '../../../assets/bench/guide-rendering-2026-10-08/',
   import.meta.url,
 )
 const cases = [

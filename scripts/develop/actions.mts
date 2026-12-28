@@ -128,8 +128,8 @@ export const REVIEW_TASKS: readonly Task[] = [
       'node_modules/vitest/vitest.mjs',
       'run',
       '--config',
-      '.config/repo/vitest.config.mts',
-      `test/repo/unit/${file}`,
+      '.config/vitest.config.mts',
+      `test/unit/${file}`,
     ],
   })),
   {

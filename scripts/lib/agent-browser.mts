@@ -4,7 +4,7 @@ import type { BrowserContext } from '@playwright/test'
 import { REPO_ROOT } from './paths.mts'
 
 export function agentFavicon(root = REPO_ROOT) {
-  return `data:image/svg+xml;base64,${readFileSync(path.join(root, 'assets/repo/agent-favicon.svg')).toString('base64')}`
+  return `data:image/svg+xml;base64,${readFileSync(path.join(root, 'assets/agent-favicon.svg')).toString('base64')}`
 }
 
 export function installAgentFavicon(href: string) {

@@ -1,3 +1,4 @@
+import { HTML_NS, SVG_NS, XML_NS } from '../../unicode/constants.generated.mts'
 import { languageParent } from './parent.mts'
 import type { EngineState } from '../../state/types.mts'
 
@@ -76,11 +77,10 @@ export function isLanguage(
   function findInheritedLanguage() {
     while (current) {
       language =
-        current.getAttributeNS &&
-        current.getAttributeNS('http://www.w3.org/XML/1998/namespace', 'lang')
+        current.getAttributeNS && current.getAttributeNS(XML_NS, 'lang')
       if (
         language == null &&
-        current.namespaceURI == 'http://www.w3.org/1999/xhtml'
+        (current.namespaceURI == HTML_NS || current.namespaceURI == SVG_NS)
       ) {
         language = engine.attrOf(current, 'lang')
       }

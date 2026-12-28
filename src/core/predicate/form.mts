@@ -1,3 +1,4 @@
+import { NODE_TYPE_ELEMENT } from '../unicode/constants.generated.mts'
 import type {
   EngineState,
   EngineElement,
@@ -22,7 +23,7 @@ export function isRadioGroupChecked(
     root = root.parentNode
   }
   peers = form ? form.elements : engine.byTag('input', root as EngineContext)
-  if (!form && root.nodeType == 1 && root !== element) {
+  if (!form && root.nodeType == NODE_TYPE_ELEMENT && root !== element) {
     peer = root as HTMLInputElement
     if (isCheckedRadio(peer, element, name, form, root)) {
       return true

@@ -17,7 +17,7 @@ const { values } = parseArgs({
     baseline: { type: 'string' },
     output: {
       type: 'string',
-      default: 'assets/repo/bench/close-comparisons.json',
+      default: 'assets/bench/close-comparisons.json',
     },
     profile: { type: 'boolean', default: false },
     node: { type: 'boolean', default: false },

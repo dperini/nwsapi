@@ -36,10 +36,10 @@
     "../vitest.config.mts",
     "../src/**/*.mts",
     "../scripts/**/*.mts",
-    "../test/repo/**/*.mts",
+    "../test/**/*.mts",
     "../.github/**/*.mts",
     "./*.mts",
-    "./repo/**/*.mts",
+    "./**/*.mts",
     "./*.d.ts"
   ]
 }

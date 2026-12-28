@@ -1,3 +1,5 @@
+import { UNICODE_MAX_CODEPOINT } from '../core/unicode/constants.generated.mts'
+
 export interface ParsedAttr {
   name: string
   op: '' | '=' | '~=' | '|=' | '^=' | '$=' | '*='
@@ -40,7 +42,9 @@ function unescapeCss(raw: string): string {
     (_m, hex?: string, ch?: string) => {
       if (hex) {
         const cp = Number.parseInt(hex, 16)
-        return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '\uFFFD'
+        return cp > 0 && cp <= UNICODE_MAX_CODEPOINT
+          ? String.fromCodePoint(cp)
+          : '\uFFFD'
       }
       return ch ?? ''
     },

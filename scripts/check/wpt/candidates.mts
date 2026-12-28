@@ -7,7 +7,7 @@ import { message } from '@optique/core/message'
 import { withDefault } from '@optique/core/modifiers'
 import { flag } from '@optique/core/primitives'
 import { HELP_SHOWN, runCli } from '../../lib/cli/parser.mts'
-import { manifest } from '../../../test/repo/e2e/upstream/manifest.mts'
+import { manifest } from '../../../test/e2e/upstream/manifest.mts'
 import { normalizePath, REPO_ROOT } from '../../lib/paths.mts'
 import { externalGitEnvironment } from '../../lib/external-git-environment.mts'
 import { isMainModule } from '../../lib/run-node.mts'
@@ -96,10 +96,7 @@ export function auditCandidates(root = REPO_ROOT) {
 export function checkCandidates(write = false) {
   checkInventory({ quiet: true })
   const report = auditCandidates()
-  const filename = path.join(
-    REPO_ROOT,
-    'test/repo/e2e/upstream/candidates.json',
-  )
+  const filename = path.join(REPO_ROOT, 'test/e2e/upstream/candidates.json')
   const text = JSON.stringify(report, null, 2) + '\n'
   if (write) {
     writeFileSync(filename, text)

@@ -32,7 +32,7 @@ const { values } = parseArgs({
     profile: { type: 'boolean', default: false },
     output: {
       type: 'string',
-      default: 'assets/repo/bench/complex-selectors.json',
+      default: 'assets/bench/complex-selectors.json',
     },
   },
 })

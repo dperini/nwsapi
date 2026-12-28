@@ -6,9 +6,9 @@ import { runTranslations, sameSlots } from './engine.mts'
 import { REPO_ROOT } from '../lib/paths.mts'
 
 export const DOCUMENT_CATALOG =
-  'assets/repo/model-guide/locales/documents.it.generated.json'
+  'assets/model-guide/locales/documents.it.generated.json'
 export const STRING_CATALOG =
-  'assets/repo/model-guide/locales/strings.it.generated.json'
+  'assets/model-guide/locales/strings.it.generated.json'
 
 export function readDictionary(file: string): Record<string, string> {
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
@@ -18,7 +18,7 @@ export function isTranslationSource(file: string) {
   return (
     file === 'README.md' ||
     (file.startsWith('docs/') && /\.(md|html|mts)$/.test(file)) ||
-    file === 'assets/repo/model-guide/narration/transcript.json' ||
+    file === 'assets/model-guide/narration/transcript.json' ||
     /^assets\/repo\/bench\/survey-2026-10-03\/neural-dispatch-(crossed|jit)-2026-10-05\.html$/.test(
       file,
     )
@@ -38,7 +38,7 @@ export async function translateIncremental(
   const cache = path.join(root, '.cache/docs-localization')
   mkdirSync(cache, { recursive: true })
   const overrides = readDictionary(
-    path.join(root, 'assets/repo/model-guide/locales/overrides.it.json'),
+    path.join(root, 'assets/model-guide/locales/overrides.it.json'),
   )
   const dictionary = {
     ...readDictionary(path.join(root, STRING_CATALOG)),

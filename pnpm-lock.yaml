@@ -275,9 +275,6 @@ importers:
       '@typescript/native-preview':
         specifier: 7.0.0-dev.20260707.2
         version: 7.0.0-dev.20260707.2
-      'acorn':
-        specifier: 0.2.0
-        version: 0.2.0
       '@unicode/unicode-17.0.0':
         specifier: 2.0.8
         version: 2.0.8
@@ -2385,10 +2382,6 @@ packages:
     resolution: {integrity: sha512-oUGp+Rep/hqMhPunyinsALUwSlzHINSxitifPiSaeqoKOKD2OlR9NE3TaPqwsl4NlGslsOSUXI1JotWQzpYCPg==}
     engines: {node: '>=16.20.0'}
     hasBin: true
-
-  'acorn@0.2.0':
-    resolution: {integrity: sha512-8uiXGQnwnN631SaXOeAM+Y+WOu2ms2UQf5rQcH56/9/jD1mEoYqUcYDZjE3AqPgZCsfbNT8jRRUTn5ib/cPvAA==}
-    engines: {node: '>=18'}
 
   '@unicode/unicode-17.0.0@2.0.8':
     resolution: {integrity: sha512-rI+Lk/laEQS43kKDcr04z3xxiybHq79uYDVQoCnr2yOwfVW5DS+vYBv5Iizj/vJxIjLEBOoIie6FZF0uUx276Q==}
@@ -6111,8 +6104,6 @@ snapshots:
       '@typescript/native-preview-linux-x64': 7.0.0-dev.20260707.2
       '@typescript/native-preview-win32-arm64': 7.0.0-dev.20260707.2
       '@typescript/native-preview-win32-x64': 7.0.0-dev.20260707.2
-
-  'acorn@0.2.0': {}
 
   '@unicode/unicode-17.0.0@2.0.8': {}
 

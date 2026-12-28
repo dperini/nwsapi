@@ -38,7 +38,7 @@ export function isTimelessDocPath(normalizedPath: string): boolean {
     (normalizedPath.startsWith('agents/') && normalizedPath.endsWith('.md')) ||
     (normalizedPath.startsWith('.claude/skills/') &&
       normalizedPath.endsWith('/SKILL.md')) ||
-    (normalizedPath.startsWith('docs/repo/') && normalizedPath.endsWith('.md'))
+    (normalizedPath.startsWith('docs/') && normalizedPath.endsWith('.md'))
   )
 }
 

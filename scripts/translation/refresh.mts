@@ -15,7 +15,7 @@ if (!files.length) {
 }
 const output = path.join(
   REPO_ROOT,
-  'assets/repo/model-guide/locales/documents.it.generated.json',
+  'assets/model-guide/locales/documents.it.generated.json',
 )
 const documents = JSON.parse(readFileSync(output, 'utf8')) as Record<
   string,
@@ -25,7 +25,7 @@ const dictionary = Object.assign(
   {},
   ...[
     '.cache/docs-localization/translations.json',
-    'assets/repo/model-guide/locales/overrides.it.json',
+    'assets/model-guide/locales/overrides.it.json',
   ].map(file => {
     const absolute = path.join(REPO_ROOT, file)
     return existsSync(absolute)

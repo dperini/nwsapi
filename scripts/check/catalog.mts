@@ -65,9 +65,6 @@ export function checkPackageCatalog(
     }
   }
   for (const [name, spec] of Object.entries(pkg.devDependencies)) {
-    if (name.startsWith('node:util')) {
-      throw new Error('Inline the required Socket library helpers locally.')
-    }
     if (
       spec !== workspace.catalog[name] ||
       !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(spec)

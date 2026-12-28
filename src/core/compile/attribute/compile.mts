@@ -1,3 +1,4 @@
+import { HTML_NS } from '../../unicode/constants.generated.mts'
 import { attributeCondition } from './condition.mts'
 import type { CompileState } from '../state.mts'
 import type { AttributeOperator } from '../../state/types.mts'
@@ -79,7 +80,9 @@ export function compileAttribute(
         '/'
       state.attributePattern =
         !state.match![5] && state.type == 'i'
-          ? '(e.namespaceURI=="http://www.w3.org/1999/xhtml"?' +
+          ? '(e.namespaceURI=="' +
+            HTML_NS +
+            '"?' +
             state.attributePattern +
             'i:' +
             state.attributePattern +

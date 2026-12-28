@@ -35,7 +35,7 @@ export function buildScaffoldPlan(options: {
   const fileName = isCheck ? 'check.mts' : 'run.mts'
   const scriptDir = isCheck ? segments.slice(0, -1).join('/') || 'codify' : dir
   const scriptFile = `scripts/${scriptDir}/${fileName}`
-  const testFile = `test/repo/unit/${scriptDir}/${isCheck ? 'check' : 'run'}.test.mts`
+  const testFile = `test/unit/${scriptDir}/${isCheck ? 'check' : 'run'}.test.mts`
   return {
     scriptName: slug,
     category: options.category ?? (isCheck ? 'check' : (segments[0] ?? 'dev')),

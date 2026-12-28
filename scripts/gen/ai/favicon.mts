@@ -51,7 +51,7 @@ export function generateAgentFavicon(
   root = REPO_ROOT,
 ) {
   const source = renderAgentFavicon()
-  const target = path.join(root, 'assets/repo/agent-favicon.svg')
+  const target = path.join(root, 'assets/agent-favicon.svg')
   if (check) {
     if (readFileSync(target, 'utf8') !== source) {
       throw new Error('Agent favicon is stale. Run pnpm run gen:ai:favicon.')

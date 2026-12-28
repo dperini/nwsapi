@@ -12,7 +12,7 @@ const NAMING_CHECK_PATH = path.join(REPO_ROOT, "scripts/naming/check.mts");
 const SVG_CHECK_SCRIPT_PATH = path.join(REPO_ROOT, "scripts/svg/check.mts");
 const UNICODE_ES5_CHECK_SCRIPT_PATH = path.join(REPO_ROOT, "scripts/unicode-es5/check.mts");
 const SCRIPT_ENTRYPOINT_CHECK_PATH = path.join(REPO_ROOT, "scripts/script-entrypoints/check.mts");
-const API_DOC_PATH = path.join(REPO_ROOT, "docs/repo/selector/api.md");
+const API_DOC_PATH = path.join(REPO_ROOT, "docs/selector/api.md");
 const API_SCRIPT_PATH = path.join(REPO_ROOT, "scripts/gen/api/markdown.mts");
 const ENGINE_SOURCE_PATH = path.join(REPO_ROOT, "src/core/initialize/load.mts");
 const ENGINE_BUILD_PATH = path.join(REPO_ROOT, "dist/nwsapi.js");
@@ -543,7 +543,7 @@ const ROLLOUT_VERSION_RE = /\bv\d+(?:\.\d+)?\s+(?:rewrite|implementation|migrati
 const SHIPPED_RE = /\bshipped\b/iu;
 const TEMPORAL_QUALIFIER_RE = /\b(?:as of today|currently\s+(?:has|supports|uses|passes|fails)|previously\s+(?:had|used|was)|recently\s+(?:added|fixed|updated)|TODO:)/iu;
 function isTimelessDocPath(normalizedPath) {
-	return normalizedPath === "AGENTS.md" || normalizedPath === "README.md" || normalizedPath.startsWith("agents/") && normalizedPath.endsWith(".md") || normalizedPath.startsWith(".claude/skills/") && normalizedPath.endsWith("/SKILL.md") || normalizedPath.startsWith("docs/repo/") && normalizedPath.endsWith(".md");
+	return normalizedPath === "AGENTS.md" || normalizedPath === "README.md" || normalizedPath.startsWith("agents/") && normalizedPath.endsWith(".md") || normalizedPath.startsWith(".claude/skills/") && normalizedPath.endsWith("/SKILL.md") || normalizedPath.startsWith("docs/") && normalizedPath.endsWith(".md");
 }
 function stripNonProseTokens(line) {
 	return line.replace(/<!--[\s\S]*?-->/gu, " ").replace(/`[^`]*`/gu, " ").replace(/\[([^\]]*)\]\([^)]*\)/gu, "$1").replace(/https?:\/\/\S+/gu, " ").replace(/"[^"]*"/gu, " ");
@@ -668,13 +668,13 @@ const PLAN_FILENAME_RE = /(?:^|\/)(?:PLAN\.md|[^/]+-plan\.md)$/iu;
 const REPORT_FILENAME_RE = /(?:^|\/)(?:REPORT\.md|[^/]+-(?:report|audit)\.md)$/iu;
 const ALLOWED_PLAN_PREFIXES = [
 	".claude/plans/",
-	"docs/repo/",
-	"docs/shared/",
+	"docs/",
+	"docs/",
 	".cache/"
 ];
 const ALLOWED_REPORT_PREFIXES = [
-	"docs/repo/",
-	"docs/shared/",
+	"docs/",
+	"docs/",
 	".cache/",
 	".claude/reports/"
 ];
@@ -683,12 +683,12 @@ function evaluatePathLocationRules(normalized) {
 	if (PLAN_FILENAME_RE.test(normalized) && !ALLOWED_PLAN_PREFIXES.some((prefix) => normalized.startsWith(prefix))) violations.push({
 		rule: "plan-location",
 		message: `Plan document "${normalized}" is outside allowed plan directories.`,
-		guidance: "Store plans under `.claude/plans/`, `.cache/`, or `docs/repo/` rather than repository root."
+		guidance: "Store plans under `.claude/plans/`, `.cache/`, or `docs/` rather than repository root."
 	});
 	if (REPORT_FILENAME_RE.test(normalized) && !ALLOWED_REPORT_PREFIXES.some((prefix) => normalized.startsWith(prefix))) violations.push({
 		rule: "report-location",
 		message: `Report document "${normalized}" is outside allowed report directories.`,
-		guidance: "Store maintained reports under `docs/repo/` or transient captures under `.cache/`."
+		guidance: "Store maintained reports under `docs/` or transient captures under `.cache/`."
 	});
 	return violations;
 }

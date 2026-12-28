@@ -1,3 +1,4 @@
+import { HTML_NS } from '../unicode/constants.generated.mts'
 import type { EngineState } from '../state/types.mts'
 export function hasSlotted(
   engine: EngineState,
@@ -8,7 +9,7 @@ export function hasSlotted(
     // The local name discriminates almost every element, so it is
     // tested before the longer namespace comparison.
     element.localName != 'slot' ||
-    element.namespaceURI != 'http://www.w3.org/1999/xhtml'
+    element.namespaceURI != HTML_NS
   ) {
     return false
   }

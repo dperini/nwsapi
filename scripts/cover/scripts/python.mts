@@ -50,7 +50,7 @@ export function runPythonScriptTests(
       'unittest',
       'discover',
       '-s',
-      'test/repo/unit/pytorch',
+      'test/unit/pytorch',
       '-p',
       'test_*.py',
     ],

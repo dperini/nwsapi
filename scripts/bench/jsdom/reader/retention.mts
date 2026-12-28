@@ -81,7 +81,7 @@ for (let round = 0; round < 3; ++round) {
   }
 }
 writeFileSync(
-  'assets/repo/bench/jsdom-readers-retention.json',
+  'assets/bench/jsdom-readers-retention.json',
   JSON.stringify(
     {
       node: process.version,

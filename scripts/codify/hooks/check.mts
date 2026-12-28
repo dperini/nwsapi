@@ -38,7 +38,7 @@ export function probeBundledHookRuntime(root: string): ResultFinding[] {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
     })
-  const dirWrite = runProbe(['--path', 'assets/repo/bench/probe.svg', '--json'])
+  const dirWrite = runProbe(['--path', 'assets/bench/probe.svg', '--json'])
   if (dirWrite.status !== 2 || !dirWrite.stdout.includes('"block"')) {
     findings.push({
       severity: 'error',
@@ -50,7 +50,7 @@ export function probeBundledHookRuntime(root: string): ResultFinding[] {
   }
   const shellDirWrite = runProbe([
     '--command',
-    'echo "<svg/>" > assets/repo/bench/probe.svg',
+    'echo "<svg/>" > assets/bench/probe.svg',
     '--json',
   ])
   if (shellDirWrite.status !== 2 || !shellDirWrite.stdout.includes('"block"')) {

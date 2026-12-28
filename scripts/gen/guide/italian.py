@@ -19,7 +19,7 @@ import torch
 ROOT = Path(__file__).resolve().parents[4]
 MANIFEST = json.loads((ROOT / '.config/guide-speech/model.json').read_text())
 RATE = MANIFEST['sampleRate']
-TARGET = ROOT / 'assets/repo/model-guide/narration'
+TARGET = ROOT / 'assets/model-guide/narration'
 
 
 def model_files():

@@ -3,7 +3,7 @@ use fframes::{
     include_media_dir,
 };
 
-include_media_dir!(pub struct WalkthroughMedia, "../../assets/repo/video/media");
+include_media_dir!(pub struct WalkthroughMedia, "../../assets/video/media");
 
 pub struct Walkthrough {
     scenes: [Chapter; 6],

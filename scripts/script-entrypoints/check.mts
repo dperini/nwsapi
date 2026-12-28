@@ -5,6 +5,7 @@ import { message as optiqueMessage } from '@optique/core/message'
 import { withDefault } from '@optique/core/modifiers'
 import { flag } from '@optique/core/primitives'
 import { HELP_SHOWN, runCli } from '../lib/cli/parser.mts'
+import { stripTypeScriptTypes } from 'node:module'
 import { parse } from 'acorn'
 import { createResult, type CommandResult } from '../lib/result.mts'
 import { isMainModule } from '../lib/run-node.mts'
@@ -49,10 +50,9 @@ export function staticName(node: unknown) {
 }
 
 export function inspectEntrypointSource(source: string) {
-  const ast = parse(source, {
+  const ast = parse(stripTypeScriptTypes(source), {
     ecmaVersion: 'latest',
     sourceType: 'module',
-    typescript: true,
   }) as unknown as LooseNode
   let guarded = false
   let help =
@@ -90,10 +90,9 @@ export function inspectEntrypointSource(source: string) {
 }
 
 export function unexportedTopLevelFunctions(source: string) {
-  const ast = parse(source, {
+  const ast = parse(stripTypeScriptTypes(source), {
     ecmaVersion: 'latest',
     sourceType: 'module',
-    typescript: true,
   }) as unknown as LooseNode
   const body = ast['body'] as LooseNode[] | undefined
   return (body ?? []).flatMap(node => {

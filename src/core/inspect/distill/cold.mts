@@ -2,6 +2,7 @@ import { asciiLower } from '../../cache/soa/snapshot.mts'
 import type { EngineContext, EngineState } from '../../state/types.mts'
 import { isHiddenElement } from './hidden.mts'
 import type { DistilledElement, DistillResult } from './distill.mts'
+import { VOLATILE_ID_RE } from '../ai-constants.generated.mts'
 import { escapeIdent } from '../uniqueness.mts'
 import {
   INTERACTIVE_ROLES,
@@ -10,9 +11,6 @@ import {
   readBoundedText,
   readElementLabel,
 } from '../text.mts'
-
-const VOLATILE_ID_RE =
-  /^(?::r[\da-z]+:|react-|ember\d+|mui-\d+|radix-|headlessui-|[0-9a-f]{8}-[0-9a-f]{4}-)/i
 
 interface ColdStackFrame {
   el: Element

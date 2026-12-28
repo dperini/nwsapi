@@ -268,7 +268,7 @@ export function checkCommands(
     nextAction:
       findings.length === 0
         ? null
-        : 'Synchronize .config/commands.json, package.json, DRY_RUN_ENTRIES, AGENTS.md, agents/codify.md, and docs/repo/development/agent-guidance.md.',
+        : 'Synchronize .config/commands.json, package.json, DRY_RUN_ENTRIES, AGENTS.md, agents/codify.md, and docs/development/agent-guidance.md.',
   })
 }
 

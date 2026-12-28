@@ -16,7 +16,7 @@ const { values } = parseArgs({
     baseline: { type: 'string' },
     candidate: { type: 'string', default: 'dist/nwsapi.js' },
     rounds: { type: 'string', default: '3' },
-    output: { type: 'string', default: 'assets/repo/bench/has-memory.json' },
+    output: { type: 'string', default: 'assets/bench/has-memory.json' },
   },
 })
 assert(values.baseline, 'Pass --baseline <previous engine build>')

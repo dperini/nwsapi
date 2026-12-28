@@ -1,3 +1,4 @@
+import { NODE_TYPE_ELEMENT } from '../unicode/constants.generated.mts'
 import type { EngineState, EngineElement } from '../state/types.mts'
 
 export function isContentEditable(
@@ -25,7 +26,7 @@ export function isContentEditable(
     case 'false':
       return false
     default:
-      if (node.parentNode && node.parentNode.nodeType === 1) {
+      if (node.parentNode && node.parentNode.nodeType === NODE_TYPE_ELEMENT) {
         return engine.isContentEditable(node.parentNode as EngineElement)
       }
       return false

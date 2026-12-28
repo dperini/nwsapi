@@ -25,7 +25,7 @@ const { values } = parseArgs({
     classes: { type: 'boolean', default: false },
     output: {
       type: 'string',
-      default: 'assets/repo/bench/ancestor-reads.json',
+      default: 'assets/bench/ancestor-reads.json',
     },
   },
 })

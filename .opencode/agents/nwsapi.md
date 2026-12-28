@@ -4,7 +4,7 @@ mode: primary
 temperature: 0.1
 ---
 
-Follow the repository root `AGENTS.md` and `docs/repo/development/agent-guidance.md`.
+Follow the repository root `AGENTS.md` and `docs/development/agent-guidance.md`.
 
 Use the repository-local Jouet executable at `.cache/bin/jouet` when it exists. Do not rely on a globally installed Jouet binary. Useful commands include:
 

@@ -5,7 +5,7 @@ description: Review documentation and web UI changes for readable content, stabl
 
 # UI usability
 
-Read `docs/shared/design/usability.md` from the repository root. For this project's current findings, read `docs/repo/development/usability-review.md`.
+Read `docs/design/usability.md` from the repository root. For this project's current findings, read `docs/development/usability-review.md`.
 
 Review a complete task: find a document, choose a section, read a table, copy code, and return. Prioritize blocked tasks, lost context, and precision demands before decoration. Keep evidence and assumptions separate.
 

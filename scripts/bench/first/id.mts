@@ -12,7 +12,7 @@ const { values } = parseArgs({
   options: {
     baseline: { type: 'string' },
     candidate: { type: 'string', default: 'dist/nwsapi.js' },
-    output: { type: 'string', default: 'assets/repo/bench/first-id.json' },
+    output: { type: 'string', default: 'assets/bench/first-id.json' },
   },
 })
 assert(values.baseline, 'Pass --baseline <previous engine build>')

@@ -99,6 +99,7 @@ export function countUnionBitsets(
   }
   const firstWord = start >>> 5
   const lastWord = (end - 1) >>> 5
+  // canon: ignore-next(sentinel-literal) -- 32-bit all-ones word bitmask for bitset range shift, distinct from DOM NO_NODE in .config/engine-constants.json
   const startMask = 0xffffffff << (start & 31)
   const endRem = end & 31
   const endMask = endRem === 0 ? -1 : (-1 >>> (32 - endRem)) | 0
@@ -185,6 +186,7 @@ export function scanUnionBitsets(
   }
   const firstWord = start >>> 5
   const lastWord = (end - 1) >>> 5
+  // canon: ignore-next(sentinel-literal) -- 32-bit all-ones word bitmask for bitset range shift, distinct from DOM NO_NODE in .config/engine-constants.json
   const startMask = 0xffffffff << (start & 31)
   const endRem = end & 31
   const endMask = endRem === 0 ? -1 : (-1 >>> (32 - endRem)) | 0

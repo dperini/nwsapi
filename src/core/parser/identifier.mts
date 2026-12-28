@@ -1,22 +1,29 @@
+import {
+  UNICODE_MAX_CODEPOINT,
+  UNICODE_SMP_BASE,
+  UTF16_LOW_SURROGATE_START,
+  UTF16_SURROGATE_END,
+  UTF16_SURROGATE_START,
+} from '../unicode/constants.generated.mts'
 import type { EngineState } from '../state/types.mts'
 export function stringFromCodePoint(engine: EngineState, codePoint: number) {
   // out of range, use replacement character
   if (
     codePoint < 1 ||
-    codePoint > 0x10ffff ||
-    (codePoint > 0xd7ff && codePoint < 0xe000)
+    codePoint > UNICODE_MAX_CODEPOINT ||
+    (codePoint >= UTF16_SURROGATE_START && codePoint <= UTF16_SURROGATE_END)
   ) {
     return '\ufffd'
   }
-  if (codePoint < 0x10000) {
+  if (codePoint < UNICODE_SMP_BASE) {
     return engine.primordials.StringFromCharCode(codePoint)
   }
   if (engine.primordials.StringFromCodePoint) {
     return engine.primordials.StringFromCodePoint(codePoint)
   }
   return engine.primordials.StringFromCharCode(
-    ((codePoint - 0x10000) >> 0x0a) + 0xd800,
-    ((codePoint - 0x10000) % 0x400) + 0xdc00,
+    ((codePoint - UNICODE_SMP_BASE) >> 0x0a) + UTF16_SURROGATE_START,
+    ((codePoint - UNICODE_SMP_BASE) % 0x400) + UTF16_LOW_SURROGATE_START,
   )
 }
 

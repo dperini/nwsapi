@@ -1,3 +1,8 @@
+import {
+  FORM_NON_REQUIRED_INPUT_TYPES,
+  FORM_READWRITE_INPUT_TYPES,
+  HTML_NS as XHTML_NS,
+} from '../../unicode/constants.generated.mts'
 import type { EngineElement, EngineState } from '../../state/types.mts'
 import { lowerNodeName } from './snapshot.mts'
 import type { SoaSnapshot } from './snapshot.mts'
@@ -8,8 +13,6 @@ export const FORM_REQUIRED = 4
 export const FORM_OPTIONAL = 8
 export const FORM_READ_WRITE = 16
 export const FORM_READ_ONLY = 32
-
-const XHTML_NS = 'http://www.w3.org/1999/xhtml'
 
 const TK_INPUT = 1
 const TK_TEXTAREA = 2
@@ -35,30 +38,18 @@ const TAG_KIND_BY_NAME: Record<string, number> = {
   hr: TK_OPT_BOUNDARY,
 }
 
-const READ_WRITE_INPUT_TYPES: Record<string, 1> = {
-  date: 1,
-  'datetime-local': 1,
-  email: 1,
-  month: 1,
-  number: 1,
-  password: 1,
-  search: 1,
-  tel: 1,
-  text: 1,
-  time: 1,
-  url: 1,
-  week: 1,
+function toInputTypeLookup(types: readonly string[]): Record<string, 1> {
+  const map: Record<string, 1> = {}
+  for (let i = 0, { length } = types; i < length; i += 1) {
+    map[types[i]!] = 1
+  }
+  return map
 }
 
-const NON_REQUIRED_INPUT_TYPES: Record<string, 1> = {
-  hidden: 1,
-  range: 1,
-  color: 1,
-  button: 1,
-  submit: 1,
-  reset: 1,
-  image: 1,
-}
+const READ_WRITE_INPUT_TYPES = toInputTypeLookup(FORM_READWRITE_INPUT_TYPES)
+const NON_REQUIRED_INPUT_TYPES = toInputTypeLookup(
+  FORM_NON_REQUIRED_INPUT_TYPES,
+)
 
 export function isFormRelevantTagName(name: string): boolean {
   return TAG_KIND_BY_NAME[name] !== undefined || name.indexOf('-') >= 0

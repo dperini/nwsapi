@@ -42,7 +42,7 @@ if (isMainModule(import.meta.url)) {
     console.log('Usage: node scripts/bench/parser-stall.mts [--help]')
   } else {
     const file = new URL(
-      '../../assets/repo/bench/parser-stall.json',
+      '../../assets/bench/parser-stall.json',
       import.meta.url,
     )
     const report = JSON.parse(readFileSync(file, 'utf8'))

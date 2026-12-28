@@ -29,10 +29,10 @@ export function browserTestSteps(attributesOnly: boolean): BrowserTestStep[] {
         'node_modules/vitest/vitest.mjs',
         'run',
         '--config',
-        '.config/repo/vitest.config.mts',
+        '.config/vitest.config.mts',
         attributesOnly
-          ? 'test/repo/e2e/attribute-strings-browser.test.mts'
-          : 'test/repo/e2e',
+          ? 'test/e2e/attribute-strings-browser.test.mts'
+          : 'test/e2e',
       ],
       env: { NWSAPI_BROWSER: '1' },
     },

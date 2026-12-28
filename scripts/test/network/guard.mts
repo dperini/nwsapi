@@ -5,7 +5,7 @@ import { syncBuiltinESMExports } from 'node:module'
 import net from 'node:net'
 import process from 'node:process'
 
-// Adapted from the repository network preload. Keep native child processes separately isolated.
+// Preload network guard blocking non-loopback connections in tests. Keep native child processes separately isolated.
 type ConnectOptions = {
   host?: string
   port?: number

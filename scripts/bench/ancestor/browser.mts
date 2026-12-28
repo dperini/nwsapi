@@ -21,7 +21,7 @@ const { values } = parseArgs({
     'profile-iterations': { type: 'string', default: '2000' },
     output: {
       type: 'string',
-      default: 'assets/repo/bench/ancestor-browser.json',
+      default: 'assets/bench/ancestor-browser.json',
     },
   },
 })

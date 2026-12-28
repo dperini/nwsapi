@@ -5,7 +5,7 @@ description: Review setup, terminal menus, CLI output, and agent task interfaces
 
 # Developer flow usability
 
-Read `docs/shared/design/usability.md` and `docs/repo/development/toolchain.md` from the repository root. Use the documented JSON discovery interface before inventing commands.
+Read `docs/design/usability.md` and `docs/development/toolchain.md` from the repository root. Use the documented JSON discovery interface before inventing commands.
 
 Follow a new checkout through setup, documentation, editing, review, and recovery. Keep the recommended next action visible. Separate current readiness from past outcomes.
 
@@ -18,7 +18,7 @@ Follow a new checkout through setup, documentation, editing, review, and recover
 - Bound narration tests from process launch, including startup and permission waits. Keep spoken output focused on the tested action, and stop immediately on cancellation. A startup sound is not evidence that speech capture succeeded.
 - Mock screen-reader, browser, permission, and process-control adapters in unit tests. Use fixture preferences and fake clocks. Unit tests must never start narration or change host settings. Keep live narration checks separate and explicitly opted in.
 - Harnesses use ordered `--list --json` and explicit `--task <id> --json` execution. Do not spawn a TUI inside a noninteractive harness or infer publication authorization from task discovery.
-- Keep each branch and implementation agent in a separate worktree under `os.tmpdir()`. Each PR has its own branch. Record the intended target and sweep only confirmed merged, inactive worktrees without uncommitted work. Read `docs/shared/development/worktrees.md` for creation, integration, and cleanup rules.
+- Keep each branch and implementation agent in a separate worktree under `os.tmpdir()`. Each PR has its own branch. Record the intended target and sweep only confirmed merged, inactive worktrees without uncommitted work. Read `docs/development/worktrees.md` for creation, integration, and cleanup rules.
 - For guided product version selection, use `node scripts/develop/run.mts --version v2|v3`. Discovery with `--list --json` stays read-only. The explicit `--sweep` command previews helper-owned worktrees; require `--apply` for removal and preserve uncertain, dirty, locked, or unmerged entries.
 - Use `.claude/skills/` for authored shared skills, root `AGENTS.md` for brief invariants, and ignored generated aliases for discovery. Put captures, logs, and downloads under `.cache/`.
 

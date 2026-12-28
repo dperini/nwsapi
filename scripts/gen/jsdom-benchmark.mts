@@ -12,7 +12,7 @@ export function writeJsdomBenchmark() {
       installations: Array<{ selector: string; version: string }>
     }
     rows: Measurement[]
-  } = JSON.parse(readFileSync('assets/repo/bench/jsdom-override.json', 'utf8'))
+  } = JSON.parse(readFileSync('assets/bench/jsdom-override.json', 'utf8'))
   const shown = [
     '.card',
     '[data-testid]',
@@ -20,7 +20,7 @@ export function writeJsdomBenchmark() {
     '.card:has(> input) > button',
   ]
   writeFileSync(
-    'assets/repo/bench/jsdom-override.svg',
+    'assets/bench/jsdom-override.svg',
     chart(
       'Public jsdom selector queries',
       report.metadata.installations.map(
@@ -34,7 +34,7 @@ export function writeJsdomBenchmark() {
       'Public querySelectorAll() calls. Construction and package installation are excluded.',
     ),
   )
-  const filename = 'docs/repo/perf/jsdom.md'
+  const filename = 'docs/perf/jsdom.md'
   const source = readFileSync(filename, 'utf8')
   const start = '<!-- jsdom-summary:start -->'
   const end = '<!-- jsdom-summary:end -->'

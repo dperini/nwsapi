@@ -34,11 +34,11 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
-      - uses: ./.github/actions/repo/cache-tools
+      - uses: ./.github/actions/cache-tools
       - name: Install integrity-verified contributor tools
         run: node scripts/setup/tools.mts --github-path
       - name: Install workspace dependencies
-        uses: ./.github/actions/repo/install-workspace
+        uses: ./.github/actions/install-workspace
       - name: Prune completed workflow runs
         env:
           GH_TOKEN: ${{ github.token }}

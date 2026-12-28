@@ -20,11 +20,11 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.sha }}
-      - uses: ./.github/actions/repo/cache-tools
+      - uses: ./.github/actions/cache-tools
       - name: Install integrity-verified contributor tools
         run: node scripts/setup/tools.mts --github-path
       - name: Install workspace dependencies
-        uses: ./.github/actions/repo/install-workspace
+        uses: ./.github/actions/install-workspace
       - name: Install pinned tak
         run: pnpm run setup:tak
       - name: Build and measure selector workloads
@@ -46,7 +46,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.sha }}
-      - uses: ./.github/actions/repo/cache-tools
+      - uses: ./.github/actions/cache-tools
       - name: Install integrity-verified contributor tools
         run: node scripts/setup/tools.mts --github-path
       - name: Install pinned tak and decode measurement

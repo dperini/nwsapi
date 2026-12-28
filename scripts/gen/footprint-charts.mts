@@ -11,7 +11,7 @@ import { optimiseSvg } from './svg-optimize.mts'
 import { refreshChartReferences } from './chart-references.mts'
 import { isMainModule } from '../lib/run-node.mts'
 
-const root = new URL('../../assets/repo/bench/', import.meta.url)
+const root = new URL('../../assets/bench/', import.meta.url)
 interface Summary {
   median: number
   min: number
@@ -98,7 +98,7 @@ if (isMainModule(import.meta.url)) {
       [
         'Retained JavaScript heap per engine after garbage collection. Native DOM allocation is excluded.',
         `${memory.metadata.runtime} · ${memory.metadata.count} engines per sample · Median of ${memory.metadata.rounds} rounds · No jsdom`,
-        'Both libraries are loaded before the baseline. Raw samples and methodology: docs/repo/perf/benchmarks.md.',
+        'Both libraries are loaded before the baseline. Raw samples and methodology: docs/perf/benchmarks.md.',
       ],
     ),
   )

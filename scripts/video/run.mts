@@ -55,11 +55,11 @@ export async function main(args = process.argv.slice(2)) {
     console.log(`Usage: pnpm run video <command> [options]
 Commands: timeline, inspect, strip, frame, render, preview, audio
 pnpm run setup:video    Download locked dependencies and build the renderer.
-pnpm run video:render   Render assets/repo/video/v3-walkthrough.mp4.
+pnpm run video:render   Render assets/video/v3-walkthrough.mp4.
 pnpm run video:preview  Open the video webpage through Portless.
 pnpm run video:player   Open the native frame-by-frame player.
 Requires Rust/Cargo 1.98+ and native fframes GPU/FFmpeg prerequisites.
-See docs/repo/development/video.md.`)
+See docs/development/video.md.`)
     return
   }
   if (controls.describe) {

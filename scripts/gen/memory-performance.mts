@@ -77,11 +77,11 @@ if (isMainModule(import.meta.url)) {
     process.exit(0)
   }
   const input = new URL(
-    '../../assets/repo/bench/memory-observations.json',
+    '../../assets/bench/memory-observations.json',
     import.meta.url,
   )
   const output = new URL(
-    '../../assets/repo/bench/memory-performance.json',
+    '../../assets/bench/memory-performance.json',
     import.meta.url,
   )
   const source = readFileSync(input, 'utf8')

@@ -113,7 +113,7 @@ export function makeCoverageBadge(config: MakeCoverageBadgeConfig): number {
     )
   }
   logger.success(
-    `gen/coverage-badge: coverage badge set to ${Math.round(pct)}% (assets/repo/coverage.svg).`,
+    `gen/coverage-badge: coverage badge set to ${Math.round(pct)}% (assets/coverage.svg).`,
   )
   return 0
 }

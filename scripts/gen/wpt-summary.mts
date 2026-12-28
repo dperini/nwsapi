@@ -5,7 +5,7 @@ import { optional, withDefault } from '@optique/core/modifiers'
 import { option } from '@optique/core/primitives'
 import { HELP_SHOWN, runCli } from '../lib/cli/parser.mts'
 import { string } from '@optique/core/valueparser'
-import { manifest } from '../../test/repo/e2e/upstream/manifest.mts'
+import { manifest } from '../../test/e2e/upstream/manifest.mts'
 
 interface Counts {
   pass: number
@@ -43,7 +43,7 @@ const values = runCli(
     input: optional(option('--input', string())),
     output: withDefault(
       option('--output', string()),
-      'assets/repo/bench/wpt-summary.json',
+      'assets/bench/wpt-summary.json',
     ),
   }),
   'gen:wpt-summary',
@@ -131,7 +131,7 @@ const summary = {
   browser: first.browser,
   scope:
     'Selected DOM matching tests and adapted selector-validity inputs. No rendering or CSSOM serialization assertions. Known failures are not passes.',
-  expectations: 'test/repo/e2e/upstream/expectations.json',
+  expectations: 'test/e2e/upstream/expectations.json',
   groups,
   pages: pages
     .toSorted((a, b) => (a.path < b.path ? -1 : 1))

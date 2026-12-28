@@ -262,7 +262,7 @@ export function mineLawCandidates(
   const startedAt = performance.now()
   const keywordIndex = collectCodifiedKeywordIndex(root)
   const docFiles = globSync(
-    '{AGENTS.md,README.md,agents/**/*.md,docs/repo/**/*.md,docs/shared/**/*.md,.claude/skills/**/*.md,rust/**/*.md}',
+    '{AGENTS.md,README.md,agents/**/*.md,docs/**/*.md,docs/**/*.md,.claude/skills/**/*.md,rust/**/*.md}',
     {
       cwd: root,
     },

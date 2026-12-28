@@ -364,6 +364,16 @@
       "mutates": false
     },
     {
+      "name": "check:lockstep",
+      "category": "check",
+      "description": "Verify cross-language lockstep parity and anti-pattern manifest in JSON format.",
+      "command": "node scripts/run.mts scripts/lockstep.mts --json",
+      "entry": "scripts/lockstep.mts",
+      "keywords": ["check", "lockstep", "parity"],
+      "json": "native",
+      "mutates": false
+    },
+    {
       "name": "chrome:update",
       "category": "update",
       "description": "Update pinned Chromium version metadata in .config/chrome.json.",
@@ -891,18 +901,18 @@
     {
       "name": "docs:enforcers:check",
       "category": "check",
-      "description": "Audit shared doc enforcer references against member repo scripts and policies.",
+      "description": "Audit shared and repository documentation enforcer references against checkout scripts and policies.",
       "command": "node scripts/run.mts scripts/docs/enforcers/check.mts",
       "entry": "scripts/docs/enforcers/check.mts",
       "keywords": ["check", "docs", "enforcers", "shared"],
       "json": "native",
-      "intents": ["check shared enforcers", "audit shared docs"],
+      "intents": ["check doc enforcers", "audit shared doc enforcers"],
       "mutates": false
     },
     {
       "name": "docs:links:check",
       "category": "check",
-      "description": "Verify relative Markdown links across AGENTS.md, README.md, docs/repo/, and skills.",
+      "description": "Verify relative Markdown links across AGENTS.md, README.md, docs/, and skills.",
       "command": "node scripts/run.mts scripts/docs/links/check.mts",
       "entry": "scripts/docs/links/check.mts",
       "keywords": ["check", "docs", "links"],
@@ -980,6 +990,69 @@
       "json": "native",
       "featured": true,
       "mutates": false
+    },
+    {
+      "name": "engine:all",
+      "category": "check",
+      "description": "Run all unified engine harness checks, tests, build, and WASM verification.",
+      "command": "node scripts/run.mts scripts/engine/harness.mts --action all",
+      "entry": "scripts/engine/harness.mts",
+      "keywords": ["all", "engine", "harness"],
+      "mutates": false
+    },
+    {
+      "name": "engine:bench",
+      "category": "bench",
+      "description": "Run engine benchmark suite through the unified engine harness.",
+      "command": "node scripts/run.mts scripts/engine/harness.mts --action bench",
+      "entry": "scripts/engine/harness.mts",
+      "keywords": ["bench", "engine", "harness"],
+      "mutates": false
+    },
+    {
+      "name": "engine:build",
+      "category": "build",
+      "description": "Build native engine artifacts through the unified engine harness.",
+      "command": "node scripts/run.mts scripts/engine/harness.mts --action build",
+      "entry": "scripts/engine/harness.mts",
+      "keywords": ["build", "engine", "harness"],
+      "mutates": true
+    },
+    {
+      "name": "engine:check",
+      "category": "check",
+      "description": "Run engine static checks through the unified engine harness.",
+      "command": "node scripts/run.mts scripts/engine/check.mts",
+      "entry": "scripts/engine/check.mts",
+      "keywords": ["check", "engine", "harness"],
+      "mutates": false
+    },
+    {
+      "name": "engine:cover",
+      "category": "check",
+      "description": "Run engine coverage collection through the unified engine harness.",
+      "command": "node scripts/run.mts scripts/engine/harness.mts --action cover",
+      "entry": "scripts/engine/harness.mts",
+      "keywords": ["cover", "coverage", "engine", "harness"],
+      "mutates": false
+    },
+    {
+      "name": "engine:test",
+      "category": "test",
+      "description": "Run engine test suites through the unified engine harness.",
+      "command": "node scripts/run.mts scripts/engine/harness.mts --action test",
+      "entry": "scripts/engine/harness.mts",
+      "keywords": ["engine", "harness", "test"],
+      "mutates": false
+    },
+    {
+      "name": "engine:wasm",
+      "category": "build",
+      "description": "Build and verify engine WebAssembly artifacts through the unified engine harness.",
+      "command": "node scripts/run.mts scripts/engine/harness.mts --action wasm",
+      "entry": "scripts/engine/harness.mts",
+      "keywords": ["engine", "harness", "wasm"],
+      "mutates": true
     },
     {
       "name": "es5-helpers:check",
@@ -1115,7 +1188,7 @@
     {
       "name": "gen:coverage",
       "category": "gen",
-      "description": "Regenerate assets/repo/coverage.svg badge from coverage summary data.",
+      "description": "Regenerate assets/coverage.svg badge from coverage summary data.",
       "command": "node scripts/run.mts scripts/gen/coverage-badge.mts",
       "entry": "scripts/gen/coverage-badge.mts",
       "keywords": ["badge", "coverage", "gen"],
@@ -1380,6 +1453,15 @@
       "featured": true,
       "replaces": ["oxlint", "pnpm exec oxlint"],
       "intents": ["lint code", "check lint", "run oxlint"],
+      "mutates": false
+    },
+    {
+      "name": "lockstep",
+      "category": "check",
+      "description": "Verify cross-language lockstep parity and anti-pattern manifest.",
+      "command": "node scripts/run.mts scripts/lockstep.mts",
+      "entry": "scripts/lockstep.mts",
+      "keywords": ["lockstep", "parity"],
       "mutates": false
     },
     {
@@ -2060,8 +2142,8 @@
       "name": "test:package",
       "category": "test",
       "description": "Build bundles and run jsdom adapter package interoperability tests.",
-      "command": "node scripts/run.mts scripts/build/run.mts && node scripts/run.mts test/repo/e2e/jsdom-adapter-package.mts",
-      "entry": "test/repo/e2e/jsdom-adapter-package.mts",
+      "command": "node scripts/run.mts scripts/build/run.mts && node scripts/run.mts test/e2e/jsdom-adapter-package.mts",
+      "entry": "test/e2e/jsdom-adapter-package.mts",
       "keywords": ["build", "package", "run", "test"],
       "intents": [
         "test package interop",
@@ -2106,7 +2188,7 @@
       "name": "test:watch",
       "category": "test",
       "description": "Run Vitest in interactive watch mode during local development.",
-      "command": "node scripts/run.mts node_modules/vitest/vitest.mjs --watch --config .config/repo/vitest.config.mts",
+      "command": "node scripts/run.mts node_modules/vitest/vitest.mjs --watch --config .config/vitest.config.mts",
       "entry": "scripts/run.mts",
       "keywords": ["run", "test", "watch"],
       "mutates": false
@@ -2231,8 +2313,8 @@
     {
       "name": "video:render",
       "category": "docs",
-      "description": "Render the v3 walkthrough MP4 deliverable to assets/repo/video/.",
-      "command": "node scripts/run.mts scripts/video/run.mts render -o assets/repo/video/v3-walkthrough.mp4",
+      "description": "Render the v3 walkthrough MP4 deliverable to assets/video/.",
+      "command": "node scripts/run.mts scripts/video/run.mts render -o assets/video/v3-walkthrough.mp4",
       "entry": "scripts/video/run.mts",
       "keywords": ["docs", "render", "run", "video"],
       "dryRun": true,

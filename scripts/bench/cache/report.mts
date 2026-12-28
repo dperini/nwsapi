@@ -47,7 +47,7 @@ export const heap = (item: Row) =>
 export const relativeLink = (target: string) =>
   path.relative(path.dirname(output), target).split(path.sep).join('/')
 const link = relativeLink(input)
-const guide = relativeLink('docs/repo/selector/selector-cache.md')
+const guide = relativeLink('docs/selector/selector-cache.md')
 const lines = [
   `# Compiled-plan admission comparison — ${data.date.slice(0, 10)}`,
   '',

@@ -6,6 +6,7 @@ import {
 } from '../../cache/soa/hook-ring.mts'
 import { asciiLower } from '../../cache/soa/snapshot.mts'
 import type { EngineContext } from '../../state/types.mts'
+import { AI_TEST_ATTR_NAMES } from '../ai-constants.generated.mts'
 import { readBoundedText, readElementLabel } from '../text.mts'
 import {
   buildFullResetResult,
@@ -57,22 +58,21 @@ export interface DistillDiffSession {
 export const MAX_SAVED_EPOCHS = 8
 export const MAX_DIRTY_RECORDS = 32
 
-const STRUCTURAL_OR_SELECTOR_ATTRS = new Set([
-  'hidden',
-  'style',
-  'aria-hidden',
-  'role',
-  'tabindex',
-  'contenteditable',
-  'href',
-  'type',
-  'id',
-  'class',
-  'data-testid',
-  'data-test',
-  'data-cy',
-  'name',
-])
+const STRUCTURAL_OR_SELECTOR_ATTRS = new Set<string>(
+  [
+    'hidden',
+    'style',
+    'aria-hidden',
+    'role',
+    'tabindex',
+    'contenteditable',
+    'href',
+    'type',
+    'id',
+    'class',
+    'name',
+  ].concat(AI_TEST_ATTR_NAMES),
+)
 
 const ringOpsScratch: number[] = []
 const ringTargetsScratch: Array<Node | null> = []

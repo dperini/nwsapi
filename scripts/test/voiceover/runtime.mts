@@ -37,7 +37,7 @@ export function showNarrationStatus(write = console.log) {
     'Start an existing local guide server, then run the explicit session command.',
   )
   write(
-    'Usage: node scripts/test/voiceover/run.mts --start-session --url http://127.0.0.1:<port>/model-guide-reading.html?doc=docs/repo/selector/api.md',
+    'Usage: node scripts/test/voiceover/run.mts --start-session --url http://127.0.0.1:<port>/model-guide-reading.html?doc=docs/selector/api.md',
   )
   write('Stop with Ctrl+C. No session starts from status or help.')
 }

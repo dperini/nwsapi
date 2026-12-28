@@ -6,7 +6,7 @@ import { isAgent } from '../scripts/lib/is-agent.mts'
 
 // Vitest runs Node tests; this configuration only runs WPT in Chromium.
 export default defineConfig({
-  testDir: '../test/repo/e2e/upstream',
+  testDir: '../test/e2e/upstream',
   outputDir: '../test-results',
   testMatch: 'wpt.spec.mts',
   globalSetup: '../scripts/wpt/scope/check.mts',

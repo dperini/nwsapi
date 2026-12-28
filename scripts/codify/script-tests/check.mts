@@ -148,7 +148,7 @@ export function checkGovernedCliTests(root = REPO_ROOT): {
   untested: string[]
   findings: ResultFinding[]
 } {
-  const testFiles = globSync('test/repo/unit/**/*.test.mts', { cwd: root }).map(
+  const testFiles = globSync('test/unit/**/*.test.mts', { cwd: root }).map(
     normalizePath,
   )
   const importedScripts = new Set<string>()
@@ -181,7 +181,7 @@ export function checkGovernedCliTests(root = REPO_ROOT): {
         severity: 'error',
         code: 'UNTESTED_GOVERNED_CLI',
         file: scriptFile,
-        message: `Governed CLI "${scriptFile}" has no unit test importing it under test/repo/unit/.`,
+        message: `Governed CLI "${scriptFile}" has no unit test importing it under test/unit/.`,
       })
     }
   }

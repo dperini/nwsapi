@@ -45,7 +45,7 @@ export function planReportServe(options: {
   const root = options.root ?? REPO_ROOT
   const portless = readPortlessConfig(root)
   const portlessBin = resolvePortlessBinary(root)
-  const dir = options.dir ?? 'docs/repo/perf'
+  const dir = options.dir ?? 'docs/perf'
   const port = options.port ?? 4173
   return {
     dir,

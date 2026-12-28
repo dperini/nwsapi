@@ -121,7 +121,7 @@ for (const workload of cases) {
   window.close()
 }
 const output = resolve(
-  'assets/repo/bench/sibling-prefix/2026-10-27/public-select.json',
+  'assets/bench/sibling-prefix/2026-10-27/public-select.json',
 )
 await writeFile(
   output,

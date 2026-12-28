@@ -249,7 +249,7 @@ export function syncAgentsCommandTable(
   findings.push(
     ...syncMarkedDocBlock({
       root,
-      relFile: 'docs/repo/development/agent-guidance.md',
+      relFile: 'docs/development/agent-guidance.md',
       startMarker: SKILLS_START_MARKER,
       endMarker: SKILLS_END_MARKER,
       expectedBlock: renderSkillsTable(root),

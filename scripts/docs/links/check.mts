@@ -12,12 +12,12 @@ export const DEFAULT_DOC_PATTERNS = [
   'AGENTS.md',
   'README.md',
   'agents/**/*.md',
-  'docs/repo/**/*.md',
+  'docs/**/*.md',
   '.claude/skills/**/*.md',
   '.agents/skills/**/*.md',
 ] as const
 
-export const FLEET_DOC_PATTERNS = ['docs/shared/**/*.md'] as const
+export const SHARED_DOC_PATTERNS = ['docs/**/*.md'] as const
 
 const RUST_BRANCH_ONLY_SCRIPTS = new Set([
   'bench:rust',
@@ -109,7 +109,7 @@ export function checkMarkdownCommandReferences(
   pkgScripts: ReadonlySet<string>,
   hasRust: boolean,
 ): ResultFinding[] {
-  if (relativeFile.startsWith('docs/shared/')) {
+  if (relativeFile.startsWith('docs/')) {
     return []
   }
   const absoluteFile = path.join(root, relativeFile)
@@ -207,19 +207,19 @@ export async function main(
   return await runStandardEntrypoint(
     {
       name: 'docs:links:check',
-      brief: message`Verify relative Markdown links and backticked pnpm run script references across AGENTS.md, README.md, docs/repo/, and skills.`,
+      brief: message`Verify relative Markdown links and backticked pnpm run script references across AGENTS.md, README.md, docs/, and skills.`,
       description:
         'Verify relative Markdown links and command references across repository docs.',
       mutates: false,
       extraParsers: {
-        includeFleet: withDefault(flag('--include-shared'), false),
+        includeShared: withDefault(flag('--include-shared'), false),
       },
       extraOptions: ['--include-shared'],
     },
     args,
     values => {
-      const patterns = values.includeFleet
-        ? [...DEFAULT_DOC_PATTERNS, ...FLEET_DOC_PATTERNS]
+      const patterns = values.includeShared
+        ? [...DEFAULT_DOC_PATTERNS, ...SHARED_DOC_PATTERNS]
         : DEFAULT_DOC_PATTERNS
       return checkDocsLinks(root, patterns)
     },

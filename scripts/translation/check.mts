@@ -64,7 +64,7 @@ export function checkOverrides(
 
 export function checkTranslations(root = REPO_ROOT) {
   const input = collectTranslationInput(root)
-  const directory = 'assets/repo/model-guide/locales'
+  const directory = 'assets/model-guide/locales'
   const documents = readJson(
     root,
     `${directory}/documents.it.generated.json`,
@@ -100,7 +100,7 @@ export function checkTranslations(root = REPO_ROOT) {
     problems,
   )
   checkOverrides(root, directory, problems)
-  const location = 'docs/repo/perf/pytorch-has-routing/locales'
+  const location = 'docs/perf/pytorch-has-routing/locales'
   checkMessages(
     readJson(root, `${location}/en.json`) as Record<string, string>,
     readJson(root, `${location}/it.json`) as Record<string, string>,

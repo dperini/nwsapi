@@ -39,7 +39,7 @@ export function runScriptTests(
         'node_modules/vitest/vitest.mjs',
         'run',
         '--config',
-        '.config/repo/vitest.scripts.config.mts',
+        '.config/vitest.scripts.config.mts',
       ],
       {
         cwd: root,

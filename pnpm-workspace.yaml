@@ -41,7 +41,6 @@ catalog:
   '@types/node': '26.6.5'
   '@types/react': '19.3.0'
   '@types/react-dom': '19.3.0'
-  'acorn': '0.2.0'
   '@unicode/unicode-17.0.0': '2.0.8'
   '@vitest/coverage-v8': '5.0.5'
   '@vitiate/core': '0.3.1'

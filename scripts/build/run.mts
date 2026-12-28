@@ -8,7 +8,7 @@ import {
   entries,
   externalEntries,
 } from '../../.config/build.config.mts'
-import { externalLoaderPlugin } from '../../.config/repo/rolldown/external-loaders.mts'
+import { externalLoaderPlugin } from '../../.config/rolldown/external-loaders.mts'
 import { checkUnicodeEs5 } from '../unicode-es5/check.mts'
 import { bundleEngine } from '../rolldown/engine.mts'
 import { postBuild } from './post.mts'

@@ -49,7 +49,7 @@ try {
       assert.deepEqual(rows[index]!.engine, expected[index])
     }
     writeFileSync(
-      'assets/repo/bench/fieldset-validity.json',
+      'assets/bench/fieldset-validity.json',
       JSON.stringify(
         {
           node: process.version,

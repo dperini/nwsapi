@@ -49,7 +49,7 @@ export default defineConfig({
           ],
         }
       : {}),
-    include: ['test/repo/fuzz/**/*.fuzz.mts'],
+    include: ['test/fuzz/**/*.fuzz.mts'],
     passWithNoTests: false,
     testTimeout: budget + 30_000,
     maxWorkers: 1,

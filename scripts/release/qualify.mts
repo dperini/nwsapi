@@ -27,7 +27,7 @@ export function qualificationGates(
       { name: 'cover', args: ['scripts/run.mts', 'scripts/cover.mts'] },
       {
         name: 'test:package',
-        args: ['scripts/run.mts', 'test/repo/e2e/jsdom-adapter-package.mts'],
+        args: ['scripts/run.mts', 'test/e2e/jsdom-adapter-package.mts'],
       },
       {
         name: 'test:fuzz:replay',
@@ -49,7 +49,7 @@ export function qualificationGates(
     },
     {
       name: 'test:package',
-      args: ['scripts/run.mts', 'test/repo/e2e/jsdom-adapter-package.mts'],
+      args: ['scripts/run.mts', 'test/e2e/jsdom-adapter-package.mts'],
     },
     {
       name: 'test:fuzz:replay',

@@ -10,9 +10,7 @@ if (isMainModule(import.meta.url)) {
     console.log('Usage: pnpm run gen:bench')
     process.exit(0)
   }
-  const root = fileURLToPath(
-    new URL('../../assets/repo/bench/', import.meta.url),
-  )
+  const root = fileURLToPath(new URL('../../assets/bench/', import.meta.url))
   for (const file of [
     'results.json',
     'documentation/results.json',

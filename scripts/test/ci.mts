@@ -48,7 +48,7 @@ export function planCiTests(files: readonly string[]): CiTestPlan {
     file =>
       file === 'scripts/test.mts' ||
       file.startsWith('scripts/test/') ||
-      file.startsWith('.config/repo/vitest') ||
+      file.startsWith('.config/vitest') ||
       file.startsWith('.config/playwright') ||
       file === '.config/state-pseudos.config.mts',
   )
@@ -58,8 +58,8 @@ export function planCiTests(files: readonly string[]): CiTestPlan {
   const relatedFiles = normalized.filter(
     file =>
       (file.startsWith('scripts/') ||
-        file.startsWith('test/repo/unit/') ||
-        file.startsWith('test/repo/integration/')) &&
+        file.startsWith('test/unit/') ||
+        file.startsWith('test/integration/')) &&
       (file.endsWith('.mts') || file.endsWith('.js')) &&
       !TEST_FILE_RE.test(file),
   )
@@ -68,7 +68,7 @@ export function planCiTests(files: readonly string[]): CiTestPlan {
     normalized,
     shared,
     file =>
-      file.startsWith('test/repo/e2e/') ||
+      file.startsWith('test/e2e/') ||
       file.startsWith('.config/playwright') ||
       file === '.config/state-pseudos.config.mts' ||
       file === 'scripts/browser.mts',
@@ -83,19 +83,19 @@ export function planCiTests(files: readonly string[]): CiTestPlan {
       file === 'scripts/external-tools.mts' ||
       file === '.config/external-tools.json' ||
       file === '.config/node-interop.json' ||
-      file === 'test/repo/e2e/jsdom-adapter-package.mts' ||
-      file === 'test/repo/e2e/fixture/node-interop.mts',
+      file === 'test/e2e/jsdom-adapter-package.mts' ||
+      file === 'test/e2e/fixture/node-interop.mts',
   )
   const fuzz = laneChanged(
     normalized,
     shared,
-    file => file.startsWith('test/repo/fuzz/') || file === 'scripts/fuzz.mts',
+    file => file.startsWith('test/fuzz/') || file === 'scripts/fuzz.mts',
   )
   const upstream = laneChanged(
     normalized,
     shared,
     file =>
-      file.startsWith('test/repo/e2e/upstream/') ||
+      file.startsWith('test/e2e/upstream/') ||
       file.startsWith('scripts/check/wpt/') ||
       file.startsWith('.config/playwright') ||
       file.startsWith('upstream/'),
@@ -236,11 +236,9 @@ export async function runNodePlan(plan: CiTestPlan): Promise<void> {
     runNode(testScript, ['integration', '--ci-isolate-clean-checkout'])
     return
   }
-  const unitFiles = plan.testFiles.filter(file =>
-    file.startsWith('test/repo/unit/'),
-  )
+  const unitFiles = plan.testFiles.filter(file => file.startsWith('test/unit/'))
   const integrationFiles = plan.testFiles.filter(file =>
-    file.startsWith('test/repo/integration/'),
+    file.startsWith('test/integration/'),
   )
   if (unitFiles.length > 0) {
     runNode(testScript, ['unit', ...unitFiles])
@@ -280,7 +278,7 @@ export async function runRelatedTests(files: string[]) {
         '--run',
         '--passWithNoTests',
         '--config',
-        '.config/repo/vitest.config.mts',
+        '.config/vitest.config.mts',
       ],
       testBudget(tier, false),
       `related ${tier}`,

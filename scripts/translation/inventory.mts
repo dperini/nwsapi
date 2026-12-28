@@ -105,8 +105,8 @@ export function collectTranslationInput(
   }
   for (const file of globSync(
     [
-      'docs/repo/perf/**/*.html',
-      'assets/repo/bench/survey-2026-10-03/neural-dispatch-{crossed,jit}-2026-10-05.html',
+      'docs/perf/**/*.html',
+      'assets/bench/survey-2026-10-03/neural-dispatch-{crossed,jit}-2026-10-05.html',
     ],
     { cwd: root },
   )) {
@@ -114,7 +114,7 @@ export function collectTranslationInput(
       html(readFileSync(path.join(root, file), 'utf8'))
     }
   }
-  for (const file of globSync('docs/repo/perf/**/*.mts', { cwd: root })) {
+  for (const file of globSync('docs/perf/**/*.mts', { cwd: root })) {
     if (!included(file)) {
       continue
     }
@@ -124,10 +124,10 @@ export function collectTranslationInput(
       }),
     )
   }
-  if (included('assets/repo/model-guide/narration/transcript.json')) {
+  if (included('assets/model-guide/narration/transcript.json')) {
     const transcript = JSON.parse(
       readFileSync(
-        path.join(root, 'assets/repo/model-guide/narration/transcript.json'),
+        path.join(root, 'assets/model-guide/narration/transcript.json'),
         'utf8',
       ),
     ) as { sections: Array<{ text: string }> }

@@ -297,6 +297,7 @@ export function minimalSelector(
       : scope.ownerDocument || engine.doc
   const snap = doc ? getOrBuildSoaSnapshot(engine, doc) : undefined
   let scopeStart = 0
+  // canon: ignore-next(sentinel-literal) -- JS signed 32-bit SMI infinity sentinel for selector scoring, distinct from STRPOOL_ARENA_MASK in .config/engine-constants.json
   let scopeEnd = snap ? snap.nodes.length : 0x7fffffff
   let elDense = -1
   if (snap) {

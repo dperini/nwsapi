@@ -161,7 +161,7 @@ export function failedSuitePaths(reportPath: string | undefined) {
               : path.resolve(REPO_ROOT, name)
             return normalizePath(path.relative(REPO_ROOT, absolute))
           })
-          .filter(file => file.startsWith('test/repo/unit/')),
+          .filter(file => file.startsWith('test/unit/')),
       ),
     ]
   } catch {

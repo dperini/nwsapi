@@ -2,7 +2,7 @@ import { isLoopbackHost } from './guard.mts'
 import nock from 'nock'
 
 const preload = new URL(
-  '../../../.config/repo/vitest/network/preload.mts',
+  '../../../.config/vitest/network/preload.mts',
   import.meta.url,
 )
 
