@@ -1,6 +1,6 @@
 # Releasing v2
 
-The v2 workflow follows the Wheelhouse staged-publishing model: qualify the
+The v2 workflow follows a staged-publishing model: qualify the
 package, reserve its version and artifacts, stage with GitHub OIDC, then approve
 the verified bytes from a maintainer terminal. npm handles browser login and
 proof of presence. No browser extension or long-lived CI npm token is needed.

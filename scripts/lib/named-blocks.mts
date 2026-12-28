@@ -1,4 +1,4 @@
-// Copied from wheelhouse’s named-blocks helper, limited to plain tags for use before installation.
+// Plain-tag named-blocks parser for use before dependency installation.
 // The balanced stack and block extraction retain its nested-region behavior.
 
 export interface NamedBlock {
