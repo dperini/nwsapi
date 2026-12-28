@@ -151,7 +151,7 @@ export function runVerify(options: {
       findings.push({
         severity: 'error',
         code: 'VERIFY_STEP_FAILED',
-        message: `${step.name} failed with exit code ${code}${outcome.stderr.trim() ? `: ${outcome.stderr.trim().split('\n')[0]}` : ''}`,
+        message: `${step.name} failed with exit code ${code}${outcome.stderr.trim() ? `: ${outcome.stderr.trim().split(/\r?\n/)[0]}` : ''}`,
       })
       break
     }

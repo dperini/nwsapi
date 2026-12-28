@@ -151,7 +151,8 @@ export function defaultVerifyRunner(
   )
   return {
     status: result.status ?? 1,
-    detail: (result.stderr || result.stdout || '').trim().split('\n')[0] ?? '',
+    detail:
+      (result.stderr || result.stdout || '').trim().split(/\r?\n/)[0] ?? '',
   }
 }
 

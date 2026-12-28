@@ -19,7 +19,7 @@ test('survey rendering connects section navigation, repository references and sc
   state.exec.mockImplementation((command: string) =>
     command === 'git'
       ? 'fixture-revision\n'
-      : '<h2>One & Two!</h2><table><tr><td>value</td></tr></table><a href="../../../README.md">source</a><img src="../../../assets/bench/survey-2026-10-03/plot.svg">',
+      : '<h2>One & Two!</h2><table><tr><td>value</td></tr></table><a href="../../README.md">source</a><img src="../../assets/bench/survey-2026-10-03/plot.svg">',
   )
   state.read.mockReturnValue(JSON.stringify({ rows: [1, 2, 3] }))
   const original = process.argv

@@ -17,7 +17,7 @@ import {
 import type { Browser, Page } from '@playwright/test'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const repoRoot = path.resolve(here, '..', '..', '..')
+const repoRoot = path.resolve(here, '..', '..')
 const nwsapiSource = fs.readFileSync(
   path.join(repoRoot, 'dist', 'nwsapi.js'),
   'utf8',

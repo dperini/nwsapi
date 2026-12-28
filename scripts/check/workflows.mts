@@ -58,6 +58,16 @@ const FORBIDDEN_WORKFLOW_COMMANDS = [
     pattern: />>\s*["']?\$\{?GITHUB_ENV\}?["']?/m,
     hint: 'Write GITHUB_ENV from a committed .mts script instead of shell redirection (prevents zizmor github-env failures).',
   },
+  {
+    name: 'powershell-expand-archive',
+    pattern: new RegExp(`\\b${['Expand', 'Archive'].join('-')}\\b`, 'i'),
+    hint: 'Use [System.IO.Compression.ZipFile]::ExtractToDirectory instead of PowerShell archive cmdlets.',
+  },
+  {
+    name: 'project-npmrc-globalconfig',
+    pattern: /--globalconfig[^\n]*\.npmrc/m,
+    hint: 'Never pass a project .npmrc as --globalconfig; use an isolated temporary config file.',
+  },
 ] as const
 
 const UNLABELLED_SHA_RE =
@@ -125,53 +135,11 @@ export function checkTemplateInjection(source: string, data: unknown) {
   }
 }
 
-export function checkCoverageBranchAgnostic(
-  source: string,
-  jobs: Record<string, { if?: unknown }> | undefined,
-): void {
-  if (source !== '.github/workflows/ci-coverage.yml') {
-    return
-  }
-  for (const [jobId, job] of Object.entries(jobs ?? {})) {
-    const cond = typeof job?.if === 'string' ? job.if : ''
-    if (
-      cond.includes('refs/heads/prerelease/3-ts') ||
-      cond.includes('refs/heads/prerelease/3-rs')
-    ) {
-      throw new Error(
-        `${source} (job "${jobId}"): shared coverage workflow must be branch-agnostic (do not hardcode a single prerelease branch in \`if:\`).`,
-      )
-    }
-  }
-}
-
-export function checkBranchPinConsistency(
-  source: string,
-  data: unknown,
-  root: string,
-) {
-  if (!source.startsWith('.github/workflows/')) {
-    return
-  }
-  const hasRust = existsSync(path.join(root, 'rust/Cargo.toml'))
-  const expectedBranch = hasRust ? 'prerelease/3-rs' : 'prerelease/3-ts'
-  const wrongBranch = hasRust ? 'prerelease/3-ts' : 'prerelease/3-rs'
-  const workflow = data as {
-    on?: {
-      push?: { branches?: string[] }
-      pull_request?: { branches?: string[] }
-    }
-    jobs?: Record<string, { if?: unknown }>
-  }
-  const pushBranches = workflow.on?.push?.branches ?? []
-  const prBranches = workflow.on?.pull_request?.branches ?? []
-  if (pushBranches.includes(wrongBranch) || prBranches.includes(wrongBranch)) {
-    throw new Error(
-      `${source}: branch trigger pins "${wrongBranch}" on a ${expectedBranch} checkout.`,
-    )
-  }
-  checkCoverageBranchAgnostic(source, workflow.jobs)
-}
+import {
+  checkBranchPinConsistency,
+  checkCoverageBranchAgnostic,
+} from './workflow-branches.mts'
+export { checkBranchPinConsistency, checkCoverageBranchAgnostic }
 
 export function actionReferences(value: unknown): string[] {
   if (!value || typeof value !== 'object') {

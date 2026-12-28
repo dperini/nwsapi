@@ -54,6 +54,9 @@ if (isMainModule(import.meta.url)) {
       [
         'LICENSE',
         'README.md',
+        'aot.d.ts',
+        'aot/plugin.d.ts',
+        'aot/plugin.mjs',
         'bin/nwsapi.js',
         'bin/tui.mjs',
         ...assetFiles.map(file => file.published),
@@ -61,6 +64,8 @@ if (isMainModule(import.meta.url)) {
         'dist/external/unicode.d.ts',
         'src/modules/nwsapi-legacy.js',
         'package.json',
+        'runtime.d.ts',
+        'runtime.mjs',
         'src/dom-selector.js',
         'src/modules/nwsapi-jquery.js',
         'src/modules/nwsapi-traversal.js',

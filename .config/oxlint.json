@@ -125,7 +125,12 @@
     "nwsapi/no-slow-null-prototype": "error",
     "nwsapi/max-file-lines": "error",
     "nwsapi/no-todo-comments": "error",
-    "nwsapi/no-burn-down-lists": "error"
+    "nwsapi/no-burn-down-lists": "error",
+    "nwsapi/no-missing-relative-path": "error",
+    "nwsapi/no-powershell-expand-archive": "error",
+    "nwsapi/no-short-powershell-timeout": "error",
+    "nwsapi/no-project-npmrc-as-globalconfig": "error",
+    "nwsapi/no-overlapping-quantified-regex": "error"
   },
   "overrides": [
     {
@@ -180,6 +185,12 @@
         "eslint/prefer-const": "off",
         "eslint/no-shadow": "off",
         "typescript/no-explicit-any": "off"
+      }
+    },
+    {
+      "files": ["**/scripts/**/*.{mts,mjs,cjs}"],
+      "rules": {
+        "nwsapi/no-crlf-unsafe-split": "error"
       }
     },
     {

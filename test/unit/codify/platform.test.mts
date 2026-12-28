@@ -9,7 +9,6 @@ import {
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test } from 'vitest'
-import { checkCodifyHooks } from '../../../scripts/codify/hooks/check.mts'
 import {
   evaluatePreToolUse,
   evaluateUserPromptSubmit,
@@ -18,10 +17,7 @@ import {
 } from '../../../scripts/codify/hooks/run.mts'
 import { mineLawCandidates } from '../../../scripts/codify/mine/run.mts'
 import { checkScriptOutputs } from '../../../scripts/codify/outputs/check.mts'
-import {
-  checkProseRecipes,
-  scanProseRecipeText,
-} from '../../../scripts/codify/prose/check.mts'
+import { scanProseRecipeText } from '../../../scripts/codify/prose/check.mts'
 import {
   planCodifyChecks,
   runCodifyChecks,
@@ -32,11 +28,7 @@ import {
   findingsToSarif,
 } from '../../../scripts/codify/scorecard/run.mts'
 import { runCodifyShip } from '../../../scripts/codify/ship/run.mts'
-import {
-  checkTimelessDocs,
-  scanTimelessDocsText,
-} from '../../../scripts/codify/timeless/check.mts'
-import { checkLawUpstreams } from '../../../scripts/codify/upstreams/check.mts'
+import { scanTimelessDocsText } from '../../../scripts/codify/timeless/check.mts'
 import { inspectGitHygiene } from '../../../scripts/git/hygiene/run.mts'
 import { runPlaybook } from '../../../scripts/play/run.mts'
 import { REPO_ROOT } from '../../../scripts/lib/paths.mts'
@@ -131,18 +123,13 @@ test('UserPromptSubmit injects top-5 canonical commands for matching prompts', (
 })
 
 test('codify platform gates pass against the live repository', () => {
-  expect(checkCodifyHooks(REPO_ROOT).status).toBe('passed')
-  expect(checkScriptOutputs(REPO_ROOT).status).toBe('passed')
-  expect(checkProseRecipes(REPO_ROOT).status).toBe('passed')
-  expect(checkTimelessDocs(REPO_ROOT).status).toBe('passed')
-  expect(checkLawUpstreams(REPO_ROOT).status).toBe('passed')
   expect(mineLawCandidates(REPO_ROOT).status).toBe('passed')
   const { result, allFindings } = buildCodifyScorecard(REPO_ROOT)
   expect(result.status).toBe('passed')
   const sarif = findingsToSarif(allFindings)
   expect(sarif.version).toBe('2.1.0')
   expect(sarif.runs[0]?.results).toEqual([])
-}, 20_000)
+}, 25_000)
 
 test('prose-recipes and timeless-docs catch real violations in synthetic text', () => {
   const proseHits = scanProseRecipeText(

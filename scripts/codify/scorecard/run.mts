@@ -195,7 +195,7 @@ export function runOptionalGateSubprocess(
             message:
               (res.stderr || stdout || `${name} exited with ${res.status ?? 1}`)
                 .trim()
-                .split('\n')[0] ?? `${name} failed`,
+                .split(/\r?\n/)[0] ?? `${name} failed`,
           },
         ],
   })

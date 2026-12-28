@@ -36,7 +36,7 @@ function resolvePnpmBinary(root: string): string {
   return 'pnpm'
 }
 
-const repoRoot = fileURLToPath(new URL('../../../..', import.meta.url))
+const repoRoot = fileURLToPath(new URL('../../..', import.meta.url))
 const pnpmBinary = resolvePnpmBinary(repoRoot)
 const gallery = path.join(repoRoot, 'test/unit/setup/gallery')
 const cols = process.stdout.columns || 100

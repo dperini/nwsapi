@@ -49,7 +49,7 @@ export function cleanTimelessDocsText(text: string): {
   fixesApplied: number
 } {
   let fixesApplied = 0
-  const lines = text.split('\n').filter(line => {
+  const lines = text.split(/\r?\n/).filter(line => {
     if (DATE_HEADER_RE.test(line)) {
       fixesApplied += 1
       return false

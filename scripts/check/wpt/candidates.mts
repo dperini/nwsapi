@@ -83,7 +83,7 @@ export function auditCandidates(root = REPO_ROOT) {
   // The tree listing uses Git metadata without fetching every upstream blob.
   // These paths flag gaps beyond our sparse checkout, not audited eligibility.
   const outsideCheckout = git('ls-tree', '-r', '--name-only', 'HEAD')
-    .split('\n')
+    .split(/\r?\n/)
     .filter(
       file =>
         /(?:selector|pseudo|^custom-elements\/state\/)/i.test(file) &&

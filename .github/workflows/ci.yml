@@ -16,13 +16,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  runtime:
-    name: 'ci: checks'
+  plan:
+    name: 'ci: plan'
     if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     outputs:
+      node: ${{ steps.test-plan.outputs.node }}
       fullNode: ${{ steps.test-plan.outputs.fullNode }}
+      fuzz: ${{ steps.test-plan.outputs.fuzz }}
+      package: ${{ steps.test-plan.outputs.package }}
+      browser: ${{ steps.test-plan.outputs.browser }}
+      upstream: ${{ steps.test-plan.outputs.upstream }}
       unitShards: ${{ steps.test-plan.outputs.unitShards }}
       unitShardCount: ${{ steps.test-plan.outputs.unitShardCount }}
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: ./.github/actions/cache-tools
+      - name: Install integrity-verified contributor tools
+        run: node scripts/setup/tools.mts --github-path
+      - name: Plan affected runtime tests
+        id: test-plan
+        env:
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+        run: node scripts/test/ci.mts --github-output
+
+  checks:
+    name: 'ci: checks'
+    needs: plan
     runs-on: ubuntu-26.04
     env:
       pnpm_config_store_dir: ${{ github.workspace }}/.cache/pnpm-store
@@ -47,40 +71,50 @@ jobs:
         run: pnpm run check:codify
       - name: Audit workflows and agent configuration
         run: pnpm run security
-      - name: Plan affected runtime tests
-        id: test-plan
-        env:
-          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
-        run: pnpm run test:ci --github-output
+
+  runtime:
+    name: 'ci: runtime'
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.outputs.node == 'true' || needs.plan.outputs.fuzz == 'true' || needs.plan.outputs.package == 'true') }}
+    runs-on: ubuntu-26.04
+    env:
+      pnpm_config_store_dir: ${{ github.workspace }}/.cache/pnpm-store
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: ./.github/actions/cache-tools
+      - name: Install integrity-verified contributor tools
+        run: node scripts/setup/tools.mts --github-path --full
+      - name: Install workspace dependencies
+        uses: ./.github/actions/install-workspace
+      - name: Build distribution artifacts
+        run: pnpm run build
+      - name: Provision upstream WPT checkout
+        if: needs.plan.outputs.node == 'true'
+        run: node scripts/run.mts scripts/setup/wpt.mts
       - name: Test affected Node behavior
-        if: steps.test-plan.outputs.node == 'true'
+        if: needs.plan.outputs.node == 'true'
         env:
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
         run: pnpm run test:ci --integration-only
       - name: Replay the fuzz corpus
-        if: steps.test-plan.outputs.fuzz == 'true'
+        if: needs.plan.outputs.fuzz == 'true'
         id: fuzz-replay
         run: pnpm run test:fuzz:replay
       - name: Fuzz changed selector behavior
-        if: steps.test-plan.outputs.fuzz == 'true'
+        if: needs.plan.outputs.fuzz == 'true'
         run: pnpm run test:fuzz
         id: fuzz
         env:
           FUZZ_TIME_MS: '15000'
       - name: Test package interoperability on nub-managed Node versions
-        if: steps.test-plan.outputs.package == 'true'
+        if: needs.plan.outputs.package == 'true'
         run: pnpm run test:package
-      - name: Install Chrome system dependencies
-        if: steps.test-plan.outputs.browser == 'true' || steps.test-plan.outputs.upstream == 'true'
-        uses: ./.github/actions/setup-chrome-deps
-      - name: Test native browser behavior
-        if: steps.test-plan.outputs.browser == 'true'
-        run: pnpm run test:browser
-      - name: Test upstream WPT selectors
-        if: steps.test-plan.outputs.upstream == 'true'
-        run: pnpm run test:wpt
       - name: Upload fuzz corpus
-        if: always() && steps.test-plan.outputs.fuzz == 'true' && (steps.fuzz.outcome != 'skipped' || steps.fuzz-replay.outcome == 'failure')
+        if: always() && needs.plan.outputs.fuzz == 'true' && (steps.fuzz.outcome != 'skipped' || steps.fuzz-replay.outcome == 'failure')
         uses: ./.github/actions/upload-artifact
         with:
           name: fuzz-corpus-${{ github.run_id }}
@@ -88,15 +122,43 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  browser:
+    name: 'ci: browser'
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.outputs.browser == 'true' || needs.plan.outputs.upstream == 'true') }}
+    runs-on: ubuntu-26.04
+    env:
+      pnpm_config_store_dir: ${{ github.workspace }}/.cache/pnpm-store
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: ./.github/actions/cache-tools
+      - name: Install integrity-verified contributor tools
+        run: node scripts/setup/tools.mts --github-path --full
+      - name: Install workspace dependencies
+        uses: ./.github/actions/install-workspace
+      - name: Build distribution artifacts
+        run: pnpm run build
+      - name: Install Chrome system dependencies
+        uses: ./.github/actions/setup-chrome-deps
+      - name: Test native browser behavior
+        if: needs.plan.outputs.browser == 'true'
+        run: pnpm run test:browser
+      - name: Test upstream WPT selectors
+        if: needs.plan.outputs.upstream == 'true'
+        run: pnpm run test:wpt
+
   unit:
     name: 'test: unit shard'
-    needs: runtime
-    if: ${{ !cancelled() && needs.runtime.outputs.fullNode == 'true' }}
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.fullNode == 'true' }}
     runs-on: ubuntu-26.04
     strategy:
       fail-fast: true
       matrix:
-        shard: ${{ fromJSON(needs.runtime.outputs.unitShards) }}
+        shard: ${{ fromJSON(needs.plan.outputs.unitShards) }}
     env:
       pnpm_config_store_dir: ${{ github.workspace }}/.cache/pnpm-store
     steps:
@@ -112,7 +174,7 @@ jobs:
       - name: Run unit shard within its normal budget
         env:
           SHARD_INDEX: ${{ matrix.shard }}
-          SHARD_COUNT: ${{ needs.runtime.outputs.unitShardCount }}
+          SHARD_COUNT: ${{ needs.plan.outputs.unitShardCount }}
         run: >-
           node scripts/test/shard/run.mts
           --index "$SHARD_INDEX" --count "$SHARD_COUNT"
@@ -128,7 +190,7 @@ jobs:
 
   node:
     name: 'ci: summary'
-    needs: [runtime, unit]
+    needs: [plan, checks, runtime, browser, unit]
     if: always() && (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-26.04
     permissions:
@@ -142,22 +204,26 @@ jobs:
           persist-credentials: false
           ref: ${{ github.sha }}
       - name: Download every unit shard report
-        if: needs.runtime.outputs.fullNode == 'true'
+        if: needs.plan.outputs.fullNode == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: node scripts/ci/download-unit-reports.mts
       - name: Verify complete unit test inventory
-        if: needs.runtime.outputs.fullNode == 'true'
+        if: needs.plan.outputs.fullNode == 'true'
         run: >-
           node scripts/test/shard/verify.mts
           --directory "$RUNNER_TEMP/unit-reports"
       - name: Require all runtime and unit gates
         if: always()
         env:
+          CHECKS_RESULT: ${{ needs.checks.result }}
           RUNTIME_RESULT: ${{ needs.runtime.result }}
+          RUNTIME_NEEDED: ${{ needs.plan.outputs.node == 'true' || needs.plan.outputs.fuzz == 'true' || needs.plan.outputs.package == 'true' }}
+          BROWSER_RESULT: ${{ needs.browser.result }}
+          BROWSER_NEEDED: ${{ needs.plan.outputs.browser == 'true' || needs.plan.outputs.upstream == 'true' }}
           UNIT_RESULT: ${{ needs.unit.result }}
-          FULL_NODE: ${{ needs.runtime.outputs.fullNode }}
+          FULL_NODE: ${{ needs.plan.outputs.fullNode }}
         run: node scripts/ci/verify-summary.mts
 
   onboarding:

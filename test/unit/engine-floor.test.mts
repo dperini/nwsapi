@@ -19,7 +19,7 @@ import {
   scanFileForFloor,
 } from '../../scripts/engine/floor.mts'
 
-describe('engine DRY floor detection and Pulk Canon DRY excuse directives', () => {
+describe('engine DRY floor detection and Canon DRY excuse directives', () => {
   it('passes live repository floor check with zero unexcused, invalid, stale, or budget violations', () => {
     const manifest = loadEngineConstants()
     const report = scanEngineFloor([process.cwd()], manifest)
@@ -36,7 +36,7 @@ describe('engine DRY floor detection and Pulk Canon DRY excuse directives', () =
     expect(rendered).toContain('100.0%')
   })
 
-  it('supports all 5 canonical Pulk scopes (line, next, start..stop, file, context-inferred bare) across //, /* */, and # comments plus multi-line initializers', () => {
+  it('supports all 5 canonical directive scopes (line, next, start..stop, file, context-inferred bare) across //, /* */, and # comments plus multi-line initializers', () => {
     const tmp = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-floor-test-'))
     try {
       const sample = writeFixtureLines(tmp, 'sample.blood', [
@@ -485,11 +485,11 @@ function writeFixtureJson(root: string, rel: string, value: unknown): void {
 }
 
 function copyFileSyncOrWriteManifest(tmp: string): void {
-  mkdirSync(path.join(tmp, '.config', 'repo'), { recursive: true })
+  mkdirSync(path.join(tmp, '.config'), { recursive: true })
   writeFileSync(
-    path.join(tmp, '.config', 'repo', 'engine-constants.json'),
+    path.join(tmp, '.config', 'engine-constants.json'),
     readFileSync(
-      path.join(process.cwd(), '.config', 'repo', 'engine-constants.json'),
+      path.join(process.cwd(), '.config', 'engine-constants.json'),
       'utf8',
     ),
     'utf8',

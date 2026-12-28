@@ -38,9 +38,12 @@ interface WorkflowConfig {
     push?: unknown
   }
   jobs: {
+    plan: WorkflowJob
+    checks: WorkflowJob
     node: WorkflowJob
     unit: WorkflowJob
     runtime: WorkflowJob
+    browser: WorkflowJob
     perf: WorkflowJob
     stage: WorkflowJob
   }
@@ -55,28 +58,43 @@ function workflow(): WorkflowConfig {
   ) as WorkflowConfig
 }
 
-test('the required Node gate includes runtime and every unit shard', () => {
+test('the required Node gate includes plan, checks, runtime, browser, and every unit shard', () => {
   const { jobs } = workflow()
-  expect(jobs.node.needs).toEqual(['runtime', 'unit'])
+  expect(jobs.node.needs).toEqual([
+    'plan',
+    'checks',
+    'runtime',
+    'browser',
+    'unit',
+  ])
   expect(jobs.node.if).toBe(
     "always() && (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')",
   )
   const gate = jobs.node.steps.at(-1)!
   expect(gate.if).toBe('always()')
   expect(gate.env).toEqual({
+    CHECKS_RESULT: '${{ needs.checks.result }}',
     RUNTIME_RESULT: '${{ needs.runtime.result }}',
+    RUNTIME_NEEDED:
+      "${{ needs.plan.outputs.node == 'true' || needs.plan.outputs.fuzz == 'true' || needs.plan.outputs.package == 'true' }}",
+    BROWSER_RESULT: '${{ needs.browser.result }}',
+    BROWSER_NEEDED:
+      "${{ needs.plan.outputs.browser == 'true' || needs.plan.outputs.upstream == 'true' }}",
     UNIT_RESULT: '${{ needs.unit.result }}',
-    FULL_NODE: '${{ needs.runtime.outputs.fullNode }}',
+    FULL_NODE: '${{ needs.plan.outputs.fullNode }}',
   })
-  expect(jobs.unit.needs).toBe('runtime')
+  expect(jobs.checks.needs).toBe('plan')
+  expect(jobs.runtime.needs).toBe('plan')
+  expect(jobs.browser.needs).toBe('plan')
+  expect(jobs.unit.needs).toBe('plan')
   expect(jobs.unit.if).toBe(
-    "${{ !cancelled() && needs.runtime.outputs.fullNode == 'true' }}",
+    "${{ !cancelled() && needs.plan.outputs.fullNode == 'true' }}",
   )
   expect(jobs.unit.strategy?.['fail-fast']).toBe(true)
   expect(jobs.unit.strategy?.matrix?.shard).toBe(
-    '${{ fromJSON(needs.runtime.outputs.unitShards) }}',
+    '${{ fromJSON(needs.plan.outputs.unitShards) }}',
   )
-  expect(jobs.runtime.if).toContain("github.event_name == 'workflow_dispatch'")
+  expect(jobs.plan.if).toContain("github.event_name == 'workflow_dispatch'")
   expect(jobs.node.if).toContain("github.event_name == 'workflow_dispatch'")
 })
 

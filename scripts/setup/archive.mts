@@ -28,7 +28,7 @@ export function extractArchive(asset: string, directory: string) {
         '-NoProfile',
         '-NonInteractive',
         '-Command',
-        'Expand-Archive -LiteralPath $env:NWSAPI_TOOL_ARCHIVE -DestinationPath $env:NWSAPI_TOOL_DIRECTORY -Force',
+        "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory($env:NWSAPI_TOOL_ARCHIVE, $env:NWSAPI_TOOL_DIRECTORY)",
       ],
       {
         cwd: directory,

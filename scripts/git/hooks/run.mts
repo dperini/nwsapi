@@ -208,7 +208,7 @@ export function addPaths(target: Set<string>, files: string[]) {
 
 export function containsDeletedTest(paths: Set<string>) {
   return [...paths].some(file =>
-    /^test\/repo\/(unit|integration)\/.*\.test\.mts$/.test(file),
+    /^test\/(unit|integration)\/.*\.test\.mts$/.test(file),
   )
 }
 

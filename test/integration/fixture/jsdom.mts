@@ -10,7 +10,7 @@ export const require = createRequire(
 )
 
 const jsdomRequire = createRequire(require.resolve('jsdom'))
-export const factory: typeof createNwsapi = require('../../../dist/nwsapi.js')
+export const factory: typeof createNwsapi = require('../../dist/nwsapi.js')
 
 export const { DOMSelector } = factory
 

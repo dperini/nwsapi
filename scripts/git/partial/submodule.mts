@@ -194,7 +194,7 @@ export function verifyEntry(entry: Entry) {
     const listed = (
       tryGitText(dir, ['-C', dir, 'sparse-checkout', 'list']) ?? ''
     )
-      .split('\n')
+      .split(/\r?\n/)
       .map(line => line.trim())
       .filter(Boolean)
       .toSorted()
@@ -213,7 +213,7 @@ export function verifyEntry(entry: Entry) {
     // The manifest hash covers the object database only, so a tampered
     // working tree would still pass it; require a clean status too.
     const status = tryGitText(dir, ['-C', dir, 'status', '--porcelain'])
-    const dirty = (status ?? '').split('\n').filter(Boolean)
+    const dirty = (status ?? '').split(/\r?\n/).filter(Boolean)
     const cleanOk = status === ''
     record(
       'worktree clean',

@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -77,7 +77,16 @@ test('git:pr supports view, checks, edit, and temp --body-file instead of raw --
 })
 
 test('git:sync, git:ship, doctor, report:serve, size:update, moonshots:check, release:diagnose', async () => {
-  expect(runGitSync({ root: REPO_ROOT, dryRun: true }).status).toBe('preview')
+  const tmpGit = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-git-sync-'))
+  try {
+    execFileSync('git', ['init', '-b', 'main'], {
+      cwd: tmpGit,
+      stdio: 'ignore',
+    })
+    expect(runGitSync({ root: tmpGit, dryRun: true }).status).toBe('preview')
+  } finally {
+    rmSync(tmpGit, { recursive: true, force: true })
+  }
   expect(
     runGitShip({
       root: REPO_ROOT,

@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import type { EngineConstantsManifest } from './specs.mts'
 
 export {
   checkTsRouteBounds,
@@ -15,270 +14,16 @@ export {
   parseRangePair,
   parseUnitWeights,
 } from './ts-parity.mts'
+export {
+  checkBloodCoreInvariants,
+  checkBloodDtags,
+  checkBloodInvariants,
+  checkBloodStorageAndHasInvariants,
+  checkBloodTreeInvariants,
+} from './blood-verify.mts'
 
-export function checkBloodDtags(
-  distillAbs: string,
-  distillRel: string,
-): string[] {
+export function checkRtCoreConsumers(root: string): string[] {
   const mismatches: string[] = []
-  const src = readFileSync(distillAbs, 'utf8')
-  const re =
-    /^(?:pub\s+)?const\s+DTAG_([A-Z0-9]+):\s*u64\s*=\s*(0x[0-9a-fA-F]+)u64\b/gm
-  let match: RegExpExecArray | null = re.exec(src)
-  while (match !== null) {
-    const tagRaw = match[1]
-    if (tagRaw) {
-      mismatches.push(
-        `${distillRel} (hand-packed const DTAG_${tagRaw} should use generated stream.PTAG_${tagRaw})`,
-      )
-    }
-    match = re.exec(src)
-  }
-  if (!src.includes('stream.PTAG_')) {
-    mismatches.push(
-      `${distillRel} (expected generated stream.PTAG_* references)`,
-    )
-  }
-  if (/14695981039346656037|1099511628211/.test(src)) {
-    mismatches.push(
-      `${distillRel} (decimal FNV1a-64 literal should use stream.FNV1A_64_OFFSET / stream.FNV1A_64_PRIME)`,
-    )
-  }
-  if (
-    !src.includes('stream.FNV1A_64_OFFSET') ||
-    !src.includes('stream.pack_lower_u64') ||
-    !src.includes('stream.is_non_rendered_packed') ||
-    !src.includes('stream.is_ai_interactive_tag_packed') ||
-    !src.includes('stream.is_ai_landmark_tag_packed') ||
-    !src.includes('stream.ai_tag_name_packed') ||
-    !src.includes('stream.PATTR_HIDDEN') ||
-    !src.includes('stream.is_ai_interactive_role') ||
-    !src.includes('stream.is_implicit_closeable_packed') ||
-    !src.includes('stream.should_implicitly_close') ||
-    !src.includes('stream.is_rawtext_packed') ||
-    !src.includes('stream.next_foreign_state') ||
-    !src.includes('stream.DISTILL_ONESHOT_NAME_END') ||
-    !src.includes('stream.CSS_IDENT_SAFE_LUT')
-  ) {
-    mismatches.push(
-      `${distillRel} (expected generated stream.FNV1A_64_OFFSET, pack_lower_u64, ai_tag_name_packed, PATTR_HIDDEN, implicit-close, rawtext/foreign, LUTs, and AI/non-rendered tag helpers)`,
-    )
-  }
-  if (/0xffffffffffffffffu64\b/i.test(src)) {
-    mismatches.push(
-      `${distillRel} (raw 0xffffffffffffffffu64 should use generated stream.pack_lower_u64)`,
-    )
-  }
-  return mismatches
-}
-
-export function checkBloodInvariants(
-  root: string,
-  c: EngineConstantsManifest,
-): string[] {
-  const mismatches: string[] = []
-
-  // 1. Blood 0.0.19 requires integer literals in `[T; N]` array type syntax.
-  const treeRel = 'blood/dom/tree.blood'
-  const treeAbs = path.join(root, treeRel)
-  if (existsSync(treeAbs)) {
-    const src = readFileSync(treeAbs, 'utf8')
-    const qSlots = c.queryCache.QCACHE_SLOTS
-    const checks: Array<[string, RegExp]> = [
-      [
-        `first_keys: [u64; ${qSlots}]`,
-        new RegExp(`pub first_keys:\\s*\\[u64;\\s*${qSlots}\\]`),
-      ],
-      [
-        `first_vals: [u64; ${qSlots}]`,
-        new RegExp(`pub first_vals:\\s*\\[u64;\\s*${qSlots}\\]`),
-      ],
-      [
-        `select_keys: [u64; ${qSlots}]`,
-        new RegExp(`pub select_keys:\\s*\\[u64;\\s*${qSlots}\\]`),
-      ],
-      [
-        `select_vals: [Vec<u32>; ${qSlots}]`,
-        new RegExp(`pub select_vals:\\s*\\[Vec<u32>;\\s*${qSlots}\\]`),
-      ],
-    ]
-    for (const [label, re] of checks) {
-      if (!re.test(src)) {
-        mismatches.push(`${treeRel} (expected ${label})`)
-      }
-    }
-    if (/0xffffu(?:16|32)\b/i.test(src)) {
-      mismatches.push(
-        `${treeRel} (raw 0xffff literal should use TAG_U16_ESCAPE)`,
-      )
-    }
-    if (!src.includes('has.pack_u64')) {
-      mismatches.push(
-        `${treeRel} (expected generated has.pack_u64 delegation in pack_exact_u64)`,
-      )
-    }
-    if (!src.includes('stream.DISTILL_ONESHOT_NAME_END')) {
-      mismatches.push(
-        `${treeRel} (expected generated stream.DISTILL_ONESHOT_NAME_END LUT)`,
-      )
-    }
-  }
-
-  const wideRel = 'blood/stream/wide_nfa.blood'
-  const wideAbs = path.join(root, wideRel)
-  if (existsSync(wideAbs)) {
-    const src = readFileSync(wideAbs, 'utf8')
-    const words = c.stream.WIDE_NFA_WORDS
-    if (!new RegExp(`pub words:\\s*\\[u64;\\s*${words}\\]`).test(src)) {
-      mismatches.push(`${wideRel} (expected pub words: [u64; ${words}])`)
-    }
-  }
-
-  // 2. Verify blood/stream/distill.blood uses generated PTAG_*, FNV1A_64_*, swar_lower_u64.
-  const distillRel = 'blood/stream/distill.blood'
-  const distillAbs = path.join(root, distillRel)
-  if (existsSync(distillAbs)) {
-    mismatches.push(...checkBloodDtags(distillAbs, distillRel))
-  }
-
-  // 3. Verify blood/dom/core.blood delegates to generated lookup_preinterned_*_packed & swar_lower_u64.
-  const bloodCoreRel = 'blood/dom/core.blood'
-  const bloodCoreAbs = path.join(root, bloodCoreRel)
-  if (existsSync(bloodCoreAbs)) {
-    const src = readFileSync(bloodCoreAbs, 'utf8')
-    if (
-      /if\s+p\s*==\s*(?:0x[0-9a-fA-F]+u64|has\.P(?:TAG|ATTR)_[A-Z0-9]+)\s*\{\s*return\s+(?:TID|AID)_/.test(
-        src,
-      )
-    ) {
-      mismatches.push(
-        `${bloodCoreRel} (hand-written lookup_preinterned_*_packed branches should delegate to has.lookup_preinterned_*_packed)`,
-      )
-    }
-    for (const sym of [
-      'has.lookup_preinterned_tag_packed',
-      'has.lookup_preinterned_attr_packed',
-      'has.pack_lower_u64',
-      'has.is_void_tid',
-      'has.TAG_U16_ESCAPE_U32',
-    ]) {
-      if (!src.includes(sym)) {
-        mismatches.push(`${bloodCoreRel} (expected ${sym} delegation)`)
-      }
-    }
-    if (/=\s*65535u32\b/.test(src)) {
-      mismatches.push(
-        `${bloodCoreRel} (raw 65535u32 should use has.TAG_U16_ESCAPE_U32)`,
-      )
-    }
-    if (
-      /str_eq_dom\(tag,\s*"div"\)/.test(src) ||
-      !src.includes('has.PTAG_DIV')
-    ) {
-      mismatches.push(
-        `${bloodCoreRel} (tag_code_from_str should use SWAR pack_lower_str + has.PTAG_*)`,
-      )
-    }
-  }
-
-  // 3b. Verify blood/stream/{scanner,nfa}.blood & blood/dom/fast_parse.blood use generated void/rawtext helpers.
-  const bloodScannerRel = 'blood/stream/scanner.blood'
-  const bloodScannerAbs = path.join(root, bloodScannerRel)
-  if (existsSync(bloodScannerAbs)) {
-    const src = readFileSync(bloodScannerAbs, 'utf8')
-    for (const sym of [
-      'stream.pack_lower_u64',
-      'stream.is_void_packed',
-      'stream.is_rawtext_core_packed',
-    ]) {
-      if (!src.includes(sym)) {
-        mismatches.push(`${bloodScannerRel} (expected ${sym} delegation)`)
-      }
-    }
-  }
-  const bloodNfaRel = 'blood/stream/nfa.blood'
-  const bloodNfaAbs = path.join(root, bloodNfaRel)
-  if (existsSync(bloodNfaAbs)) {
-    const src = readFileSync(bloodNfaAbs, 'utf8')
-    if (
-      !src.includes('stream.is_void_packed') ||
-      !src.includes('stream.pack_lower_u64')
-    ) {
-      mismatches.push(
-        `${bloodNfaRel} (expected stream.is_void_packed and stream.pack_lower_u64)`,
-      )
-    }
-  }
-  const bloodFpRel = 'blood/dom/fast_parse.blood'
-  const bloodFpAbs = path.join(root, bloodFpRel)
-  if (existsSync(bloodFpAbs)) {
-    const src = readFileSync(bloodFpAbs, 'utf8')
-    if (!src.includes('has.is_void_packed')) {
-      mismatches.push(`${bloodFpRel} (expected has.is_void_packed delegation)`)
-    }
-  }
-
-  // 4. Verify blood/dom/storage.blood uses generated PREINTERNED_*_NAMES and TAG_U16_ESCAPE.
-  const bloodStorageRel = 'blood/dom/storage.blood'
-  const bloodStorageAbs = path.join(root, bloodStorageRel)
-  if (existsSync(bloodStorageAbs)) {
-    const src = readFileSync(bloodStorageAbs, 'utf8')
-    if (/v\.push\("#document"\)/.test(src) || /v\.push\("id"\)/.test(src)) {
-      mismatches.push(
-        `${bloodStorageRel} (hand-written preinterned pushes should loop over has.PREINTERNED_*_NAMES)`,
-      )
-    }
-    if (
-      !src.includes('has.PREINTERNED_TAG_NAMES') ||
-      !src.includes('has.PREINTERNED_ATTR_NAMES')
-    ) {
-      mismatches.push(
-        `${bloodStorageRel} (expected has.PREINTERNED_TAG_NAMES and has.PREINTERNED_ATTR_NAMES)`,
-      )
-    }
-    if (/0xffffu(?:16|32)\b/i.test(src)) {
-      mismatches.push(
-        `${bloodStorageRel} (raw 0xffff literal should use TAG_U16_ESCAPE)`,
-      )
-    }
-    if (/0xffffffffu32\b/i.test(src)) {
-      mismatches.push(
-        `${bloodStorageRel} (raw 0xffffffffu32 literal should use NONE_NODE)`,
-      )
-    }
-  }
-
-  // 5. Verify blood/has/lib.blood & blood/has/simd.blood use shared constants/helpers.
-  const bloodHasLibRel = 'blood/has/lib.blood'
-  const bloodHasLibAbs = path.join(root, bloodHasLibRel)
-  if (existsSync(bloodHasLibAbs)) {
-    const src = readFileSync(bloodHasLibAbs, 'utf8')
-    if (/0xffffffffu32\b/i.test(src)) {
-      mismatches.push(
-        `${bloodHasLibRel} (raw 0xffffffffu32 should use NO_PARENT)`,
-      )
-    }
-  }
-  const bloodSimdRel = 'blood/has/simd.blood'
-  const bloodSimdAbs = path.join(root, bloodSimdRel)
-  if (existsSync(bloodSimdAbs)) {
-    const src = readFileSync(bloodSimdAbs, 'utf8')
-    if (
-      !src.includes('class_bloom_bits_const') ||
-      !src.includes('attr_bloom_bits_const')
-    ) {
-      mismatches.push(
-        `${bloodSimdRel} (expected class_bloom_bits_const and attr_bloom_bits_const delegation)`,
-      )
-    }
-  }
-
-  return mismatches
-}
-
-export function checkEngineConsumers(root: string): string[] {
-  const mismatches: string[] = []
-
   // Rattle core.rt must delegate to generated lookup_preinterned_*_packed & swar_lower_u64.
   const rtCoreRel = 'rattle/dom_core/src/core.rt'
   const rtCoreAbs = path.join(root, rtCoreRel)
@@ -305,6 +50,11 @@ export function checkEngineConsumers(root: string): string[] {
     }
   }
 
+  return mismatches
+}
+
+export function checkFastParseAndNfaConsumers(root: string): string[] {
+  const mismatches: string[] = []
   // Rust & Rattle fast_parse must use generated PTAG_*, pack_lower_u64, fast_parse_tag_flags, TAG_U16_ESCAPE.
   for (const fpRel of [
     'rust/dom/src/fast_parse.rs',
@@ -378,6 +128,11 @@ export function checkEngineConsumers(root: string): string[] {
     }
   }
 
+  return mismatches
+}
+
+export function checkCoreAndDistillConsumers(root: string): string[] {
+  const mismatches: string[] = []
   // Rust & Rattle core must use generated STRPOOL_ARENA_BIT / STRPOOL_ARENA_MASK.
   for (const coreRel of [
     'rust/dom/src/core.rs',
@@ -460,6 +215,11 @@ export function checkEngineConsumers(root: string): string[] {
     }
   }
 
+  return mismatches
+}
+
+export function checkPolicyAndCustomElementConsumers(root: string): string[] {
+  const mismatches: string[] = []
   // Rust, Blood, & Rattle has_policy must use generated HAS_POLICY_MAX_ATTRS / *_WITNESS_MUL (no 1..=3 leak).
   for (const hpRel of [
     'rust/src/has_policy.rs',
@@ -519,6 +279,11 @@ export function checkEngineConsumers(root: string): string[] {
     }
   }
 
+  return mismatches
+}
+
+export function checkRtdomQueryCore(root: string): string[] {
+  const mismatches: string[] = []
   // Rust rtdom query & config must not leak FNV1a-64 / Bloom / Fibonacci hash hex literals.
   const rsQueryRel = 'rust/dom/src/rtdom/query.rs'
   const rsQueryAbs = path.join(root, rsQueryRel)
@@ -543,6 +308,11 @@ export function checkEngineConsumers(root: string): string[] {
     }
   }
 
+  return mismatches
+}
+
+export function checkRtdomQueryFormAndConfig(root: string): string[] {
+  const mismatches: string[] = []
   for (const rsFormConsumerRel of [
     'rust/dom/src/rtdom/query/lite_host.rs',
     'rust/dom/src/rtdom/query/jquery.rs',
@@ -590,6 +360,11 @@ export function checkEngineConsumers(root: string): string[] {
     }
   }
 
+  return mismatches
+}
+
+export function checkSimdAndBatchConsumers(root: string): string[] {
+  const mismatches: string[] = []
   const rsSimdRel = 'rust/src/simd.rs'
   const rsSimdAbs = path.join(root, rsSimdRel)
   if (existsSync(rsSimdAbs)) {
@@ -637,6 +412,11 @@ export function checkEngineConsumers(root: string): string[] {
     }
   }
 
+  return mismatches
+}
+
+export function checkSelectorAndBenchConsumers(root: string): string[] {
+  const mismatches: string[] = []
   // Blood & Rattle SelectorSet must use generated SELECTOR_SET_INIT_CAP_MAX.
   for (const ssRel of [
     'blood/dom/selector_set.blood',
@@ -679,4 +459,17 @@ export function checkEngineConsumers(root: string): string[] {
   }
 
   return mismatches
+}
+
+export function checkEngineConsumers(root: string): string[] {
+  return [
+    ...checkRtCoreConsumers(root),
+    ...checkFastParseAndNfaConsumers(root),
+    ...checkCoreAndDistillConsumers(root),
+    ...checkPolicyAndCustomElementConsumers(root),
+    ...checkRtdomQueryCore(root),
+    ...checkRtdomQueryFormAndConfig(root),
+    ...checkSimdAndBatchConsumers(root),
+    ...checkSelectorAndBenchConsumers(root),
+  ]
 }

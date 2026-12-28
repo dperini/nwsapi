@@ -12,6 +12,12 @@ import noDynamicImport from './rules/no-dynamic-import/index.mts'
 import noFsPromisesImport from './rules/no-fs-promises-import/index.mts'
 import noTodoComments from './rules/no-todo-comments/index.mts'
 import noBurnDownLists from './rules/no-burn-down-lists/index.mts'
+import noMissingRelativePath from './rules/no-missing-relative-path/index.mts'
+import noCrlfUnsafeSplit from './rules/no-crlf-unsafe-split/index.mts'
+import noPowershellExpandArchive from './rules/no-powershell-expand-archive/index.mts'
+import noShortPowershellTimeout from './rules/no-short-powershell-timeout/index.mts'
+import noProjectNpmrcAsGlobalconfig from './rules/no-project-npmrc-as-globalconfig/index.mts'
+import noOverlappingQuantifiedRegex from './rules/no-overlapping-quantified-regex/index.mts'
 
 export const noForOf = {
   meta: {
@@ -50,5 +56,11 @@ export default {
     'no-fs-promises-import': noFsPromisesImport,
     'no-todo-comments': noTodoComments,
     'no-burn-down-lists': noBurnDownLists,
+    'no-missing-relative-path': noMissingRelativePath,
+    'no-crlf-unsafe-split': noCrlfUnsafeSplit,
+    'no-powershell-expand-archive': noPowershellExpandArchive,
+    'no-short-powershell-timeout': noShortPowershellTimeout,
+    'no-project-npmrc-as-globalconfig': noProjectNpmrcAsGlobalconfig,
+    'no-overlapping-quantified-regex': noOverlappingQuantifiedRegex,
   },
 }

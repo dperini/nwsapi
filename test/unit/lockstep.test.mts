@@ -11,7 +11,7 @@ import { runLockstep } from '../../scripts/lockstep/cli.mts'
 import { validateManifestObject } from '../../scripts/lockstep/manifest.mts'
 import type { LockstepManifest } from '../../scripts/lockstep/types.mts'
 
-describe('lockstep (Pulk-aligned)', () => {
+describe('lockstep (Canon-aligned)', () => {
   it('validates the live .config/lockstep.json with 0 errors and 0 drift', () => {
     const res = runLockstep()
     expect(res.crossRowErrors).toEqual([])

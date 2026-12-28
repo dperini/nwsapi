@@ -52,6 +52,7 @@
 !/assets/bench/*.patch
 !/assets/bench/survey-2026-10-03/**/*.html
 !/assets/bench/compilation-report.html
+!/assets/bench/planner-2026-10-03/shared-model.mjs
 !/assets/bench/planner-neural-2026-10-04/model.mjs
 !/assets/bench/survey-2026-10-03/neural-planner.html
 !/assets/bench/survey-2026-10-03/tiny-model-training.html

@@ -28,7 +28,7 @@ test('chart references use artifact hashes and preserve the same target across d
       crypto.createHash('sha256').update(firstBytes).digest('hex').slice(0, 12),
     )
     expect(
-      chartReference('../../../assets/bench/perf-hero.svg', guide, root),
+      chartReference('../../assets/bench/perf-hero.svg', guide, root),
     ).toBe(first)
     expect(
       chartReference(chartBaseUrl + 'assets/bench/perf-hero.svg', readme, root),

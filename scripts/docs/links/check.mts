@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { existsSync, globSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { message } from '@optique/core/message'
@@ -76,9 +77,113 @@ export function extractRelativeLinks(content: string): string[] {
   return links
 }
 
+export function slugifyHeading(text: string): string {
+  return text
+    .trim()
+    .toLowerCase()
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/[^\p{L}\p{N}\s-]/gu, '')
+    .trim()
+    .replace(/ /g, '-')
+}
+
+export function extractMarkdownHeadings(content: string): Set<string> {
+  const headings = new Set<string>()
+  const counts = new Map<string, number>()
+  const withoutFences = content.replace(/^```[\s\S]*?^```/gm, '')
+  for (const line of withoutFences.split(/\r?\n/)) {
+    const match = /^#{1,6}\s+(.+)$/.exec(line)
+    if (!match) {
+      continue
+    }
+    const raw = match[1]!.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    const base = slugifyHeading(raw)
+    if (!base) {
+      continue
+    }
+    const seen = counts.get(base) ?? 0
+    counts.set(base, seen + 1)
+    headings.add(seen === 0 ? base : `${base}-${seen}`)
+  }
+  return headings
+}
+
+export function listTrackedSet(root: string): Set<string> | null {
+  try {
+    const out = execFileSync('git', ['ls-files'], {
+      cwd: root,
+      encoding: 'utf8',
+    })
+    const files = out.split(/\r?\n/).filter(Boolean).map(normalizePath)
+    return files.length > 0 ? new Set(files) : null
+  } catch {
+    return null
+  }
+}
+
+export function isSkippedLinkTarget(target: string): boolean {
+  return (
+    !target ||
+    target.startsWith('#') ||
+    target.startsWith('http://') ||
+    target.startsWith('https://') ||
+    target.startsWith('mailto:') ||
+    target.startsWith('data:') ||
+    target.startsWith('file://') ||
+    target.includes('${') ||
+    target.includes('<')
+  )
+}
+
+export function validateResolvedDocTarget(
+  root: string,
+  relativeFile: string,
+  target: string,
+  resolved: string,
+  anchorPart: string | undefined,
+  trackedSet: Set<string> | null,
+): ResultFinding | null {
+  if (!existsSync(resolved)) {
+    return {
+      severity: 'error',
+      code: 'BROKEN_DOC_LINK',
+      file: normalizePath(relativeFile),
+      message: `Broken relative link target: ${target}`,
+    }
+  }
+  if (trackedSet !== null && trackedSet.has(normalizePath(relativeFile))) {
+    const relResolved = normalizePath(path.relative(root, resolved))
+    const isDir = statSync(resolved).isDirectory()
+    const trackedMatch = isDir
+      ? [...trackedSet].some(f => f.startsWith(`${relResolved}/`))
+      : trackedSet.has(relResolved)
+    if (!trackedMatch) {
+      return {
+        severity: 'error',
+        code: 'UNTRACKED_DOC_LINK',
+        file: normalizePath(relativeFile),
+        message: `Relative link target is not git-tracked: ${target}`,
+      }
+    }
+  }
+  if (anchorPart && resolved.endsWith('.md')) {
+    const headings = extractMarkdownHeadings(readFileSync(resolved, 'utf8'))
+    if (!headings.has(anchorPart)) {
+      return {
+        severity: 'error',
+        code: 'BROKEN_DOC_ANCHOR',
+        file: normalizePath(relativeFile),
+        message: `Broken relative link anchor: ${target}`,
+      }
+    }
+  }
+  return null
+}
+
 export function checkMarkdownFileLinks(
   root: string,
   relativeFile: string,
+  trackedSet: Set<string> | null = listTrackedSet(root),
 ): ResultFinding[] {
   const absoluteFile = path.join(root, relativeFile)
   if (!existsSync(absoluteFile)) {
@@ -87,17 +192,31 @@ export function checkMarkdownFileLinks(
   const content = readFileSync(absoluteFile, 'utf8')
   const findings: ResultFinding[] = []
   const baseDir = path.dirname(absoluteFile)
-  for (const target of extractRelativeLinks(content)) {
-    const resolved = target.startsWith('/')
-      ? path.join(root, target.slice(1))
-      : path.resolve(baseDir, target)
-    if (!existsSync(resolved)) {
-      findings.push({
-        severity: 'error',
-        code: 'BROKEN_DOC_LINK',
-        file: normalizePath(relativeFile),
-        message: `Broken relative link target: ${target}`,
-      })
+  const cleaned = stripMarkdownCode(content)
+  const pattern = /!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g
+  for (const match of cleaned.matchAll(pattern)) {
+    const target = match[1]!.replace(/^<|>$/g, '')
+    if (isSkippedLinkTarget(target)) {
+      continue
+    }
+    const [withoutQueryOrHash, anchorPart] = target.split('#')
+    const filePart = (withoutQueryOrHash ?? '').split('?')[0]!
+    if (!filePart) {
+      continue
+    }
+    const resolved = filePart.startsWith('/')
+      ? path.join(root, filePart.slice(1))
+      : path.resolve(baseDir, filePart)
+    const finding = validateResolvedDocTarget(
+      root,
+      relativeFile,
+      target,
+      resolved,
+      anchorPart,
+      trackedSet,
+    )
+    if (finding) {
+      findings.push(finding)
     }
   }
   return findings

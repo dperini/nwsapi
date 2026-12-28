@@ -71,7 +71,7 @@ export function renderApiMarkdown(
     if (!summary) {
       throw new Error(`Add an API description for ${name}`)
     }
-    return `| [\`${signature}\`](../../../${file}#L${line}) | ${summary} |`
+    return `| [\`${signature}\`](../../${file}#L${line}) | ${summary} |`
   }
   const signature = (
     name: string,
@@ -335,7 +335,7 @@ export function renderApiMarkdown(
     'See [Selector caching](selector-cache.md) for budget selection, host configuration, eviction behavior, and measured tradeoffs.',
     '',
     '<blockquote>',
-    '<p><img src="../../../assets/important.svg" width="16" height="16" alt=""> <strong>Important</strong></p>',
+    '<p><img src="../../assets/important.svg" width="16" height="16" alt=""> <strong>Important</strong></p>',
     '<p>Load <code>src/modules/nwsapi-legacy.js</code> after the core and before the first query when the environment needs compatibility fallbacks.</p>',
     '</blockquote>',
     '',

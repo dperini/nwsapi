@@ -1655,7 +1655,7 @@ The direction profile is dominated by `bidi-js` through the host's native matchi
 
 ### Syntax, validation, and stopping point
 
-All three named syntax differences are fixed. `::column` is accepted without producing DOM elements. `:state(initial)` uses the current identifier grammar. `:active-view-transition-type()` accepts comma-separated custom identifiers. The [compatibility document](../selector/compatibility.md#browser-syntax-follow-up) links the specifications and Chrome 153 evidence, including active matching and removal. Rendering remains outside this pass.
+All three named syntax differences are fixed. `::column` is accepted without producing DOM elements. `:state(initial)` uses the current identifier grammar. `:active-view-transition-type()` accepts comma-separated custom identifiers. The [compatibility document](../selector/compatibility.md) links the specifications and Chrome 153 evidence, including active matching and removal. Rendering remains outside this pass.
 
 Validation passes 692 unit tests, 148 integration tests with one existing skip, 141 WPT pages in each modern and legacy mode, the browser state test, package integration, and fuzz replay. Accumulated coverage is 98.55% of execution lines and 96.56% of type identifiers. The uninstrumented unit run takes 3.68s against its unchanged 10s budget. Formatting, lint, types, generated API documentation, and ES5 Unicode checks pass.
 

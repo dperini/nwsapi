@@ -20,7 +20,7 @@ test('refreshes documentation from the recorded native summary at the CLI entry 
   expect(mocks.write).toHaveBeenCalledOnce()
   expect(
     mocks.write.mock.calls[0]![0].endsWith(
-      path.join('docs', 'repo', 'testing', 'wpt-inventory.md'),
+      path.join('docs', 'testing', 'wpt-inventory.md'),
     ),
   ).toBe(true)
 })

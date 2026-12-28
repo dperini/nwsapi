@@ -183,7 +183,7 @@ export function runCodifyFixes(
         outcome.stderr.trim() ||
         outcome.stdout?.trim() ||
         ''
-      ).split('\n')[0]
+      ).split(/\r?\n/)[0]
       findings.push({
         severity: 'error',
         code: 'CODIFY_FIX_FAILED',

@@ -3,7 +3,7 @@
   "generator": "scripts/codify/catalog/update.mts",
   "commandCount": 222,
   "entrypointCount": 229,
-  "indexedScriptCount": 567,
+  "indexedScriptCount": 575,
   "commands": [
     {
       "name": "agents:check",
@@ -5681,12 +5681,18 @@
       "help": true
     },
     {
+      "file": "scripts/check/workflow-branches.mts",
+      "exports": ["checkBranchPinConsistency", "checkCoverageBranchAgnostic"],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": false,
+      "help": false
+    },
+    {
       "file": "scripts/check/workflows.mts",
       "exports": [
         "actionReferences",
-        "checkBranchPinConsistency",
         "checkCheckoutBeforeLocalActions",
-        "checkCoverageBranchAgnostic",
         "checkForbiddenInlineCommands",
         "checkInlineWorkflows",
         "checkInlineWorkflowsResult",
@@ -6099,7 +6105,13 @@
     },
     {
       "file": "scripts/ci/verify-summary.mts",
-      "exports": ["commandMeta", "main", "verifyCiSummary"],
+      "exports": [
+        "checkLaneResult",
+        "commandMeta",
+        "main",
+        "readSummaryInputs",
+        "verifyCiSummary"
+      ],
       "hasCommandMeta": true,
       "flagCount": 0,
       "guarded": true,
@@ -7504,10 +7516,15 @@
         "checkMarkdownFileLinks",
         "collectMarkdownFiles",
         "DEFAULT_DOC_PATTERNS",
+        "extractMarkdownHeadings",
         "extractRelativeLinks",
+        "isSkippedLinkTarget",
+        "listTrackedSet",
         "main",
         "SHARED_DOC_PATTERNS",
-        "stripMarkdownCode"
+        "slugifyHeading",
+        "stripMarkdownCode",
+        "validateResolvedDocTarget"
       ],
       "hasCommandMeta": false,
       "flagCount": 1,
@@ -7547,6 +7564,28 @@
       "help": true
     },
     {
+      "file": "scripts/engine/constants/blood-tables.mts",
+      "exports": ["appendBloodSwarAndLookups"],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": false,
+      "help": false
+    },
+    {
+      "file": "scripts/engine/constants/blood-verify.mts",
+      "exports": [
+        "checkBloodCoreInvariants",
+        "checkBloodDtags",
+        "checkBloodInvariants",
+        "checkBloodStorageAndHasInvariants",
+        "checkBloodTreeInvariants"
+      ],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": false,
+      "help": false
+    },
+    {
       "file": "scripts/engine/constants/format.mts",
       "exports": [
         "BLOOD_TYPES",
@@ -7578,6 +7617,30 @@
       "help": false
     },
     {
+      "file": "scripts/engine/constants/primitives.mts",
+      "exports": [
+        "assertByte",
+        "assertDisjointBitFlags",
+        "assertFiniteFloat",
+        "assertHex",
+        "assertPositiveInt",
+        "assertPowerOfTwo",
+        "assertShiftMatchesSlots",
+        "validateCacheAndHash",
+        "validateFastParseAndTree",
+        "validateFormInputTypes",
+        "validatePackedHtmlTags",
+        "validatePackedTagSubset",
+        "validatePreinternedDom",
+        "validateSharedSoaLayout",
+        "validateStringList"
+      ],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": false,
+      "help": false
+    },
+    {
       "file": "scripts/engine/constants/render-blood.mts",
       "exports": [
         "appendBloodAsciiLuts",
@@ -7585,9 +7648,24 @@
         "appendBloodPackedHtmlTags",
         "appendBloodPackedTagPredicate",
         "appendBloodPreinternedDom",
-        "appendBloodSwarAndLookups",
         "buildAsciiLut",
         "renderBlood"
+      ],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": false,
+      "help": false
+    },
+    {
+      "file": "scripts/engine/constants/rust.mts",
+      "exports": [
+        "appendRustAsciiLuts",
+        "appendRustHasArrays",
+        "appendRustPackedHtmlTags",
+        "appendRustPackedTagPredicate",
+        "appendRustPreinternedDom",
+        "appendRustSimdWeights",
+        "renderRust"
       ],
       "hasCommandMeta": false,
       "flagCount": 0,
@@ -7603,20 +7681,20 @@
       "help": false
     },
     {
+      "file": "scripts/engine/constants/swar.mts",
+      "exports": ["appendRustSwarAndLookups"],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": false,
+      "help": false
+    },
+    {
       "file": "scripts/engine/constants/sync.mts",
       "exports": [
-        "appendRustAsciiLuts",
-        "appendRustHasArrays",
-        "appendRustPackedHtmlTags",
-        "appendRustPackedTagPredicate",
-        "appendRustPreinternedDom",
-        "appendRustSimdWeights",
-        "appendRustSwarAndLookups",
         "collectTargets",
         "computeRawtextFirstByteMask",
         "filterSpecs",
         "loadEngineConstants",
-        "renderRust",
         "renderTsAiConstants",
         "renderTsDomConstants",
         "renderTsHashConstants",
@@ -7630,13 +7708,9 @@
     {
       "file": "scripts/engine/constants/ts-parity.mts",
       "exports": [
-        "checkTsRouteBounds",
-        "checkTsRouteWeights",
-        "checkTsThreshold",
+        "checkTsParityRule",
         "checkTypeScriptParity",
-        "compareWeights",
         "extractHasPolicyFromTsSource",
-        "extractLinearWeights",
         "parsePolicyBounds",
         "parsePolicyWeights",
         "parseRangePair",
@@ -7648,27 +7722,32 @@
       "help": false
     },
     {
+      "file": "scripts/engine/constants/ts-route-parity.mts",
+      "exports": [
+        "checkTsRouteBounds",
+        "checkTsRouteWeights",
+        "checkTsThreshold",
+        "compareWeights",
+        "extractLinearWeights",
+        "POLICY_WEIGHT_PATTERNS"
+      ],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": false,
+      "help": false
+    },
+    {
       "file": "scripts/engine/constants/validate.mts",
       "exports": [
-        "assertByte",
-        "assertDisjointBitFlags",
-        "assertFiniteFloat",
-        "assertHex",
-        "assertPositiveInt",
-        "assertPowerOfTwo",
-        "assertShiftMatchesSlots",
-        "validateCacheAndHash",
         "validateConstants",
         "validateDomAndStream",
-        "validateFastParseAndTree",
-        "validateFormInputTypes",
+        "validateDomSection",
         "validateHasPolicy",
-        "validatePackedHtmlTags",
-        "validatePackedTagSubset",
         "validateParity",
-        "validatePreinternedDom",
-        "validateSharedSoaLayout",
-        "validateStringList"
+        "validateSoaSimdSection",
+        "validateStreamCoreSection",
+        "validateStreamTagSubsets",
+        "validateUnicodeBoundaries"
       ],
       "hasCommandMeta": false,
       "flagCount": 0,
@@ -7678,9 +7757,15 @@
     {
       "file": "scripts/engine/constants/verify.mts",
       "exports": [
-        "checkBloodDtags",
-        "checkBloodInvariants",
-        "checkEngineConsumers"
+        "checkCoreAndDistillConsumers",
+        "checkEngineConsumers",
+        "checkFastParseAndNfaConsumers",
+        "checkPolicyAndCustomElementConsumers",
+        "checkRtCoreConsumers",
+        "checkRtdomQueryCore",
+        "checkRtdomQueryFormAndConfig",
+        "checkSelectorAndBenchConsumers",
+        "checkSimdAndBatchConsumers"
       ],
       "hasCommandMeta": false,
       "flagCount": 0,
@@ -8473,6 +8558,7 @@
         "badgeAssetPath",
         "badgeColor",
         "badgeImgTag",
+        "coverageBadgePercentage",
         "coverageBadgeRef",
         "coverageBadgeSvg",
         "coverageBadgeUrl",
@@ -8888,7 +8974,10 @@
         "checkFeatureParity",
         "checkFileFork",
         "checkLangParity",
+        "checkLangParityAssertions",
+        "checkLangParityPorts",
         "checkMirrors",
+        "checkRowConsistency",
         "checkSpecConformance",
         "checkVersionPin",
         "walkFiles"
@@ -8914,7 +9003,15 @@
         "loadManifestTree",
         "readManifest",
         "resolveManifestRoot",
-        "validateManifestObject"
+        "validateFeatureParityRow",
+        "validateFileForkRow",
+        "validateLangParityRow",
+        "validateManifestObject",
+        "validateManifestRow",
+        "validateSitesSection",
+        "validateSpecConformanceRow",
+        "validateUpstreamsSection",
+        "validateVersionPinRow"
       ],
       "hasCommandMeta": false,
       "flagCount": 0,
@@ -8971,6 +9068,22 @@
       "flagCount": 0,
       "guarded": true,
       "help": true
+    },
+    {
+      "file": "scripts/naming/guardrails.mts",
+      "exports": [
+        "checkCacheDefaultsDocs",
+        "checkCommitConventions",
+        "checkDirectoryLayout",
+        "checkForbiddenResidue",
+        "checkReadmeBadges",
+        "collectRepositoryGuardrailFindings",
+        "listTrackedFiles"
+      ],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": false,
+      "help": false
     },
     {
       "file": "scripts/node.mts",

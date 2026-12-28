@@ -235,7 +235,7 @@ export function formatFailedStepFinding(
   outcome: { stdout?: string | undefined; stderr: string },
 ): ResultFinding {
   const detail = (outcome.stderr.trim() || outcome.stdout?.trim() || '').split(
-    '\n',
+    /\r?\n/,
   )[0]
   return {
     severity: 'error',

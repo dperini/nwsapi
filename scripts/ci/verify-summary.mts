@@ -11,44 +11,122 @@ export const commandMeta = {
   dryRun: false,
 } as const
 
-export function verifyCiSummary(options: {
+export function checkLaneResult(
+  findings: ResultFinding[],
+  actual: string,
+  expected: string,
+  code: string,
+  label: string,
+): void {
+  if (actual !== expected) {
+    findings.push({
+      severity: 'error',
+      code,
+      message: `Expected ${label} job result "${expected}", received "${actual || 'empty'}".`,
+    })
+  }
+}
+
+export function readSummaryInputs(options: {
+  checksResult?: string | undefined
   runtimeResult?: string | undefined
+  runtimeNeeded?: string | undefined
+  browserResult?: string | undefined
+  browserNeeded?: string | undefined
+  unitResult?: string | undefined
+  fullNode?: string | undefined
+}) {
+  const runtimeNeededRaw =
+    options.runtimeNeeded ?? process.env['RUNTIME_NEEDED']
+  const browserNeededRaw =
+    options.browserNeeded ?? process.env['BROWSER_NEEDED']
+  return {
+    checksResult: options.checksResult ?? process.env['CHECKS_RESULT'] ?? '',
+    runtimeResult: options.runtimeResult ?? process.env['RUNTIME_RESULT'] ?? '',
+    runtimeNeeded:
+      runtimeNeededRaw === undefined || runtimeNeededRaw === 'true',
+    browserResult: options.browserResult ?? process.env['BROWSER_RESULT'] ?? '',
+    browserNeededRaw,
+    browserNeeded: browserNeededRaw === 'true',
+    unitResult: options.unitResult ?? process.env['UNIT_RESULT'] ?? '',
+    fullNode: (options.fullNode ?? process.env['FULL_NODE'] ?? '') === 'true',
+  }
+}
+
+export function verifyCiSummary(options: {
+  checksResult?: string | undefined
+  runtimeResult?: string | undefined
+  runtimeNeeded?: string | undefined
+  browserResult?: string | undefined
+  browserNeeded?: string | undefined
   unitResult?: string | undefined
   fullNode?: string | undefined
 }) {
   const startedAt = performance.now()
-  const runtimeResult =
-    options.runtimeResult ?? process.env['RUNTIME_RESULT'] ?? ''
-  const unitResult = options.unitResult ?? process.env['UNIT_RESULT'] ?? ''
-  const fullNode =
-    (options.fullNode ?? process.env['FULL_NODE'] ?? '') === 'true'
+  const {
+    checksResult,
+    runtimeResult,
+    runtimeNeeded,
+    browserResult,
+    browserNeededRaw,
+    browserNeeded,
+    unitResult,
+    fullNode,
+  } = readSummaryInputs(options)
   const findings: ResultFinding[] = []
 
-  if (runtimeResult !== 'success') {
-    findings.push({
-      severity: 'error',
-      code: 'CI_RUNTIME_FAILED',
-      message: `Expected runtime job result "success", received "${runtimeResult || 'empty'}".`,
-    })
+  if (checksResult) {
+    checkLaneResult(
+      findings,
+      checksResult,
+      'success',
+      'CI_CHECKS_FAILED',
+      'checks',
+    )
+  }
+  checkLaneResult(
+    findings,
+    runtimeResult,
+    runtimeNeeded ? 'success' : 'skipped',
+    'CI_RUNTIME_FAILED',
+    'runtime',
+  )
+  if (browserNeededRaw !== undefined) {
+    checkLaneResult(
+      findings,
+      browserResult,
+      browserNeeded ? 'success' : 'skipped',
+      'CI_BROWSER_FAILED',
+      'browser',
+    )
   }
   const expectedUnit = fullNode ? 'success' : 'skipped'
-  if (unitResult !== expectedUnit) {
-    findings.push({
-      severity: 'error',
-      code: 'CI_UNIT_RESULT_MISMATCH',
-      message: `Expected unit job result "${expectedUnit}" (fullNode=${String(fullNode)}), received "${unitResult || 'empty'}".`,
-    })
-  }
+  checkLaneResult(
+    findings,
+    unitResult,
+    expectedUnit,
+    'CI_UNIT_RESULT_MISMATCH',
+    `unit (fullNode=${String(fullNode)})`,
+  )
   return createResult({
     command: 'ci:verify-summary',
     status: findings.length === 0 ? 'passed' : 'failed',
     startedAt,
     findings,
-    data: { runtimeResult, unitResult, fullNode, expectedUnit },
+    data: {
+      checksResult,
+      runtimeResult,
+      runtimeNeeded,
+      browserResult,
+      browserNeeded,
+      unitResult,
+      fullNode,
+      expectedUnit,
+    },
     nextAction:
       findings.length === 0
         ? null
-        : 'Inspect failing runtime or unit shard jobs in the workflow run.',
+        : 'Inspect failing checks, runtime, browser, or unit shard jobs in the workflow run.',
   })
 }
 

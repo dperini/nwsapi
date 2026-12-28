@@ -237,7 +237,7 @@ export function parseMessages(
     pid?: number
   }) => void,
 ) {
-  const lines = buffer.split('\n')
+  const lines = buffer.split(/\r?\n/)
   const remainder = lines.pop() ?? ''
   for (const line of lines) {
     try {

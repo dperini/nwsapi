@@ -88,7 +88,7 @@ export function runFloorCli(args: readonly string[]): number {
   if (args.includes('--help') || args.includes('-h')) {
     console.log(
       'Usage: node scripts/engine/floor.mts [--check] [--ratchet] [--json] [--budget <path>] [--roots <[site:]dir1,[site:]dir2,...>]\n\n' +
-        'Audits cross-engine DRY & shared-constant floor compliance using Pulk Canon DRY directives and budgets.\n\n' +
+        'Audits cross-engine DRY & shared-constant floor compliance using Canon DRY directives and budgets.\n\n' +
         'Canonical ignore directive syntax (all languages, // or /* ... */ or #):\n' +
         '  // canon: ignore-line(<rule>) -- <reason>\n' +
         '  // canon: ignore-next(<rule>) -- <reason>\n' +

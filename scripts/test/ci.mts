@@ -18,7 +18,7 @@ export interface CiTestPlan {
   testFiles: string[]
 }
 
-const TEST_FILE_RE = /^test\/repo\/(unit|integration)\/.*\.test\.mts$/
+const TEST_FILE_RE = /^test\/(unit|integration)\/.*\.test\.mts$/
 
 // Every lane schedules on the shared drivers, plus its own triggers.
 export function laneChanged(

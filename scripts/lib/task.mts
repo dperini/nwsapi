@@ -50,6 +50,15 @@ export function packageTask(
 
 export function discoverTasks(kind: TaskKind, root = REPO_ROOT): Task[] {
   root = path.resolve(root)
+  const hasRustWorkspace = existsSync(path.join(root, 'rust'))
+  const isRustOnlyEntry = (entry: string) => {
+    const rel = toForwardSlashes(path.relative(root, entry))
+    return (
+      rel.startsWith('scripts/rust/') ||
+      rel.startsWith('scripts/selector-api/') ||
+      rel.startsWith('scripts/sync/3-ts/')
+    )
+  }
   const pkg = JSON.parse(
     readFileSync(path.join(root, 'package.json'), 'utf8'),
   ) as {
@@ -63,7 +72,9 @@ export function discoverTasks(kind: TaskKind, root = REPO_ROOT): Task[] {
     }
     if (name.endsWith(`:${kind}`)) {
       const task = packageTask(name, command, kind, root)
-      tasks.set(task.entry, task)
+      if (hasRustWorkspace || !isRustOnlyEntry(task.entry)) {
+        tasks.set(task.entry, task)
+      }
     }
   }
   const directory = path.join(root, 'scripts')
@@ -71,7 +82,11 @@ export function discoverTasks(kind: TaskKind, root = REPO_ROOT): Task[] {
     for (const entry of files(directory, kind)) {
       const parent = path.dirname(entry)
       // Root compatibility loaders delegate to the umbrella, so exclude them.
-      if (parent !== directory && !tasks.has(entry)) {
+      if (
+        parent !== directory &&
+        !tasks.has(entry) &&
+        (hasRustWorkspace || !isRustOnlyEntry(entry))
+      ) {
         tasks.set(entry, {
           name: toForwardSlashes(path.relative(directory, parent)),
           entry,

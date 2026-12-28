@@ -2,12 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/example-org/lockstep.schema.json",
   "title": "lockstep manifest",
-  "description": "Unified lock-step manifest shared across Pulk repos. One schema, all cases — the `kind` discriminator on each row selects which flavor of lock-step applies. Single-file manifests work for repos with one cohesive concern; the `includes[]` field carves a manifest into per-area files (e.g. lockstep-acorn.json + lockstep-build.json) when one repo tracks multiple independent concerns.",
+  "description": "Unified lock-step manifest shared across managed repos. One schema, all cases — the `kind` discriminator on each row selects which flavor of lock-step applies. Single-file manifests work for repos with one cohesive concern; the `includes[]` field carves a manifest into per-area files (e.g. lockstep-acorn.json + lockstep-build.json) when one repo tracks multiple independent concerns.",
   "type": "object",
   "required": ["rows"],
   "properties": {
     "$schema": {
-      "description": "JSON Schema reference for editor autocompletion. The repo-owned manifest lives at `.config/lockstep.json` and the pulk-identical schema at `.config/lockstep.schema.json`, so the reference is `../pulk/lockstep.schema.json` (a repo using a root `lockstep.json` points at `./lockstep.schema.json`).",
+      "description": "JSON Schema reference for editor autocompletion. The repo-owned manifest lives at `.config/lockstep.json` and the canonical schema at `.config/lockstep.schema.json`, so the reference is `./lockstep.schema.json` (a repo using a root `lockstep.json` points at `./lockstep.schema.json`).",
       "type": "string"
     },
     "description": {
@@ -71,7 +71,7 @@
       }
     },
     "rows": {
-      "description": "The actual checks the harness runs. Empty array is valid (and expected for repos that have no upstream relationships — e.g. pulk-cli's empty rows).",
+      "description": "The actual checks the harness runs. Empty array is valid (and expected for repos that have no upstream relationships — e.g. a standalone repo's empty rows).",
       "type": "array",
       "items": {
         "anyOf": [
@@ -205,7 +205,7 @@
                 "type": "string"
               },
               "materialization": {
-                "description": "Port scope — how much of the pinned upstream this port tracks in lock-step, NOT how the submodule is checked out (checkout is always shallow/single-branch/sparse). `full` (default when omitted) = lock-step the whole upstream, kept pulk-uniform. `sparse` = partial lock-step: track only the `sparse_cone` subset of the same pin. Drift for a `sparse` pin counts only commits touching the cone; a `full` pin counts every commit. Rows omitting this are `full`.",
+                "description": "Port scope — how much of the pinned upstream this port tracks in lock-step, NOT how the submodule is checked out (checkout is always shallow/single-branch/sparse). `full` (default when omitted) = lock-step the whole upstream, kept uniform. `sparse` = partial lock-step: track only the `sparse_cone` subset of the same pin. Drift for a `sparse` pin counts only commits touching the cone; a `full` pin counts every commit. Rows omitting this are `full`.",
                 "anyOf": [
                   {
                     "const": "full",

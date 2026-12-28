@@ -11,6 +11,6 @@ test('tooling scope uses a repository anchored sorted inventory', () => {
   expect(toolingFiles()).toEqual(['a.mts', 'src/nested/file.mts', 'z.mts'])
   expect(glob).toHaveBeenCalledWith(
     expect.arrayContaining(['scripts/**/*.mts', 'test/**/*.mts']),
-    { cwd: expect.any(String) },
+    expect.objectContaining({ cwd: expect.any(String) }),
   )
 })

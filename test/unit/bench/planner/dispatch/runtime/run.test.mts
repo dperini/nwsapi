@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import path from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { test, vi } from 'vitest'
 import {
@@ -122,17 +121,21 @@ vi.mock('../../../../../../scripts/bench/planner/has/evidence.mts', () => {
     jsdomEvidence: evidence,
   }
 })
+vi.mock('../../../../../../scripts/lib/paths.mts', async importOriginal => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return {
+    ...actual,
+    moduleFileUrl: (...segments: string[]) =>
+      `virtual:planner-dispatch-crossed-model/${segments.at(-1)}`,
+  }
+})
 async function load() {
   return import('../../../../../../scripts/bench/planner/dispatch/runtime/run.mts')
 }
 for (const host of ['chromium', 'jsdom']) {
-  vi.doMock(
-    path.resolve(
-      'assets/bench/planner-dispatch-crossed-model-2026-10-05-r1',
-      `${host}.mjs`,
-    ),
-    () => ({ dispatchOverride: () => state.choose }),
-  )
+  vi.doMock(`virtual:planner-dispatch-crossed-model/${host}.mjs`, () => ({
+    dispatchOverride: () => state.choose,
+  }))
 }
 
 test('runtime measurement verifies routing and preserves canonical result order for repeated runs', async () => {

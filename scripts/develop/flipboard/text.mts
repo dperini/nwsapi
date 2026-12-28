@@ -38,9 +38,9 @@ export function flipboardText(
   if (before === after || elapsed >= FLIP_TOTAL_DURATION) {
     return after
   }
-  const previous = before.split('\n').map(graphemes)
+  const previous = before.split(/\r?\n/).map(graphemes)
   return after
-    .split('\n')
+    .split(/\r?\n/)
     .map((line, lineIndex) =>
       graphemes(line)
         .map((character, column) => {

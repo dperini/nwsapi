@@ -35,7 +35,7 @@ export function syncNpmSoak(workspace: string, npmrc: string) {
   const policy = soakPolicy(workspace)
   const lines = npmrc
     .trimEnd()
-    .split('\n')
+    .split(/\r?\n/)
     .filter(line => !/^min-release-age(?:-exclude\[\])?=/.test(line))
   lines.push(
     `min-release-age=${policy.days}`,

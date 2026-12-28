@@ -87,7 +87,7 @@ test('API nests a readable callout inside its collapsed section', t => {
   expect(note!.querySelector('strong')).not.toBeNull()
   expect(note!.querySelector('code')).not.toBeNull()
   const icon = note!.querySelector('img')
-  expect(icon?.getAttribute('src')).toBe('../../../assets/important.svg')
+  expect(icon?.getAttribute('src')).toBe('../../assets/important.svg')
   expect(icon?.getAttribute('alt')).toBe('')
   expect(icon?.getAttribute('width')).toBe('16')
   expect(icon?.getAttribute('height')).toBe('16')

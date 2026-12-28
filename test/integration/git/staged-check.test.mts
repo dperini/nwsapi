@@ -63,6 +63,15 @@ function copyLintContext(root: string) {
     mkdirSync(path.dirname(target), { recursive: true })
     copyFileSync(path.join(REPO_ROOT, file), target)
   }
+  const oxlintPath = path.join(root, '.config/oxlint.json')
+  const oxlint = JSON.parse(readFileSync(oxlintPath, 'utf8')) as {
+    rules?: Record<string, unknown>
+  }
+  oxlint.rules = {
+    ...(oxlint.rules ?? {}),
+    'nwsapi/no-missing-relative-path': 'off',
+  }
+  writeFileSync(oxlintPath, JSON.stringify(oxlint, null, 2) + '\n')
 }
 
 function createGitFixture() {
@@ -77,6 +86,16 @@ function createGitFixture() {
       path.join(REPO_ROOT, 'node_modules'),
       path.join(root, 'node_modules'),
       process.platform === 'win32' ? 'junction' : 'dir',
+    )
+    execFileSync(
+      process.execPath,
+      [
+        'node_modules/oxfmt/bin/oxfmt',
+        '--config',
+        '.config/oxfmt.json',
+        '.config/oxlint.json',
+      ],
+      { cwd: root, stdio: 'ignore' },
     )
     writeFile(root, 'src/staged.mts', 'export const value = 1\n')
     runGit(root, ['add', '-A'])

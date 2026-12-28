@@ -1,217 +1,20 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import type { EngineConstantsManifest } from './specs.mts'
+import {
+  POLICY_WEIGHT_PATTERNS,
+  checkTsRouteBounds,
+  checkTsRouteWeights,
+  extractLinearWeights,
+} from './ts-route-parity.mts'
 
-export function extractLinearWeights(
-  expr: string,
-  expectedTerms: number,
-): number[] | null {
-  const weights: number[] = []
-  const parts = expr.split(/\+\s*(?=-?\d)/)
-  for (const part of parts) {
-    const m = /^\s*(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)/i.exec(part)
-    if (m && m[1]) {
-      weights.push(Number(m[1]))
-    }
-  }
-  return weights.length === expectedTerms ? weights : null
-}
-
-export function compareWeights(
-  routeRel: string,
-  label: string,
-  actual: readonly number[] | null,
-  expected: readonly number[],
-): string[] {
-  if (!actual || actual.length !== expected.length) {
-    return [`${routeRel} (could not parse ${label} weights)`]
-  }
-  const out: string[] = []
-  for (let i = 0; i < expected.length; i += 1) {
-    if (actual[i] !== expected[i]) {
-      out.push(
-        `${routeRel} (${label}[${i}] TS=${String(actual[i])} !== manifest=${String(expected[i])})`,
-      )
-    }
-  }
-  return out
-}
-
-export function checkTsThreshold(
-  body: string,
-  routeRel: string,
-  label: string,
-  expected: number,
-): string[] {
-  const actual = /value\s*>\s*([0-9.eE+-]+)/.exec(body)?.[1]
-  if (!actual || Number(actual) !== expected) {
-    return [`${routeRel} (${label} TS=${String(actual)} !== ${expected})`]
-  }
-  return []
-}
-
-const POLICY_WEIGHT_PATTERNS = {
-  HAS_POLICY_CHROMIUM_H0: [
-    /var h0 = Math\.max\(\s*0,\s*([\s\S]*?\*\s*ratio)/,
-    7,
-  ],
-  HAS_POLICY_CHROMIUM_H1: [
-    /var h1 = Math\.max\(\s*0,\s*([\s\S]*?\*\s*ratio)/,
-    7,
-  ],
-  HAS_POLICY_CHROMIUM_H2: [
-    /var h2 = Math\.max\(\s*0,\s*([\s\S]*?\*\s*ratio)/,
-    7,
-  ],
-  HAS_POLICY_CHROMIUM_H3: [
-    /var h3 = Math\.max\(\s*0,\s*([\s\S]*?\*\s*ratio)/,
-    7,
-  ],
-  HAS_POLICY_CHROMIUM_OUT: [/var value =\s*([\s\S]*?\*\s*h3)/, 5],
-  HAS_POLICY_JSDOM_W: [/var h0 =\s*([\s\S]*?)\n\s*var value\b/, 7],
-} as const
-
-export function checkTsRouteWeights(
-  src: string,
-  routeRel: string,
-  c: EngineConstantsManifest,
-): string[] {
-  const mismatches: string[] = []
-  const hp = c.hasPolicy
-
-  const chromiumBody = /export function chromiumPolicy\b[\s\S]*?^}/m.exec(
-    src,
-  )?.[0]
-  const jsdomBody = /export function jsdomPolicy\b[\s\S]*?^}/m.exec(src)?.[0]
-  if (!chromiumBody || !jsdomBody) {
-    return [`${routeRel} (missing chromiumPolicy or jsdomPolicy function)`]
-  }
-
-  const unitSpecs: Array<
-    [string, string, readonly [RegExp, number], readonly number[]]
-  > = [
-    [
-      'HAS_POLICY_CHROMIUM_H0',
-      chromiumBody,
-      POLICY_WEIGHT_PATTERNS.HAS_POLICY_CHROMIUM_H0,
-      hp.HAS_POLICY_CHROMIUM_H0,
-    ],
-    [
-      'HAS_POLICY_CHROMIUM_H1',
-      chromiumBody,
-      POLICY_WEIGHT_PATTERNS.HAS_POLICY_CHROMIUM_H1,
-      hp.HAS_POLICY_CHROMIUM_H1,
-    ],
-    [
-      'HAS_POLICY_CHROMIUM_H2',
-      chromiumBody,
-      POLICY_WEIGHT_PATTERNS.HAS_POLICY_CHROMIUM_H2,
-      hp.HAS_POLICY_CHROMIUM_H2,
-    ],
-    [
-      'HAS_POLICY_CHROMIUM_H3',
-      chromiumBody,
-      POLICY_WEIGHT_PATTERNS.HAS_POLICY_CHROMIUM_H3,
-      hp.HAS_POLICY_CHROMIUM_H3,
-    ],
-    [
-      'HAS_POLICY_CHROMIUM_OUT',
-      chromiumBody,
-      POLICY_WEIGHT_PATTERNS.HAS_POLICY_CHROMIUM_OUT,
-      hp.HAS_POLICY_CHROMIUM_OUT,
-    ],
-    [
-      'HAS_POLICY_JSDOM_W',
-      jsdomBody,
-      POLICY_WEIGHT_PATTERNS.HAS_POLICY_JSDOM_W,
-      hp.HAS_POLICY_JSDOM_W,
-    ],
-  ]
-  for (const [label, body, [re, expectedTerms], expected] of unitSpecs) {
-    mismatches.push(
-      ...compareWeights(
-        routeRel,
-        label,
-        parseUnitWeights(body, re, expectedTerms),
-        expected,
-      ),
-    )
-  }
-
-  mismatches.push(
-    ...checkTsThreshold(
-      chromiumBody,
-      routeRel,
-      'HAS_POLICY_CHROMIUM_THRESHOLD',
-      hp.HAS_POLICY_CHROMIUM_THRESHOLD,
-    ),
-    ...checkTsThreshold(
-      jsdomBody,
-      routeRel,
-      'HAS_POLICY_JSDOM_THRESHOLD',
-      hp.HAS_POLICY_JSDOM_THRESHOLD,
-    ),
-  )
-
-  return mismatches
-}
-
-export function checkTsRouteBounds(
-  src: string,
-  routeRel: string,
-  c: EngineConstantsManifest,
-): string[] {
-  const mismatches: string[] = []
-  const hp = c.hasPolicy
-  const rangeChecks: Array<[string, RegExp, number, number]> = [
-    [
-      'anchors',
-      /InRange\(anchors,\s*([0-9.]+),\s*([0-9.]+)\)/,
-      hp.HAS_POLICY_MIN_ANCHORS,
-      hp.HAS_POLICY_MAX_ANCHORS,
-    ],
-    [
-      'witnesses',
-      /InRange\(witnesses,\s*([0-9.]+),\s*([0-9.]+)\)/,
-      hp.HAS_POLICY_MIN_WITNESSES,
-      hp.HAS_POLICY_MAX_WITNESSES,
-    ],
-    [
-      'attributes',
-      /InRange\(attributes,\s*([0-9.]+),\s*([0-9.]+)\)/,
-      0,
-      hp.HAS_POLICY_MAX_ATTRS,
-    ],
-    [
-      'ratio',
-      /InRange\(ratio,\s*([0-9.]+),\s*([0-9.]+)\)/,
-      hp.HAS_POLICY_MIN_RATIO,
-      hp.HAS_POLICY_MAX_RATIO,
-    ],
-  ]
-  for (const [label, re, minVal, maxVal] of rangeChecks) {
-    const m = re.exec(src)
-    if (!m || Number(m[1]) !== minVal || Number(m[2]) !== maxVal) {
-      mismatches.push(
-        `${routeRel} (${label} range mismatch, expected ${minVal}..=${maxVal})`,
-      )
-    }
-  }
-  const routeMul =
-    /witnesses\s*>\s*anchors\s*\*\s*(\d+)[\s\S]*?witnesses\s*>\s*anchors\s*\*\s*(\d+)/.exec(
-      src,
-    )
-  if (
-    !routeMul ||
-    Number(routeMul[1]) !== hp.HAS_POLICY_MIN_WITNESS_MUL ||
-    Number(routeMul[2]) !== hp.HAS_POLICY_DENSE_WITNESS_MUL
-  ) {
-    mismatches.push(
-      `${routeRel} (witness multiplier mismatch, expected ${hp.HAS_POLICY_MIN_WITNESS_MUL}/${hp.HAS_POLICY_DENSE_WITNESS_MUL})`,
-    )
-  }
-  return mismatches
-}
+export {
+  checkTsRouteBounds,
+  checkTsRouteWeights,
+  checkTsThreshold,
+  compareWeights,
+  extractLinearWeights,
+} from './ts-route-parity.mts'
 
 export function parseRangePair(
   src: string,
@@ -324,232 +127,159 @@ export function extractHasPolicyFromTsSource(
   }
 }
 
-export function checkTypeScriptParity(
-  root: string,
-  c: EngineConstantsManifest,
-): string[] {
-  const mismatches: string[] = []
+export interface TsParityRule {
+  rel: string
+  required?: readonly string[]
+  forbidden?: ReadonlyArray<readonly [RegExp, string]>
+}
 
-  const bloomRel = 'src/core/cache/soa/bloom.mts'
-  const bloomAbs = path.join(root, bloomRel)
-  if (existsSync(bloomAbs)) {
-    const src = readFileSync(bloomAbs, 'utf8')
-    if (!src.includes('./hash-constants.generated.mts')) {
-      mismatches.push(
-        `${bloomRel} (must import hash constants from ./hash-constants.generated.mts)`,
-      )
-    }
-    for (const sym of [
+const TS_PARITY_RULES: readonly TsParityRule[] = [
+  {
+    rel: 'src/core/cache/soa/bloom.mts',
+    required: [
+      './hash-constants.generated.mts',
       'FNV1A_32_OFFSET',
       'FNV1A_32_PRIME',
       'BLOOM_H2_SEED',
       'BLOOM_H2_PRIME',
       'BLOOM_H1_SHIFT',
       'BLOOM_H2_SHIFT',
-    ]) {
-      if (!src.includes(sym)) {
-        mismatches.push(`${bloomRel} (missing generated symbol ${sym})`)
-      }
-    }
-  }
-
-  const bitsetRel = 'src/core/cache/soa/bitset/bitset.mts'
-  const bitsetAbs = path.join(root, bitsetRel)
-  if (existsSync(bitsetAbs)) {
-    const src = readFileSync(bitsetAbs, 'utf8')
-    if (/0x01010101\b/i.test(src)) {
-      mismatches.push(
-        `${bitsetRel} (hardcoded 0x01010101 should use SWAR_LOW_BITS_32 from ../hash-constants.generated.mts)`,
-      )
-    }
-    if (!src.includes('SWAR_LOW_BITS_32')) {
-      mismatches.push(
-        `${bitsetRel} (expected generated SWAR_LOW_BITS_32 reference)`,
-      )
-    }
-  }
-
-  const simhashRel = 'src/core/inspect/simhash.mts'
-  const simhashAbs = path.join(root, simhashRel)
-  if (existsSync(simhashAbs)) {
-    const src = readFileSync(simhashAbs, 'utf8')
-    if (!src.includes('../cache/soa/hash-constants.generated.mts')) {
-      mismatches.push(
-        `${simhashRel} (must import hash constants from ../cache/soa/hash-constants.generated.mts)`,
-      )
-    }
-    if (/0x01010101\b/i.test(src)) {
-      mismatches.push(
-        `${simhashRel} (hardcoded 0x01010101 should reuse popcount32 from ../cache/soa/bitset/bitset.mts)`,
-      )
-    }
-  }
-
-  const weightedRel = 'src/core/cache/weighted.mts'
-  const weightedAbs = path.join(root, weightedRel)
-  if (existsSync(weightedAbs)) {
-    const src = readFileSync(weightedAbs, 'utf8')
-    if (!src.includes('./soa/hash-constants.generated.mts')) {
-      mismatches.push(
-        `${weightedRel} (must import hash constants from ./soa/hash-constants.generated.mts)`,
-      )
-    }
-  }
-
-  const textRel = 'src/core/inspect/text.mts'
-  const textAbs = path.join(root, textRel)
-  if (existsSync(textAbs)) {
-    const src = readFileSync(textAbs, 'utf8')
-    if (!src.includes('./ai-constants.generated.mts')) {
-      mismatches.push(
-        `${textRel} (must import AI tag/role constants from ./ai-constants.generated.mts)`,
-      )
-    }
-    for (const sym of [
+    ],
+  },
+  {
+    rel: 'src/core/cache/soa/bitset/bitset.mts',
+    required: ['SWAR_LOW_BITS_32'],
+    forbidden: [
+      [
+        /0x01010101\b/i,
+        'hardcoded 0x01010101 should use SWAR_LOW_BITS_32 from ../hash-constants.generated.mts',
+      ],
+    ],
+  },
+  {
+    rel: 'src/core/inspect/simhash.mts',
+    required: ['../cache/soa/hash-constants.generated.mts'],
+    forbidden: [
+      [
+        /0x01010101\b/i,
+        'hardcoded 0x01010101 should reuse popcount32 from ../cache/soa/bitset/bitset.mts',
+      ],
+    ],
+  },
+  {
+    rel: 'src/core/cache/weighted.mts',
+    required: ['./soa/hash-constants.generated.mts'],
+  },
+  {
+    rel: 'src/core/inspect/text.mts',
+    required: [
+      './ai-constants.generated.mts',
       'AI_LABEL_ATTR_NAMES',
       'INTERACTIVE_TAG_NAMES',
       'LANDMARK_TAG_NAMES',
       'INTERACTIVE_ROLE_NAMES',
-    ]) {
-      if (!src.includes(sym)) {
-        mismatches.push(`${textRel} (missing generated symbol ${sym})`)
-      }
-    }
-  }
-
-  for (const volRel of [
-    'src/core/inspect/distill/cold.mts',
-    'src/core/inspect/distill/composed-distill.mts',
-    'src/core/inspect/single-selector.mts',
-  ]) {
-    const volAbs = path.join(root, volRel)
-    if (existsSync(volAbs)) {
-      const src = readFileSync(volAbs, 'utf8')
-      if (!src.includes('VOLATILE_ID_RE')) {
-        mismatches.push(`${volRel} (expected generated VOLATILE_ID_RE import)`)
-      }
-      if (/^const\s+VOLATILE_ID_RE\s*=/m.test(src)) {
-        mismatches.push(
-          `${volRel} (local VOLATILE_ID_RE should import from ai-constants.generated.mts)`,
-        )
-      }
-    }
-  }
-
-  for (const testAttrRel of [
-    'src/core/inspect/single-selector.mts',
-    'src/core/inspect/distill/dirty.mts',
-  ]) {
-    const testAttrAbs = path.join(root, testAttrRel)
-    if (existsSync(testAttrAbs)) {
-      const src = readFileSync(testAttrAbs, 'utf8')
-      if (!src.includes('AI_TEST_ATTR_NAMES')) {
-        mismatches.push(
-          `${testAttrRel} (expected generated AI_TEST_ATTR_NAMES import)`,
-        )
-      }
-    }
-  }
-
-  const domUtilRel = 'src/core/unicode/dom.mts'
-  const domUtilAbs = path.join(root, domUtilRel)
-  if (existsSync(domUtilAbs)) {
-    const src = readFileSync(domUtilAbs, 'utf8')
-    if (!src.includes('./constants.generated.mts')) {
-      mismatches.push(
-        `${domUtilRel} (expected HTML_NS from ./constants.generated.mts)`,
-      )
-    }
-  }
-
-  const nativeScanRel = 'src/core/select/soa/native-scan.mts'
-  const nativeScanAbs = path.join(root, nativeScanRel)
-  if (existsSync(nativeScanAbs)) {
-    const src = readFileSync(nativeScanAbs, 'utf8')
-    for (const sym of [
+    ],
+  },
+  {
+    rel: 'src/core/inspect/distill/cold.mts',
+    required: ['VOLATILE_ID_RE'],
+    forbidden: [
+      [
+        /^const\s+VOLATILE_ID_RE\s*=/m,
+        'local VOLATILE_ID_RE should import from ai-constants.generated.mts',
+      ],
+    ],
+  },
+  {
+    rel: 'src/core/inspect/distill/composed-distill.mts',
+    required: ['VOLATILE_ID_RE'],
+    forbidden: [
+      [
+        /^const\s+VOLATILE_ID_RE\s*=/m,
+        'local VOLATILE_ID_RE should import from ai-constants.generated.mts',
+      ],
+    ],
+  },
+  {
+    rel: 'src/core/inspect/single-selector.mts',
+    required: ['VOLATILE_ID_RE', 'AI_TEST_ATTR_NAMES'],
+    forbidden: [
+      [
+        /^const\s+VOLATILE_ID_RE\s*=/m,
+        'local VOLATILE_ID_RE should import from ai-constants.generated.mts',
+      ],
+    ],
+  },
+  {
+    rel: 'src/core/inspect/distill/dirty.mts',
+    required: ['AI_TEST_ATTR_NAMES'],
+  },
+  {
+    rel: 'src/core/unicode/dom.mts',
+    required: ['./constants.generated.mts', 'NODE_TYPE_DOCUMENT_FRAGMENT'],
+  },
+  {
+    rel: 'src/core/select/soa/native-scan.mts',
+    required: [
       'NATIVE_SOA_SCAN_MIN_LEN',
       'NATIVE_SOA_FIRST_CHUNK',
       'NATIVE_SOA_MAX_SCRATCH',
-    ]) {
-      if (!src.includes(sym)) {
-        mismatches.push(`${nativeScanRel} (expected generated ${sym} import)`)
-      }
-    }
-  }
-
-  const hasEvalRel = 'src/core/select/soa/has-eval.mts'
-  const hasEvalAbs = path.join(root, hasEvalRel)
-  if (existsSync(hasEvalAbs)) {
-    const src = readFileSync(hasEvalAbs, 'utf8')
-    if (!src.includes('NATIVE_SOA_MAX_SCRATCH')) {
-      mismatches.push(
-        `${hasEvalRel} (expected generated NATIVE_SOA_MAX_SCRATCH import)`,
-      )
-    }
-  }
-
-  const formRel = 'src/core/cache/soa/form.mts'
-  const formAbs = path.join(root, formRel)
-  if (existsSync(formAbs)) {
-    const src = readFileSync(formAbs, 'utf8')
-    for (const sym of [
-      'FORM_READWRITE_INPUT_TYPES',
-      'FORM_NON_REQUIRED_INPUT_TYPES',
-    ]) {
-      if (!src.includes(sym)) {
-        mismatches.push(`${formRel} (expected generated ${sym} import)`)
-      }
-    }
-  }
-
-  const inputStateRel = 'src/core/compile/pseudo/input/state.mts'
-  const inputStateAbs = path.join(root, inputStateRel)
-  if (existsSync(inputStateAbs)) {
-    const src = readFileSync(inputStateAbs, 'utf8')
-    if (!src.includes('FORM_READWRITE_INPUT_TYPES')) {
-      mismatches.push(
-        `${inputStateRel} (expected generated FORM_READWRITE_INPUT_TYPES import)`,
-      )
-    }
-  }
-
-  const predElemRel = 'src/core/predicate/element.mts'
-  const predElemAbs = path.join(root, predElemRel)
-  if (existsSync(predElemAbs)) {
-    const src = readFileSync(predElemAbs, 'utf8')
-    for (const sym of ['FORM_NON_REQUIRED_INPUT_TYPES', 'NODE_TYPE_DOCUMENT']) {
-      if (!src.includes(sym)) {
-        mismatches.push(`${predElemRel} (expected generated ${sym} import)`)
-      }
-    }
-  }
-
-  const unicodeDomRel = 'src/core/unicode/dom.mts'
-  const unicodeDomAbs = path.join(root, unicodeDomRel)
-  if (existsSync(unicodeDomAbs)) {
-    const src = readFileSync(unicodeDomAbs, 'utf8')
-    if (!src.includes('NODE_TYPE_DOCUMENT_FRAGMENT')) {
-      mismatches.push(
-        `${unicodeDomRel} (expected generated NODE_TYPE_DOCUMENT_FRAGMENT import)`,
-      )
-    }
-  }
-
-  const workerTwinRel = 'src/adapter/wasm/worker-twin.mts'
-  const workerTwinAbs = path.join(root, workerTwinRel)
-  if (existsSync(workerTwinAbs)) {
-    const src = readFileSync(workerTwinAbs, 'utf8')
-    for (const sym of [
+    ],
+  },
+  {
+    rel: 'src/core/select/soa/has-eval.mts',
+    required: ['NATIVE_SOA_MAX_SCRATCH'],
+  },
+  {
+    rel: 'src/core/cache/soa/form.mts',
+    required: ['FORM_READWRITE_INPUT_TYPES', 'FORM_NON_REQUIRED_INPUT_TYPES'],
+  },
+  {
+    rel: 'src/core/compile/pseudo/input/state.mts',
+    required: ['FORM_READWRITE_INPUT_TYPES'],
+  },
+  {
+    rel: 'src/core/predicate/element.mts',
+    required: ['FORM_NON_REQUIRED_INPUT_TYPES', 'NODE_TYPE_DOCUMENT'],
+  },
+  {
+    rel: 'src/adapter/wasm/worker-twin.mts',
+    required: [
       'SHARED_SOA_COLUMN_COUNT',
       'SHARED_SOA_COL_TAG_ID',
       'SHARED_SOA_COL_RESULTS',
-    ]) {
-      if (!src.includes(sym)) {
-        mismatches.push(`${workerTwinRel} (expected generated ${sym} import)`)
-      }
+    ],
+  },
+]
+
+export function checkTsParityRule(root: string, rule: TsParityRule): string[] {
+  const abs = path.join(root, rule.rel)
+  if (!existsSync(abs)) {
+    return []
+  }
+  const src = readFileSync(abs, 'utf8')
+  const mismatches: string[] = []
+  for (const sym of rule.required ?? []) {
+    if (!src.includes(sym)) {
+      mismatches.push(`${rule.rel} (expected generated ${sym} reference)`)
     }
   }
+  for (const [re, msg] of rule.forbidden ?? []) {
+    if (re.test(src)) {
+      mismatches.push(`${rule.rel} (${msg})`)
+    }
+  }
+  return mismatches
+}
 
+export function checkTypeScriptParity(
+  root: string,
+  c: EngineConstantsManifest,
+): string[] {
+  const mismatches: string[] = []
+  for (const rule of TS_PARITY_RULES) {
+    mismatches.push(...checkTsParityRule(root, rule))
+  }
   const routeRel = 'src/core/select/has/route-decision.generated.mts'
   const routeAbs = path.join(root, routeRel)
   if (existsSync(routeAbs)) {
@@ -562,6 +292,5 @@ export function checkTypeScriptParity(
     mismatches.push(...checkTsRouteBounds(src, routeRel, c))
     mismatches.push(...checkTsRouteWeights(src, routeRel, c))
   }
-
   return mismatches
 }

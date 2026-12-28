@@ -32,6 +32,47 @@ export function walkFiles(dir: string): string[] {
   return out
 }
 
+export function checkRowConsistency(
+  row: Row,
+  area: string,
+  seenIdsPerArea: Map<string, Set<string>>,
+  upstreamAliases: Set<string>,
+  siteKeys: Set<string>,
+): string[] {
+  const errors: string[] = []
+  const loc = `[${area}/${row.id}]`
+  let areaIds = seenIdsPerArea.get(area)
+  if (!areaIds) {
+    areaIds = new Set()
+    seenIdsPerArea.set(area, areaIds)
+  }
+  if (areaIds.has(row.id)) {
+    errors.push(`${loc} duplicate id within area`)
+  }
+  areaIds.add(row.id)
+
+  if (row.kind !== 'lang-parity' && !upstreamAliases.has(row.upstream)) {
+    errors.push(`${loc} upstream '${row.upstream}' not in upstreams map`)
+  }
+  if (
+    row.kind === 'version-pin' &&
+    row.materialization === 'sparse' &&
+    (!row.sparse_cone || row.sparse_cone.length === 0)
+  ) {
+    errors.push(
+      `${loc} materialization 'sparse' requires a non-empty sparse_cone`,
+    )
+  }
+  if (row.kind === 'lang-parity') {
+    for (const port of Object.keys(row.ports)) {
+      if (!siteKeys.has(port)) {
+        errors.push(`${loc} port '${port}' not in sites map`)
+      }
+    }
+  }
+  return errors
+}
+
 export function checkCrossRowConsistency(
   rowsWithArea: ReadonlyArray<{ row: Row; area: string }>,
   merged: LockstepManifest,
@@ -42,44 +83,98 @@ export function checkCrossRowConsistency(
   const siteKeys = new Set(Object.keys(merged.sites ?? {}))
 
   for (const { row, area } of rowsWithArea) {
-    const loc = `[${area}/${row.id}]`
-    let areaIds = seenIdsPerArea.get(area)
-    if (!areaIds) {
-      areaIds = new Set()
-      seenIdsPerArea.set(area, areaIds)
-    }
-    if (areaIds.has(row.id)) {
-      errors.push(`${loc} duplicate id within area`)
-    }
-    areaIds.add(row.id)
+    errors.push(
+      ...checkRowConsistency(
+        row,
+        area,
+        seenIdsPerArea,
+        upstreamAliases,
+        siteKeys,
+      ),
+    )
+  }
+  return errors
+}
 
-    if (
-      (row.kind === 'feature-parity' ||
-        row.kind === 'file-fork' ||
-        row.kind === 'spec-conformance' ||
-        row.kind === 'version-pin') &&
-      !upstreamAliases.has(row.upstream)
-    ) {
-      errors.push(`${loc} upstream '${row.upstream}' not in upstreams map`)
+export function checkLangParityPorts(
+  row: LangParityRow,
+  declaredSites: string[],
+  base: LangParityReport,
+): void {
+  for (const site of declaredSites) {
+    if (!(site in row.ports)) {
+      base.severity = 'error'
+      base.messages.push(`port '${site}' missing (declared in sites)`)
     }
-    if (
-      row.kind === 'version-pin' &&
-      row.materialization === 'sparse' &&
-      (!row.sparse_cone || row.sparse_cone.length === 0)
-    ) {
-      errors.push(
-        `${loc} materialization 'sparse' requires a non-empty sparse_cone`,
+  }
+
+  for (const [port, state] of Object.entries(row.ports)) {
+    if (!declaredSites.includes(port)) {
+      base.severity = 'error'
+      base.messages.push(`port '${port}' not in sites map`)
+    }
+    if (state.status === 'opt-out') {
+      const reason = state.reason?.trim() ?? ''
+      if (!reason) {
+        base.severity = 'error'
+        base.messages.push(`port '${port}' is opt-out without a reason`)
+      } else if (
+        row.category !== 'rejected' &&
+        /^correctly clear\b/i.test(reason)
+      ) {
+        base.severity = 'error'
+        base.messages.push(
+          `Non-rejected row '${row.id}' in port '${port}' uses opt-out with '${reason}' — satisfied invariants must use 'implemented'`,
+        )
+      }
+    } else if (row.category === 'rejected') {
+      base.severity = 'drift'
+      base.messages.push(
+        `REJECTED anti-pattern reintroduced: port '${port}' is '${state.status}' (must be 'opt-out' for category=rejected)`,
       )
     }
-    if (row.kind === 'lang-parity') {
-      for (const port of Object.keys(row.ports)) {
-        if (!siteKeys.has(port)) {
-          errors.push(`${loc} port '${port}' not in sites map`)
-        }
+  }
+}
+
+export function checkLangParityAssertions(
+  row: LangParityRow,
+  rootDir: string,
+  activeSite: string | undefined,
+  base: LangParityReport,
+): void {
+  if (base.severity !== 'ok' || !row.assertions) {
+    return
+  }
+  const siteActive =
+    activeSite === undefined || row.ports[activeSite]?.status === 'implemented'
+  if (!siteActive) {
+    return
+  }
+
+  for (const assertion of row.assertions) {
+    if (!assertion.path) {
+      continue
+    }
+    const full = path.join(rootDir, assertion.path)
+    if (!existsSync(full)) {
+      base.severity = 'error'
+      const label =
+        assertion.kind === 'file-exists'
+          ? `assertion file-exists failed: ${assertion.path}`
+          : `assertion pattern-match file missing: ${assertion.path}`
+      base.messages.push(label)
+      continue
+    }
+    if (assertion.kind === 'pattern-match' && assertion.pattern) {
+      const text = readFileSync(full, 'utf8')
+      if (!new RegExp(assertion.pattern, 'u').test(text)) {
+        base.severity = 'drift'
+        base.messages.push(
+          `assertion pattern-match failed in ${assertion.path}: /${assertion.pattern}/`,
+        )
       }
     }
   }
-  return errors
 }
 
 export function checkLangParity(
@@ -107,82 +202,8 @@ export function checkLangParity(
     return base
   }
 
-  for (const site of declaredSites) {
-    if (!(site in row.ports)) {
-      base.severity = 'error'
-      messages.push(`port '${site}' missing (declared in sites)`)
-    }
-  }
-
-  for (const [port, state] of Object.entries(row.ports)) {
-    if (!declaredSites.includes(port)) {
-      base.severity = 'error'
-      messages.push(`port '${port}' not in sites map`)
-    }
-    if (state.status === 'opt-out') {
-      if (!state.reason || !state.reason.trim()) {
-        base.severity = 'error'
-        messages.push(`port '${port}' is opt-out without a reason`)
-      } else if (
-        row.category !== 'rejected' &&
-        /^correctly clear\b/i.test(state.reason.trim())
-      ) {
-        base.severity = 'error'
-        messages.push(
-          `Non-rejected row '${row.id}' in port '${port}' uses opt-out with '${state.reason.trim()}' — satisfied invariants must use 'implemented'`,
-        )
-      }
-    }
-  }
-
-  if (row.category === 'rejected') {
-    for (const [port, state] of Object.entries(row.ports)) {
-      if (state.status !== 'opt-out') {
-        base.severity = 'drift'
-        messages.push(
-          `REJECTED anti-pattern reintroduced: port '${port}' is '${state.status}' (must be 'opt-out' for category=rejected)`,
-        )
-      }
-    }
-  }
-
-  if (base.severity === 'ok' && row.assertions) {
-    const siteActive =
-      activeSite === undefined ||
-      row.ports[activeSite]?.status === 'implemented'
-    if (siteActive) {
-      for (const assertion of row.assertions) {
-        if (assertion.kind === 'file-exists' && assertion.path) {
-          const full = path.join(rootDir, assertion.path)
-          if (!existsSync(full)) {
-            base.severity = 'error'
-            messages.push(`assertion file-exists failed: ${assertion.path}`)
-          }
-        } else if (
-          assertion.kind === 'pattern-match' &&
-          assertion.path &&
-          assertion.pattern
-        ) {
-          const full = path.join(rootDir, assertion.path)
-          if (!existsSync(full)) {
-            base.severity = 'error'
-            messages.push(
-              `assertion pattern-match file missing: ${assertion.path}`,
-            )
-          } else {
-            const text = readFileSync(full, 'utf8')
-            const re = new RegExp(assertion.pattern, 'u')
-            if (!re.test(text)) {
-              base.severity = 'drift'
-              messages.push(
-                `assertion pattern-match failed in ${assertion.path}: /${assertion.pattern}/`,
-              )
-            }
-          }
-        }
-      }
-    }
-  }
+  checkLangParityPorts(row, declaredSites, base)
+  checkLangParityAssertions(row, rootDir, activeSite, base)
 
   return base
 }

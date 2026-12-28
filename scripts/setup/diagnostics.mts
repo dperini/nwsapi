@@ -144,7 +144,7 @@ export function wrapperDifference(
   while (offset < actual.length && actual[offset] === expected[offset]) {
     offset += 1
   }
-  const line = expected.slice(0, offset).split('\n').length
+  const line = expected.slice(0, offset).split(/\r?\n/).length
   const equivalent =
     actual.replaceAll(root, nativeRoot) ===
     expected.replaceAll(root, nativeRoot)

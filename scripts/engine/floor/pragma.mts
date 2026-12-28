@@ -37,7 +37,7 @@ export const DRY_PLACEHOLDER_REASON_RE =
   /^(?:todo|tbd|fixme|ignore|none|n\/a|xyz|placeholder|because)\b/iu
 
 const REASON_REPO_PATH_RE =
-  /(?:^|[\s(`'"])((?:lang|rust|blood|rattle|go|cpp|test|scripts|npm|wasm|docs|agents|bench|fuzz|data|\.config|\.pulk|packages|src)\/[A-Za-z0-9_@./-]+\.[A-Za-z0-9]+)/gu
+  /(?:^|[\s(`'"])((?:lang|rust|blood|rattle|go|cpp|test|scripts|npm|wasm|docs|agents|bench|fuzz|data|\.config|packages|src)\/[A-Za-z0-9_@./-]+\.[A-Za-z0-9]+)/gu
 
 const CANON_PRAGMA_RE =
   /^(.*?)(?:\/\/|\/\*|#)\s*canon(?::|\s+)\s*ignore(?:-(line|next|start|stop|file)|\s+(line|next|start|stop|file))?(?=$|[\s([\]:-])(?:\s*(?:\(([^)]*)\)|\[([^\]]*)\]))?(.*)$/u

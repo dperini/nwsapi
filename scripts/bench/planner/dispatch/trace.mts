@@ -129,7 +129,7 @@ export function trace(model: string, output: string, mixed = false) {
   )
   assert.ifError(result.error)
   assert.equal(result.status, 0, result.stderr)
-  const lines = result.stderr.split('\n')
+  const lines = result.stderr.split(/\r?\n/)
   const summary = lines.filter(line =>
     /selectBulkHas|markAncestors|runSingle|bailout/.test(line),
   )

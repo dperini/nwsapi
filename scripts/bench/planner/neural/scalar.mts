@@ -94,7 +94,7 @@ export function scoreSource(weights: Weights, folded: boolean, host?: string) {
 
 export function extractWeights(source: string): Weights {
   const values: Record<string, unknown> = {}
-  for (const line of source.split('\n')) {
+  for (const line of source.split(/\r?\n/)) {
     const match = /^const (MEAN|SCALE|W1|B1|W2|B2) = (.+)$/.exec(line)
     if (match) {
       values[match[1]!] = JSON.parse(match[2]!)

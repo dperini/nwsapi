@@ -7,6 +7,7 @@ import { runStandardEntrypoint } from '../lib/cli/entrypoint.mts'
 import { findFilenamePrefixGroups } from '../lib/prefix-groups.mts'
 import { findSourceLayoutIssues } from '../lib/source-layout.mts'
 import { normalizePath, REPO_ROOT } from '../lib/paths.mts'
+import { collectRepositoryGuardrailFindings } from './guardrails.mts'
 import {
   createResult,
   type CommandResult,
@@ -74,7 +75,10 @@ export function checkNamingResult(
     ...treePaths(path.join(root, 'src'), root),
     ...treePaths(path.join(root, 'scripts'), root),
   ]
-  const findings = collectNamingFindings(targetFiles)
+  const findings = [
+    ...collectNamingFindings(targetFiles),
+    ...collectRepositoryGuardrailFindings(root),
+  ]
   return createResult({
     command: 'naming:check',
     status: findings.length === 0 ? 'passed' : 'failed',

@@ -52,7 +52,7 @@ export function pageMetadata(source: string, file: string) {
   let title = ''
   if (file.endsWith('.js') || file.endsWith('.mjs')) {
     scripts.push(source)
-    for (const line of source.split('\n')) {
+    for (const line of source.split(/\r?\n/)) {
       const match = /^\s*\/\/\s*META:\s*script=(.+)$/.exec(line)
       if (match) {
         dependencies.push(match[1]!.trim())

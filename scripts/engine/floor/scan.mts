@@ -158,7 +158,7 @@ export function scanFileForFloor(
   invalidExcuses: InvalidFloorExcuse[]
 } {
   const src = readFileSync(absPath, 'utf8')
-  const lines = src.split('\n')
+  const lines = src.split(/\r?\n/)
   const lexed = lexSourceLines(lines, site)
   const parsed = parseFileExcuses(
     displayRelPath,

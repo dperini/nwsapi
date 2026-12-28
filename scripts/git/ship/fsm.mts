@@ -143,7 +143,7 @@ export function inspectShipSnapshot(
   const rootSha =
     capture('git', ['rev-list', '--max-parents=0', 'HEAD'], root)
       .stdout.trim()
-      .split('\n')[0]
+      .split(/\r?\n/)[0]
       ?.trim() ?? ''
   const headSha = capture('git', ['rev-parse', 'HEAD'], root).stdout.trim()
   let localRemoteSha: string | null = null

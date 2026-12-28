@@ -82,7 +82,7 @@ export function coverageBadgeRef(
     .update(svg)
     .digest('hex')
     .slice(0, 12)
-  return badgeImgTag(`${src}?v=${revision}`, 'Coverage', svg)
+  return `<picture>${badgeImgTag(`${src}?v=${revision}`, 'Coverage', svg)}</picture>`
 }
 
 // The legacy markdown reference, kept for migration matching.
@@ -97,26 +97,24 @@ export const BADGE_PLACEHOLDER = 'n/a'
 // carrying another repo's slug (a scaffolded copy) or an older ref still
 // matches, so the migrator rewrites it to this repo's configured asset ref.
 const ABSOLUTE_IMG_BADGE_RE =
-  /<img src="https:\/\/raw\.githubusercontent\.com\/[^"]+\/assets\/repo\/coverage\.svg(?:\?[^"<>]*)?"[^>]*\/>/
+  /<img src="https:\/\/raw\.githubusercontent\.com\/[^"]+\/assets\/coverage(?:-score|\.generated)?\.svg(?:\?[^"<>]*)?"[^>]*\/>/
 
 // The relative-src <img> at the CURRENT path: what a never-published package
 // keeps, since a private repo's raw url does not resolve anonymously. A
 // published one migrates to the absolute form above.
 const RELATIVE_IMG_BADGE_RE =
-  /<img src="assets\/repo\/coverage\.svg(?:\?[^"<>]*)?"[^>]*\/>/
+  /<img src="assets\/coverage(?:-score|\.generated)?\.svg(?:\?[^"<>]*)?"[^>]*\/>/
 
 // Both PRE-TIER img paths, relative or absolute, matched only to migrate: the
-// root-flat `assets/coverage.svg` that predates `assets/`, and the
-// `assets/badges/` family subfolder that predates the flatten. The
-// alternation stops short of `assets/coverage.svg`, the current path.
+// `assets/repo/` and `assets/badges/` family subfolders that predated the flatten.
 const LEGACY_IMG_BADGE_RE =
-  /<img src="(?:https:\/\/raw\.githubusercontent\.com\/[^"]+\/)?assets\/(?:coverage\.svg|repo\/badges\/coverage\.svg)"[^>]*\/>/
+  /<img src="(?:https:\/\/raw\.githubusercontent\.com\/[^"]+\/)?assets\/(?:repo\/(?:badges\/)?coverage|badges\/coverage)(?:-score)?\.svg(?:\?[^"<>]*)?"[^>]*\/>/
 
 // The markdown reference at ANY asset path. Markdown is legacy whatever the
 // path, because the current form is a dimensioned <img>: it carries no width or
 // height, so GitHub reflows it against the other badges.
 const MARKDOWN_BADGE_RE =
-  /!\[Coverage\]\(assets\/(?:coverage|repo\/(?:badges\/)?coverage)\.svg\)/
+  /!\[[Cc]overage(?: score)?\]\((?:https:\/\/raw\.githubusercontent\.com\/[^)]+\/)?assets\/(?:coverage|badges\/coverage|repo\/(?:badges\/)?coverage)(?:-score)?\.svg(?:\?[^)]*)?\)/
 
 // The percent-and-color tail of a retired shields.io coverage URL: the
 // `<PCT>` seed placeholder or an integer/decimal percent — member READMEs
@@ -203,19 +201,26 @@ export function hasUnrecognizedCoverageBadge(readme: string): boolean {
  * `owner/repo`, or `undefined` for a never-published package that keeps the
  * relative path; `svg` supplies the exact width the <img> pins.
  */
+const BADGE_REFERENCE_RE = new RegExp(
+  `(?:<picture>\\s*)?(?:${[
+    SHIELDS_BADGE_RE,
+    SHIELDS_IMG_BADGE_RE,
+    LEGACY_IMG_BADGE_RE,
+    MARKDOWN_BADGE_RE,
+    RELATIVE_IMG_BADGE_RE,
+    ABSOLUTE_IMG_BADGE_RE,
+  ]
+    .map(pattern => pattern.source)
+    .join('|')})(?:\\s*</picture>)?`,
+)
+
 export function migrateReadmeBadge(
   readme: string,
   slug: string | undefined,
   svg: string,
 ): string {
   const ref = coverageBadgeRef(slug, svg)
-  return readme
-    .replace(SHIELDS_BADGE_RE, () => ref)
-    .replace(SHIELDS_IMG_BADGE_RE, () => ref)
-    .replace(LEGACY_IMG_BADGE_RE, () => ref)
-    .replace(MARKDOWN_BADGE_RE, () => ref)
-    .replace(RELATIVE_IMG_BADGE_RE, () => ref)
-    .replace(ABSOLUTE_IMG_BADGE_RE, () => ref)
+  return readme.replace(BADGE_REFERENCE_RE, () => ref)
 }
 
 // Compatibility name for callers of the coverage helper.
@@ -292,11 +297,19 @@ export function renderCoverageBadge(text: string, color: string): string {
 
 // The badge SVG for a coverage percent — rounded integer + bucket color — or
 // the grey "n/a" placeholder when the repo has never measured coverage.
+export function coverageBadgePercentage(pct: number): number {
+  const rounded = Math.round(pct)
+  return pct < 100 ? Math.min(rounded, 99) : rounded
+}
+
 export function coverageBadgeSvg(pct: number | undefined): string {
   if (pct === undefined) {
     return renderCoverageBadge(BADGE_PLACEHOLDER, '#9f9f9f')
   }
-  return renderCoverageBadge(`${Math.round(pct)}%`, badgeColor(pct))
+  return renderCoverageBadge(
+    `${coverageBadgePercentage(pct)}%`,
+    badgeColor(pct),
+  )
 }
 
 // The value text stamped in a generated badge SVG ("87%" or "n/a"), or

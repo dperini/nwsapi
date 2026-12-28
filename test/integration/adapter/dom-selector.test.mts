@@ -199,7 +199,7 @@ test('separately loaded adapter copies share configuration, binding, and setup l
   const fs = require('node:fs') as typeof NodeFs
   const vm = require('node:vm') as typeof NodeVm
   const adapterPath = createRequire(
-    require.resolve('../../../dist/nwsapi.js'),
+    require.resolve('../../dist/nwsapi.js'),
   ).resolve('./adapter/dom-selector.js')
   const copy: { exports: typeof DOMSelector | undefined } = {
     exports: undefined,

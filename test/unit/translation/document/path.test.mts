@@ -41,7 +41,6 @@ test('document names resolve only to known translatable Markdown sources', () =>
   const sources = [
     'README.md',
     'docs/agent-guidance.md',
-    'docs/agent-guidance.md',
     'docs/guide.md',
     'docs/guide.it.md',
     'docs/translations/guide.md',
@@ -49,8 +48,7 @@ test('document names resolve only to known translatable Markdown sources', () =>
   ]
   expect([...documentAliases(sources)]).toEqual([
     ['readme', 'README.md'],
-    ['repo/agent-guidance', 'docs/agent-guidance.md'],
-    ['shared/agent-guidance', 'docs/agent-guidance.md'],
+    ['agent-guidance', 'docs/agent-guidance.md'],
     ['guide', 'docs/guide.md'],
   ])
 })

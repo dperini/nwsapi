@@ -68,7 +68,7 @@ const lines = [
   '',
   'Heap deltas compare explicit garbage collections before warmup and after the measured queries while the engine, document, and selector traces remain reachable. They include VM compilation and other process effects. They are not exact cache sizes. Estimated retained bytes are checked separately for each cache and must remain within its configured budget.',
   '',
-  'Both default variants use 4,096 entries and 2MiB per compiled-plan cache. The expanded variant uses `CACHE_LIMIT: 8192` and `CACHE_BYTES: 8 * 1024 * 1024`. These limits apply per cache, not to the whole engine or process.',
+  'Both default variants use 4,096 entries and 4MiB per compiled-plan cache. The expanded variant uses `CACHE_LIMIT: 8192` and `CACHE_BYTES: 8 * 1024 * 1024`. These limits apply per cache, not to the whole engine or process.',
   '',
   '```sh',
   `node scripts/run.mts scripts/bench/cache/scan.mts before.cjs dist/nwsapi.js ${input}`,

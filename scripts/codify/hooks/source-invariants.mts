@@ -182,7 +182,7 @@ export function fixSourceInvariants(content: string): {
   fixesApplied: number
 } {
   let fixesApplied = 0
-  const lines = content.split('\n')
+  const lines = content.split(/\r?\n/)
   const kept: string[] = []
   for (const line of lines) {
     if (/^\s*debugger\s*;?\s*$/u.test(line)) {

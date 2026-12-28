@@ -44,7 +44,7 @@ test.each([
   ],
   ['relative-img', '<img src="assets/coverage.svg" alt="Coverage" />'],
   ['markdown', '![Coverage](assets/coverage.svg)'],
-  ['legacy-asset', '<img src="assets/coverage.svg" alt="Coverage" />'],
+  ['legacy-asset', '<img src="assets/repo/coverage.svg" alt="Coverage" />'],
   ['legacy-asset', '<img src="assets/badges/coverage.svg" alt="Coverage" />'],
   ['shields', '![Coverage](https://img.shields.io/badge/coverage-90%25-green)'],
   [

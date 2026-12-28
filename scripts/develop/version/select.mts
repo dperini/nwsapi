@@ -41,7 +41,7 @@ export function createVersionCheckout(
         env: externalGitEnvironment(),
       }) as string
     )
-      .split('\n')
+      .split(/\r?\n/)
       .filter(Boolean),
   )
   let branch = `agent/${version}-${randomUUID()}`

@@ -16,7 +16,6 @@ export const nwsapiPath = path.resolve(
   '..',
   '..',
   '..',
-  '..',
   'dist',
   'nwsapi.js',
 )

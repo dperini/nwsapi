@@ -1,6 +1,6 @@
 # [NWSAPI](http://dperini.github.io/nwsapi/)
 
-<picture><img src="https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/coverage.svg?v=d3f1fd881dda" height="20" alt="Coverage" /></picture>
+<picture><img src="https://raw.githubusercontent.com/dperini/nwsapi/refs/heads/prerelease/3-ts/assets/coverage.svg?v=d3f1fd881dda" height="20" alt="Coverage" /></picture> <a href="https://socket.dev/npm/package/nwsapi"><picture><img src="https://socket.dev/api/badge/npm/package/nwsapi" height="20" alt="Socket Badge" /></picture></a>
 
 Fast CSS selectors API engine with zero dependencies that works in Node.js and browsers.
 
