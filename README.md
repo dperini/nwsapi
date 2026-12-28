@@ -2,7 +2,7 @@
 
 Fast CSS Selectors API Engine
 
-![](https://img.shields.io/npm/v/nwsapi.svg?colorB=orange&style=flat) ![](https://img.shields.io/github/tag/dperini/nwsapi.svg?style=flat) ![](https://img.shields.io/npm/dw/nwshttps://ko-fi.com/dperiniapi.svg?style=flat) ![](https://img.shields.io/github/issues/dperini/nwsapi.svg?style=flat)
+<picture><img src="https://raw.githubusercontent.com/dperini/nwsapi/HEAD/assets/coverage.svg?v=4b7ce6d0e5bf" height="20" alt="Coverage" /></picture> <a href="https://socket.dev/npm/package/nwsapi"><picture><img src="https://socket.dev/api/badge/npm/package/nwsapi" height="20" alt="Socket Badge" /></picture></a>
 
 NWSAPI is the development progress of [NWMATCHER](https://github.com/dperini/nwmatcher) aiming at [Selectors Level 4](https://www.w3.org/TR/selectors-4/) conformance. It has been completely reworked to be easily extended and maintained. It is a right-to-left selector parser and compiler written in pure Javascript with no external dependencies. It was initially thought as a cross browser library to improve event delegation and web page scraping in various frameworks but it has become a popular replacement of the native CSS selection and matching functionality in newer browsers and headless environments.
 

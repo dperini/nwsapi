@@ -15,6 +15,12 @@ import {
   checkWorkflows,
 } from '../../scripts/check.mts'
 import { mtsParser, nwsapiPlugin } from '../../scripts/eslint/plugin.mts'
+import {
+  coverageBadgePercentage,
+  coverageBadgeSvg,
+  percentBadgeColor,
+  syncCoverageBadge,
+} from '../../scripts/lib/coverage-badge.mts'
 import { REPO_ROOT } from '../../scripts/lib/paths.mts'
 
 const require = createRequire(import.meta.url)
@@ -183,4 +189,32 @@ test('structural repository validators detect layout, link, doc, manifest, workf
     checkCommitConventions({ subject: 'wip stuff', gpgSignConfig: 'false' }).length,
     2,
   )
+})
+
+test('coverage badge generator renders deterministic SVG and updates README.md', () => {
+  assert.equal(percentBadgeColor(80), '#48bb78')
+  assert.equal(percentBadgeColor(60), '#ed8936')
+  assert.equal(percentBadgeColor(59), '#f56565')
+  assert.equal(coverageBadgePercentage(99.6), 99)
+  assert.equal(coverageBadgePercentage(100), 100)
+  assert.ok(coverageBadgeSvg(100).includes('aria-label="Coverage: 100%"'))
+  assert.ok(coverageBadgeSvg(undefined).includes('aria-label="Coverage: n/a"'))
+
+  const tmp = mkdtempSync(path.join(os.tmpdir(), 'nwsapi-badge-'))
+  try {
+    writeFileSync(
+      path.join(tmp, 'package.json'),
+      JSON.stringify({ repository: 'https://github.com/dperini/nwsapi.git' }),
+    )
+    writeFileSync(
+      path.join(tmp, 'README.md'),
+      '# NWSAPI\n\n![Coverage](https://img.shields.io/badge/coverage-90%25-green)\n',
+    )
+    const first = syncCoverageBadge({ repoRoot: tmp, pct: 100 })
+    assert.equal(first.status, 'updated')
+    const second = syncCoverageBadge({ repoRoot: tmp, pct: 100, check: true })
+    assert.equal(second.status, 'current')
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
 })

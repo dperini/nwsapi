@@ -4,6 +4,12 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { JSDOM } from 'jsdom'
 import { REPO_ROOT, isMainModule } from './lib/paths.mts'
+import {
+  BADGE_ASSET_PATH,
+  SOCKET_BADGE_HTML,
+  coverageBadgeRef,
+  repoGitHubSlug,
+} from './lib/coverage-badge.mts'
 import { packManifest } from './publish/lib.mjs'
 
 const require = createRequire(import.meta.url)
@@ -25,6 +31,7 @@ const FORBIDDEN_TOKENS = [
   ['node:', 'smol'].join(''),
   ['abi', 'tious'].join(''),
   ['Socket', 'Dev'].join(''),
+  ['pu', 'lk'].join(''),
 ]
 
 function slugifyHeading(text: string): string {
@@ -314,6 +321,35 @@ function listTrackedFiles(root: string): string[] {
   }
 }
 
+export function checkReadmeBadges(root: string): string[] {
+  const errors: string[] = []
+  const readmePath = path.join(root, 'README.md')
+  const badgePath = path.join(root, BADGE_ASSET_PATH)
+  if (!existsSync(readmePath)) {
+    return ['Missing README.md']
+  }
+  const readme = readFileSync(readmePath, 'utf8')
+  if (/img\.shields\.io/i.test(readme)) {
+    errors.push('README.md must not reference img.shields.io badges.')
+  }
+  if (!existsSync(badgePath)) {
+    errors.push(`Missing generated coverage badge at ${BADGE_ASSET_PATH}. Run npm run cover:badge.`)
+  } else {
+    const svg = readFileSync(badgePath, 'utf8')
+    if (!/aria-label="Coverage: \d+%"/.test(svg)) {
+      errors.push(`${BADGE_ASSET_PATH} must contain aria-label="Coverage: <pct>%".`)
+    }
+    const expectedRef = coverageBadgeRef(repoGitHubSlug(root), svg)
+    if (!readme.includes(expectedRef)) {
+      errors.push(`README.md coverage badge is stale or missing. Expected: ${expectedRef}`)
+    }
+  }
+  if (!readme.includes(SOCKET_BADGE_HTML)) {
+    errors.push('README.md must include the linked Socket score badge.')
+  }
+  return errors
+}
+
 export function runAllChecks(root = REPO_ROOT): string[] {
   const tracked = listTrackedFiles(root)
   const mdFiles = ['README.md', 'SECURITY.md', ...tracked.filter(f => f.startsWith('docs/') && f.endsWith('.md'))]
@@ -342,6 +378,7 @@ export function runAllChecks(root = REPO_ROOT): string[] {
     ...checkPackageManifest(root),
     ...checkWorkflows(root),
     ...checkForbiddenResidue(root, tracked),
+    ...checkReadmeBadges(root),
     ...checkCommitConventions({ subject, gpgSignConfig }),
   ]
 }

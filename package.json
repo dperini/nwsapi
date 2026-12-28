@@ -59,6 +59,8 @@
     "review": "node scripts/develop/review.mts",
     "test": "node scripts/test/run.mts",
     "cover": "node scripts/cover.mjs",
+    "cover:badge": "node scripts/gen/coverage-badge.mts",
+    "cover:badge:check": "node scripts/gen/coverage-badge.mts --check",
     "wpt:serve": "node test/wpt/wpt-launcher.mjs serve",
     "wpt:setup": "node test/wpt/wpt-launcher.mjs setup",
     "wpt:verify": "node test/wpt/wpt-launcher.mjs verify",

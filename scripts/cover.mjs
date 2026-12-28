@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import process from 'node:process'
+import { syncCoverageBadge } from './lib/coverage-badge.mts'
 import { testFiles } from './test/run.mts'
 
 const args = [
@@ -33,6 +34,17 @@ if (match) {
     if (pct < 99) {
       failed = true
       console.log(`[coverage] FLAG: ${label} ${pct}% is below 99% target`)
+    }
+  }
+  if (!failed) {
+    const badge = syncCoverageBadge({
+      repoRoot: process.cwd(),
+      pct: Number(linePct),
+      check: process.argv.includes('--check'),
+    })
+    if (badge.status === 'stale') {
+      failed = true
+      console.log('[coverage] FLAG: assets/coverage.svg or README.md badge is stale')
     }
   }
 }
