@@ -421,7 +421,7 @@ test('issue 269: trailing escaped whitespace, EOF backslashes, U+2028/U+2029, an
 })
 
 test('issue 269: all 68 test/css3-escape cases pass across simple and compiled ID, class, and attribute selectors', t => {
-  const raw = readFileSync(new URL('../../css3-escape/test_nwsapi_escaped_identifiers.js', import.meta.url), 'utf8')
+  const raw = readFileSync(new URL('../css3-escape/test_nwsapi_escaped_identifiers.js', import.meta.url), 'utf8')
   const cases = []
   const script = raw
     .replace(/function testMatched[\s\S]*?^}/m, 'function testMatched(id, s) { cases.push([true, id, s]); }')
