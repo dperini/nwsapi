@@ -1,0 +1,225 @@
+#![dialect(Rust)]
+
+pub const HOST_MODEL_ID: &str = crate::engine_constants::HOST_MODEL_ID;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Host {
+    Chromium,
+    Jsdom,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Route {
+    Forward,
+    Inverse,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct HostFeatures {
+    pub anchors: u32,
+    pub witnesses: u32,
+    pub attributes: u8,
+    pub dense_inverse: bool,
+}
+
+pub fn choose_host(host: Host, features: HostFeatures) -> Route {
+    if !host_features_supported(features) {
+        return Route::Inverse;
+    }
+    let anchors = f64::from(features.anchors);
+    let witnesses = f64::from(features.witnesses);
+    let attributes = f64::from(features.attributes);
+    let dense = if features.dense_inverse { 1.0 } else { 0.0 };
+    let ratio = witnesses / anchors;
+    let forward = match host {
+        Host::Chromium => chromium_host_model(anchors, witnesses, attributes, dense, ratio),
+        Host::Jsdom => jsdom_host_model(anchors, witnesses, attributes, dense, ratio),
+    };
+    if forward {
+        Route::Forward
+    } else {
+        Route::Inverse
+    }
+}
+
+fn host_features_supported(features: HostFeatures) -> bool {
+    let anchors = features.anchors;
+    let witnesses = features.witnesses;
+    let dense = features.dense_inverse;
+    let attrs = features.attributes;
+    ((attrs == 0 && dense)
+        || ((1..=crate::engine_constants::HAS_POLICY_MAX_ATTRS).contains(&attrs) && !dense))
+        && witnesses > anchors.saturating_mul(crate::engine_constants::HAS_POLICY_MIN_WITNESS_MUL)
+        && (!dense
+            || anchors > crate::engine_constants::HAS_POLICY_MAX_ANCHORS
+            || witnesses
+                > anchors.saturating_mul(crate::engine_constants::HAS_POLICY_DENSE_WITNESS_MUL))
+        && (crate::engine_constants::HAS_POLICY_MIN_ANCHORS
+            ..=crate::engine_constants::HAS_POLICY_MAX_ANCHORS)
+            .contains(&anchors)
+        && (crate::engine_constants::HAS_POLICY_MIN_WITNESSES
+            ..=crate::engine_constants::HAS_POLICY_MAX_WITNESSES)
+            .contains(&witnesses)
+        && attrs <= crate::engine_constants::HAS_POLICY_MAX_ATTRS
+        && (crate::engine_constants::HAS_POLICY_MIN_RATIO
+            ..=crate::engine_constants::HAS_POLICY_MAX_RATIO)
+            .contains(&(f64::from(witnesses) / f64::from(anchors)))
+}
+
+#[inline]
+fn dot7(
+    w: &[f64; 7],
+    anchors: f64,
+    witnesses: f64,
+    a_hi: f64,
+    a_lo: f64,
+    dense: f64,
+    ratio: f64,
+) -> f64 {
+    w[0] + w[1] * anchors
+        + w[2] * witnesses
+        + w[3] * a_hi
+        + w[4] * a_lo
+        + w[5] * dense
+        + w[6] * ratio
+}
+
+fn chromium_host_model(anchors: f64, witnesses: f64, attributes: f64, dense: f64, ratio: f64) -> bool {
+    let a = attributes as u8;
+    let d = dense as u8;
+    if !matches!(
+        (a, d),
+        (0, 1) | (1..=crate::engine_constants::HAS_POLICY_MAX_ATTRS, 0)
+    ) {
+        return false;
+    }
+    let a_hi = f64::from(a >> 1);
+    let a_lo = f64::from(a & 1);
+    let h0 = dot7(
+        &crate::engine_constants::HAS_POLICY_CHROMIUM_H0,
+        anchors,
+        witnesses,
+        a_hi,
+        a_lo,
+        dense,
+        ratio,
+    )
+    .max(0.0);
+    let h1 = dot7(
+        &crate::engine_constants::HAS_POLICY_CHROMIUM_H1,
+        anchors,
+        witnesses,
+        a_hi,
+        a_lo,
+        dense,
+        ratio,
+    )
+    .max(0.0);
+    let h2 = dot7(
+        &crate::engine_constants::HAS_POLICY_CHROMIUM_H2,
+        anchors,
+        witnesses,
+        a_hi,
+        a_lo,
+        dense,
+        ratio,
+    )
+    .max(0.0);
+    let h3 = dot7(
+        &crate::engine_constants::HAS_POLICY_CHROMIUM_H3,
+        anchors,
+        witnesses,
+        a_hi,
+        a_lo,
+        dense,
+        ratio,
+    )
+    .max(0.0);
+    let out = &crate::engine_constants::HAS_POLICY_CHROMIUM_OUT;
+    let value = out[0] + out[1] * h0 + out[2] * h1 + out[3] * h2 + out[4] * h3;
+    value.is_finite() && value > crate::engine_constants::HAS_POLICY_CHROMIUM_THRESHOLD
+}
+
+fn jsdom_host_model(anchors: f64, witnesses: f64, attributes: f64, dense: f64, ratio: f64) -> bool {
+    let a = attributes as u8;
+    let d = dense as u8;
+    if !matches!(
+        (a, d),
+        (0, 1) | (1..=crate::engine_constants::HAS_POLICY_MAX_ATTRS, 0)
+    ) {
+        return false;
+    }
+    let value = dot7(
+        &crate::engine_constants::HAS_POLICY_JSDOM_W,
+        anchors,
+        witnesses,
+        f64::from(a >> 1),
+        f64::from(a & 1),
+        dense,
+        ratio,
+    );
+    value.is_finite() && value > crate::engine_constants::HAS_POLICY_JSDOM_THRESHOLD
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn host_policy_routes_chromium_and_jsdom() {
+        let cases = [
+            (96, 320, 1, false, Route::Forward, Route::Forward),
+            (64, 192, 2, false, Route::Forward, Route::Forward),
+            (128, 384, 3, false, Route::Inverse, Route::Forward),
+            (32, 80, 1, false, Route::Forward, Route::Forward),
+            (192, 768, 1, false, Route::Forward, Route::Forward),
+        ];
+        for (anchors, witnesses, attributes, dense_inverse, chromium, jsdom) in cases {
+            let features = HostFeatures {
+                anchors,
+                witnesses,
+                attributes,
+                dense_inverse,
+            };
+            assert_eq!(choose_host(Host::Chromium, features), chromium);
+            assert_eq!(choose_host(Host::Jsdom, features), jsdom);
+        }
+
+        let unsupported = HostFeatures {
+            anchors: 10,
+            witnesses: 10,
+            attributes: 0,
+            dense_inverse: false,
+        };
+        assert_eq!(choose_host(Host::Chromium, unsupported), Route::Inverse);
+
+        let dense_guard = HostFeatures {
+            anchors: 96,
+            witnesses: 320,
+            attributes: 0,
+            dense_inverse: true,
+        };
+        assert_eq!(choose_host(Host::Chromium, dense_guard), Route::Inverse);
+        assert_eq!(choose_host(Host::Jsdom, dense_guard), Route::Inverse);
+
+        let low_anchors = HostFeatures {
+            anchors: 20,
+            witnesses: 80,
+            attributes: 1,
+            dense_inverse: false,
+        };
+        assert_eq!(choose_host(Host::Jsdom, low_anchors), Route::Inverse);
+
+        let invalid_combo = HostFeatures {
+            anchors: 64,
+            witnesses: 200,
+            attributes: 0,
+            dense_inverse: false,
+        };
+        assert_eq!(choose_host(Host::Chromium, invalid_combo), Route::Inverse);
+        assert_eq!(choose_host(Host::Jsdom, invalid_combo), Route::Inverse);
+        assert!(!chromium_host_model(64.0, 200.0, 0.0, 0.0, 3.0));
+        assert!(!jsdom_host_model(64.0, 200.0, 0.0, 0.0, 3.0));
+    }
+}

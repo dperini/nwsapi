@@ -1,0 +1,33 @@
+#![dialect(Rust)]
+
+#[derive(Clone, Debug)]
+pub struct Canvas2D {
+    pub width: u32,
+    pub height: u32,
+    pub fill_style: String,
+    pub ops: Vec<String>,
+}
+
+impl Canvas2D {
+    #[must_use]
+    pub fn new(width: u32, height: u32) -> Self {
+        Self {
+            width,
+            height,
+            fill_style: String::from("#000000"),
+            ops: Vec::new(),
+        }
+    }
+
+    pub fn fill_rect(&mut self, x: i32, y: i32, w: i32, h: i32) {
+        self.ops.push(format!("fillRect({},{},{},{})", x, y, w, h));
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SvgRect {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}

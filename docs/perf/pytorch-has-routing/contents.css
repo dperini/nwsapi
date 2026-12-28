@@ -1,0 +1,262 @@
+:root {
+  --paper-margin: clamp(16px, 3.3vw, 48px);
+}
+.reading-contents-icon {
+  display: block;
+  order: -1;
+  flex-shrink: 0;
+  margin-top: 2px;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.reading-sidebar-rail {
+  position: absolute;
+  top: var(--contents-edge-inset, 16px);
+  right: var(--contents-edge-inset, 16px);
+  bottom: 0;
+  width: 260px;
+  z-index: 4;
+  pointer-events: none;
+}
+.reading-sidebar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  position: sticky;
+  top: calc(var(--topbar-height, 90px) + var(--contents-edge-inset, 16px));
+  margin-left: auto;
+  pointer-events: auto;
+  width: 260px;
+  max-height: calc(
+    100dvh - var(--topbar-height, 90px) - 2 * var(--contents-edge-inset, 16px)
+  );
+  padding: 0;
+}
+.reading-sidebar details {
+  grid-area: 1 / 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--section-line);
+  background: var(--reading-page, #0c171e);
+}
+.reading-sidebar details[open]::after {
+  inset: 0;
+  padding: 2px;
+}
+.reading-sidebar summary {
+  position: sticky;
+  top: -10px;
+  z-index: 1;
+  min-height: 54px;
+  margin: -10px -10px 0;
+  padding: 10px 44px 10px 10px;
+  background: var(--reading-page, #0c171e);
+  color: var(--muted);
+  font-size: var(--text-support);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+}
+.reading-sidebar summary::before {
+  display: none;
+}
+.reading-sidebar summary:is(:hover, :focus-visible) {
+  color: var(--section-accent);
+}
+.reading-sidebar summary:focus-visible {
+  animation: none;
+}
+.reading-sidebar #reading-navigation,
+.reading-sidebar #reading-navigation > summary,
+.reading-sidebar #reading-contents a,
+.reading-sidebar .reading-contents-close,
+.reader-mobile-contents-toggle {
+  animation: none !important;
+}
+.reading-sidebar #reading-navigation::after,
+.reading-sidebar #reading-navigation > summary::after,
+.reading-sidebar #reading-contents a::after,
+.reading-sidebar .reading-contents-close::after,
+.reader-mobile-contents-toggle::after {
+  content: none;
+  display: none !important;
+  animation: none !important;
+}
+.reading-sidebar details::after,
+.reading-sidebar summary::after {
+  display: none;
+  animation: none;
+}
+.reading-sidebar details[open] summary {
+  margin-bottom: 14px;
+}
+.reading-sidebar details:not([open]) summary {
+  letter-spacing: 0.06em;
+}
+#reading-contents {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-left: 1px solid var(--section-line);
+}
+#reading-contents a {
+  position: relative;
+  display: block;
+  margin-left: -1px;
+  padding: 7px 12px 7px 13px;
+  border-left: 1px solid
+    color-mix(
+      in srgb,
+      var(--toc-tab-accent, var(--section-line)) 65%,
+      transparent
+    );
+  border-radius: 0;
+  color: var(--muted);
+  font-size: var(--text-support);
+  line-height: 1.5;
+  text-decoration: none;
+}
+#reading-contents li[data-depth='3'] a {
+  padding-left: 29px;
+  font-size: var(--text-support);
+}
+#reading-contents li[data-depth='3'] a::before {
+  content: '⋆';
+  position: absolute;
+  left: 12px;
+  top: 7px;
+}
+#reading-contents a[aria-current='location'] {
+  padding-left: 12px;
+  border-left-width: 2px;
+  border-radius: 4px;
+  border-color: var(--section-accent);
+  background: color-mix(in srgb, var(--section-accent) 9%, transparent);
+  color: var(--section-accent);
+}
+#reading-contents li[data-depth='3'] a[aria-current='location'] {
+  padding-left: 28px;
+}
+#reading-contents a:hover {
+  color: var(--section-accent);
+}
+.reading-related {
+  margin-top: 14px;
+  padding: 14px 10px 10px;
+  border: 1px solid var(--section-line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--reading-page, #0c171e) 94%, black);
+}
+.reading-related h2 {
+  margin: 0 0 14px;
+  color: var(--section-accent);
+  font-size: var(--text-support);
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+.reading-related ul {
+  margin: 0;
+  padding: 0;
+  border-left: 1px solid var(--section-line);
+  list-style: none;
+}
+.reading-related a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 4px;
+  color: var(--section-accent);
+  font-size: var(--text-support);
+  line-height: 1.5;
+  text-decoration: none;
+}
+.reading-related a:hover {
+  background: color-mix(in srgb, var(--section-accent) 9%, transparent);
+}
+.reading-related svg {
+  flex-shrink: 0;
+  width: 1em;
+  height: 1em;
+}
+
+@media screen and (min-width: 1201px) {
+  :is(.guide-layout, .reading-layout):has(#reading-navigation[open]) {
+    padding-inline: calc(260px + var(--paper-margin));
+  }
+}
+@media (max-width: 900px) {
+  .reading-sidebar {
+    grid-row: 1;
+    max-height: calc(
+      100dvh - var(--topbar-height, 90px) - 2 * var(--contents-edge-inset, 16px)
+    );
+    padding: 0;
+    border: 1px solid var(--section-line);
+    border-radius: 10px;
+    background: var(--surface);
+  }
+  #reading-contents {
+    columns: 2 200px;
+  }
+  #reading-contents li {
+    break-inside: avoid;
+  }
+}
+.reading-sidebar:has(#reading-navigation:not([open])) {
+  display: block;
+  width: 112px;
+  padding: 6px;
+  justify-self: end;
+  border: 1px solid var(--section-line);
+  border-radius: 10px;
+  background: var(--reading-page, #0c171e);
+}
+.reading-sidebar:has(#reading-navigation:not([open])) details {
+  position: relative;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+}
+.reading-sidebar:has(#reading-navigation:not([open])) .reading-related {
+  display: none;
+}
+#reading-contents a,
+.reading-related a {
+  min-height: 44px;
+}
+.reading-sidebar:has(#reading-navigation:not([open])) summary {
+  position: static;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border-radius: 8px;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.reading-sidebar:has(#reading-navigation:not([open])) .reading-section-links {
+  display: none;
+}
+
+@media screen and (min-width: 601px) and (max-width: 1200px) {
+  :is(.guide-layout, .reading-layout):has(#reading-navigation[open]) {
+    padding-left: var(--paper-margin);
+    padding-right: calc(260px + var(--paper-margin));
+  }
+}

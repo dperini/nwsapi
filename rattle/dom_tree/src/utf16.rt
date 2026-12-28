@@ -1,0 +1,23 @@
+#![dialect(Rust)]
+
+#[must_use]
+pub fn to_utf16(s: &str) -> Vec<u16> {
+    s.encode_utf16().collect()
+}
+
+#[must_use]
+pub fn from_utf16_lossy(units: &[u16]) -> String {
+    String::from_utf16_lossy(units)
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn utf16_roundtrip() {
+        let u = to_utf16("hello 🌍");
+        assert_eq!(from_utf16_lossy(&u), "hello 🌍");
+    }
+}

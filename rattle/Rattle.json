@@ -1,0 +1,46 @@
+{
+  "name": "nwsapi_rt",
+  "version": "0.1.0",
+  "crates": {
+    "has": {
+      "path": "has",
+      "deps": ["std"]
+    },
+    "stream": {
+      "path": "stream",
+      "deps": ["std"]
+    },
+    "dom_core": {
+      "path": "dom_core",
+      "deps": ["std", "has", "stream"]
+    },
+    "dom_tree": {
+      "path": "dom_tree",
+      "deps": ["std", "dom_core", "has"]
+    },
+    "dom_query": {
+      "path": "dom_query",
+      "deps": ["std", "dom_core", "dom_tree", "has"]
+    },
+    "dom_html5": {
+      "path": "dom_html5",
+      "deps": ["std", "dom_core", "dom_tree"]
+    },
+    "dom_css": {
+      "path": "dom_css",
+      "deps": ["std", "dom_query", "dom_tree"]
+    },
+    "dom_web_apis": {
+      "path": "dom_web_apis",
+      "deps": ["std", "dom_tree"]
+    },
+    "node": {
+      "path": "node",
+      "deps": ["std", "dom_core", "dom_query", "dom_tree", "stream"]
+    },
+    "bench": {
+      "path": "bench",
+      "deps": ["std", "has", "stream", "dom_core", "dom_tree", "dom_query"]
+    }
+  }
+}

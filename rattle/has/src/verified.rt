@@ -1,0 +1,7 @@
+#[total]
+pub fn checked_soa_count_bound(count: usize, cap: usize) -> usize
+    requires { count < cap }
+    ensures { result ≡ count + 1 }
+{
+    count + 1
+}

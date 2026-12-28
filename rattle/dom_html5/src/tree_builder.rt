@@ -1,0 +1,276 @@
+#![dialect(Rust)]
+
+use crate::tokenizer::{HtmlToken, HtmlTokenizer};
+use dom_core::core::{COMMENT_NODE, DOCUMENT_NODE, DOCUMENT_TYPE_NODE, ELEMENT_NODE, TEXT_NODE};
+use dom_tree::storage::{NodeRecord, Storage, NO_NODE};
+use dom_tree::Tree;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Namespace {
+    Html,
+    Svg,
+    MathMl,
+}
+
+#[derive(Clone, Debug)]
+pub struct HtmlTreeBuilder {
+    pub storage: Storage,
+    pub open_elements: Vec<(u32, Namespace)>,
+    pub active_formatting: Vec<String>,
+}
+
+impl HtmlTreeBuilder {
+    #[must_use]
+    pub fn new() -> Self {
+        let mut storage = Storage::new();
+        storage.nodes.push(NodeRecord {
+            node_type: DOCUMENT_NODE,
+            tag_id: 0,
+            parent: NO_NODE,
+            first_child: NO_NODE,
+            last_child: NO_NODE,
+            prev_sibling: NO_NODE,
+            next_sibling: NO_NODE,
+            text: String::new(),
+            id_attr: None,
+            classes: Vec::new(),
+            attrs: Vec::new(),
+            bloom_lo: 0,
+            bloom_hi: 0,
+            tin: 0,
+            tout: 0,
+        });
+        Self {
+            storage,
+            open_elements: vec![(0, Namespace::Html)],
+            active_formatting: Vec::new(),
+        }
+    }
+
+    fn current_parent(&self) -> u32 {
+        self.open_elements.last().map(|&(id, _)| id).unwrap_or(0)
+    }
+
+    fn append_child(&mut self, parent: u32, child: u32) {
+        self.storage.nodes[child as usize].parent = parent;
+        let last = self.storage.nodes[parent as usize].last_child;
+        if last == NO_NODE {
+            self.storage.nodes[parent as usize].first_child = child;
+            self.storage.nodes[parent as usize].last_child = child;
+        } else {
+            self.storage.nodes[last as usize].next_sibling = child;
+            self.storage.nodes[child as usize].prev_sibling = last;
+            self.storage.nodes[parent as usize].last_child = child;
+        }
+    }
+
+    pub fn process_token(&mut self, token: HtmlToken) {
+        match token {
+            HtmlToken::Doctype { name } => {
+                let id = self.storage.nodes.len() as u32;
+                self.storage.nodes.push(NodeRecord {
+                    node_type: DOCUMENT_TYPE_NODE,
+                    tag_id: 0,
+                    parent: NO_NODE,
+                    first_child: NO_NODE,
+                    last_child: NO_NODE,
+                    prev_sibling: NO_NODE,
+                    next_sibling: NO_NODE,
+                    text: name,
+                    id_attr: None,
+                    classes: Vec::new(),
+                    attrs: Vec::new(),
+                    bloom_lo: 0,
+                    bloom_hi: 0,
+                    tin: 0,
+                    tout: 0,
+                });
+                self.append_child(0, id);
+            }
+            HtmlToken::Comment(text) => {
+                let parent = self.current_parent();
+                let id = self.storage.nodes.len() as u32;
+                self.storage.nodes.push(NodeRecord {
+                    node_type: COMMENT_NODE,
+                    tag_id: 0,
+                    parent: NO_NODE,
+                    first_child: NO_NODE,
+                    last_child: NO_NODE,
+                    prev_sibling: NO_NODE,
+                    next_sibling: NO_NODE,
+                    text,
+                    id_attr: None,
+                    classes: Vec::new(),
+                    attrs: Vec::new(),
+                    bloom_lo: 0,
+                    bloom_hi: 0,
+                    tin: 0,
+                    tout: 0,
+                });
+                self.append_child(parent, id);
+            }
+            HtmlToken::Text(text) => {
+                let parent = self.current_parent();
+                let id = self.storage.nodes.len() as u32;
+                self.storage.nodes.push(NodeRecord {
+                    node_type: TEXT_NODE,
+                    tag_id: 0,
+                    parent: NO_NODE,
+                    first_child: NO_NODE,
+                    last_child: NO_NODE,
+                    prev_sibling: NO_NODE,
+                    next_sibling: NO_NODE,
+                    text,
+                    id_attr: None,
+                    classes: Vec::new(),
+                    attrs: Vec::new(),
+                    bloom_lo: 0,
+                    bloom_hi: 0,
+                    tin: 0,
+                    tout: 0,
+                });
+                self.append_child(parent, id);
+            }
+            HtmlToken::StartTag {
+                name,
+                attrs,
+                self_closing,
+            } => {
+                let ns = match name.as_str() {
+                    "svg" => Namespace::Svg,
+                    "math" => Namespace::MathMl,
+                    _ => self
+                        .open_elements
+                        .last()
+                        .map(|&(_, n)| n)
+                        .unwrap_or(Namespace::Html),
+                };
+                let tag_id = self.storage.intern_tag(&name);
+                let mut id_attr = None;
+                let mut classes = Vec::new();
+                for (k, v) in &attrs {
+                    if k == "id" && id_attr.is_none() {
+                        id_attr = Some(v.clone());
+                    } else if k == "class" {
+                        for tok in v.split_ascii_whitespace() {
+                            if !tok.is_empty() {
+                                classes.push(tok.to_string());
+                            }
+                        }
+                    }
+                }
+                let parent = self.current_parent();
+                let id = self.storage.nodes.len() as u32;
+                self.storage.nodes.push(NodeRecord {
+                    node_type: ELEMENT_NODE,
+                    tag_id,
+                    parent: NO_NODE,
+                    first_child: NO_NODE,
+                    last_child: NO_NODE,
+                    prev_sibling: NO_NODE,
+                    next_sibling: NO_NODE,
+                    text: String::new(),
+                    id_attr,
+                    classes,
+                    attrs,
+                    bloom_lo: 0,
+                    bloom_hi: 0,
+                    tin: 0,
+                    tout: 0,
+                });
+                self.append_child(parent, id);
+                if !self_closing && !is_void_html_element(&name) {
+                    self.open_elements.push((id, ns));
+                }
+            }
+            HtmlToken::EndTag { name } => {
+                let target_tid = self.storage.intern_tag(&name);
+                if let Some(pos) = self
+                    .open_elements
+                    .iter()
+                    .rposition(|&(eid, _)| eid != 0 && self.storage.nodes[eid as usize].tag_id == target_tid)
+                {
+                    self.open_elements.truncate(pos);
+                }
+            }
+        }
+    }
+
+    #[must_use]
+    pub fn finish(mut self) -> Tree {
+        self.storage.rebuild_indexes();
+        Tree::from_storage(self.storage)
+    }
+}
+
+fn is_void_html_element(name: &str) -> bool {
+    dom_core::core::is_void_packed(dom_core::core::pack_lower_u64(name.as_bytes()))
+}
+
+#[must_use]
+pub fn parse_html5(html: &str) -> Tree {
+    let tok = HtmlTokenizer::new();
+    let mut builder = HtmlTreeBuilder::new();
+    for token in tok.tokenize(html) {
+        builder.process_token(token);
+    }
+    builder.finish()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn html5_tokenizer_char_ref_and_tree_builder() {
+        let html = r#"<!DOCTYPE html><html><body><div id="x" title="A &amp; B">Hi &#x21;</div></body></html>"#;
+        let tree = parse_html5(html);
+        let ids = tree.storage.id_map.get("x").expect("id=x");
+        assert_eq!(ids.len(), 1);
+        let node = tree.node(ids[0]).unwrap();
+        assert_eq!(node.attr("title"), Some("A & B"));
+        assert_eq!(tree.text_content(ids[0]), "Hi !");
+
+        let rich = r#"<!DOCTYPE html><html><head><title>T</title><style>a{}</style></head><body><!-- c --><p id="p1" class='a b' disabled>1&lt;2&gt;3&quot;4&apos;5&nbsp;6&#65;&unknown;<br/><img src=x.png></p><script>var x=1;</script></body></html>"#;
+        let t2 = parse_html5(rich);
+        let p1 = t2.storage.id_map.get("p1").unwrap()[0];
+        assert!(t2.node(p1).unwrap().attr("disabled").is_some());
+        assert_eq!(t2.node(p1).unwrap().attr("class"), Some("a b"));
+
+        let t3 = parse_html5("<div><span>unclosed");
+        assert!(t3.document_element().is_some());
+
+        let t4 = parse_html5("<svg><math></math></svg><p>&copy;&reg;&trade;&ndash;&mdash;&hellip;&#xD800;&#99999999;&#xZZ;&#ZZ;&unterminated</p><!-- unclosed");
+        assert!(t4.document_element().is_some());
+
+        // Tokenizer edge cases: unclosed doctype, empty end tag, empty tag <>, unquoted/quoted/unterminated attrs, bare <
+        let tok = HtmlTokenizer::new();
+        let toks = tok.tokenize("<!doctype html><div></><>text<p a = '1' b = \"2\" c=3 d= 'unclosed");
+        assert!(!toks.is_empty());
+        let toks2 = tok.tokenize("<!doctype noend");
+        assert!(!toks2.is_empty());
+        let toks3 = tok.tokenize("<div   k1  =  \"v1\"   k2  =  unq   k3   >x</div ></span>");
+        assert!(!toks3.is_empty());
+        let t5 = parse_html5("<div class='  a   b  '></span></div>");
+        assert!(t5.document_element().is_some());
+        assert_eq!(crate::char_ref::decode_char_ref(""), "");
+        // Tokenizer trailing whitespace inside tag before EOF / empty key `=` / text ending with empty
+        let toks4 = tok.tokenize("<div   ><p =val a=\"1\"><span></span");
+        assert!(!toks4.is_empty());
+        let toks5 = tok.tokenize("<div a=\"unterminated");
+        assert!(!toks5.is_empty());
+        let toks6 = tok.tokenize("< /><div a=\"unterminated>");
+        assert!(!toks6.is_empty());
+
+        // Void <param> must not capture following siblings as children.
+        let t_param = parse_html5(
+            r#"<object id="obj"><param name="x" value="y"><p id="after-param">z</p></object>"#,
+        );
+        let obj = t_param.storage.id_map.get("obj").unwrap()[0];
+        let after = t_param.storage.id_map.get("after-param").unwrap()[0];
+        assert_eq!(
+            t_param.node(after).unwrap().parent().map(|n| n.id),
+            Some(obj)
+        );
+    }
+}

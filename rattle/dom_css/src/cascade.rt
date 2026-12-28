@@ -1,0 +1,144 @@
+#![dialect(Rust)]
+
+use crate::shorthand::{expand_shorthand, CssDeclaration};
+use dom_query::CompiledSelector;
+use dom_tree::{NodeId, Tree};
+use std::collections::HashMap;
+
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
+pub struct Specificity {
+    pub ids: u32,
+    pub classes: u32,
+    pub tags: u32,
+}
+
+#[derive(Clone, Debug)]
+pub struct CssRule {
+    pub selector: CompiledSelector,
+    pub specificity: Specificity,
+    pub declarations: Vec<CssDeclaration>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct StyleSheet {
+    pub rules: Vec<CssRule>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ComputedStyle {
+    pub properties: HashMap<String, String>,
+}
+
+impl ComputedStyle {
+    #[must_use]
+    pub fn get(&self, prop: &str) -> Option<&str> {
+        self.properties.get(&prop.to_ascii_lowercase()).map(|s| s.as_str())
+    }
+}
+
+#[must_use]
+pub fn compute_style(tree: &Tree, node_id: NodeId, sheet: &StyleSheet) -> ComputedStyle {
+    let mut best: HashMap<String, (bool, Specificity, usize, String)> = HashMap::new();
+    let scope = tree.root();
+
+    for (order, rule) in sheet.rules.iter().enumerate() {
+        if rule.selector.matches_node(tree, node_id, scope) {
+            for decl in &rule.declarations {
+                for exp in expand_shorthand(&decl.property, &decl.value, decl.important) {
+                    let key = exp.property.clone();
+                    let replace = match best.get(&key) {
+                        None => true,
+                        Some((imp, spec, ord, _)) => {
+                            (exp.important, rule.specificity, order) > (*imp, *spec, *ord)
+                        }
+                    };
+                    if replace {
+                        best.insert(key, (exp.important, rule.specificity, order, exp.value));
+                    }
+                }
+            }
+        }
+    }
+
+    let mut properties = HashMap::new();
+    for (k, (_, _, _, v)) in best {
+        properties.insert(k, v);
+    }
+    ComputedStyle { properties }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::color::parse_color;
+
+    #[test]
+    fn css_color_shorthand_and_cascade() {
+        let c = parse_color("#ff00aa").unwrap();
+        assert_eq!((c.r, c.g, c.b, c.a), (255, 0, 170, 255));
+
+        let tree = Tree::parse(r#"<div id="box" class="card"></div>"#);
+        let id = tree.storage.id_map.get("box").unwrap()[0];
+        let sheet = StyleSheet {
+            rules: vec![
+                CssRule {
+                    selector: CompiledSelector::compile("div.card").unwrap(),
+                    specificity: Specificity { ids: 0, classes: 1, tags: 1 },
+                    declarations: vec![CssDeclaration {
+                        property: "margin".to_string(),
+                        value: "4px 8px".to_string(),
+                        important: false,
+                    }],
+                },
+                CssRule {
+                    selector: CompiledSelector::compile("#box").unwrap(),
+                    specificity: Specificity { ids: 1, classes: 0, tags: 0 },
+                    declarations: vec![CssDeclaration {
+                        property: "margin-top".to_string(),
+                        value: "12px".to_string(),
+                        important: false,
+                    }],
+                },
+                CssRule {
+                    selector: CompiledSelector::compile("div").unwrap(),
+                    specificity: Specificity { ids: 0, classes: 0, tags: 1 },
+                    declarations: vec![CssDeclaration {
+                        property: "margin-top".to_string(),
+                        value: "1px".to_string(),
+                        important: false,
+                    }],
+                },
+                CssRule {
+                    selector: CompiledSelector::compile("span.nope").unwrap(),
+                    specificity: Specificity { ids: 0, classes: 1, tags: 1 },
+                    declarations: vec![CssDeclaration {
+                        property: "color".to_string(),
+                        value: "blue".to_string(),
+                        important: false,
+                    }],
+                },
+            ],
+        };
+        let style = compute_style(&tree, id, &sheet);
+        assert_eq!(style.get("margin-top"), Some("12px"));
+        assert_eq!(style.get("margin-right"), Some("8px"));
+
+        let _ = crate::color::parse_color("#abc");
+        let _ = crate::color::parse_color("#112233");
+        let _ = crate::color::parse_color("#11223344");
+        let _ = crate::color::parse_color("rgb(1, 2, 3)");
+        let _ = crate::color::parse_color("rgba(1, 2, 3, 0.5)");
+        let _ = crate::color::parse_color("red");
+        assert!(crate::color::parse_color("not-a-color").is_none());
+
+        assert_eq!(crate::shorthand::expand_shorthand("padding", "10px", false).len(), 4);
+        assert_eq!(crate::shorthand::expand_shorthand("padding", "10px 20px 30px", false).len(), 4);
+        assert_eq!(crate::shorthand::expand_shorthand("padding", "1px 2px 3px 4px", false).len(), 4);
+        assert_eq!(crate::shorthand::expand_shorthand("color", "red", false).len(), 1);
+        assert!(crate::shorthand::expand_shorthand("padding", "1 2 3 4 5", false).is_empty());
+
+        for name in ["black", "white", "green", "blue", "transparent"] {
+            assert!(crate::color::parse_color(name).is_some());
+        }
+    }
+}

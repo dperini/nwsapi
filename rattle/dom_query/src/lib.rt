@@ -1,0 +1,14 @@
+#![dialect(Rust)]
+
+pub mod extensions;
+pub mod prepared;
+pub mod query;
+pub mod selector_set;
+
+pub use extensions::{SelectorConfig, SelectorExtensions};
+pub use prepared::{HostSnapshot, LiteHostSnapshot, PreparedSelector};
+pub use query::{
+    AttrOp, Combinator, CompiledSelector, ComplexSelector, CompoundSelector, PseudoClass,
+    SelectorError, SimpleSelector,
+};
+pub use selector_set::{SelectorSet, SelectorSetMatch, SelectorSetResult};

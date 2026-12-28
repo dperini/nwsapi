@@ -1,0 +1,107 @@
+#![dialect(Rust)]
+
+use std::collections::{HashMap, HashSet};
+
+#[derive(Clone, Debug, Default)]
+pub struct CustomElementRegistry {
+    pub defined: HashMap<String, String>,
+}
+
+impl CustomElementRegistry {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn define(&mut self, name: &str, ctor_name: &str) -> bool {
+        if !name.contains('-') || self.defined.contains_key(name) {
+            return false;
+        }
+        self.defined.insert(name.to_string(), ctor_name.to_string());
+        true
+    }
+
+    #[must_use]
+    pub fn get(&self, name: &str) -> Option<&str> {
+        self.defined.get(name).map(|s| s.as_str())
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct CustomStateSet {
+    pub states: HashSet<String>,
+}
+
+impl CustomStateSet {
+    pub fn add(&mut self, state: &str) {
+        self.states.insert(state.to_string());
+    }
+
+    #[must_use]
+    pub fn has(&self, state: &str) -> bool {
+        self.states.contains(state)
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct File {
+    pub name: String,
+    pub mime_type: String,
+    pub size: usize,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Location {
+    pub href: String,
+    pub origin: String,
+    pub pathname: String,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct FullscreenState {
+    pub element: Option<u32>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::canvas::Canvas2D;
+    use crate::events::{Event, EventTarget};
+    use crate::mutations::{DirtyBatch, MutationKind};
+
+    #[test]
+    fn web_apis_smoke() {
+        let mut target = EventTarget::new();
+        target.add_event_listener("click");
+        assert_eq!(target.listener_count("click"), 1);
+
+        let mut ev = Event::new("click", 1, true, true);
+        ev.prevent_default();
+        assert!(ev.default_prevented);
+        ev.stop_propagation();
+        assert!(ev.propagation_stopped);
+
+        let mut ev_nc = Event::new("scroll", 1, false, false);
+        ev_nc.prevent_default();
+        assert!(!ev_nc.default_prevented);
+
+        let mut batch = DirtyBatch::new();
+        batch.record(MutationKind::Attributes, 1, Some("class"));
+        assert_eq!(batch.take_records().len(), 1);
+
+        let mut ctx = Canvas2D::new(300, 150);
+        ctx.fill_rect(0, 0, 10, 10);
+        assert_eq!(ctx.ops.len(), 1);
+
+        let mut reg = CustomElementRegistry::new();
+        assert!(!reg.define("div", "Div"));
+        assert!(reg.define("my-card", "MyCard"));
+        assert!(!reg.define("my-card", "MyCard2"));
+        assert_eq!(reg.get("my-card"), Some("MyCard"));
+
+        let mut states = CustomStateSet::default();
+        states.add("active");
+        assert!(states.has("active"));
+        assert!(!states.has("inactive"));
+    }
+}

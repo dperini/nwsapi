@@ -1,0 +1,794 @@
+#![dialect(Rust)]
+
+/// DOM nodeType constants (subset html5ever can emit).
+pub const ELEMENT_NODE: u8 = has::engine_constants::NODE_TYPE_ELEMENT;
+pub const TEXT_NODE: u8 = has::engine_constants::NODE_TYPE_TEXT;
+pub const PROCESSING_INSTRUCTION_NODE: u8 =
+    has::engine_constants::NODE_TYPE_PROCESSING_INSTRUCTION;
+pub const COMMENT_NODE: u8 = has::engine_constants::NODE_TYPE_COMMENT;
+pub const DOCUMENT_NODE: u8 = has::engine_constants::NODE_TYPE_DOCUMENT;
+pub const DOCUMENT_TYPE_NODE: u8 = has::engine_constants::NODE_TYPE_DOCUMENT_TYPE;
+pub const DOCUMENT_FRAGMENT_NODE: u8 = has::engine_constants::NODE_TYPE_DOCUMENT_FRAGMENT;
+
+pub use has::engine_constants::{is_void_packed, pack_lower_u64};
+
+#[inline]
+#[must_use]
+pub const fn pack_ascii_lower_u64(bytes: &[u8]) -> u64 {
+    has::engine_constants::pack_lower_u64(bytes)
+}
+
+#[inline]
+#[must_use]
+pub const fn lookup_preinterned_tag_packed(p: u64) -> Option<u32> {
+    has::engine_constants::lookup_preinterned_tag_packed(p)
+}
+
+#[inline]
+#[must_use]
+pub const fn lookup_preinterned_tag_str(name: &str) -> Option<u32> {
+    let p = pack_ascii_lower_u64(name.as_bytes());
+    if p == 0 {
+        None
+    } else {
+        lookup_preinterned_tag_packed(p)
+    }
+}
+
+#[inline]
+#[must_use]
+pub const fn lookup_preinterned_attr_packed(p: u64) -> Option<u32> {
+    has::engine_constants::lookup_preinterned_attr_packed(p)
+}
+
+#[inline]
+#[must_use]
+pub const fn lookup_preinterned_attr_str(name: &str) -> Option<u32> {
+    let p = pack_ascii_lower_u64(name.as_bytes());
+    if p == 0 {
+        None
+    } else {
+        lookup_preinterned_attr_packed(p)
+    }
+}
+
+#[must_use]
+pub fn new_preinterned_tag_pool() -> StrPool {
+    let mut pool = StrPool::with_capacity(has::engine_constants::PREINTERNED_TAG_COUNT + 16, 512);
+    for &name in &has::engine_constants::PREINTERNED_TAG_NAMES {
+        pool.push(name);
+    }
+    pool
+}
+
+#[must_use]
+pub fn new_preinterned_attr_pool() -> StrPool {
+    let mut pool = StrPool::with_capacity(has::engine_constants::PREINTERNED_ATTR_COUNT + 16, 512);
+    for &name in &has::engine_constants::PREINTERNED_ATTR_NAMES {
+        pool.push(name);
+    }
+    pool
+}
+
+
+#[derive(Clone, Debug, Default)]
+pub struct StrPool {
+    pub arena: String,
+    pub spans: Vec<(u32, u32)>,
+}
+
+impl StrPool {
+    #[must_use]
+    pub fn with_capacity(items: usize, bytes: usize) -> Self {
+        Self {
+            arena: String::with_capacity(bytes),
+            spans: Vec::with_capacity(items),
+        }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.spans.len()
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.spans.is_empty()
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn get(&self, id: usize) -> &str {
+        let (start, end) = self.spans[id];
+        &self.arena[start as usize..end as usize]
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn get_checked(&self, id: usize) -> Option<&str> {
+        let &(start, end) = self.spans.get(id)?;
+        Some(&self.arena[start as usize..end as usize])
+    }
+
+    #[inline]
+    pub fn push(&mut self, s: &str) -> u32 {
+        let id = self.spans.len() as u32;
+        let start = self.arena.len() as u32;
+        self.arena.push_str(s);
+        let end = self.arena.len() as u32;
+        self.spans.push((start, end));
+        id
+    }
+
+    #[inline]
+    pub fn iter(&self) -> impl Iterator<Item = &str> {
+        self.spans
+            .iter()
+            .map(|&(start, end)| &self.arena[start as usize..end as usize])
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn position(&self, needle: &str) -> Option<usize> {
+        self.spans
+            .iter()
+            .position(|&(start, end)| &self.arena[start as usize..end as usize] == needle)
+    }
+}
+
+/// Packed tree-topology pointers for a single node (`-1` if none).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NodeLinks {
+    pub parent: i32,
+    pub first_child: i32,
+    pub next_sib: i32,
+    pub prev_sib: i32,
+}
+
+/// Index-addressed flat tree. Node index IS its id; node 0 is the document.
+#[derive(Clone, Debug)]
+pub struct Soa {
+    /// Packed `(ns << 4) | (node_type & 0x0F)` per node (`ns`: 0 html, 1 svg, 2 math).
+    pub kind_ns: Vec<u8>,
+    pub tag_id: Vec<u16>,      // index into tag_names (elements); 0 otherwise
+    pub links: Vec<NodeLinks>, // parent, first_child, next_sib, prev_sib (-1 if none)
+    /// Mutually-exclusive per-node payload: `attr_start` for element nodes,
+    /// `text_id` for text/comment/doctype nodes, `-1` if none.
+    pub payload: Vec<i32>,
+    /// Sparse `(node_idx, pub_id, sys_id)` entries for DOCTYPE nodes only (avoids
+    /// two full `Vec<i32>` columns across every node, inline for 0..=1 DOCTYPE).
+    pub doctype_ids: Vec<(u32, i32, i32)>,
+    pub attr_count: Vec<u16>, // attrs for this node
+    // flat attr tables — names interned in arena pools, values pooled in flat arena
+    pub attr_name_id: Vec<u16>,  // index into attr_names
+    pub attr_value_id: Vec<u32>, // index into attr_value_offsets
+    /// Sparse `(attr_index, prefix_id)` overrides for foreign-content prefixed attrs
+    /// (`xlink:`, `xml:`, `xmlns:`). Empty (0 B) for ordinary HTML documents!
+    pub attr_prefix_overrides: Vec<(u32, u32)>,
+    // arena-packed string tables (`2` allocs each instead of `1 + N` heap Strings!)
+    pub tag_names: StrPool,
+    pub attr_names: StrPool,
+    pub attr_prefixes: StrPool,
+    // flat attr value arena + monotonic offsets (`offsets[id]..offsets[id + 1]`)
+    pub attr_value_arena: String,
+    pub attr_value_offsets: Vec<u32>,
+    // flat text arena + monotonic offsets (`offsets[id]..offsets[id + 1]`)
+    pub text_arena: String,
+    pub text_offsets: Vec<u32>,
+    /// Optional owned HTML source backing zero-copy spans (`fast_parse`).
+    pub source: String,
+    /// Zero-copy `(start, end)` spans for attribute values (`fast_parse` only).
+    pub attr_val_spans: Vec<(u32, u32)>,
+    /// Zero-copy `(start, end)` spans for text/comment/doctype strings (`fast_parse` only).
+    pub text_spans: Vec<(u32, u32)>,
+    /// `true` when nodes `0..kind_ns.len()` are strictly in DFS document preorder
+    /// with every node `1..len` attached under node `0`.
+    pub is_preorder: bool,
+    /// `true` when at least one element in `kind_ns` is non-HTML (`svg` / `math`).
+    pub has_non_html: bool,
+    /// Cached interned `attr_name_id` for `"id"` (avoids linear scans over `attr_names`).
+    pub id_attr_nid: Option<u32>,
+    /// Cached interned `attr_name_id` for `"class"` (avoids linear scans over `attr_names`).
+    pub class_attr_nid: Option<u32>,
+    /// Compact parse-time `(elem_id, vid)` pairs that carry an `id` attribute (document preorder).
+    pub id_nodes: Vec<(u32, u32)>,
+    /// Compact parse-time `(elem_id, vid)` pairs that carry a `class` attribute (document preorder).
+    pub class_nodes: Vec<(u32, u32)>,
+    /// `true` when `id_nodes` and `class_nodes` cover every element in this `Soa`.
+    pub has_parse_indices: bool,
+    /// `true` when `tag_names` and `attr_names` are pre-seeded with `PREINTERNED_TAGS`/`PREINTERNED_ATTRS`.
+    pub has_preinterned_ids: bool,
+    /// Exact parse-time element counts for pre-interned tag IDs.
+    pub tag_counts: [u32; has::engine_constants::PREINTERNED_TAG_COUNT],
+}
+
+impl Default for Soa {
+    fn default() -> Self {
+        Self {
+            kind_ns: Vec::new(),
+            tag_id: Vec::new(),
+            links: Vec::new(),
+            payload: Vec::new(),
+            doctype_ids: Vec::new(),
+            attr_count: Vec::new(),
+            attr_name_id: Vec::new(),
+            attr_value_id: Vec::new(),
+            attr_prefix_overrides: Vec::new(),
+            tag_names: StrPool::default(),
+            attr_names: StrPool::default(),
+            attr_prefixes: StrPool::default(),
+            attr_value_arena: String::new(),
+            attr_value_offsets: vec![0],
+            text_arena: String::new(),
+            text_offsets: vec![0],
+            source: String::new(),
+            attr_val_spans: Vec::new(),
+            text_spans: Vec::new(),
+            is_preorder: false,
+            has_non_html: false,
+            id_attr_nid: None,
+            class_attr_nid: None,
+            id_nodes: Vec::new(),
+            class_nodes: Vec::new(),
+            has_parse_indices: false,
+            has_preinterned_ids: false,
+            tag_counts: [0; has::engine_constants::PREINTERNED_TAG_COUNT],
+        }
+    }
+}
+
+impl Soa {
+    #[inline]
+    #[must_use]
+    pub const fn pack_kind_ns(node_type: u8, ns: u8) -> u8 {
+        (ns << 4) | (node_type & 0x0F)
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn clamp_attr_name_id(id: u32) -> u16 {
+        u16::try_from(id).unwrap_or(u16::MAX)
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn node_type_at(&self, idx: usize) -> u8 {
+        self.kind_ns[idx] & 0x0F
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn ns_at(&self, idx: usize) -> u8 {
+        self.kind_ns[idx] >> 4
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn parent_at(&self, idx: usize) -> i32 {
+        self.links[idx].parent
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn first_child_at(&self, idx: usize) -> i32 {
+        self.links[idx].first_child
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn next_sib_at(&self, idx: usize) -> i32 {
+        self.links[idx].next_sib
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn prev_sib_at(&self, idx: usize) -> i32 {
+        self.links[idx].prev_sib
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn text_id_at(&self, idx: usize) -> i32 {
+        if self.node_type_at(idx) == ELEMENT_NODE {
+            -1
+        } else {
+            self.payload[idx]
+        }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn attr_start_at(&self, idx: usize) -> i32 {
+        if self.node_type_at(idx) == ELEMENT_NODE {
+            self.payload[idx]
+        } else {
+            -1
+        }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn attr_value_at(&self, id: u32) -> &str {
+        let slot = id as usize;
+        if !self.attr_val_spans.is_empty() {
+            if slot >= self.attr_val_spans.len() {
+                return "";
+            }
+            let (s, e) = self.attr_val_spans[slot];
+            if (s & has::engine_constants::STRPOOL_ARENA_BIT) == 0 {
+                return &self.source[s as usize..e as usize];
+            }
+            return &self.attr_value_arena
+                [(s & has::engine_constants::STRPOOL_ARENA_MASK) as usize..e as usize];
+        }
+        if slot + 1 >= self.attr_value_offsets.len() {
+            return "";
+        }
+        let start = self.attr_value_offsets[slot] as usize;
+        let end = self.attr_value_offsets[slot + 1] as usize;
+        &self.attr_value_arena[start..end]
+    }
+
+    #[inline]
+    pub(crate) fn attr_value_at_with_source<'a>(&'a self, id: u32, src: &'a str) -> &'a str {
+        let slot = id as usize;
+        let (s, e) = self.attr_val_spans[slot];
+        if (s & has::engine_constants::STRPOOL_ARENA_BIT) == 0 {
+            &src[s as usize..e as usize]
+        } else {
+            &self.attr_value_arena
+                [(s & has::engine_constants::STRPOOL_ARENA_MASK) as usize..e as usize]
+        }
+    }
+
+    #[inline]
+    pub(crate) fn push_attr_val_source_span(&mut self, start: u32, end: u32) -> u32 {
+        let id = self.attr_val_spans.len() as u32;
+        self.attr_val_spans.push((start, end));
+        id
+    }
+
+    #[inline]
+    pub(crate) fn push_attr_val_arena_span(&mut self, s: &str) -> u32 {
+        let id = self.attr_val_spans.len() as u32;
+        let a_start = self.attr_value_arena.len() as u32;
+        self.attr_value_arena.push_str(s);
+        let a_end = self.attr_value_arena.len() as u32;
+        self.attr_val_spans
+            .push((has::engine_constants::STRPOOL_ARENA_BIT | a_start, a_end));
+        id
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn push_attr_value_raw(&mut self, s: &str) -> u32 {
+        if !self.attr_val_spans.is_empty() {
+            return self.push_attr_val_arena_span(s);
+        }
+        if self.attr_value_offsets.is_empty() {
+            self.attr_value_offsets.push(0);
+        }
+        let id = (self.attr_value_offsets.len() - 1) as u32;
+        self.attr_value_arena.push_str(s);
+        self.attr_value_offsets
+            .push(self.attr_value_arena.len() as u32);
+        id
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn has_attr_prefixes(&self) -> bool {
+        !self.attr_prefix_overrides.is_empty()
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn attr_prefix_at(&self, attr_idx: usize) -> &str {
+        if self.attr_prefix_overrides.is_empty() {
+            return "";
+        }
+        let key = attr_idx as u32;
+        if let Ok(pos) = self
+            .attr_prefix_overrides
+            .binary_search_by_key(&key, |&(idx, _)| idx)
+        {
+            let pid = self.attr_prefix_overrides[pos].1 as usize;
+            return self.attr_prefixes.get(pid);
+        }
+        ""
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn attr_prefix_id_at(&self, attr_idx: usize) -> Option<u32> {
+        if self.attr_prefix_overrides.is_empty() {
+            return None;
+        }
+        let key = attr_idx as u32;
+        self.attr_prefix_overrides
+            .binary_search_by_key(&key, |&(idx, _)| idx)
+            .ok()
+            .map(|pos| self.attr_prefix_overrides[pos].1)
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn doctype_pub_id(&self, idx: usize) -> i32 {
+        let key = idx as u32;
+        self.doctype_ids
+            .iter()
+            .find(|&&(n, _, _)| n == key)
+            .map_or(-1, |&(_, pub_id, _)| pub_id)
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn doctype_sys_id(&self, idx: usize) -> i32 {
+        let key = idx as u32;
+        self.doctype_ids
+            .iter()
+            .find(|&&(n, _, _)| n == key)
+            .map_or(-1, |&(_, _, sys_id)| sys_id)
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn text_at(&self, id: i32) -> &str {
+        if id < 0 {
+            return "";
+        }
+        let slot = id as usize;
+        if !self.text_spans.is_empty() {
+            if slot >= self.text_spans.len() {
+                return "";
+            }
+            let (s, e) = self.text_spans[slot];
+            if (s & has::engine_constants::STRPOOL_ARENA_BIT) == 0 {
+                return &self.source[s as usize..e as usize];
+            }
+            return &self.text_arena
+                [(s & has::engine_constants::STRPOOL_ARENA_MASK) as usize..e as usize];
+        }
+        if slot + 1 >= self.text_offsets.len() {
+            return "";
+        }
+        let start = self.text_offsets[slot] as usize;
+        let end = self.text_offsets[slot + 1] as usize;
+        &self.text_arena[start..end]
+    }
+
+    #[inline]
+    pub(crate) fn push_text_source_span(&mut self, start: u32, end: u32) -> i32 {
+        let id = self.text_spans.len() as i32;
+        self.text_spans.push((start, end));
+        id
+    }
+
+    #[inline]
+    pub(crate) fn push_text_arena_span(&mut self, s: &str) -> i32 {
+        let id = self.text_spans.len() as i32;
+        let a_start = self.text_arena.len() as u32;
+        self.text_arena.push_str(s);
+        let a_end = self.text_arena.len() as u32;
+        self.text_spans
+            .push((has::engine_constants::STRPOOL_ARENA_BIT | a_start, a_end));
+        id
+    }
+
+    #[inline]
+    pub(crate) fn append_to_text_span_zc(
+        &mut self,
+        text_id: i32,
+        src: &str,
+        extra: &str,
+        extra_src_range: Option<(u32, u32)>,
+    ) -> i32 {
+        if extra.is_empty() || text_id < 0 {
+            return text_id;
+        }
+        let slot = text_id as usize;
+        let (s, e) = self.text_spans[slot];
+        if (s & has::engine_constants::STRPOOL_ARENA_BIT) == 0 {
+            if let Some((es, ee)) = extra_src_range {
+                if e == es {
+                    self.text_spans[slot] = (s, ee);
+                    return text_id;
+                }
+            }
+            let a_start = self.text_arena.len() as u32;
+            self.text_arena.push_str(&src[s as usize..e as usize]);
+            self.text_arena.push_str(extra);
+            let a_end = self.text_arena.len() as u32;
+            self.text_spans[slot] = (has::engine_constants::STRPOOL_ARENA_BIT | a_start, a_end);
+            return text_id;
+        }
+        let a_s = (s & has::engine_constants::STRPOOL_ARENA_MASK) as usize;
+        let a_e = e as usize;
+        if a_e == self.text_arena.len() {
+            self.text_arena.push_str(extra);
+            self.text_spans[slot] = (s, self.text_arena.len() as u32);
+            return text_id;
+        }
+        let mut combined = String::with_capacity((a_e - a_s) + extra.len());
+        combined.push_str(&self.text_arena[a_s..a_e]);
+        combined.push_str(extra);
+        let new_start = self.text_arena.len() as u32;
+        self.text_arena.push_str(&combined);
+        let new_end = self.text_arena.len() as u32;
+        self.text_spans[slot] = (has::engine_constants::STRPOOL_ARENA_BIT | new_start, new_end);
+        text_id
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn string_at(&self, id: i32) -> &str {
+        self.text_at(id)
+    }
+
+    #[inline]
+    pub(crate) fn push_text_span(&mut self, s: &str) -> i32 {
+        if !self.text_spans.is_empty() {
+            return self.push_text_arena_span(s);
+        }
+        if self.text_offsets.is_empty() {
+            self.text_offsets.push(0);
+        }
+        let id = (self.text_offsets.len() - 1) as i32;
+        self.text_arena.push_str(s);
+        self.text_offsets.push(self.text_arena.len() as u32);
+        id
+    }
+
+    #[inline]
+    pub(crate) fn append_to_text_span(&mut self, text_id: i32, extra: &str) -> i32 {
+        if extra.is_empty() || text_id < 0 {
+            return text_id;
+        }
+        let slot = text_id as usize;
+        if slot + 2 == self.text_offsets.len() {
+            self.text_arena.push_str(extra);
+            self.text_offsets[slot + 1] = self.text_arena.len() as u32;
+            text_id
+        } else {
+            let start = self.text_offsets[slot] as usize;
+            let end = self.text_offsets[slot + 1] as usize;
+            let new_id = (self.text_offsets.len() - 1) as i32;
+            self.text_arena.reserve((end - start) + extra.len());
+            let s = self.text_arena[start..end].to_string();
+            self.text_arena.push_str(&s);
+            self.text_arena.push_str(extra);
+            self.text_offsets.push(self.text_arena.len() as u32);
+            new_id
+        }
+    }
+}
+
+#[derive(Default, Clone, Copy)]
+pub struct FxHasher {
+    hash: u64,
+}
+
+impl std::hash::Hasher for FxHasher {
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.hash
+    }
+
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        const K: u64 = has::engine_constants::FAST_PARSE_BYTES_HASH_K;
+        let mut h = self.hash;
+        let mut i = 0usize;
+        while i + 8 <= bytes.len() {
+            let w = u64::from_le_bytes([
+                bytes[i],
+                bytes[i + 1],
+                bytes[i + 2],
+                bytes[i + 3],
+                bytes[i + 4],
+                bytes[i + 5],
+                bytes[i + 6],
+                bytes[i + 7],
+            ]);
+            h = (h.rotate_left(5) ^ w).wrapping_mul(K);
+            i += 8;
+        }
+        if i + 4 <= bytes.len() {
+            let w = u64::from(u32::from_le_bytes([
+                bytes[i],
+                bytes[i + 1],
+                bytes[i + 2],
+                bytes[i + 3],
+            ]));
+            h = (h.rotate_left(5) ^ w).wrapping_mul(K);
+            i += 4;
+        }
+        while i < bytes.len() {
+            h = (h.rotate_left(5) ^ u64::from(bytes[i])).wrapping_mul(K);
+            i += 1;
+        }
+        self.hash = h;
+    }
+}
+
+pub type FxBuildHasher = std::hash::BuildHasherDefault<FxHasher>;
+
+pub(crate) struct StrInterner {
+    table: std::collections::HashMap<String, u32, FxBuildHasher>,
+}
+
+impl StrInterner {
+    pub(crate) fn with_capacity(cap: usize) -> Self {
+        Self {
+            table: std::collections::HashMap::with_capacity_and_hasher(cap, FxBuildHasher::default()),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn intern(&mut self, pool: &mut StrPool, s: &str) -> u32 {
+        if let Some(&id) = self.table.get(s) {
+            return id;
+        }
+        let id = pool.push(s);
+        self.table.insert(s.to_string(), id);
+        id
+    }
+}
+
+pub(crate) struct ArenaStrInterner {
+    table: std::collections::HashMap<String, u32, FxBuildHasher>,
+}
+
+impl ArenaStrInterner {
+    pub(crate) fn with_capacity(cap: usize) -> Self {
+        Self {
+            table: std::collections::HashMap::with_capacity_and_hasher(cap, FxBuildHasher::default()),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn intern(&mut self, arena: &mut String, offsets: &mut Vec<u32>, s: &str) -> u32 {
+        if offsets.is_empty() {
+            offsets.push(0);
+        }
+        if let Some(&id) = self.table.get(s) {
+            return id;
+        }
+        let id = (offsets.len() - 1) as u32;
+        arena.push_str(s);
+        offsets.push(arena.len() as u32);
+        self.table.insert(s.to_string(), id);
+        id
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn str_pool_and_soa_default() {
+        use std::hash::Hasher;
+        let mut pool = StrPool::with_capacity(4, 32);
+        assert!(pool.is_empty());
+        assert_eq!(pool.len(), 0);
+        let id0 = pool.push("div");
+        let id1 = pool.push("span");
+        assert!(!pool.is_empty());
+        assert_eq!(pool.len(), 2);
+        assert_eq!(pool.get(id0 as usize), "div");
+        assert_eq!(pool.get_checked(id0 as usize), Some("div"));
+        assert_eq!(pool.get_checked(99), None);
+        assert_eq!(pool.position("span"), Some(id1 as usize));
+        assert_eq!(pool.position("missing"), None);
+        assert_eq!(pool.iter().collect::<Vec<_>>(), vec!["div", "span"]);
+
+        let mut soa = Soa::default();
+        assert_eq!(soa.kind_ns.len(), 0);
+        assert_eq!(Soa::clamp_attr_name_id(7), 7);
+        assert_eq!(Soa::clamp_attr_name_id(u32::MAX), u16::MAX);
+
+        // Push nodes of element and text type to cover all accessors
+        soa.kind_ns.push(Soa::pack_kind_ns(ELEMENT_NODE, 1));
+        soa.links.push(NodeLinks { parent: 0, first_child: 1, next_sib: 2, prev_sib: -1 });
+        soa.payload.push(0);
+        soa.kind_ns.push(Soa::pack_kind_ns(TEXT_NODE, 0));
+        soa.links.push(NodeLinks { parent: 0, first_child: -1, next_sib: -1, prev_sib: 0 });
+        soa.payload.push(0);
+        assert_eq!(soa.node_type_at(0), ELEMENT_NODE);
+        assert_eq!(soa.ns_at(0), 1);
+        assert_eq!(soa.parent_at(0), 0);
+        assert_eq!(soa.first_child_at(0), 1);
+        assert_eq!(soa.next_sib_at(0), 2);
+        assert_eq!(soa.prev_sib_at(0), -1);
+        assert_eq!(soa.text_id_at(0), -1);
+        assert_eq!(soa.text_id_at(1), 0);
+        assert_eq!(soa.attr_start_at(0), 0);
+        assert_eq!(soa.attr_start_at(1), -1);
+
+        // Doctype IDs & attr prefixes
+        soa.doctype_ids.push((0, 5, 6));
+        assert_eq!(soa.doctype_pub_id(0), 5);
+        assert_eq!(soa.doctype_pub_id(9), -1);
+        assert_eq!(soa.doctype_sys_id(0), 6);
+        assert_eq!(soa.doctype_sys_id(9), -1);
+        assert!(!soa.has_attr_prefixes());
+        assert_eq!(soa.attr_prefix_at(0), "");
+        assert_eq!(soa.attr_prefix_id_at(0), None);
+        let pid = soa.attr_prefixes.push("xlink");
+        soa.attr_prefix_overrides.push((2, pid));
+        assert!(soa.has_attr_prefixes());
+        assert_eq!(soa.attr_prefix_at(2), "xlink");
+        assert_eq!(soa.attr_prefix_at(9), "");
+        assert_eq!(soa.attr_prefix_id_at(2), Some(pid));
+        assert_eq!(soa.attr_prefix_id_at(9), None);
+
+        // Offsets-based text & attr values (including empty offsets init, non-last append, OOB)
+        soa.attr_value_offsets.clear();
+        let av0 = soa.push_attr_value_raw("v0");
+        assert_eq!(soa.attr_value_at(av0), "v0");
+        assert_eq!(soa.attr_value_at(99), "");
+        soa.text_offsets.clear();
+        let tid0 = soa.push_text_span("hello");
+        let tid1 = soa.push_text_span("mid");
+        assert_eq!(soa.append_to_text_span(-1, "x"), -1);
+        assert_eq!(soa.append_to_text_span(tid1, ""), tid1);
+        assert_eq!(soa.append_to_text_span(tid1, "dle"), tid1);
+        assert_eq!(soa.text_at(tid1), "middle");
+        let tid0_new = soa.append_to_text_span(tid0, " world");
+        assert_eq!(soa.string_at(tid0_new), "hello world");
+        assert_eq!(soa.text_at(-1), "");
+        assert_eq!(soa.text_at(999), "");
+
+        // Zero-copy span mode for attr_val_spans & text_spans
+        let mut zc = Soa::default();
+        zc.source = "abcdefXYZ".to_string();
+        let a_src = zc.push_attr_val_source_span(0, 3);
+        let a_ar = zc.push_attr_value_raw("owned");
+        assert_eq!(zc.attr_value_at(a_src), "abc");
+        assert_eq!(zc.attr_value_at(a_ar), "owned");
+        assert_eq!(zc.attr_value_at(99), "");
+        let src_clone = zc.source.clone();
+        assert_eq!(zc.attr_value_at_with_source(a_src, &src_clone), "abc");
+        assert_eq!(zc.attr_value_at_with_source(a_ar, &src_clone), "owned");
+
+        let t_src = zc.push_text_source_span(0, 3);
+        let t_ar = zc.push_text_span("ar1");
+        let t_ar2 = zc.push_text_arena_span("ar2");
+        assert_eq!(zc.text_at(t_src), "abc");
+        assert_eq!(zc.text_at(t_ar), "ar1");
+        assert_eq!(zc.text_at(99), "");
+        // append_to_text_span_zc: empty/neg, contiguous source, non-contiguous source, arena end, arena non-end
+        assert_eq!(zc.append_to_text_span_zc(-1, &src_clone, "z", None), -1);
+        zc.append_to_text_span_zc(t_src, &src_clone, "def", Some((3, 6)));
+        assert_eq!(zc.text_at(t_src), "abcdef");
+        zc.append_to_text_span_zc(t_src, &src_clone, "!", Some((8, 9)));
+        assert_eq!(zc.text_at(t_src), "abcdef!");
+        zc.append_to_text_span_zc(t_src, &src_clone, "?", None);
+        assert_eq!(zc.text_at(t_src), "abcdef!?");
+        zc.append_to_text_span_zc(t_ar, &src_clone, "+more", None);
+        assert_eq!(zc.text_at(t_ar), "ar1+more");
+        assert_eq!(zc.text_at(t_ar2), "ar2");
+
+        // FxHasher covering 8-byte, 4-byte, and tail byte branches
+        let mut h = FxHasher::default();
+        h.write(b"0123456789abcde");
+        assert_ne!(h.finish(), 0);
+
+        let mut si = StrInterner::with_capacity(4);
+        let s0 = si.intern(&mut pool, "article");
+        let s1 = si.intern(&mut pool, "article");
+        assert_eq!(s0, s1);
+
+        let mut arena = String::new();
+        let mut offsets = Vec::new();
+        let mut interner = ArenaStrInterner::with_capacity(4);
+        let a0 = interner.intern(&mut arena, &mut offsets, "abc");
+        let a1 = interner.intern(&mut arena, &mut offsets, "abc");
+        assert_eq!(a0, a1);
+    }
+}
+

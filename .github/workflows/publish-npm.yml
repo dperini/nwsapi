@@ -1,0 +1,88 @@
+name: 'publish: npm'
+run-name: 'publish: npm (v3 prerelease)'
+
+on:
+  push:
+    branches: [prerelease/3-rt]
+    paths: [.config/release-request.json]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nwsapi-v3-release
+  cancel-in-progress: false
+
+jobs:
+  request:
+    if: github.ref == 'refs/heads/prerelease/3-rt'
+    runs-on: ubuntu-26.04
+    outputs:
+      enabled: ${{ steps.request.outputs.enabled }}
+    steps:
+      - name: Checkout repository
+        shell: bash
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          CHECKOUT_REF: ${{ github.ref }}
+          CHECKOUT_SHA: ${{ github.sha }}
+          FETCH_DEPTH: '0'
+          FETCH_TAGS: 'true'
+        run: |
+          set -euo pipefail
+          git init -q .
+          git remote add origin "$REPO_URL"
+          git fetch -q --tags origin "$CHECKOUT_REF"
+          git checkout -q --force --detach FETCH_HEAD
+          [ "$(git rev-parse HEAD)" = "$CHECKOUT_SHA" ] || { git fetch -q --tags origin "$CHECKOUT_SHA" && git checkout -q --force --detach FETCH_HEAD; }
+      - name: Read release request
+        id: request
+        run: node scripts/ci/release/enabled.mts
+  stage:
+    needs: request
+    if: needs.request.outputs.enabled == 'true'
+    runs-on: ubuntu-26.04
+    env:
+      pnpm_config_store_dir: ${{ github.workspace }}/.cache/pnpm-store
+    environment: publish-npm
+    permissions:
+      contents: write
+      actions: read
+      id-token: write
+    steps:
+      - name: Checkout repository
+        shell: bash
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          CHECKOUT_REF: ${{ github.ref }}
+          CHECKOUT_SHA: ${{ github.sha }}
+          FETCH_DEPTH: '0'
+          FETCH_TAGS: 'true'
+        run: |
+          set -euo pipefail
+          git init -q .
+          git remote add origin "$REPO_URL"
+          git fetch -q --tags origin "$CHECKOUT_REF"
+          git checkout -q --force --detach FETCH_HEAD
+          [ "$(git rev-parse HEAD)" = "$CHECKOUT_SHA" ] || { git fetch -q --tags origin "$CHECKOUT_SHA" && git checkout -q --force --detach FETCH_HEAD; }
+      - uses: ./.github/actions/cache-tools
+      - name: Install verified contributor tools
+        run: node scripts/setup/tools.mts --github-path
+      - name: Install dependencies and security tools
+        uses: ./.github/actions/install-workspace
+      - name: Build distribution artifacts
+        run: pnpm run build
+      - parallel:
+          - name: Validate source
+            run: pnpm run check
+          - name: Audit publishing security
+            run: pnpm run security
+      - name: Install Chrome system dependencies
+        uses: ./.github/actions/setup-chrome-deps
+      - name: Qualify release bytes
+        run: pnpm run release:qualify -- --release-bytes
+      - name: Reserve artifacts and stage through OIDC
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: pnpm run release:stage

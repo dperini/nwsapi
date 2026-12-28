@@ -1,0 +1,300 @@
+#![dialect(Rust)]
+
+use std::hint::black_box;
+use std::time::Instant;
+
+fn verify_runtime_correctness(tree: &dom_tree::Tree) {
+    // 1. Reproduce dom_query::tests::css4_selectors_and_selector_set on BOTH SoA fast path (<head></head>) AND fallback path (no <head>)!
+    for html_css4 in [
+        r#"<!DOCTYPE html><html><head></head><body>
+            <main id="app">
+                <ul class="list">
+                    <li class="item active" data-kind="primary">One</li>
+                    <li class="item" data-kind="secondary">Two</li>
+                    <li class="item special" data-kind="primary">Three</li>
+                </ul>
+            </main>
+        </body></html>"#,
+        r#"<!DOCTYPE html><html><body>
+            <main id="app">
+                <ul class="list">
+                    <li class="item active" data-kind="primary">One</li>
+                    <li class="item" data-kind="secondary">Two</li>
+                    <li class="item special" data-kind="primary">Three</li>
+                </ul>
+            </main>
+        </body></html>"#,
+    ] {
+        let t_css4 = dom_tree::Tree::parse(html_css4);
+        let sel_nth = dom_query::CompiledSelector::compile("main#app > ul.list > li.item:nth-child(odd)").unwrap();
+        assert_eq!(sel_nth.select(&t_css4).len(), 2, "nth-child odd");
+        assert_eq!(t_css4.text_content(sel_nth.first(&t_css4).unwrap()), "One");
+        assert_eq!(dom_query::CompiledSelector::compile("ul.list:has(li.special)").unwrap().select(&t_css4).len(), 1);
+        assert_eq!(dom_query::CompiledSelector::compile("li.item:not(.active)").unwrap().select(&t_css4).len(), 2);
+        assert_eq!(dom_query::CompiledSelector::compile(":is(li.active, li.special)").unwrap().select(&t_css4).len(), 2);
+        assert_eq!(dom_query::CompiledSelector::compile(":where(ul.list) > li[data-kind^=\"pri\" i]").unwrap().select(&t_css4).len(), 2);
+
+        // 2. Non-FastPlan combinators & structural pseudos (previously panicked or returned 0 on SoA!)
+        assert_eq!(dom_query::CompiledSelector::compile("main#app li.special").unwrap().select(&t_css4).len(), 1);
+        assert_eq!(dom_query::CompiledSelector::compile("li.active + li.item").unwrap().select(&t_css4).len(), 1);
+        assert_eq!(dom_query::CompiledSelector::compile("li.active ~ li.item").unwrap().select(&t_css4).len(), 2);
+        assert_eq!(dom_query::CompiledSelector::compile("li.item:first-child").unwrap().select(&t_css4).len(), 1);
+        assert_eq!(dom_query::CompiledSelector::compile("ul.list:only-child").unwrap().select(&t_css4).len(), 1);
+    }
+
+    // 2b. Verify fragment parsing (e.g. node/src/lib.rt test!)
+    let t_frag = dom_tree::Tree::parse("<div><p class=\"a\">1</p><p class=\"a\">2</p></div>");
+    assert_eq!(dom_query::CompiledSelector::compile("p.a").unwrap().select(&t_frag).len(), 2);
+
+    // 3. Duplicate class tokens & duplicate IDs on SoA fast path
+    let t_dup = dom_tree::Tree::parse(r#"<!DOCTYPE html><html><head></head><body><div id="dup" class="a a b">1</div><span id="dup" class="a">2</span></body></html>"#);
+    assert!(t_dup.storage.soa.is_some(), "expected SoA fast path");
+    assert_eq!(dom_query::CompiledSelector::compile(".a").unwrap().select(&t_dup).len(), 2, "dedup class postings");
+    assert_eq!(dom_query::CompiledSelector::compile("div.a").unwrap().select(&t_dup).len(), 1, "dedup TagClass");
+    assert_eq!(dom_query::CompiledSelector::compile("#dup").unwrap().select(&t_dup).len(), 2, "duplicate IDs");
+    assert_eq!(t_dup.text_content(dom_query::CompiledSelector::compile("#dup").unwrap().first(&t_dup).unwrap()), "1");
+
+    // 4. Bloom overflow (>64 distinct custom tags forcing bit collisions on bit = tid & 63) on SoA fast path
+    let mut overflow_html = String::from("<!DOCTYPE html><html><head></head><body>");
+    for i in 0..80 {
+        overflow_html.push_str(&format!("<x-tag-{i}>"));
+    }
+    overflow_html.push_str("<p>deep</p>");
+    for i in (0..80).rev() {
+        overflow_html.push_str(&format!("</x-tag-{i}>"));
+    }
+    overflow_html.push_str("<div><x-tag-66><p>collision-test</p></x-tag-66></div></body></html>");
+    let t_ov = dom_tree::Tree::parse(&overflow_html);
+    assert!(t_ov.storage.soa.is_some(), "expected SoA fast path for overflow test");
+    assert_eq!(dom_query::CompiledSelector::compile("x-tag-66 p").unwrap().select(&t_ov).len(), 2);
+    assert_eq!(dom_query::CompiledSelector::compile("x-tag-2 p").unwrap().select(&t_ov).len(), 1);
+    assert_eq!(dom_query::CompiledSelector::compile("div p").unwrap().select(&t_ov).len(), 1);
+
+    // 5. Non-preorder HTML (comment after </body> sets is_preorder = false on SoA fast path)
+    let t_np = dom_tree::Tree::parse("<!DOCTYPE html><html><head></head><body><div><p>1</p></div></body><!-- tail --></html>");
+    assert!(t_np.storage.soa.is_some());
+    assert_eq!(dom_query::CompiledSelector::compile("div > p").unwrap().select(&t_np).len(), 1);
+
+    // 6. NodeRef::record() on SoA Tree + storage_mut() cache invalidation
+    let mut t_mut = dom_tree::Tree::parse("<!DOCTYPE html><html><head></head><body><div id=\"k\" class=\"old\">hi</div></body></html>");
+    assert!(t_mut.storage.soa.is_some());
+    let sel_old = dom_query::CompiledSelector::compile(".old").unwrap();
+    assert_eq!(sel_old.select(&t_mut).len(), 1);
+    assert_eq!(sel_old.select(&t_mut).len(), 1); // warm qcache hit
+    let hit_id = sel_old.first(&t_mut).unwrap();
+    assert_eq!(t_mut.node(hit_id).unwrap().record().id_attr.as_deref(), Some("k"));
+    {
+        let st = t_mut.storage_mut();
+        st.nodes[hit_id as usize].classes.clear();
+        st.rebuild_indexes();
+    }
+    assert_eq!(sel_old.select(&t_mut).len(), 0, "qcache invalidated after storage_mut");
+    assert_eq!(sel_old.first(&t_mut), None, "first qcache invalidated after storage_mut");
+
+    // 7. Non-FastPlan queries on selectors.html
+    assert!(dom_query::CompiledSelector::compile("div.example p").unwrap().select(tree).len() > 0);
+    assert!(dom_query::CompiledSelector::compile("div.example + p").unwrap().select(tree).len() > 0);
+    assert!(dom_query::CompiledSelector::compile("tr:first-child").unwrap().select(tree).len() > 0);
+
+    // 8. Tree::clone() must isolate version & tree_id so SelectorSet cache never poisons cloned trees
+    let mut t_c1 = dom_tree::Tree::parse("<!DOCTYPE html><html><head></head><body><div class=\"keep\"><p>one</p></div></body></html>");
+    let mut t_c2 = t_c1.clone();
+    assert_ne!(t_c1.tree_id, t_c2.tree_id);
+    let set_clone = dom_query::SelectorSet::compile(&[".keep", "div p"]).unwrap();
+    let hit_keep = dom_query::CompiledSelector::compile(".keep").unwrap().first(&t_c1).unwrap();
+    {
+        let st1 = t_c1.storage_mut();
+        st1.nodes[hit_keep as usize].classes.clear();
+        st1.rebuild_indexes();
+    }
+    {
+        let _st2 = t_c2.storage_mut();
+    }
+    assert_eq!(set_clone.match_all(&t_c1).len(), 1); // only `div p`
+    assert_eq!(set_clone.match_all(&t_c2).len(), 2); // `.keep` + `div p`
+    println!("rattle_verify_tests=PASS");
+}
+
+fn main() {
+    let path = std::env::args().nth(1).unwrap_or_else(|| "/tmp/selectors.html".to_string());
+    let html = std::fs::read_to_string(&path).expect("read selectors.html");
+
+    for _ in 0..5 {
+        black_box(dom_tree::Tree::parse(black_box(&html)));
+    }
+    let t0 = Instant::now();
+    let mut tree = dom_tree::Tree::parse("");
+    for _ in 0..25 {
+        tree = dom_tree::Tree::parse(black_box(&html));
+    }
+    let parse_ns = t0.elapsed().as_nanos() / 25;
+    println!("rattle_parse_ns={parse_ns}");
+    verify_runtime_correctness(&tree);
+
+    let selectors = has::engine_constants::PRESET_SELECTORS;
+
+    let compiled: Vec<_> = selectors
+        .iter()
+        .map(|s| dom_query::CompiledSelector::compile(s).expect("valid"))
+        .collect();
+
+    for (idx, (sel, c)) in selectors.iter().zip(compiled.iter()).enumerate() {
+        let mut count = 0usize;
+        let mut ns = 0u128;
+        for pass in 0..2 {
+            let iters = if pass == 0 { 500usize } else { 5000usize };
+            let s0 = Instant::now();
+            for _ in 0..iters {
+                let res = c.select(black_box(&tree));
+                count = res.len();
+                black_box(res);
+            }
+            ns = s0.elapsed().as_nanos() / (iters as u128);
+        }
+        assert_eq!(count, has::engine_constants::EXPECTED_PARITY_COUNTS[idx], "warm select_all parity for {sel}");
+        println!("rattle_select_all {sel} matches={count} ns={ns}");
+    }
+
+    for (sel, c) in selectors.iter().zip(compiled.iter()) {
+        let mut matched = false;
+        let mut ns = 0u128;
+        for pass in 0..2 {
+            let iters = if pass == 0 { 2000usize } else { 20000usize };
+            let s0 = Instant::now();
+            for _ in 0..iters {
+                let res = c.first(black_box(&tree));
+                matched = res.is_some();
+                black_box(res);
+            }
+            ns = s0.elapsed().as_nanos() / (iters as u128);
+        }
+        println!("rattle_select_first {sel} matched={matched} ns={ns}");
+    }
+
+    let set = dom_query::SelectorSet::compile(&selectors).expect("valid set");
+    let mut ss_count = 0usize;
+    let mut ss_ns = 0u128;
+    for pass in 0..2 {
+        let iters = if pass == 0 { 200usize } else { 2000usize };
+        let ss0 = Instant::now();
+        for _ in 0..iters {
+            let res = set.match_all(black_box(&tree));
+            ss_count = res.len();
+            black_box(res);
+        }
+        ss_ns = ss0.elapsed().as_nanos() / (iters as u128);
+    }
+    assert_eq!(ss_count, has::engine_constants::EXPECTED_SELECTOR_SET_TOTAL, "warm selector_set parity");
+    println!("rattle_selector_set_single_pass matches={ss_count} ns={ss_ns}");
+
+    for (idx, (sel, c)) in selectors.iter().zip(compiled.iter()).enumerate() {
+        let mut count = 0usize;
+        let mut ns = 0u128;
+        for pass in 0..2 {
+            let iters = if pass == 0 { 100usize } else { 1000usize };
+            let s0 = Instant::now();
+            for _ in 0..iters {
+                let res = c.select_uncached(black_box(&tree));
+                count = res.len();
+                black_box(res);
+            }
+            ns = s0.elapsed().as_nanos() / (iters as u128);
+        }
+        assert_eq!(count, has::engine_constants::EXPECTED_PARITY_COUNTS[idx], "cold select_all parity for {sel}");
+        println!("rattle_select_all_cold {sel} matches={count} ns={ns}");
+    }
+
+    for (sel, c) in selectors.iter().zip(compiled.iter()) {
+        let mut matched = false;
+        let mut ns = 0u128;
+        for pass in 0..2 {
+            let iters = if pass == 0 { 500usize } else { 5000usize };
+            let s0 = Instant::now();
+            for _ in 0..iters {
+                let res = c.first_uncached(black_box(&tree));
+                matched = res.is_some();
+                black_box(res);
+            }
+            ns = s0.elapsed().as_nanos() / (iters as u128);
+        }
+        println!("rattle_select_first_cold {sel} matched={matched} ns={ns}");
+    }
+
+    let mut ss_cold_count = 0usize;
+    let mut ss_cold_ns = 0u128;
+    for pass in 0..2 {
+        let iters = if pass == 0 { 100usize } else { 500usize };
+        let ssc0 = Instant::now();
+        for _ in 0..iters {
+            let res = set.match_all_uncached(black_box(&tree));
+            ss_cold_count = res.len();
+            black_box(res);
+        }
+        ss_cold_ns = ssc0.elapsed().as_nanos() / (iters as u128);
+    }
+    assert_eq!(ss_cold_count, has::engine_constants::EXPECTED_SELECTOR_SET_TOTAL, "cold selector_set parity");
+    println!("rattle_selector_set_single_pass_cold matches={ss_cold_count} ns={ss_cold_ns}");
+
+    let len = has::engine_constants::SIMD_BENCH_LEN;
+    let fx = has::simd::SimdBenchFixture::build();
+    let cols = fx.columns();
+    let cols_c = fx.compact_columns();
+    let pred = fx.pred;
+    let mut out = vec![0u32; len];
+
+    let mut p_cnt = 0usize;
+    let mut p_ns = 0u128;
+    for pass in 0..2 {
+        let iters = if pass == 0 { 200usize } else { 5000usize };
+        let p0 = Instant::now();
+        for _ in 0..iters {
+            p_cnt = has::simd::filter_soa_into(black_box(&cols), 0, len, pred, black_box(&mut out));
+            black_box(p_cnt);
+        }
+        p_ns = p0.elapsed().as_nanos() / (iters as u128);
+    }
+    assert_eq!(p_cnt, has::engine_constants::EXPECTED_SIMD_PREFILTER_4096, "simd prefilter parity");
+    println!("rattle_simd_prefilter_4096 matches={p_cnt} ns={p_ns}");
+
+    let mut pc_ns = 0u128;
+    for pass in 0..2 {
+        let iters = if pass == 0 { 200usize } else { 5000usize };
+        let pc0 = Instant::now();
+        for _ in 0..iters {
+            p_cnt = has::simd::filter_soa_compact_into(black_box(cols_c), 0, len, pred, black_box(&mut out));
+            black_box(p_cnt);
+        }
+        pc_ns = pc0.elapsed().as_nanos() / (iters as u128);
+    }
+    assert_eq!(p_cnt, has::engine_constants::EXPECTED_SIMD_PREFILTER_4096, "simd compact u8 parity");
+    println!("rattle_simd_compact_u8_4096 matches={p_cnt} ns={pc_ns}");
+
+    let mut ps_ns = 0u128;
+    for pass in 0..2 {
+        let iters = if pass == 0 { 200usize } else { 5000usize };
+        let ps0 = Instant::now();
+        for _ in 0..iters {
+            p_cnt = has::simd::filter_soa_scalar_into(black_box(&cols), 0, len, pred, black_box(&mut out));
+            black_box(p_cnt);
+        }
+        ps_ns = ps0.elapsed().as_nanos() / (iters as u128);
+    }
+    assert_eq!(p_cnt, has::engine_constants::EXPECTED_SIMD_PREFILTER_4096, "scalar prefilter parity");
+    println!("rattle_scalar_prefilter_4096 matches={p_cnt} ns={ps_ns}");
+
+    let opts = stream::DistillOptions::default();
+    let mut d_count = 0usize;
+    let mut d_ns = 0u128;
+    for pass in 0..2 {
+        let iters = if pass == 0 { 5usize } else { 50usize };
+        let d0 = Instant::now();
+        for _ in 0..iters {
+            let d = stream::distill_html_bytes(black_box(html.as_bytes()), &opts);
+            d_count = d.elements.len();
+            black_box(d);
+        }
+        d_ns = d0.elapsed().as_nanos() / (iters as u128);
+    }
+    assert_eq!(d_count, has::engine_constants::EXPECTED_DISTILL_ELEMENTS, "distill parity");
+    println!("rattle_distill_html elements={d_count} ns={d_ns}");
+}

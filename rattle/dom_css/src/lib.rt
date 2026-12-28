@@ -1,0 +1,9 @@
+#![dialect(Rust)]
+
+pub mod cascade;
+pub mod color;
+pub mod shorthand;
+
+pub use cascade::{compute_style, ComputedStyle, CssRule, Specificity, StyleSheet};
+pub use color::{parse_color, CssColor};
+pub use shorthand::{expand_shorthand, CssDeclaration};

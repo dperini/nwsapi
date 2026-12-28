@@ -1,0 +1,794 @@
+#![dialect(Rust)]
+
+use crate::selector_state::SelectorState;
+use crate::serialize;
+use crate::storage::{NodeRecord, Storage, NO_NODE};
+use dom_core::core::{COMMENT_NODE, DOCUMENT_NODE, DOCUMENT_TYPE_NODE, ELEMENT_NODE, TEXT_NODE};
+use dom_core::fast_parse::try_parse_html_soa_fast;
+use has::engine_constants::{
+    QCACHE_MASK, QCACHE_MAX_STR_ENTRIES, QCACHE_SLOTS as SHARED_QCACHE_SLOTS,
+    TREE_VERSION_ID_MASK, TREE_VERSION_SHIFT,
+};
+use std::cell::{Cell, RefCell};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+
+pub type NodeId = u32;
+
+pub const QCACHE_SLOTS: usize = SHARED_QCACHE_SLOTS;
+pub const QCACHE_STR_CAP: usize = QCACHE_MAX_STR_ENTRIES;
+
+fn next_tree_version_base() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    (NEXT.fetch_add(1, Ordering::Relaxed) & TREE_VERSION_ID_MASK) << TREE_VERSION_SHIFT
+}
+
+fn next_tree_id() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+#[derive(Clone, Debug)]
+pub struct QueryCache {
+    pub initialized: bool,
+    pub version: u64,
+    pub select_entries: [(u64, Vec<u32>); QCACHE_SLOTS],
+    pub first_entries: [(u64, Option<u32>); QCACHE_SLOTS],
+    pub set_key: u64,
+    pub set_entries: Vec<Vec<u32>>,
+}
+
+impl Default for QueryCache {
+    fn default() -> Self {
+        Self {
+            initialized: false,
+            version: 0,
+            select_entries: std::array::from_fn(|_| (0, Vec::new())),
+            first_entries: [(0, None); QCACHE_SLOTS],
+            set_key: 0,
+            set_entries: Vec::new(),
+        }
+    }
+}
+
+impl QueryCache {
+    #[inline]
+    pub fn ensure_version(&mut self, version: u64) {
+        if !self.initialized || self.version != version {
+            self.initialized = true;
+            self.version = version;
+            for slot in &mut self.select_entries {
+                slot.0 = 0;
+                slot.1.clear();
+            }
+            self.first_entries = [(0, None); QCACHE_SLOTS];
+            self.set_key = 0;
+            self.set_entries.clear();
+        }
+    }
+
+    #[inline]
+    pub fn get_select(&self, version: u64, key: u64) -> Option<&Vec<u32>> {
+        if !self.initialized || self.version != version || key == 0 {
+            return None;
+        }
+        let slot = (key as usize) & QCACHE_MASK;
+        let entry = &self.select_entries[slot];
+        if entry.0 == key {
+            Some(&entry.1)
+        } else {
+            None
+        }
+    }
+
+    #[inline]
+    pub fn put_select(&mut self, version: u64, key: u64, val: Vec<u32>) {
+        if key == 0 {
+            return;
+        }
+        self.ensure_version(version);
+        let slot = (key as usize) & QCACHE_MASK;
+        self.select_entries[slot] = (key, val);
+    }
+
+    #[inline]
+    pub fn get_first(&self, version: u64, key: u64) -> Option<Option<u32>> {
+        if !self.initialized || self.version != version || key == 0 {
+            return None;
+        }
+        let slot = (key as usize) & QCACHE_MASK;
+        let entry = self.first_entries[slot];
+        if entry.0 == key {
+            Some(entry.1)
+        } else {
+            None
+        }
+    }
+
+    #[inline]
+    pub fn put_first(&mut self, version: u64, key: u64, val: Option<u32>) {
+        if key == 0 {
+            return;
+        }
+        self.ensure_version(version);
+        let slot = (key as usize) & QCACHE_MASK;
+        self.first_entries[slot] = (key, val);
+    }
+
+    #[inline]
+    pub fn get_set(&self, version: u64, key: u64) -> Option<&Vec<Vec<u32>>> {
+        if self.initialized && self.version == version && self.set_key == key && key != 0 {
+            Some(&self.set_entries)
+        } else {
+            None
+        }
+    }
+
+    #[inline]
+    pub fn put_set(&mut self, version: u64, key: u64, val: Vec<Vec<u32>>) {
+        if key == 0 {
+            return;
+        }
+        self.ensure_version(version);
+        self.set_key = key;
+        self.set_entries = val;
+    }
+}
+
+#[derive(Debug)]
+pub struct Tree {
+    pub storage: Arc<Storage>,
+    pub state: SelectorState,
+    pub tree_id: u64,
+    pub version: u64,
+    pub last_first_ver: Cell<u64>,
+    pub last_first_key: Cell<u64>,
+    pub last_first_val: Cell<Option<NodeId>>,
+    pub qcache: RefCell<QueryCache>,
+}
+
+impl Clone for Tree {
+    fn clone(&self) -> Self {
+        Self {
+            storage: Arc::clone(&self.storage),
+            state: self.state.clone(),
+            tree_id: next_tree_id(),
+            version: next_tree_version_base(),
+            last_first_ver: Cell::new(0),
+            last_first_key: Cell::new(0),
+            last_first_val: Cell::new(None),
+            qcache: RefCell::new(QueryCache::default()),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct NodeRef<'a> {
+    pub tree: &'a Tree,
+    pub id: NodeId,
+}
+
+impl Tree {
+    #[must_use]
+    pub fn parse(html: &str) -> Self {
+        let storage = if let Ok((soa, mode)) = try_parse_html_soa_fast(html) {
+            Storage::from_soa(soa, mode)
+        } else {
+            parse_html_fallback(html)
+        };
+        Self::from_storage(storage)
+    }
+
+    #[must_use]
+    pub fn from_storage(storage: Storage) -> Self {
+        Self {
+            storage: Arc::new(storage),
+            state: SelectorState::new(),
+            tree_id: next_tree_id(),
+            version: next_tree_version_base(),
+            last_first_ver: Cell::new(0),
+            last_first_key: Cell::new(0),
+            last_first_val: Cell::new(None),
+            qcache: RefCell::new(QueryCache::default()),
+        }
+    }
+
+    #[must_use]
+    pub fn root(&self) -> NodeId {
+        self.storage.root
+    }
+
+    #[must_use]
+    pub fn node(&self, id: NodeId) -> Option<NodeRef<'_>> {
+        if (id as usize) < self.storage.node_count() {
+            Some(NodeRef { tree: self, id })
+        } else {
+            None
+        }
+    }
+
+    #[must_use]
+    pub fn node_count(&self) -> usize {
+        self.storage.node_count()
+    }
+
+    #[must_use]
+    pub fn storage_mut(&mut self) -> &mut Storage {
+        self.version = self.version.wrapping_add(1);
+        self.last_first_key.set(0);
+        let st = Arc::make_mut(&mut self.storage);
+        st.materialize_nodes();
+        st
+    }
+
+    pub fn clear_query_cache(&self) {
+        self.last_first_ver.set(0);
+        self.last_first_key.set(0);
+        self.last_first_val.set(None);
+        *self.qcache.borrow_mut() = QueryCache::default();
+    }
+
+    #[must_use]
+    pub fn document_element(&self) -> Option<NodeId> {
+        let mut child = self.storage.first_child_of(self.storage.root);
+        while child != NO_NODE {
+            if self.storage.node_type(child) == ELEMENT_NODE {
+                return Some(child);
+            }
+            child = self.storage.next_sibling_of(child);
+        }
+        None
+    }
+
+    #[must_use]
+    pub fn outer_html(&self, id: NodeId) -> String {
+        serialize::serialize_node(&self.storage, id)
+    }
+
+    #[must_use]
+    pub fn inner_html(&self, id: NodeId) -> String {
+        serialize::inner_html(&self.storage, id)
+    }
+
+    #[must_use]
+    pub fn text_content(&self, id: NodeId) -> String {
+        serialize::text_content(&self.storage, id)
+    }
+}
+
+impl<'a> NodeRef<'a> {
+    #[must_use]
+    pub fn record(&self) -> &'a NodeRecord {
+        self.tree.storage.record_of(self.id)
+    }
+
+    #[must_use]
+    pub fn tag_name(&self) -> &'a str {
+        if self.tree.storage.node_type(self.id) == ELEMENT_NODE {
+            let tid = self.tree.storage.tag_id_of(self.id);
+            self.tree.storage.tag_name(tid)
+        } else {
+            ""
+        }
+    }
+
+    #[must_use]
+    pub fn attr(&self, name: &str) -> Option<&'a str> {
+        let lower = name.to_ascii_lowercase();
+        self.tree.storage.attr_by_name(self.id, &lower)
+    }
+
+    #[must_use]
+    pub fn parent(&self) -> Option<NodeRef<'a>> {
+        let p = self.tree.storage.parent_of(self.id);
+        if p == NO_NODE {
+            None
+        } else {
+            self.tree.node(p)
+        }
+    }
+}
+
+fn is_void_html_tag(tag: &str) -> bool {
+    dom_core::core::is_void_packed(dom_core::core::pack_lower_u64(tag.as_bytes()))
+}
+
+fn append_fallback_child(st: &mut Storage, parent: u32, child: u32) {
+    st.nodes[child as usize].parent = parent;
+    let last = st.nodes[parent as usize].last_child;
+    if last == NO_NODE {
+        st.nodes[parent as usize].first_child = child;
+        st.nodes[parent as usize].last_child = child;
+    } else {
+        st.nodes[last as usize].next_sibling = child;
+        st.nodes[child as usize].prev_sibling = last;
+        st.nodes[parent as usize].last_child = child;
+    }
+}
+
+fn parse_html_fallback(html: &str) -> Storage {
+    let mut st = Storage::new();
+    st.nodes.push(NodeRecord {
+        node_type: DOCUMENT_NODE,
+        tag_id: 0,
+        parent: NO_NODE,
+        first_child: NO_NODE,
+        last_child: NO_NODE,
+        prev_sibling: NO_NODE,
+        next_sibling: NO_NODE,
+        text: String::new(),
+        id_attr: None,
+        classes: Vec::new(),
+        attrs: Vec::new(),
+        bloom_lo: 0,
+        bloom_hi: 0,
+        tin: 0,
+        tout: 0,
+    });
+    let bytes = html.as_bytes();
+    let n = bytes.len();
+    let mut stack: Vec<(u32, u32)> = vec![(0, 0)];
+    let mut pos = 0usize;
+
+    while pos < n {
+        let lt = match bytes[pos..].iter().position(|&b| b == b'<') {
+            Some(rel) => pos + rel,
+            None => n,
+        };
+        if lt > pos {
+            let parent = stack.last().map(|&(id, _)| id).unwrap_or(0);
+            let nid = st.nodes.len() as u32;
+            st.nodes.push(NodeRecord {
+                node_type: TEXT_NODE,
+                tag_id: 0,
+                parent: NO_NODE,
+                first_child: NO_NODE,
+                last_child: NO_NODE,
+                prev_sibling: NO_NODE,
+                next_sibling: NO_NODE,
+                text: html[pos..lt].to_string(),
+                id_attr: None,
+                classes: Vec::new(),
+                attrs: Vec::new(),
+                bloom_lo: 0,
+                bloom_hi: 0,
+                tin: 0,
+                tout: 0,
+            });
+            append_fallback_child(&mut st, parent, nid);
+        }
+        if lt + 1 >= n {
+            break;
+        }
+        let c1 = bytes[lt + 1];
+        if c1 == b'!' {
+            if lt + 3 < n && bytes[lt + 2] == b'-' && bytes[lt + 3] == b'-' {
+                let start = lt + 4;
+                let mut p = start;
+                let end = loop {
+                    if p + 2 >= n {
+                        break n;
+                    }
+                    if bytes[p] == b'-' && bytes[p + 1] == b'-' && bytes[p + 2] == b'>' {
+                        break p;
+                    }
+                    p += 1;
+                };
+                let parent = stack.last().map(|&(id, _)| id).unwrap_or(0);
+                let nid = st.nodes.len() as u32;
+                st.nodes.push(NodeRecord {
+                    node_type: COMMENT_NODE,
+                    tag_id: 0,
+                    parent: NO_NODE,
+                    first_child: NO_NODE,
+                    last_child: NO_NODE,
+                    prev_sibling: NO_NODE,
+                    next_sibling: NO_NODE,
+                    text: html[start..end].to_string(),
+                    id_attr: None,
+                    classes: Vec::new(),
+                    attrs: Vec::new(),
+                    bloom_lo: 0,
+                    bloom_hi: 0,
+                    tin: 0,
+                    tout: 0,
+                });
+                append_fallback_child(&mut st, parent, nid);
+                pos = if end + 3 <= n { end + 3 } else { n };
+                continue;
+            }
+            let gt = bytes[lt + 2..].iter().position(|&b| b == b'>').map(|r| lt + 2 + r).unwrap_or(n);
+            if lt + 9 <= gt && bytes[lt + 2..lt + 9].eq_ignore_ascii_case(b"doctype") {
+                let nid = st.nodes.len() as u32;
+                st.nodes.push(NodeRecord {
+                    node_type: DOCUMENT_TYPE_NODE,
+                    tag_id: 0,
+                    parent: NO_NODE,
+                    first_child: NO_NODE,
+                    last_child: NO_NODE,
+                    prev_sibling: NO_NODE,
+                    next_sibling: NO_NODE,
+                    text: String::from("html"),
+                    id_attr: None,
+                    classes: Vec::new(),
+                    attrs: Vec::new(),
+                    bloom_lo: 0,
+                    bloom_hi: 0,
+                    tin: 0,
+                    tout: 0,
+                });
+                append_fallback_child(&mut st, 0, nid);
+            }
+            pos = if gt < n { gt + 1 } else { n };
+            continue;
+        }
+        if c1 == b'/' {
+            let gt = bytes[lt + 2..].iter().position(|&b| b == b'>').map(|r| lt + 2 + r).unwrap_or(n);
+            let close_name = html[lt + 2..gt].trim().to_ascii_lowercase();
+            if !close_name.is_empty() {
+                let target_tid = st.intern_tag(&close_name);
+                if let Some(idx) = stack.iter().rposition(|&(nid, tid)| nid != 0 && tid == target_tid) {
+                    stack.truncate(idx);
+                }
+            }
+            pos = if gt < n { gt + 1 } else { n };
+            continue;
+        }
+        if !c1.is_ascii_alphabetic() {
+            pos = lt + 1;
+            continue;
+        }
+        let mut ne = lt + 1;
+        while ne < n && !bytes[ne].is_ascii_whitespace() && bytes[ne] != b'>' && bytes[ne] != b'/' {
+            ne += 1;
+        }
+        let tag_lower = html[lt + 1..ne].to_ascii_lowercase();
+        let tid = st.intern_tag(&tag_lower);
+        let mut i = ne;
+        let mut self_closing = false;
+        let mut id_attr: Option<String> = None;
+        let mut classes: Vec<String> = Vec::new();
+        let mut attrs: Vec<(String, String)> = Vec::new();
+        while i < n {
+            while i < n && (bytes[i].is_ascii_whitespace() || bytes[i] == b'/') {
+                if bytes[i] == b'/' && i + 1 < n && bytes[i + 1] == b'>' {
+                    self_closing = true;
+                }
+                i += 1;
+            }
+            if i >= n || bytes[i] == b'>' {
+                break;
+            }
+            let ans = i;
+            while i < n && !bytes[i].is_ascii_whitespace() && bytes[i] != b'=' && bytes[i] != b'>' && bytes[i] != b'/' {
+                i += 1;
+            }
+            if i == ans {
+                i += 1;
+                continue;
+            }
+            let aname = html[ans..i].to_ascii_lowercase();
+            while i < n && bytes[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            let aval = if i < n && bytes[i] == b'=' {
+                i += 1;
+                while i < n && bytes[i].is_ascii_whitespace() {
+                    i += 1;
+                }
+                if i < n && (bytes[i] == b'"' || bytes[i] == b'\'') {
+                    let q = bytes[i];
+                    i += 1;
+                    let vs = i;
+                    while i < n && bytes[i] != q {
+                        i += 1;
+                    }
+                    let v = html[vs..i].to_string();
+                    if i < n {
+                        i += 1;
+                    }
+                    v
+                } else {
+                    let vs = i;
+                    while i < n && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' {
+                        i += 1;
+                    }
+                    html[vs..i].to_string()
+                }
+            } else {
+                String::new()
+            };
+            if aname == "id" && id_attr.is_none() && !aval.is_empty() {
+                id_attr = Some(aval.clone());
+            } else if aname == "class" && classes.is_empty() {
+                for tok in aval.split_ascii_whitespace() {
+                    if !tok.is_empty() {
+                        classes.push(tok.to_string());
+                    }
+                }
+            }
+            attrs.push((aname, aval));
+        }
+        if i >= n {
+            break;
+        }
+        pos = i + 1;
+        let parent = stack.last().map(|&(id, _)| id).unwrap_or(0);
+        let nid = st.nodes.len() as u32;
+        st.nodes.push(NodeRecord {
+            node_type: ELEMENT_NODE,
+            tag_id: tid,
+            parent: NO_NODE,
+            first_child: NO_NODE,
+            last_child: NO_NODE,
+            prev_sibling: NO_NODE,
+            next_sibling: NO_NODE,
+            text: String::new(),
+            id_attr,
+            classes,
+            attrs,
+            bloom_lo: 0,
+            bloom_hi: 0,
+            tin: 0,
+            tout: 0,
+        });
+        append_fallback_child(&mut st, parent, nid);
+        if !self_closing && !is_void_html_tag(&tag_lower) {
+            if tag_lower == "script" || tag_lower == "style" {
+                let close_pat = if tag_lower == "script" { "</script" } else { "</style" };
+                let mut scan = pos;
+                let mut found_end = n;
+                let mut next_pos = n;
+                while scan + close_pat.len() < n {
+                    if bytes[scan] == b'<' && bytes[scan + 1] == b'/' && html[scan..scan + close_pat.len()].eq_ignore_ascii_case(close_pat) {
+                        let mut k = scan + close_pat.len();
+                        while k < n && bytes[k].is_ascii_whitespace() {
+                            k += 1;
+                        }
+                        if k < n && bytes[k] == b'>' {
+                            found_end = scan;
+                            next_pos = k + 1;
+                            break;
+                        }
+                    }
+                    scan += 1;
+                }
+                if found_end > pos {
+                    let tnid = st.nodes.len() as u32;
+                    st.nodes.push(NodeRecord {
+                        node_type: TEXT_NODE,
+                        tag_id: 0,
+                        parent: NO_NODE,
+                        first_child: NO_NODE,
+                        last_child: NO_NODE,
+                        prev_sibling: NO_NODE,
+                        next_sibling: NO_NODE,
+                        text: html[pos..found_end].to_string(),
+                        id_attr: None,
+                        classes: Vec::new(),
+                        attrs: Vec::new(),
+                        bloom_lo: 0,
+                        bloom_hi: 0,
+                        tin: 0,
+                        tout: 0,
+                    });
+                    append_fallback_child(&mut st, nid, tnid);
+                }
+                pos = next_pos;
+            } else {
+                stack.push((nid, tid));
+            }
+        }
+    }
+    st.rebuild_indexes();
+    st
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_tree_indexes_and_euler_containment() {
+        let html = r#"<!DOCTYPE html><html><body><div id="main" class="box primary"><p>Hello</p></div></body></html>"#;
+        let tree = Tree::parse(html);
+        assert!(tree.node_count() >= 5);
+        let doc_el = tree.document_element().expect("html element");
+        assert_eq!(tree.node(doc_el).unwrap().tag_name(), "html");
+        let main_ids = tree.storage.id_map.get("main").expect("id=main");
+        assert_eq!(main_ids.len(), 1);
+        let main_id = main_ids[0];
+        assert!(tree.storage.is_descendant_of(main_id, doc_el));
+        assert_eq!(tree.text_content(main_id), "Hello");
+
+        // QueryCache
+        let mut qc = QueryCache::default();
+        assert!(qc.get_select(1, 42).is_none());
+        qc.put_select(1, 42, vec![main_id]);
+        assert_eq!(qc.get_select(1, 42), Some(&vec![main_id]));
+        assert!(qc.get_select(2, 42).is_none());
+
+        assert!(qc.get_first(1, 99).is_none());
+        qc.put_first(1, 99, Some(main_id));
+        assert_eq!(qc.get_first(1, 99), Some(Some(main_id)));
+        assert!(qc.get_first(2, 99).is_none());
+        qc.ensure_version(3);
+        assert!(qc.get_select(3, 42).is_none());
+
+        // (Tree without <head> uses fallback parser; SoA checks below use full <!DOCTYPE html><html><head>...)
+
+        // Cover QueryCache::get_set/put_set & key==0 & version==0 safety
+        assert!(qc.get_select(1, 0).is_none());
+        qc.put_select(1, 0, vec![main_id]);
+        assert!(qc.get_first(1, 0).is_none());
+        qc.put_first(1, 0, Some(main_id));
+        assert!(qc.get_set(1, 55).is_none());
+        qc.put_set(1, 0, vec![vec![main_id]]);
+        qc.put_set(1, 55, vec![vec![main_id]]);
+        assert_eq!(qc.get_set(1, 55), Some(&vec![vec![main_id]]));
+        assert!(qc.get_set(2, 55).is_none());
+        tree.clear_query_cache();
+
+        let cloned = tree.clone();
+        assert_ne!(cloned.tree_id, tree.tree_id);
+        assert_eq!(tree.root(), 0);
+        assert!(tree.node(9999).is_none());
+        let root_ref = tree.node(0).unwrap();
+        assert_eq!(root_ref.tag_name(), "");
+        assert!(root_ref.parent().is_none());
+        let main_ref = tree.node(main_id).unwrap();
+        assert_eq!(main_ref.record().id_attr.as_deref(), Some("main"));
+        assert!(main_ref.parent().is_some());
+        assert_eq!(main_ref.attr("id"), Some("main"));
+        assert!(main_ref.attr("missing").is_none());
+        assert!(tree.outer_html(main_id).contains("Hello"));
+        assert!(tree.inner_html(main_id).contains("Hello"));
+
+        // SoA storage methods: non-preorder, duplicate IDs, >64 tags, >64 attrs
+        let mut rich_html = String::from("<!DOCTYPE html><html><head></head><body>");
+        rich_html.push_str("<div id=\"dup\" class=\"c1 c1 c2\"");
+        for i in 0..70 {
+            rich_html.push_str(&format!(" data-a{i}=\"v{i}\""));
+        }
+        rich_html.push_str(">first</div><span id=\"dup\" class=\"c1\">second</span><p id=\"dup\">third</p>");
+        for i in 0..70 {
+            rich_html.push_str(&format!("<x-t{i}></x-t{i}>"));
+        }
+        rich_html.push_str("</body><!-- tail makes non-preorder --></html>");
+        let np_tree = Tree::parse(&rich_html);
+        assert!(np_tree.storage.soa.is_some());
+        let dup_ids = np_tree.storage.id_map.get("dup").unwrap();
+        assert_eq!(dup_ids.len(), 3);
+        let sidx = np_tree.storage.get_soa_index().unwrap();
+        assert_eq!(sidx.id_all_vec("dup").len(), 3);
+        assert_eq!(sidx.id_all_vec("missing").len(), 0);
+        let mut emitted = Vec::new();
+        sidx.id_all_emit("dup", &mut |id| emitted.push(id));
+        assert_eq!(emitted.len(), 3);
+        {
+            let soa = np_tree.storage.soa.as_ref().unwrap();
+            let a69 = *sidx.attr_map.get("data-a69").unwrap();
+            let a0 = *sidx.attr_map.get("data-a0").unwrap();
+            assert!(sidx.has_attr_id(soa, dup_ids[0], a69));
+            assert!(!sidx.has_attr_id(soa, dup_ids[1], a69));
+            assert!(sidx.has_attr_id(soa, dup_ids[0], a0));
+            assert!(!sidx.has_attr_id(soa, dup_ids[1], a0));
+            let mut soa_np = (**soa).clone();
+            soa_np.is_preorder = false;
+            let idx_np = crate::storage::SoaIndex::build(&soa_np);
+            assert!(idx_np.tag_postings.slice(0).len() <= soa_np.kind_ns.len());
+            let empty_soa = dom_core::core::Soa::default();
+            let empty_idx = crate::storage::SoaIndex::build(&empty_soa);
+            assert!(empty_idx.tag_postings.slice(0).is_empty());
+        }
+        // Single-ID id_all_vec & id_all_emit + SoA record_of & attr_by_name on fresh SoA tree
+        let fresh_soa = Tree::parse("<!DOCTYPE html><html><head></head><body><div id=\"u1\" data-k=\"v\">1</div><div>2</div></body></html>");
+        let u1 = fresh_soa.storage.id_map.get("u1").unwrap()[0];
+        assert_eq!(fresh_soa.storage.record_of(u1).id_attr.as_deref(), Some("u1"));
+        assert_eq!(fresh_soa.storage.attr_by_name(u1, "data-k"), Some("v"));
+        {
+            let sidx = fresh_soa.storage.get_soa_index().unwrap();
+            assert_eq!(sidx.id_all_vec("u1").len(), 1);
+            let mut single_em = Vec::new();
+            sidx.id_all_emit("u1", &mut |id| single_em.push(id));
+            assert_eq!(single_em.len(), 1);
+        }
+        let mut empty_st = crate::storage::Storage::new();
+        empty_st.rebuild_indexes();
+        assert_eq!(np_tree.storage.attr_by_name(dup_ids[0], "data-a69"), Some("v69"));
+        assert!(np_tree.storage.attr_by_name(dup_ids[1], "data-a69").is_none());
+        assert!(np_tree.storage.has_class(dup_ids[0], "c1"));
+        assert!(!np_tree.storage.has_class(dup_ids[0], "missing"));
+        assert!(!np_tree.storage.class_postings_for("c1").is_empty());
+        assert!(np_tree.storage.tag_id_by_name("div").is_some());
+        let _ = np_tree.storage.ancestor_bloom_of(dup_ids[0]);
+        let _ = np_tree.storage.prev_elem_sib_of(dup_ids[1]);
+        let _ = np_tree.storage.elem_child_idx_of(dup_ids[1]);
+        let _ = np_tree.storage.prev_sib_bloom_of(dup_ids[1]);
+        let _ = np_tree.storage.prev_sibling_of(dup_ids[1]);
+        assert!(np_tree.storage.document_node_count() > 0);
+        assert!(!np_tree.storage.is_descendant_of(9999, 0));
+
+        // Materialized (non-SoA) storage methods
+        let mut mat = np_tree.clone();
+        let _ = mat.storage_mut();
+        assert!(mat.storage.soa.is_none());
+        let d0 = mat.storage.id_map.get("dup").unwrap()[0];
+        let d1 = mat.storage.id_map.get("dup").unwrap()[1];
+        assert!(mat.storage.tag_id_by_name("div").is_some());
+        assert_eq!(mat.storage.attr_by_name(d0, "data-a69"), Some("v69"));
+        assert!(mat.storage.attr_by_name(d1, "data-a69").is_none());
+        assert!(mat.storage.has_class(d0, "c1"));
+        assert!(!mat.storage.class_postings_for("c1").is_empty());
+        let _ = mat.storage.ancestor_bloom_of(d0);
+        let _ = mat.storage.prev_elem_sib_of(d1);
+        let _ = mat.storage.elem_child_idx_of(d1);
+        let _ = mat.storage.prev_sib_bloom_of(d1);
+        let _ = mat.storage.prev_sibling_of(d1);
+        let _ = mat.storage.parent_of(d0);
+        let _ = mat.storage.tag_id_of(d0);
+        let _ = mat.storage.record_of(d0);
+        assert!(mat.storage.document_node_count() > 0);
+        assert!(mat.storage.is_descendant_of(d0, 0));
+        assert!(!mat.storage.is_descendant_of(9999, 0));
+
+        // Fallback HTML parser exercising doctype, comments, script, style, attrs, closing, unclosed, non-alpha
+        let fb_html = "<!DOCTYPE html><!-- c1 --><!-- unclosed? --><!other><1bad><div id='fb' class=\"a b\" data-u=unq disabled / >txt<br/><script>var a=1;</script><style>p{color:red}</style><p>p1</p><span x='1' y=\"2\" z=3>hi</span></div><unclosed";
+        let fb_tree = Tree::parse(fb_html);
+        assert!(fb_tree.document_element().is_some());
+        let fb_tree2 = Tree::parse("<!-- unterminated comment");
+        assert!(fb_tree2.node_count() >= 2);
+        let fb_tree3 = Tree::parse("<!DOCTYPE html><html><head></head><body><div id='a' data-k='1'></div><div id='b'></div></body></html>");
+        {
+            let soa = fb_tree3.storage.soa.as_ref().unwrap();
+            let idx = crate::storage::SoaIndex::build(soa);
+            assert!(idx.tag_postings.slice(9999).is_empty());
+            let mut soa_dup = (**soa).clone();
+            soa_dup.is_preorder = false;
+            let idx_dup = crate::storage::SoaIndex::build(&soa_dup);
+            assert!(!idx_dup.tag_postings.slice(0).is_empty() || !soa_dup.kind_ns.is_empty());
+            let b_id = fb_tree3.storage.id_map.get("b").unwrap()[0];
+            assert!(fb_tree3.storage.attr_by_name(b_id, "data-k").is_none());
+            let k_aid = *idx.attr_map.get("data-k").unwrap();
+            assert!(!idx.has_attr_id(soa, b_id, k_aid));
+        }
+        // Fallback parser edge cases: unclosed doctype, unclosed <script>, stray </, empty tag <>, unclosed attr quotes
+        let _ = Tree::parse("<!DOCTYPE unclosed");
+        let _ = Tree::parse("<script>unterminated script");
+        let _ = Tree::parse("</><><div><span a=\"unclosed></span><b c='unclosed></b><i d=unq></i></div></div");
+        let _ = Tree::parse("<!");
+        let _ = Tree::parse("<a/b><a =\"v\" a=>");
+        // Fallback parser additional branches: trailing text with no <, trailing bare <, mismatched close tag,
+        // ws after =, whitespace before > in </script >, empty <script></script>
+        let _ = Tree::parse("plain text only");
+        let _ = Tree::parse("<div>hi</div><");
+        let _ = Tree::parse("<div><span>hi</b></div>");
+        let _ = Tree::parse("<div a = \"1\" b = '2' c = unq></div>");
+        let _ = Tree::parse("<script>x</script   ><script></script><style></style>");
+        // Duplicate class attributes & empty attr_by_name on SoA node
+        let dup_cls = Tree::parse("<!DOCTYPE html><html><head></head><body><div class=\"a\" class=\"b\">x</div><span data-z=\"1\">y</span></body></html>");
+        assert!(dup_cls.storage.soa.is_some());
+        {
+            let soa = dup_cls.storage.soa.as_ref().unwrap();
+            let idx = crate::storage::SoaIndex::build(soa);
+            assert!(idx.tag_postings.slice(9999).is_empty());
+            let span_id = dup_cls.storage.tag_id_by_name("span").unwrap();
+            let span_nid = idx.tag_postings.slice(span_id as usize)[0];
+            assert!(dup_cls.storage.attr_by_name(span_nid, "data-missing").is_none());
+            assert!(dup_cls.storage.attr_by_name(0, "data-z").is_none());
+        }
+        // >64 distinct classes so class_bloom has hash collision -> exercises has_class_sym false-positive loop return false
+        let mut cls_html = String::from("<!DOCTYPE html><html><head></head><body>");
+        for i in 0..70 {
+            cls_html.push_str(&format!("<span class=\"cl{i}\">{i}</span>"));
+        }
+        cls_html.push_str("</body></html>");
+        let cls_tree = Tree::parse(&cls_html);
+        let sidx2 = cls_tree.storage.get_soa_index().unwrap();
+        let c0 = *sidx2.class_sym_map.get("cl0").unwrap();
+        let n64 = sidx2.class_postings_for("cl64")[0];
+        assert!(!sidx2.has_class_sym(n64, c0));
+        let empty_tree = Tree::parse("");
+        assert!(empty_tree.document_element().is_none());
+    }
+}

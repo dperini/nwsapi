@@ -1,0 +1,60 @@
+#![dialect(Rust)]
+
+use dom_tree::NodeId;
+use std::collections::HashMap;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Event {
+    pub event_type: String,
+    pub target: NodeId,
+    pub bubbles: bool,
+    pub cancelable: bool,
+    pub default_prevented: bool,
+    pub propagation_stopped: bool,
+}
+
+impl Event {
+    #[must_use]
+    pub fn new(event_type: &str, target: NodeId, bubbles: bool, cancelable: bool) -> Self {
+        Self {
+            event_type: event_type.to_string(),
+            target,
+            bubbles,
+            cancelable,
+            default_prevented: false,
+            propagation_stopped: false,
+        }
+    }
+
+    pub fn prevent_default(&mut self) {
+        if self.cancelable {
+            self.default_prevented = true;
+        }
+    }
+
+    pub fn stop_propagation(&mut self) {
+        self.propagation_stopped = true;
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct EventTarget {
+    pub listeners: HashMap<String, usize>,
+}
+
+impl EventTarget {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn add_event_listener(&mut self, event_type: &str) {
+        let count = self.listeners.entry(event_type.to_string()).or_insert(0);
+        *count += 1;
+    }
+
+    #[must_use]
+    pub fn listener_count(&self, event_type: &str) -> usize {
+        self.listeners.get(event_type).copied().unwrap_or(0)
+    }
+}

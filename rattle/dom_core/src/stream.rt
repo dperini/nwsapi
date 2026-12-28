@@ -1,0 +1,82 @@
+#![dialect(Rust)]
+
+pub use stream::{
+    chunked, compiler, count_nfa, count_nfa_total, distill, distill_html, distill_html_bytes, nfa,
+    rewrite_nfa_single_pass, scan_nfa, scan_nfa_batch, scan_nfa_owned, scan_nfa_ref,
+    ChunkedRewriter, CompiledStreamSelector, DistillOptions, NfaProgram, RewriteAction,
+    ScanTagEvent, StreamDistillResult, StreamDistilledElement, StreamMatch, StreamMatchBatch,
+    StreamMatchRef, StreamSelectorError, StreamingDistiller, DEFAULT_MAX_BUFFERED_TAG_BYTES,
+};
+
+#[derive(Clone, Debug, Default)]
+pub struct StreamingRewriter {
+    rules: Vec<CompiledStreamSelector>,
+    actions: Vec<RewriteAction>,
+}
+
+impl StreamingRewriter {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn on(
+        &mut self,
+        selector: &str,
+        action: RewriteAction,
+    ) -> Result<&mut Self, StreamSelectorError> {
+        let compiled = CompiledStreamSelector::compile(selector)?;
+        self.rules.push(compiled);
+        self.actions.push(action);
+        Ok(self)
+    }
+
+    #[must_use]
+    pub fn rewrite(&self, html: &str) -> String {
+        let Some(nfa) = NfaProgram::try_compile(&self.rules) else {
+            return html.to_string();
+        };
+        rewrite_nfa_single_pass(&nfa, &self.actions, html)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scan_nfa_and_rewriter_work() {
+        let mut rewriter = StreamingRewriter::new();
+        rewriter
+            .on(
+                "a.ext",
+                RewriteAction::SetAttr("rel".to_owned(), "noopener".to_owned()),
+            )
+            .expect("rule 1")
+            .on("button.cta", RewriteAction::AddClass("tracked".to_owned()))
+            .expect("rule 2")
+            .on("div.ad", RewriteAction::RemoveElement)
+            .expect("rule 3")
+            .on("p", RewriteAction::AppendInner("[EOF]".to_owned()))
+            .expect("rule 4");
+
+        let html = r#"<main><div class="ad">skip</div><a class="ext" href="/x">X</a><button class="cta">Go</button><p>Unclosed"#;
+        let out = rewriter.rewrite(html);
+        assert!(!out.contains("skip"));
+        assert!(out.contains(r#"rel="noopener""#));
+        assert!(out.contains(r#"class="cta tracked""#));
+        assert!(out.ends_with("<p>Unclosed[EOF]"));
+
+        let compiled = [CompiledStreamSelector::compile("svg > path").unwrap()];
+        let nfa = NfaProgram::try_compile(&compiled).unwrap();
+        let mut counts = [0usize; 1];
+        count_nfa(&nfa, "<svg><path /><rect /></svg>", &mut counts);
+        assert_eq!(counts[0], 1);
+
+        let distilled = distill_html(html, &DistillOptions::default());
+        assert_eq!(distilled.elements.len(), 3);
+
+        let empty_rw = StreamingRewriter::new();
+        assert_eq!(empty_rw.rewrite("<div></div>"), "<div></div>");
+    }
+}

@@ -1,0 +1,5 @@
+#![dialect(Rust)]
+
+pub mod core;
+pub mod fast_parse;
+pub mod stream;

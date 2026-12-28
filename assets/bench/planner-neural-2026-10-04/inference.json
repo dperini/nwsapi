@@ -1,0 +1,30 @@
+{
+  "runtime": "v26.10.0",
+  "platform": "darwin/arm64",
+  "callsPerRound": 100000,
+  "rounds": 9,
+  "modelBytes": 2039,
+  "results": {
+    "in-domain": {
+      "model": {
+        "medianNsPerCall": 225.535,
+        "checksum": 910000
+      },
+      "rule": {
+        "medianNsPerCall": 9.862090000000023,
+        "checksum": 910000
+      }
+    },
+    "fallback-small": {
+      "model": {
+        "medianNsPerCall": 43.578749999999786,
+        "checksum": 0
+      },
+      "rule": {
+        "medianNsPerCall": 38.40417000000002,
+        "checksum": 0
+      }
+    }
+  },
+  "note": "Decision overhead only; DOM traversal and query costs are not included."
+}

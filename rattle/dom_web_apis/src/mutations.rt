@@ -1,0 +1,41 @@
+#![dialect(Rust)]
+
+use dom_tree::NodeId;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MutationKind {
+    Attributes,
+    ChildList,
+    CharacterData,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MutationRecord {
+    pub kind: MutationKind,
+    pub target: NodeId,
+    pub attr_name: Option<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct DirtyBatch {
+    pub records: Vec<MutationRecord>,
+}
+
+impl DirtyBatch {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn record(&mut self, kind: MutationKind, target: NodeId, attr_name: Option<&str>) {
+        self.records.push(MutationRecord {
+            kind,
+            target,
+            attr_name: attr_name.map(|s| s.to_string()),
+        });
+    }
+
+    pub fn take_records(&mut self) -> Vec<MutationRecord> {
+        std::mem::take(&mut self.records)
+    }
+}
