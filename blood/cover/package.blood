@@ -1,0 +1,12 @@
+Package {
+    name: "cover"
+    entry: "cover.main"
+    deps: [
+        Dep { name: "has" }
+        Dep { name: "stream" }
+        Dep { name: "dom" }
+        Dep { name: "node" }
+        Dep { name: "wasm" }
+        Dep { name: "stream_wasm" }
+    ]
+}

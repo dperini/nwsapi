@@ -1,0 +1,6 @@
+Package {
+    name: "has"
+    ffi: Ffi {
+        symbols: ["nwsapi_has_smoke"]
+    }
+}

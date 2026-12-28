@@ -1,0 +1,12 @@
+Package {
+    name: "node"
+    deps: [Dep { name: "has" }, Dep { name: "stream" }, Dep { name: "dom" }]
+    ffi: Ffi {
+        symbols: [
+            "nwsapi_blood_version",
+            "nwsapi_blood_tree_parse",
+            "nwsapi_blood_select_count",
+            "nwsapi_blood_stream_count",
+        ]
+    }
+}

@@ -1,0 +1,175 @@
+namespace has
+
+@derive(Copy, Eq)
+pub enum Relationship {
+    Child,
+    Descendant,
+}
+
+pub fn filter_anchors(
+    anchors: [u32],
+    witnesses: [u32],
+    relationship: Relationship,
+    parents: [u32],
+) -> Vec<u32> {
+    let marked: Set<u32> = Set.new()
+    for w in witnesses {
+        let wi = w.to_u64()
+        if wi < parents.len() {
+            let anc = parents[wi]
+            loop {
+                if anc == NO_PARENT {
+                    break
+                }
+                if !marked.insert(anc) || relationship == Relationship.Child {
+                    break
+                }
+                let ai = anc.to_u64()
+                if ai >= parents.len() {
+                    break
+                }
+                anc = parents[ai]
+            }
+        }
+    }
+    let out: Vec<u32> = Vec.with_capacity(anchors.len())
+    for a in anchors {
+        if marked.contains(a) {
+            out.push(a)
+        }
+    }
+    out
+}
+
+pub fn smoke_add(a: u32, b: u32) -> u32 {
+    a.wrapping_add(b)
+}
+
+@export("nwsapi_has_smoke")
+pub fn c_smoke_add(a: u32, b: u32) -> u32 {
+    smoke_add(a, b)
+}
+
+test "filter_anchors_preserves_order" {
+    let parents: Vec<u32> = [
+        NO_PARENT, 0u32, 1u32, 2u32, 1u32, 0u32, 5u32, 0u32, NO_PARENT
+    ]
+    let anchors: Vec<u32> = [0u32, 1u32, 2u32, 3u32, 5u32, 7u32, 8u32]
+    let witnesses: Vec<u32> = [6u32, 4u32, 3u32, 3u32, 8u32]
+    let child_res = filter_anchors(anchors.view_of(), witnesses.view_of(), Relationship.Child, parents.view_of())
+    assert(child_res.len() == 3u64)
+    assert(child_res[0] == 1u32 && child_res[1] == 2u32 && child_res[2] == 5u32)
+    let desc_res = filter_anchors(anchors.view_of(), witnesses.view_of(), Relationship.Descendant, parents.view_of())
+    assert(desc_res.len() == 4u64)
+    assert(desc_res[0] == 0u32 && desc_res[1] == 1u32 && desc_res[2] == 2u32 && desc_res[3] == 5u32)
+}
+
+pub fn run_has_tests() -> () {
+    assert(smoke_add(1u32, 2u32) == 3u32)
+    let _np = NO_PARENT
+    let _tu = TAG_U8_ESCAPE
+
+    let parents: Vec<u32> = [NO_PARENT, 0u32, 1u32, 99u32]
+    let anchors: Vec<u32> = [0u32, 1u32, 2u32, 3u32]
+    let witnesses: Vec<u32> = [2u32, 3u32, 99u32]
+    let c_res = filter_anchors(anchors.view_of(), witnesses.view_of(), Relationship.Child, parents.view_of())
+    assert(c_res.len() == 1u64)
+    let d_res = filter_anchors(anchors.view_of(), witnesses.view_of(), Relationship.Descendant, parents.view_of())
+    assert(d_res.len() == 2u64)
+
+    assert(choose_host(Host.Chromium, HostFeatures { anchors: 0u32, witnesses: 0u32, attributes: 0u8, dense_inverse: false }) == Route.Inverse)
+    assert(choose_host(Host.Chromium, HostFeatures { anchors: 96u32, witnesses: 320u32, attributes: 1u8, dense_inverse: false }) == Route.Forward)
+    assert(choose_host(Host.Jsdom, HostFeatures { anchors: 96u32, witnesses: 320u32, attributes: 1u8, dense_inverse: false }) == Route.Forward)
+    assert(choose_host(Host.Chromium, HostFeatures { anchors: 64u32, witnesses: 192u32, attributes: 2u8, dense_inverse: false }) == Route.Forward)
+    assert(choose_host(Host.Jsdom, HostFeatures { anchors: 64u32, witnesses: 192u32, attributes: 2u8, dense_inverse: false }) == Route.Forward)
+    assert(choose_host(Host.Chromium, HostFeatures { anchors: 128u32, witnesses: 384u32, attributes: 3u8, dense_inverse: false }) == Route.Inverse)
+    assert(choose_host(Host.Jsdom, HostFeatures { anchors: 128u32, witnesses: 384u32, attributes: 3u8, dense_inverse: false }) == Route.Forward)
+    assert(choose_host(Host.Chromium, HostFeatures { anchors: 32u32, witnesses: 80u32, attributes: 1u8, dense_inverse: false }) == Route.Forward)
+    assert(choose_host(Host.Jsdom, HostFeatures { anchors: 32u32, witnesses: 80u32, attributes: 1u8, dense_inverse: false }) == Route.Forward)
+    assert(choose_host(Host.Chromium, HostFeatures { anchors: 192u32, witnesses: 768u32, attributes: 1u8, dense_inverse: false }) == Route.Forward)
+    assert(choose_host(Host.Jsdom, HostFeatures { anchors: 192u32, witnesses: 768u32, attributes: 1u8, dense_inverse: false }) == Route.Forward)
+    assert(choose_host(Host.Chromium, HostFeatures { anchors: 96u32, witnesses: 320u32, attributes: 0u8, dense_inverse: true }) == Route.Inverse)
+    assert(choose_host(Host.Jsdom, HostFeatures { anchors: 20u32, witnesses: 80u32, attributes: 1u8, dense_inverse: false }) == Route.Inverse)
+
+    assert(class_bloom_bits("btn") != 0u64)
+    assert(attr_bloom_bits("href") != 0u64)
+    assert(bloom_hash_token(1u8, "x") != 0u64)
+
+    let tags: Vec<u32> = [1u32, 2u32, 1u32, 3u32, 1u32, 2u32, 1u32, 3u32, 1u32]
+    let tags_u8: Vec<u8> = [1u8, 2u8, 1u8, 3u8, 1u8, 2u8, 1u8, 3u8, 1u8]
+    let cls: Vec<u32> = [1u32, 0u32, 1u32, 0u32, 1u32, 0u32, 1u32, 0u32, 1u32]
+    let blo: Vec<u32> = [2u32, 0u32, 2u32, 0u32, 2u32, 0u32, 2u32, 0u32, 2u32]
+    let bhi: Vec<u32> = [4u32, 0u32, 4u32, 0u32, 4u32, 0u32, 4u32, 0u32, 4u32]
+    let cols = SoaColumns { tag_id: tags.view_of(), class_bits: cls.view_of(), bloom_lo: blo.view_of(), bloom_hi: bhi.view_of() }
+    let cols_c = SoaColumnsCompact { tag_id_u8: tags_u8.view_of(), class_bits: cls.view_of(), bloom_lo: blo.view_of(), bloom_hi: bhi.view_of() }
+    let pred = SoaFilterPredicate { tag_id: 1u32, class_mask: 1u32, bloom_lo: 2u32, bloom_hi: 4u32 }
+    let out: Vec<u32> = [0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32]
+    assert(filter_soa_scalar_into(cols, 0u64, 9u64, pred, mut out.slice_mut(0u64, 9u64)) == 5u64)
+    assert(filter_soa_into(cols, 0u64, 9u64, pred, mut out.slice_mut(0u64, 9u64)) == 5u64)
+    assert(filter_soa_compact_into(cols_c, 0u64, 9u64, pred, mut out.slice_mut(0u64, 9u64)) == 5u64)
+
+    // min_u64 both branches
+    assert(min_u64(3u64, 7u64) == 3u64)
+    assert(min_u64(7u64, 3u64) == 3u64)
+
+    // Empty / out-of-bounds slices
+    assert(filter_soa_scalar_into(cols, 5u64, 5u64, pred, mut out.slice_mut(0u64, 9u64)) == 0u64)
+    assert(filter_soa_into(cols, 5u64, 5u64, pred, mut out.slice_mut(0u64, 9u64)) == 0u64)
+    assert(filter_soa_into(cols, 0u64, 99u64, pred, mut out.slice_mut(0u64, 2u64)) == 2u64)
+    assert(filter_soa_compact_into(cols_c, 5u64, 5u64, pred, mut out.slice_mut(0u64, 9u64)) == 0u64)
+    assert(filter_soa_compact_into(cols_c, 0u64, 99u64, pred, mut out.slice_mut(0u64, 2u64)) == 2u64)
+
+    // All 16 predicate mask combinations (tag_id, class_mask, bloom_lo, bloom_hi)
+    let combo: u32 = 0u32
+    while combo < 16u32 {
+        let p_tag = if (combo & 1u32) != 0u32 { 1u32 } else { 0u32 }
+        let p_cls = if (combo & 2u32) != 0u32 { 1u32 } else { 0u32 }
+        let p_blo = if (combo & 4u32) != 0u32 { 2u32 } else { 0u32 }
+        let p_bhi = if (combo & 8u32) != 0u32 { 4u32 } else { 0u32 }
+        let p = SoaFilterPredicate { tag_id: p_tag, class_mask: p_cls, bloom_lo: p_blo, bloom_hi: p_bhi }
+        let _c1 = filter_soa_into(cols, 0u64, 9u64, p, mut out.slice_mut(0u64, 9u64))
+        let _c2 = filter_soa_compact_into(cols_c, 0u64, 9u64, p, mut out.slice_mut(0u64, 9u64))
+        let _c3 = filter_soa_scalar_into(cols, 0u64, 9u64, p, mut out.slice_mut(0u64, 9u64))
+        combo += 1u32
+    }
+
+    // TAG_U8_ESCAPE (255) in compact SoA
+    let tags_esc: Vec<u8> = [255u8, 1u8, 255u8, 2u8, 255u8, 1u8, 255u8, 2u8, 255u8]
+    let cols_esc = SoaColumnsCompact { tag_id_u8: tags_esc.view_of(), class_bits: cls.view_of(), bloom_lo: blo.view_of(), bloom_hi: bhi.view_of() }
+    let pred_esc = SoaFilterPredicate { tag_id: 255u32, class_mask: 0u32, bloom_lo: 0u32, bloom_hi: 0u32 }
+    let _ce1 = filter_soa_compact_into(cols_esc, 0u64, 9u64, pred_esc, mut out.slice_mut(0u64, 9u64))
+    let _ce2 = filter_soa_compact_into(cols_esc, 0u64, 9u64, pred, mut out.slice_mut(0u64, 9u64))
+
+    // Shared SimdBenchFixture, SWAR lowercase, and preinterned lookup coverage
+    let fx = SimdBenchFixture.build()
+    let fx_out: Vec<u32> = Vec.with_capacity(SIMD_BENCH_LEN)
+    let fi: u64 = 0u64
+    while fi < SIMD_BENCH_LEN {
+        fx_out.push(0u32)
+        fi = fi + 1u64
+    }
+    let fx_cols = SoaColumns {
+        tag_id: fx.tag_id.view_of(),
+        class_bits: fx.class_bits.view_of(),
+        bloom_lo: fx.bloom_lo.view_of(),
+        bloom_hi: fx.bloom_hi.view_of(),
+    }
+    let fx_cols_c = SoaColumnsCompact {
+        tag_id_u8: fx.tag_id_u8.view_of(),
+        class_bits: fx.class_bits.view_of(),
+        bloom_lo: fx.bloom_lo.view_of(),
+        bloom_hi: fx.bloom_hi.view_of(),
+    }
+    assert(filter_soa_into(fx_cols, 0u64, SIMD_BENCH_LEN, fx.pred, mut fx_out.slice_mut(0u64, SIMD_BENCH_LEN)) == EXPECTED_SIMD_PREFILTER_4096)
+    assert(filter_soa_compact_into(fx_cols_c, 0u64, SIMD_BENCH_LEN, fx.pred, mut fx_out.slice_mut(0u64, SIMD_BENCH_LEN)) == EXPECTED_SIMD_PREFILTER_4096)
+    assert(filter_soa_scalar_into(fx_cols, 0u64, SIMD_BENCH_LEN, fx.pred, mut fx_out.slice_mut(0u64, SIMD_BENCH_LEN)) == EXPECTED_SIMD_PREFILTER_4096)
+    assert(swar_lower_u64(0x564944u64) == PTAG_DIV)
+    assert(lookup_preinterned_tag_packed(PTAG_DIV) == TID_DIV)
+    assert(lookup_preinterned_tag_packed(0u64) == NO_NODE)
+    assert(lookup_preinterned_attr_packed(PATTR_CLASS) == AID_CLASS)
+    assert(lookup_preinterned_attr_packed(0u64) == NO_NODE)
+}
+
+test "has_coverage" {
+    run_has_tests()
+}

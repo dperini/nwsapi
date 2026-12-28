@@ -1,0 +1,7 @@
+Package {
+    name: "stream_wasm"
+    deps: [Dep { name: "stream" }]
+    ffi: Ffi {
+        symbols: ["nwsapi_stream_wasm_version", "nwsapi_stream_wasm_count"]
+    }
+}

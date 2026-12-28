@@ -1,0 +1,4 @@
+Package {
+    name: "dom"
+    deps: [Dep { name: "stream" }, Dep { name: "has" }]
+}

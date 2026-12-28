@@ -1,0 +1,216 @@
+pub fn fast_parse(html: str) -> Soa {
+    let b = std.bytes.of_str(html)
+    fast_parse_bytes(b.view_of())
+}
+
+pub fn fast_parse_bytes(html: [u8]) -> Soa {
+    let soa = Soa.new()
+    let stack: Vec<u32> = Vec.new()
+    stack.push(0)
+
+    let sc = StructBlockScanner.new(html.len())
+    let last_pos: u64 = 0
+
+    while true {
+        match sc.scan_lt(html) {
+            Option.None => break,
+            Option.Some(lt) => {
+                if lt > last_pos {
+                    let txt = std.text.from_utf8_lossy(html[last_pos..lt])
+                    let tid = alloc_text_node(mut soa, txt)
+                    soa.append_child(stack[stack.len() - 1], tid)
+                }
+                if lt + 1 >= html.len() {
+                    last_pos = html.len()
+                    break
+                }
+                let next = html[lt + 1]
+                if next == 33 || next == 63 {
+                    match scan_tag_end(html, lt + 2) {
+                        Option.Some(te) => {
+                            sc.pos = te + 1
+                            last_pos = te + 1
+                        }
+                        Option.None => {
+                            last_pos = html.len()
+                            break
+                        }
+                    }
+                    continue
+                }
+                if next == 47 {
+                    match scan_tag_end(html, lt + 2) {
+                        Option.Some(te) => {
+                            sc.pos = te + 1
+                            last_pos = te + 1
+                            if stack.len() > 1 {
+                                let _ = stack.pop() ?? 0
+                            }
+                        }
+                        Option.None => {
+                            last_pos = html.len()
+                            break
+                        }
+                    }
+                    continue
+                }
+                match scan_tag_end(html, lt + 1) {
+                    Option.None => {
+                        last_pos = html.len()
+                        break
+                    }
+                    Option.Some(te) => {
+                        sc.pos = te + 1
+                        last_pos = te + 1
+                        let self_closing = te > lt + 1 && html[te - 1] == 47
+                        let name_end = lt + 1
+                        while name_end < te && !is_ascii_ws(html[name_end]) && html[name_end] != 47 {
+                            name_end += 1
+                        }
+                        if name_end == lt + 1 {
+                            continue
+                        }
+                        let tag = lower_ascii_str(html[lt + 1..name_end])
+                        let eid = alloc_elem_node(mut soa, tag.clone(), html, name_end, te)
+                        soa.append_child(stack[stack.len() - 1], eid)
+                        if !self_closing && !is_void_elem(tag) {
+                            stack.push(eid)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if last_pos < html.len() {
+        let txt = std.text.from_utf8_lossy(html[last_pos..html.len()])
+        let tid = alloc_text_node(mut soa, txt)
+        soa.append_child(stack[stack.len() - 1], tid)
+    }
+
+    soa.compute_euler()
+    soa
+}
+
+fn lower_ascii_str(b: [u8]) -> str {
+    let out: Vec<u8> = Vec.new()
+    let i: u64 = 0
+    while i < b.len() {
+        out.push(to_ascii_lower(b[i]))
+        i += 1
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+fn is_void_elem(tag: str) -> bool {
+    has.is_void_packed(pack_lower_str(tag))
+}
+
+fn alloc_text_node(mut soa: Soa, txt: str) -> u32 {
+    let id = soa.links.len().to_u32()
+    soa.links.push(NodeLinks.empty())
+    soa.tag_codes.push(TAG_TEXT)
+    soa.tag_syms.push(NONE_SYM)
+    soa.id_syms.push(NONE_SYM)
+    soa.class_lists.push(Vec.new())
+    soa.attrs.push(Vec.new())
+    soa.text_content.push(txt.clone())
+    soa.euler.push(EulerInterval { tin: 0, tout: 0 })
+    id
+}
+
+fn alloc_elem_node(mut soa: Soa, tag: str, data: [u8], attr_start: u64, attr_end: u64) -> u32 {
+    let id = soa.links.len().to_u32()
+    let tcode = tag_code_from_str(tag.clone())
+    let tsym = soa.interner.intern(tag)
+    soa.links.push(NodeLinks.empty())
+    soa.tag_codes.push(tcode)
+    soa.tag_syms.push(tsym)
+    soa.id_syms.push(NONE_SYM)
+    soa.class_lists.push(Vec.new())
+    soa.attrs.push(Vec.new())
+    soa.text_content.push("")
+    soa.euler.push(EulerInterval { tin: 0, tout: 0 })
+
+    let i = attr_start
+    while i < attr_end {
+        while i < attr_end && (is_ascii_ws(data[i]) || data[i] == 47) {
+            i += 1
+        }
+        if i >= attr_end {
+            break
+        }
+        let ns = i
+        while i < attr_end && !is_ascii_ws(data[i]) && data[i] != 61 && data[i] != 47 {
+            i += 1
+        }
+        if i == ns {
+            i += 1
+            continue
+        }
+        let aname = lower_ascii_str(data[ns..i])
+        while i < attr_end && is_ascii_ws(data[i]) {
+            i += 1
+        }
+        let aval = ""
+        if i < attr_end && data[i] == 61 {
+            i += 1
+            while i < attr_end && is_ascii_ws(data[i]) {
+                i += 1
+            }
+            if i < attr_end && (data[i] == 34 || data[i] == 39) {
+                let q = data[i]
+                i += 1
+                let vs = i
+                while i < attr_end && data[i] != q {
+                    i += 1
+                }
+                aval = std.text.from_utf8_lossy(data[vs..i])
+                if i < attr_end {
+                    i += 1
+                }
+            } else {
+                let vs = i
+                while i < attr_end && !is_ascii_ws(data[i]) {
+                    i += 1
+                }
+                aval = std.text.from_utf8_lossy(data[vs..i])
+            }
+        }
+        let asym = soa.interner.intern(aname.clone())
+        soa.attrs[id.to_u64()].push((asym, aval.clone()))
+        if str_eq_dom(aname, "id") {
+            soa.id_syms[id.to_u64()] = soa.interner.intern(aval)
+        } else if str_eq_dom(aname, "class") {
+            let vb = std.bytes.of_str(aval)
+            let ci: u64 = 0
+            while ci < vb.len() {
+                while ci < vb.len() && is_ascii_ws(vb[ci]) {
+                    ci += 1
+                }
+                if ci >= vb.len() {
+                    break
+                }
+                let cs = ci
+                while ci < vb.len() && !is_ascii_ws(vb[ci]) {
+                    ci += 1
+                }
+                let csym = soa.interner.intern(std.text.from_utf8_lossy(vb[cs..ci]))
+                soa.class_lists[id.to_u64()].push(csym)
+            }
+        }
+    }
+    id
+}
+
+test "fast_parse html fragment" {
+    let soa = fast_parse("<div id=\"app\" class=\"box main\"><span>hi</span></div>")
+    // 0: document, 1: div, 2: span, 3: text("hi")
+    assert(soa.node_count() == 4)
+    assert(soa.tag_codes[1] == TAG_DIV)
+    assert(soa.tag_codes[2] == TAG_SPAN)
+    assert(soa.tag_codes[3] == TAG_TEXT)
+    assert(soa.class_lists[1].len() == 2)
+    assert(soa.euler[1].tin < soa.euler[2].tin)
+    assert(soa.euler[2].tout < soa.euler[1].tout)
+}

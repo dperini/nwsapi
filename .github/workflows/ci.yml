@@ -1,0 +1,143 @@
+name: 'ci: gates'
+run-name: 'ci: gates'
+
+on:
+  push:
+    branches: [prerelease/3-blood]
+  pull_request:
+    branches: [prerelease/3-blood]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: 'ci: checks'
+    if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: write
+    env:
+      pnpm_config_store_dir: ${{ github.workspace }}/.cache/pnpm-store
+    steps:
+      - name: Checkout repository
+        shell: bash
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          CHECKOUT_REF: ${{ github.ref }}
+          CHECKOUT_SHA: ${{ github.sha }}
+          FETCH_DEPTH: '0'
+        run: |
+          set -euo pipefail
+          git init -q .
+          git remote add origin "$REPO_URL"
+          git fetch -q --no-tags origin "$CHECKOUT_REF"
+          git checkout -q --force --detach FETCH_HEAD
+          [ "$(git rev-parse HEAD)" = "$CHECKOUT_SHA" ] || { git fetch -q --no-tags origin "$CHECKOUT_SHA" && git checkout -q --force --detach FETCH_HEAD; }
+      - uses: ./.github/actions/cache-tools
+      - name: Install integrity-verified contributor tools
+        run: node scripts/setup/tools.mts --github-path --full
+      - name: Install workspace dependencies
+        uses: ./.github/actions/install-workspace
+      - name: Build distribution artifacts
+        run: pnpm run build
+      - name: Check repository code and generated files
+        run: pnpm run check
+      - name: Audit workflows and agent configuration
+        run: pnpm run security
+      - name: Fail fast and cancel sibling jobs
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: node scripts/ci/cancel/run.mts
+
+  onboarding:
+    name: 'ci: onboarding'
+    needs: checks
+    if: needs.checks.result == 'success'
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/onboarding.yml
+
+  blood:
+    name: 'ci: blood'
+    needs: [checks, onboarding]
+    if: ${{ !cancelled() && needs.checks.result == 'success' && needs.onboarding.result == 'success' }}
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: write
+    env:
+      pnpm_config_store_dir: ${{ github.workspace }}/.cache/pnpm-store
+    steps:
+      - name: Checkout repository
+        shell: bash
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          CHECKOUT_REF: ${{ github.ref }}
+          CHECKOUT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git init -q .
+          git remote add origin "$REPO_URL"
+          git fetch -q --no-tags --depth=1 origin "$CHECKOUT_REF"
+          git checkout -q --force --detach FETCH_HEAD
+          [ "$(git rev-parse HEAD)" = "$CHECKOUT_SHA" ] || { git fetch -q --no-tags --depth=1 origin "$CHECKOUT_SHA" && git checkout -q --force --detach FETCH_HEAD; }
+      - uses: ./.github/actions/cache-tools
+        with:
+          engine: 'true'
+      - name: Install integrity-verified contributor tools
+        run: node scripts/setup/tools.mts --github-path --full
+      - name: Install workspace dependencies
+        uses: ./.github/actions/install-workspace
+      - name: Provision SHA-256 verified Blood toolchain
+        run: node scripts/run.mts scripts/blood/check.mts setup
+      - name: Check, test, and build Blood engine
+        run: pnpm run engine:check && pnpm run engine:test && pnpm run engine:build
+      - name: Fail fast and cancel sibling jobs
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: node scripts/ci/cancel/run.mts
+
+  node:
+    name: 'ci: summary'
+    needs: [checks, onboarding, blood]
+    if: always() && (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout repository
+        if: always()
+        shell: bash
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          CHECKOUT_REF: ${{ github.ref }}
+          CHECKOUT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git init -q .
+          git remote add origin "$REPO_URL"
+          git fetch -q --no-tags --depth=1 origin "$CHECKOUT_REF"
+          git checkout -q --force --detach FETCH_HEAD
+          [ "$(git rev-parse HEAD)" = "$CHECKOUT_SHA" ] || { git fetch -q --no-tags --depth=1 origin "$CHECKOUT_SHA" && git checkout -q --force --detach FETCH_HEAD; }
+      - name: Require all Blood gates
+        if: always()
+        env:
+          CHECKS_RESULT: ${{ needs.checks.result }}
+          ENGINE_RESULT: ${{ needs.blood.result }}
+          ENGINE_NEEDED: 'true'
+        run: node scripts/ci/verify/summary.mts

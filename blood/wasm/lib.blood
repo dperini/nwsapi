@@ -1,0 +1,21 @@
+pub fn wasm_version() -> u32 {
+    1
+}
+
+pub fn wasm_select_count(html: [u8], sel: [u8]) -> i64 {
+    let tree = Tree.parse(std.text.from_utf8_lossy(html))
+    match tree.select(std.text.from_utf8_lossy(sel)) {
+        Result.Ok(v) => v.len().to_i64(),
+        Result.Err(_) => -1,
+    }
+}
+
+@export("nwsapi_wasm_version")
+pub fn nwsapi_wasm_version() -> u32 {
+    wasm_version()
+}
+
+@export("nwsapi_wasm_select_count")
+pub fn nwsapi_wasm_select_count(html: [u8], sel: [u8]) -> i64 {
+    wasm_select_count(html, sel)
+}

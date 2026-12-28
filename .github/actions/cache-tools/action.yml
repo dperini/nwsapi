@@ -1,0 +1,30 @@
+name: Cache tools and pnpm store
+description: Restore verified tool downloads, pnpm store, and optional Blood toolchain cache.
+
+inputs:
+  engine:
+    description: Restore and save the Blood toolchain cache
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Restore tool and package caches
+      uses: ./.github/actions/cache
+      with:
+        path: |
+          .cache/external-tools
+          .cache/nub
+          .cache/pnpm-store
+        key: nwsapi-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', '.config/external-tools.json') }}
+        restore-keys: |
+          nwsapi-v1-${{ runner.os }}-${{ runner.arch }}-
+    - name: Restore Blood toolchain cache
+      if: inputs.engine == 'true'
+      uses: ./.github/actions/cache
+      with:
+        path: .cache/blood
+        key: nwsapi-blood-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/blood/env.mts') }}
+        restore-keys: |
+          nwsapi-blood-v1-${{ runner.os }}-${{ runner.arch }}-

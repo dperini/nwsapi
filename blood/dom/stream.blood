@@ -1,0 +1,432 @@
+pub struct StreamingMatcher {
+    pub program: NfaProgram,
+}
+
+pub fn StreamingMatcher.from_selector(selector: str) -> Result<StreamingMatcher, StreamSelectorError> {
+    match compile_selector(selector) {
+        Result.Ok(c) => Result.Ok(StreamingMatcher { program: c.program }),
+        Result.Err(e) => Result.Err(e),
+    }
+}
+
+pub fn StreamingMatcher.scan(m: StreamingMatcher, html: str) -> Vec<StreamMatch> {
+    let b = std.bytes.of_str(html)
+    scan_nfa(m.program, b.view_of())
+}
+
+pub fn StreamingMatcher.count(m: StreamingMatcher, html: str) -> u64 {
+    let b = std.bytes.of_str(html)
+    count_nfa_total(m.program, b.view_of())
+}
+
+pub struct StreamingRewriter {
+    pub program: NfaProgram,
+    pub action: RewriteAction,
+}
+
+pub fn StreamingRewriter.new(selector: str, action: RewriteAction) -> Result<StreamingRewriter, StreamSelectorError> {
+    match compile_selector(selector) {
+        Result.Ok(c) => Result.Ok(StreamingRewriter {
+            program: c.program,
+            action: action.clone(),
+        }),
+        Result.Err(e) => Result.Err(e),
+    }
+}
+
+fn push_str_bytes(mut out: Vec<u8>, s: str) {
+    let b = std.bytes.of_str(s)
+    let i: u64 = 0
+    while i < b.len() {
+        out.push(b[i])
+        i += 1
+    }
+}
+
+fn push_slice_bytes(mut out: Vec<u8>, b: [u8]) {
+    let i: u64 = 0
+    while i < b.len() {
+        out.push(b[i])
+        i += 1
+    }
+}
+
+fn serialize_start_tag(
+    mut out: Vec<u8>,
+    tag: str,
+    attrs: [(str, str)],
+    self_closing: bool,
+) {
+    out.push(60)
+    push_str_bytes(mut out, tag)
+    let i: u64 = 0
+    while i < attrs.len() {
+        out.push(32)
+        push_str_bytes(mut out, attrs[i].0)
+        out.push(61)
+        out.push(34)
+        push_str_bytes(mut out, attrs[i].1)
+        out.push(34)
+        i += 1
+    }
+    if self_closing {
+        out.push(47)
+    }
+    out.push(62)
+}
+
+pub fn StreamingRewriter.rewrite(rw: StreamingRewriter, html: str) -> str {
+    let b = std.bytes.of_str(html)
+    let data = b.view_of()
+    let out: Vec<u8> = Vec.new()
+    let sc = StructBlockScanner.new(data.len())
+    let last_pos: u64 = 0
+    let remove_depth: u64 = 0
+    let append_stack: Vec<Option<str>> = Vec.new()
+
+    let desc_stack: Vec<u64> = Vec.new()
+    let child_stack: Vec<u64> = Vec.new()
+    desc_stack.push(rw.program.start_mask)
+    child_stack.push(0)
+
+    while true {
+        match sc.scan_lt(data) {
+            Option.None => break,
+            Option.Some(lt) => {
+                if remove_depth == 0 && lt > last_pos {
+                    push_slice_bytes(mut out, data[last_pos..lt])
+                }
+                if lt + 1 >= data.len() {
+                    last_pos = data.len()
+                    break
+                }
+                let next = data[lt + 1]
+                if next == 33 || next == 63 {
+                    match scan_tag_end(data, lt + 2) {
+                        Option.Some(te) => {
+                            if remove_depth == 0 {
+                                push_slice_bytes(mut out, data[lt..te + 1])
+                            }
+                            sc.pos = te + 1
+                            last_pos = te + 1
+                        }
+                        Option.None => {
+                            last_pos = data.len()
+                            break
+                        }
+                    }
+                    continue
+                }
+                if next == 47 {
+                    match scan_tag_end(data, lt + 2) {
+                        Option.Some(te) => {
+                            sc.pos = te + 1
+                            last_pos = te + 1
+                            if remove_depth > 0 {
+                                remove_depth -= 1
+                            } else {
+                                if append_stack.len() > 0 {
+                                    let ap = append_stack.pop() ?? Option.None
+                                    match ap {
+                                        Option.Some(ins) => push_str_bytes(mut out, ins),
+                                        Option.None => {}
+                                    }
+                                }
+                                push_slice_bytes(mut out, data[lt..te + 1])
+                            }
+                            if desc_stack.len() > 1 {
+                                let _ = desc_stack.pop() ?? 0
+                                let _ = child_stack.pop() ?? 0
+                            }
+                        }
+                        Option.None => {
+                            last_pos = data.len()
+                            break
+                        }
+                    }
+                    continue
+                }
+
+                match scan_tag_end(data, lt + 1) {
+                    Option.None => {
+                        last_pos = data.len()
+                        break
+                    }
+                    Option.Some(te) => {
+                        sc.pos = te + 1
+                        last_pos = te + 1
+                        let self_closing = te > lt + 1 && data[te - 1] == 47
+                        let name_end = lt + 1
+                        while name_end < te && !is_ascii_ws(data[name_end]) && data[name_end] != 47 {
+                            name_end += 1
+                        }
+                        if name_end == lt + 1 {
+                            if remove_depth == 0 {
+                                push_slice_bytes(mut out, data[lt..te + 1])
+                            }
+                            continue
+                        }
+
+                        let tag = lower_ascii_str(data[lt + 1..name_end])
+                        let is_void = is_void_elem(tag.clone())
+
+                        if remove_depth > 0 {
+                            if !self_closing && !is_void {
+                                remove_depth += 1
+                            }
+                            continue
+                        }
+
+                        let id: Option<str> = Option.None
+                        let classes: Vec<str> = Vec.new()
+                        let attrs: Vec<(str, str)> = Vec.new()
+                        // Parse attributes
+                        let ai = name_end
+                        while ai < te {
+                            while ai < te && (is_ascii_ws(data[ai]) || data[ai] == 47) {
+                                ai += 1
+                            }
+                            if ai >= te { break }
+                            let ns = ai
+                            while ai < te && !is_ascii_ws(data[ai]) && data[ai] != 61 && data[ai] != 47 {
+                                ai += 1
+                            }
+                            if ai == ns { ai += 1; continue }
+                            let aname = lower_ascii_str(data[ns..ai])
+                            while ai < te && is_ascii_ws(data[ai]) { ai += 1 }
+                            let aval = ""
+                            if ai < te && data[ai] == 61 {
+                                ai += 1
+                                while ai < te && is_ascii_ws(data[ai]) { ai += 1 }
+                                if ai < te && (data[ai] == 34 || data[ai] == 39) {
+                                    let q = data[ai]
+                                    ai += 1
+                                    let vs = ai
+                                    while ai < te && data[ai] != q { ai += 1 }
+                                    aval = std.text.from_utf8_lossy(data[vs..ai])
+                                    if ai < te { ai += 1 }
+                                } else {
+                                    let vs = ai
+                                    while ai < te && !is_ascii_ws(data[ai]) { ai += 1 }
+                                    aval = std.text.from_utf8_lossy(data[vs..ai])
+                                }
+                            }
+                            if str_eq_dom(aname, "id") {
+                                id = Option.Some(aval.clone())
+                            } else if str_eq_dom(aname, "class") {
+                                let vb = std.bytes.of_str(aval)
+                                let ci: u64 = 0
+                                while ci < vb.len() {
+                                    while ci < vb.len() && is_ascii_ws(vb[ci]) { ci += 1 }
+                                    if ci >= vb.len() { break }
+                                    let cs = ci
+                                    while ci < vb.len() && !is_ascii_ws(vb[ci]) { ci += 1 }
+                                    classes.push(std.text.from_utf8_lossy(vb[cs..ci]))
+                                }
+                            }
+                            attrs.push((aname, aval))
+                        }
+
+                        // Evaluate NFA
+                        let matched = false
+                        let active_mask = desc_stack[desc_stack.len() - 1] | child_stack[child_stack.len() - 1]
+                        let next_desc_mask = desc_stack[desc_stack.len() - 1]
+                        let next_child_mask: u64 = 0
+                        let si: u64 = 0
+                        while si < rw.program.states.len() && si < 64 {
+                            let bit: u64 = 1 << si
+                            if (active_mask & bit) != 0 {
+                                let st = rw.program.states[si]
+                                if nfa_match_test(st.node_test, tag.clone(), id.clone(), classes.clone(), attrs.clone()) {
+                                    match st.rule_index {
+                                        Option.Some(_) => { matched = true }
+                                        Option.None => {}
+                                    }
+                                    match st.combinator_to_next {
+                                        Option.Some(Combinator.Descendant) => {
+                                            if si + 1 < 64 { next_desc_mask = next_desc_mask | (1 << (si + 1)) }
+                                        }
+                                        Option.Some(Combinator.Child) => {
+                                            if si + 1 < 64 { next_child_mask = next_child_mask | (1 << (si + 1)) }
+                                        }
+                                        Option.Some(Combinator.Adjacent) => {}
+                                        Option.Some(Combinator.GeneralSibling) => {}
+                                        Option.None => {}
+                                    }
+                                }
+                            }
+                            si += 1
+                        }
+
+                        if matched {
+                            match rw.action {
+                                RewriteAction.RemoveElement => {
+                                    if !self_closing && !is_void {
+                                        remove_depth = 1
+                                    }
+                                    continue
+                                }
+                                RewriteAction.SetAttr(k, v) => {
+                                    let updated = false
+                                    let ki: u64 = 0
+                                    while ki < attrs.len() {
+                                        if str_eq_dom(attrs[ki].0, k) {
+                                            attrs[ki] = (k.clone(), v.clone())
+                                            updated = true
+                                            break
+                                        }
+                                        ki += 1
+                                    }
+                                    if !updated {
+                                        attrs.push((k.clone(), v.clone()))
+                                    }
+                                    serialize_start_tag(mut out, tag.clone(), attrs, self_closing)
+                                    if !self_closing && !is_void {
+                                        append_stack.push(Option.None)
+                                    }
+                                }
+                                RewriteAction.AddClass(cls) => {
+                                    let ki: u64 = 0
+                                    let found_class = false
+                                    while ki < attrs.len() {
+                                        if str_eq_dom(attrs[ki].0, "class") {
+                                            let cur = attrs[ki].1
+                                            let combined = Vec.new()
+                                            push_str_bytes(mut combined, cur)
+                                            combined.push(32)
+                                            push_str_bytes(mut combined, cls)
+                                            attrs[ki] = ("class", std.text.from_utf8_lossy(combined.view_of()))
+                                            found_class = true
+                                            break
+                                        }
+                                        ki += 1
+                                    }
+                                    if !found_class {
+                                        attrs.push(("class", cls.clone()))
+                                    }
+                                    serialize_start_tag(mut out, tag.clone(), attrs, self_closing)
+                                    if !self_closing && !is_void {
+                                        append_stack.push(Option.None)
+                                    }
+                                }
+                                RewriteAction.AppendInner(ins) => {
+                                    push_slice_bytes(mut out, data[lt..te + 1])
+                                    if !self_closing && !is_void {
+                                        append_stack.push(Option.Some(ins.clone()))
+                                    }
+                                }
+                                RewriteAction.PrependInner(ins) => {
+                                    push_slice_bytes(mut out, data[lt..te + 1])
+                                    push_str_bytes(mut out, ins)
+                                    if !self_closing && !is_void {
+                                        append_stack.push(Option.None)
+                                    }
+                                }
+                                RewriteAction.RemoveAttr(_) => {
+                                    push_slice_bytes(mut out, data[lt..te + 1])
+                                    if !self_closing && !is_void {
+                                        append_stack.push(Option.None)
+                                    }
+                                }
+                                RewriteAction.RemoveClass(_) => {
+                                    push_slice_bytes(mut out, data[lt..te + 1])
+                                    if !self_closing && !is_void {
+                                        append_stack.push(Option.None)
+                                    }
+                                }
+                            }
+                        } else {
+                            push_slice_bytes(mut out, data[lt..te + 1])
+                            if !self_closing && !is_void {
+                                append_stack.push(Option.None)
+                            }
+                        }
+
+                        if !self_closing && !is_void {
+                            desc_stack.push(next_desc_mask)
+                            child_stack.push(next_child_mask)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if remove_depth == 0 && last_pos < data.len() {
+        push_slice_bytes(mut out, data[last_pos..data.len()])
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+fn nfa_match_test(
+    nt: NodeTest,
+    tag: str,
+    id: Option<str>,
+    classes: Vec<str>,
+    attrs: Vec<(str, str)>,
+) -> bool {
+    match nt.tag {
+        Option.Some(t) => {
+            if !str_eq_dom(t, tag) && !str_eq_dom(t, "*") {
+                return false
+            }
+        }
+        Option.None => {}
+    }
+    match nt.id {
+        Option.Some(tid) => {
+            match id {
+                Option.Some(eid) => {
+                    if !str_eq_dom(tid, eid) { return false }
+                }
+                Option.None => return false,
+            }
+        }
+        Option.None => {}
+    }
+    let ci: u64 = 0
+    while ci < nt.classes.len() {
+        let found = false
+        let cj: u64 = 0
+        while cj < classes.len() {
+            if str_eq_dom(classes[cj], nt.classes[ci]) {
+                found = true
+                break
+            }
+            cj += 1
+        }
+        if !found { return false }
+        ci += 1
+    }
+    true
+}
+
+test "StreamingRewriter SetAttr AddClass RemoveElement AppendInner" {
+    let rw_set = match StreamingRewriter.new("a", RewriteAction.SetAttr("rel", "noopener")) {
+        Result.Ok(r) => r,
+        Result.Err(_) => { assert(false); return }
+    }
+    let out_set = rw_set.rewrite("<a href=\"/x\">link</a>")
+    assert(str_eq_dom(out_set, "<a href=\"/x\" rel=\"noopener\">link</a>"))
+
+    let rw_cls = match StreamingRewriter.new("div", RewriteAction.AddClass("active")) {
+        Result.Ok(r) => r,
+        Result.Err(_) => { assert(false); return }
+    }
+    let out_cls = rw_cls.rewrite("<div class=\"card\">hi</div>")
+    assert(str_eq_dom(out_cls, "<div class=\"card active\">hi</div>"))
+
+    let rw_rm = match StreamingRewriter.new("span.ad", RewriteAction.RemoveElement) {
+        Result.Ok(r) => r,
+        Result.Err(_) => { assert(false); return }
+    }
+    let out_rm = rw_rm.rewrite("<div><span class=\"ad\">buy</span>ok</div>")
+    assert(str_eq_dom(out_rm, "<div>ok</div>"))
+
+    let rw_app = match StreamingRewriter.new("ul", RewriteAction.AppendInner("<li>end</li>")) {
+        Result.Ok(r) => r,
+        Result.Err(_) => { assert(false); return }
+    }
+    let out_app = rw_app.rewrite("<ul><li>a</li></ul>")
+    assert(str_eq_dom(out_app, "<ul><li>a</li><li>end</li></ul>"))
+}

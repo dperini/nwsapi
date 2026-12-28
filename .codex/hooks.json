@@ -1,0 +1,66 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/hooks/jouet.mts session-start --client codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/codify/hooks/dist.generated.mjs --event UserPromptSubmit",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^(Bash|exec_command|apply_patch)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/hooks/jouet.mts pre-tool-use --client codex",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node scripts/codify/hooks/dist.generated.mjs --event PreToolUse --format codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^(apply_patch|functions\\.exec)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/hooks/jouet.mts post-edit --client codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/hooks/jouet.mts stop --client codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

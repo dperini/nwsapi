@@ -1,0 +1,7 @@
+Package {
+    name: "wasm"
+    deps: [Dep { name: "has" }, Dep { name: "stream" }, Dep { name: "dom" }]
+    ffi: Ffi {
+        symbols: ["nwsapi_wasm_version", "nwsapi_wasm_select_count"]
+    }
+}

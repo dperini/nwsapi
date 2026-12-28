@@ -1,0 +1,57 @@
+pub fn blood_version() -> u32 {
+    1
+}
+
+pub fn blood_tree_parse(html: [u8]) -> u64 {
+    let tree = Tree.parse(std.text.from_utf8_lossy(html))
+    tree.node_count()
+}
+
+pub fn blood_select_count(html: [u8], sel: [u8]) -> i64 {
+    let tree = Tree.parse(std.text.from_utf8_lossy(html))
+    match tree.select(std.text.from_utf8_lossy(sel)) {
+        Result.Ok(v) => v.len().to_i64(),
+        Result.Err(_) => -1,
+    }
+}
+
+pub fn blood_stream_count(html: [u8], sel: [u8]) -> i64 {
+    match compile_selector(std.text.from_utf8_lossy(sel)) {
+        Result.Ok(c) => count_nfa_total(c.program, html).to_i64(),
+        Result.Err(_) => -1,
+    }
+}
+
+@export("nwsapi_blood_version")
+pub fn nwsapi_blood_version() -> u32 {
+    blood_version()
+}
+
+@export("nwsapi_blood_tree_parse")
+pub fn nwsapi_blood_tree_parse(html: [u8]) -> u64 {
+    blood_tree_parse(html)
+}
+
+@export("nwsapi_blood_select_count")
+pub fn nwsapi_blood_select_count(html: [u8], sel: [u8]) -> i64 {
+    blood_select_count(html, sel)
+}
+
+@export("nwsapi_blood_stream_count")
+pub fn nwsapi_blood_stream_count(html: [u8], sel: [u8]) -> i64 {
+    blood_stream_count(html, sel)
+}
+
+test "node exports" {
+    assert(blood_version() == 1u32)
+    let html_buf = std.bytes.of_str("<div><p id='a'>hi</p></div>")
+    let html = html_buf.view_of()
+    let sel_pa = std.bytes.of_str("p#a")
+    let sel_p = std.bytes.of_str("p")
+    let sel_empty = std.bytes.of_str("")
+    assert(blood_tree_parse(html) > 0u64)
+    assert(blood_select_count(html, sel_pa.view_of()) == 1i64)
+    assert(blood_select_count(html, sel_empty.view_of()) == -1i64)
+    assert(blood_stream_count(html, sel_p.view_of()) == 1i64)
+    assert(blood_stream_count(html, sel_empty.view_of()) == -1i64)
+}

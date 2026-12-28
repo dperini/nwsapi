@@ -1,0 +1,3 @@
+Workspace {
+    members: ["has", "stream", "dom", "node", "wasm", "stream_wasm", "bench", "cover"]
+}

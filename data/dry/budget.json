@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "sites": ["rust", "blood", "rattle", "ts"],
+  "maxExcusedSymbols": 19,
+  "maxExcusedHits": 19,
+  "maxExcusedDirectives": 16,
+  "maxExcusedLines": 19,
+  "maxUnexcusedDuplicates": 0,
+  "maxUnexcusedHits": 0
+}

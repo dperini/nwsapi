@@ -1,0 +1,144 @@
+pub struct SelectorSet {
+    pub selectors: Vec<CompiledSelector>,
+    pub cache_key: u64,
+}
+
+pub fn SelectorSet.compile(sels: [str]) -> Result<SelectorSet, SelectorError> {
+    let compiled: Vec<CompiledSelector> = Vec.with_capacity(sels.len())
+    let i: u64 = 0u64
+    while i < sels.len() {
+        match CompiledSelector.compile(sels[i]) {
+            Result.Ok(c) => compiled.push(c),
+            Result.Err(e) => return Result.Err(e),
+        }
+        i = i + 1u64
+    }
+    Result.Ok(SelectorSet {
+        selectors: compiled,
+        cache_key: next_cache_key(),
+    })
+}
+
+pub fn SelectorSet.match_all(set: SelectorSet, tree: Tree, node: u32) -> Vec<u64> {
+    let matched: Vec<u64> = Vec.new()
+    let st = SelectorState.default()
+    let cfg = SelectorConfig.default()
+    let i: u64 = 0u64
+    while i < set.selectors.len() {
+        if set.selectors[i].matches_with(tree, node, st, cfg) {
+            matched.push(i)
+        }
+        i = i + 1u64
+    }
+    matched
+}
+
+test "SelectorSet match_all test" {
+    let tree = Tree.parse("<div><a class=\"btn primary\" href=\"https://x.test\">go</a></div>")
+    let sels: Vec<str> = Vec.new()
+    sels.push("a.btn")
+    sels.push("div > a[href^=\"https\"]")
+    sels.push("span")
+    let set = match SelectorSet.compile(sels.view_of()) {
+        Result.Ok(s) => s,
+        Result.Err(_) => { assert(false); return }
+    }
+    let a_node = match tree.first("a") {
+        Result.Ok(Option.Some(n)) => n,
+        _ => { assert(false); return }
+    }
+    let matched = set.match_all(tree, a_node)
+    assert(matched.len() == 2)
+    assert(matched[0] == 0 && matched[1] == 1)
+}
+
+pub struct SelectorSetResult {
+    pub offsets: Vec<u32>,
+    pub handles: Vec<u32>,
+    pub total_matches: u64,
+}
+
+@inline(always)
+pub fn SelectorSetResult.len(res: SelectorSetResult) -> u64 {
+    res.total_matches
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn SelectorSetResult.matches_for(res: SelectorSetResult, rule_idx: u64) -> [u32] {
+    let n_off = res.offsets.len()
+    if n_off <= 1u64 || rule_idx >= n_off - 1u64 {
+        return res.handles[0u64..0u64]
+    }
+    let start = res.offsets[rule_idx].to_u64()
+    let end = res.offsets[rule_idx + 1u64].to_u64()
+    if start > end || end > res.handles.len() {
+        return res.handles[0u64..0u64]
+    }
+    res.handles[start..end]
+}
+
+@overflow(wrap)
+pub fn SelectorSet.match_tree_uncached(set: SelectorSet, tree: Tree) -> SelectorSetResult {
+    let n_sels = set.selectors.len()
+    let offsets: Vec<u32> = Vec.with_capacity(n_sels + 1u64)
+    let node_n = tree.storage.nodes.len()
+    let cap_max = has.SELECTOR_SET_INIT_CAP_MAX
+    let est_cap = if n_sels == 0u64 { 0u64 } else if node_n < cap_max { node_n } else { cap_max }
+    let handles: Vec<u32> = Vec.with_capacity(est_cap)
+    offsets.push(0u32)
+    let si: u64 = 0u64
+    while si < n_sels {
+        set.selectors[si].select_into_uncached(tree, mut handles)
+        offsets.push(handles.len().to_u32())
+        si = si + 1u64
+    }
+    let total = handles.len()
+    SelectorSetResult {
+        offsets: offsets,
+        handles: handles,
+        total_matches: total,
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+pub fn SelectorSet.match_tree(set: SelectorSet, mut tree: Tree) -> SelectorSetResult {
+    let ver = tree.version
+    match tree.qcache.get_set(ver, set.cache_key) {
+        Option.Some(v) => return v,
+        Option.None => {}
+    }
+    let res = set.match_tree_uncached(tree)
+    tree.qcache.put_set(ver, set.cache_key, res)
+    res
+}
+
+test "SelectorSet.match_tree single-pass" {
+    let tree = Tree.parse("<div><a class=\"btn\">1</a><span>2</span></div>")
+    let sels: Vec<str> = Vec.new()
+    sels.push("a.btn")
+    sels.push("span")
+    sels.push("nonexistent")
+    let set = match SelectorSet.compile(sels.view_of()) {
+        Result.Ok(s) => s,
+        Result.Err(_) => { assert(false); return }
+    }
+    let cold_res = set.match_tree_uncached(tree)
+    assert(cold_res.len() == 2)
+    assert(cold_res.matches_for(0u64).len() == 1 && cold_res.matches_for(1u64).len() == 1)
+    assert(cold_res.matches_for(2u64).len() == 0)
+    assert(cold_res.matches_for(99u64).len() == 0)
+    assert(cold_res.matches_for(has.QCACHE_FIRST_MISS).len() == 0)
+    let empty_sels: Vec<str> = Vec.new()
+    let empty_set = match SelectorSet.compile(empty_sels.view_of()) {
+        Result.Ok(s) => s,
+        Result.Err(_) => { assert(false); return }
+    }
+    let empty_res = empty_set.match_tree_uncached(tree)
+    assert(empty_res.len() == 0 && empty_res.matches_for(0u64).len() == 0)
+    let warm_miss = set.match_tree(mut tree)
+    assert(warm_miss.len() == 2)
+    let warm_hit = set.match_tree(mut tree)
+    assert(warm_hit.len() == 2 && warm_hit.matches_for(0u64).len() == 1)
+}

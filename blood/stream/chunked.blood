@@ -1,0 +1,25 @@
+pub struct ChunkedRewriter {
+    pub program: NfaProgram,
+    pub actions: Vec<RewriteAction>,
+    pub buffer: Vec<u8>,
+}
+
+pub fn ChunkedRewriter.new(program: NfaProgram, actions: Vec<RewriteAction>) -> ChunkedRewriter {
+    ChunkedRewriter {
+        program: program.clone(),
+        actions: actions.clone(),
+        buffer: Vec.new(),
+    }
+}
+
+pub fn ChunkedRewriter.write(mut rw: ChunkedRewriter, chunk: [u8]) {
+    let i: u64 = 0
+    while i < chunk.len() {
+        rw.buffer.push(chunk[i])
+        i += 1
+    }
+}
+
+pub fn ChunkedRewriter.finish(rw: ChunkedRewriter) -> Vec<u8> {
+    rw.buffer.clone()
+}

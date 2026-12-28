@@ -1,0 +1,20 @@
+name: Cache
+description: Restore and save workflow caches directly via the GitHub Actions Cache v2 service.
+inputs:
+  path:
+    description: Newline-separated list of files or directories to cache
+    required: true
+  key:
+    description: Explicit cache key
+    required: true
+  restore-keys:
+    description: Optional newline-separated prefix keys for fallback restores
+    required: false
+    default: ''
+outputs:
+  cache-hit:
+    description: Whether an exact match occurred on the primary key
+runs:
+  using: node24
+  main: restore.mts
+  post: save.mts

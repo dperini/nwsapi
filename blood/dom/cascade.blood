@@ -1,0 +1,137 @@
+pub struct Specificity {
+    pub a: u32,
+    pub b: u32,
+    pub c: u32,
+}
+
+pub fn selector_specificity(sel: str) -> Specificity {
+    let bs = std.bytes.of_str(sel)
+    let a: u32 = 0
+    let b: u32 = 0
+    let c: u32 = 0
+    let i: u64 = 0
+    while i < bs.len() {
+        let ch = bs[i]
+        if ch == 35 { a += 1 }
+        else if ch == 46 || ch == 91 { b += 1 }
+        else if ch == 58 { b += 1 }
+        i += 1
+    }
+    if a == 0 && b == 0 && bs.len() > 0 {
+        c = 1
+    }
+    Specificity { a: a, b: b, c: c }
+}
+
+pub struct CssRule {
+    pub selector: str,
+    pub declarations: Vec<CssDeclaration>,
+}
+
+pub struct StyleSheet {
+    pub rules: Vec<CssRule>,
+}
+
+pub struct ComputedStyle {
+    pub props: Vec<(str, str)>,
+}
+
+pub fn ComputedStyle.get(cs: ComputedStyle, prop: str) -> Option<str> {
+    let i: u64 = 0
+    while i < cs.props.len() {
+        if str_eq_dom(cs.props[i].0, prop) {
+            return Option.Some(cs.props[i].1.clone())
+        }
+        i += 1
+    }
+    Option.None
+}
+
+pub fn compute_style(
+    tree: Tree,
+    node: u32,
+    sheet: StyleSheet,
+    inline: Vec<CssDeclaration>,
+) -> ComputedStyle {
+    let props: Vec<(str, str)> = Vec.new()
+    let st = SelectorState.default()
+    let cfg = SelectorConfig.default()
+
+    let ri: u64 = 0
+    while ri < sheet.rules.len() {
+        let rule = sheet.rules[ri]
+        match CompiledSelector.compile(rule.selector) {
+            Result.Ok(cs) => {
+                if cs.matches_with(tree, node, st, cfg) {
+                    let di: u64 = 0
+                    while di < rule.declarations.len() {
+                        let decl = rule.declarations[di]
+                        let expanded = expand_shorthand(decl.prop, decl.value)
+                        let ei: u64 = 0
+                        while ei < expanded.len() {
+                            set_style_prop(mut props, expanded[ei].0, expanded[ei].1)
+                            ei += 1
+                        }
+                        di += 1
+                    }
+                }
+            }
+            Result.Err(_) => {}
+        }
+        ri += 1
+    }
+
+    let ii: u64 = 0
+    while ii < inline.len() {
+        let decl = inline[ii]
+        let expanded = expand_shorthand(decl.prop, decl.value)
+        let ei: u64 = 0
+        while ei < expanded.len() {
+            set_style_prop(mut props, expanded[ei].0, expanded[ei].1)
+            ei += 1
+        }
+        ii += 1
+    }
+
+    ComputedStyle { props: props }
+}
+
+fn set_style_prop(mut props: Vec<(str, str)>, prop: str, val: str) {
+    let i: u64 = 0
+    while i < props.len() {
+        if str_eq_dom(props[i].0, prop) {
+            props[i] = (prop.clone(), val.clone())
+            return
+        }
+        i += 1
+    }
+    props.push((prop.clone(), val.clone()))
+}
+
+test "css color shorthand and cascade" {
+    let c1 = parse_color("#ff0080")
+    match c1 {
+        Option.Some(c) => assert(c.r == 255 && c.g == 0 && c.b == 128 && c.a == 255),
+        Option.None => assert(false),
+    }
+    let exp = expand_shorthand("margin", "10px 20px")
+    assert(exp.len() == 4)
+    assert(str_eq_dom(exp[0].0, "margin-top") && str_eq_dom(exp[0].1, "10px"))
+    assert(str_eq_dom(exp[1].0, "margin-right") && str_eq_dom(exp[1].1, "20px"))
+
+    let tree = Tree.parse("<div id=\"box\" class=\"card\">hi</div>")
+    let node = match tree.first("div") {
+        Result.Ok(Option.Some(n)) => n,
+        _ => { assert(false); return }
+    }
+    let decls: Vec<CssDeclaration> = Vec.new()
+    decls.push(CssDeclaration { prop: "color", value: "red", important: false })
+    let rules: Vec<CssRule> = Vec.new()
+    rules.push(CssRule { selector: ".card", declarations: decls })
+    let sheet = StyleSheet { rules: rules }
+    let computed = compute_style(tree, node, sheet, Vec.new())
+    match computed.get("color") {
+        Option.Some(v) => assert(str_eq_dom(v, "red")),
+        Option.None => assert(false),
+    }
+}
