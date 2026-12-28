@@ -27,7 +27,15 @@ test('missing or unsupported next actions fail handoff verification', () => {
 
 test('minimum Node bootstrap uses its explicit command contract and verifies the printed handoff', async () => {
   const phases: string[] = []
-  const command: CommandRunner = async (_file, phase, executable, args) => {
+  let handoffPath = ''
+  const command: CommandRunner = async (
+    _file,
+    phase,
+    executable,
+    args,
+    _checkout,
+    env,
+  ) => {
     phases.push(phase)
     if (phase === 'minimum Node bootstrap') {
       expect(executable).toBe('/tools/node')
@@ -38,6 +46,7 @@ test('minimum Node bootstrap uses its explicit command contract and verifies the
         stderr: '',
       }
     }
+    handoffPath = env['PATH'] ?? ''
     expect(executable).toBe('pnpm')
     expect(args).toEqual(DEVELOPER_MENU_COMMAND.slice(1))
     return { code: 0, stdout: '', stderr: '' }
@@ -47,9 +56,11 @@ test('minimum Node bootstrap uses its explicit command contract and verifies the
     '/tmp/onboarding.log',
     '/tmp/checkout',
     '/tools/node',
-    {},
+    { PATH: '/usr/bin' },
     command,
   )
+
+  expect(handoffPath).toBe('/tmp/checkout/.cache/bin:/usr/bin')
 
   expect(phases).toEqual([
     'minimum Node bootstrap',

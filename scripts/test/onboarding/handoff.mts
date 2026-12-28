@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { DEVELOPER_MENU_COMMAND } from '../../lib/paths.mts'
 import type { CommandRunner } from './scenario.mts'
 
@@ -32,12 +33,18 @@ export async function verifyMinimumNodeBootstrap(
     env,
   )
   const next = bootstrapNextCommand(result.stdout)
+  const handoffEnv = {
+    ...env,
+    PATH: [path.join(checkout, '.cache', 'bin'), env['PATH'] ?? '']
+      .filter(Boolean)
+      .join(path.delimiter),
+  }
   await command(
     log,
     'printed bootstrap next command',
     next[0]!,
     next.slice(1),
     checkout,
-    env,
+    handoffEnv,
   )
 }
