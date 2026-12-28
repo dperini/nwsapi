@@ -81,7 +81,7 @@ jobs:
         if: matrix.node == 22
         run: npm run lint
       - run: npm test
-      - name: Coverage gate (100%)
+      - name: Coverage gate (99%)
         if: matrix.node == 22
         run: npm run cover
 
