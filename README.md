@@ -22,7 +22,7 @@ npm run wiz
 <!-- onboarding:install:end -->
 
 This installs the pinned tools and dependencies, prepares the package, and opens the setup wizard.
-[Make your first change](docs/repo/development/first-change.md) · [V2 toolchain notes](docs/repo/development/toolchain.md)
+[Make your first change](docs/development/first-change.md) · [V2 toolchain notes](docs/development/toolchain.md)
 
 <details>
 <summary>If npm is unavailable or too old</summary>
@@ -158,7 +158,7 @@ This example opts into larger bounds for a large stylesheet. Measure runtime and
 
 Cache hits promote plans in LRU order. Plans that fit are retained immediately. When a new plan would require eviction, a local deterministic sequence admits approximately one in eight candidates. Admitted plans evict only the oldest entries needed to fit. This helps repeated stylesheet scans retain useful plans when they exceed the configured bounds, addressing the scan-thrashing behavior in [issue #242](https://github.com/dperini/nwsapi/issues/242).
 
-Admission is best-effort under pressure. A computed plan remains usable even when it is not retained, and oversized plans are not cached. A changed workload can take additional queries to become resident. The entry and byte defaults remain unchanged. See the [measurements and reproduction commands](docs/repo/perf/selector-cache-admission.md) for the tested workloads and tradeoffs.
+Admission is best-effort under pressure. A computed plan remains usable even when it is not retained, and oversized plans are not cached. A changed workload can take additional queries to become resident. The entry and byte defaults remain unchanged. See the [measurements and reproduction commands](docs/perf/selector-cache-admission.md) for the tested workloads and tradeoffs.
 
 ### Examples on extending the basic functionalities
 
@@ -207,8 +207,8 @@ NW.Dom.registerSelector('Controls', /^\:(control)(.*)/i,
 For optional PHP, Web Platform Tests, and Chromium fixtures, run
 `node scripts/setup.mjs --full`. Add `--tools-only` to provision checkout
 tools without installing dependencies. V2 uses npm and `package-lock.json`.
-Keep v2 and v3 in separate worktrees. See [Make your first change](docs/repo/development/first-change.md)
-and the [v2 toolchain notes](docs/repo/development/toolchain.md) for details.
+Keep v2 and v3 in separate worktrees. See [Make your first change](docs/development/first-change.md)
+and the [v2 toolchain notes](docs/development/toolchain.md) for details.
 
 ## 💖 Support & Sponsoring
 

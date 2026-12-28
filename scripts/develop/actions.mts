@@ -41,7 +41,7 @@ export const TASKS: readonly Task[] = [
     name: '2. Read the contributor guide',
     description: 'Open the v2 guide for editing and review steps.',
     detail:
-      'Prints the path to docs/repo/development/first-change.md. Open it in your editor while you work.',
+      'Prints the path to docs/development/first-change.md. Open it in your editor while you work.',
     next: 'After editing: choose Review my changes.',
     manual: true,
   },
