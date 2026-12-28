@@ -10,7 +10,7 @@ test('required commands follow selected archive formats', () => {
     'git',
     'tar',
   ])
-  assert.deepEqual(requiredCommands(['tool.zip']), ['git', 'unzip'])
+  assert.deepEqual(requiredCommands(['tool.zip'], 'linux'), ['git', 'unzip'])
   assert.deepEqual(requiredCommands(['tool.zip'], 'win32'), [
     'git',
     'powershell',
