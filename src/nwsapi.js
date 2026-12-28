@@ -69,14 +69,16 @@
 
   REX = {
     // regular expressions
-    HasEscapes: RegExp('\\\\'),
+    HasEscapes: RegExp('[\\\\\\u2028\\u2029]'),
     HexNumbers: RegExp('^[0-9a-fA-F]'),
     EscOrQuote: RegExp('^\\\\|[\\x22\\x27]'),
+    LineTerm: RegExp('^[\\u2028\\u2029]$'),
+    TagStart: RegExp('^[-_a-zA-Z\\\\\\u00a0-\\uffff]'),
     RegExpChar: RegExp('(?!\\\\)[\\\\^$.,*+?()[\\]{}|\\/]', 'g'),
-    TrimSpaces: RegExp('^' + WSP + '+|' + WSP + '+$', 'g'),
+    TrimSpaces: RegExp('^' + WSP + '+'),
     SplitGroup: RegExp('(\\([^)]*\\)|\\[[^[]*\\]|\\\\.|[^,])+', 'g'),
     CommaGroup: RegExp('(\\s*,\\s*)' + NOT.square_enc + NOT.parens_enc, 'g'),
-    FixEscapes: RegExp('\\\\([0-9a-fA-F]{1,6}' + WSP + '?|.)|([\\x22\\x27])', 'g'),
+    FixEscapes: RegExp('\\\\([0-9a-fA-F]{1,6}(?:\\r\\n|' + WSP + ')?|[^\\r\\n\\f])|([\\x22\\x27\\u2028\\u2029])', 'g'),
     CombineWSP: RegExp('[\\n\\r\\f\\x20]+' + NOT.single_enc + NOT.double_enc, 'g'),
     TabCharWSP: RegExp('(\\x20?\\t+\\x20?)' + NOT.single_enc + NOT.double_enc, 'g'),
     PseudosWSP: RegExp('\\s+([-+])\\s+' + NOT.square_enc, 'g'),
@@ -86,7 +88,7 @@
   STD = {
     combinator: RegExp('\\s?([>+~])\\s?', 'g'),
     apimethods: RegExp('^(?:\\w+|\\*)\\|'),
-    namespaces: RegExp('(\\*|\\w+)\\|[\\w-]+')
+    namespaces: RegExp('^\\[' + WSP + '?\\*\\|')
   },
 
   GROUPS = {
@@ -112,27 +114,27 @@
 
   Patterns = {
     // pseudo-classes
-    treestruct: RegExp('^:(?:' + GROUPS.treestruct + ')(.*)', 'i'),
-    structural: RegExp('^:(?:' + GROUPS.structural + ')(.*)', 'i'),
-    linguistic: RegExp('^:(?:' + GROUPS.linguistic + ')(.*)', 'i'),
-    useraction: RegExp('^:(?:' + GROUPS.useraction + ')(.*)', 'i'),
-    inputstate: RegExp('^:(?:' + GROUPS.inputstate + ')(.*)', 'i'),
-    inputvalue: RegExp('^:(?:' + GROUPS.inputvalue + ')(.*)', 'i'),
-    rsrc_state: RegExp('^:(?:' + GROUPS.rsrc_state + ')(.*)', 'i'),
-    disp_state: RegExp('^:(?:' + GROUPS.disp_state + ')(.*)', 'i'),
-    time_state: RegExp('^:(?:' + GROUPS.time_state + ')(.*)', 'i'),
-    locationpc: RegExp('^:(?:' + GROUPS.locationpc + ')(.*)', 'i'),
-    logicalsel: RegExp('^:(?:' + GROUPS.logicalsel + ')(.*)', 'i'),
-    pseudo_sng: RegExp('^:(?:' + GROUPS.pseudo_sng + ')(.*)', 'i'),
-    pseudo_dbl: RegExp('^:(?:' + GROUPS.pseudo_dbl + ')(.*)', 'i'),
+    treestruct: RegExp('^:(?:' + GROUPS.treestruct + ')([\\s\\S]*)', 'i'),
+    structural: RegExp('^:(?:' + GROUPS.structural + ')([\\s\\S]*)', 'i'),
+    linguistic: RegExp('^:(?:' + GROUPS.linguistic + ')([\\s\\S]*)', 'i'),
+    useraction: RegExp('^:(?:' + GROUPS.useraction + ')([\\s\\S]*)', 'i'),
+    inputstate: RegExp('^:(?:' + GROUPS.inputstate + ')([\\s\\S]*)', 'i'),
+    inputvalue: RegExp('^:(?:' + GROUPS.inputvalue + ')([\\s\\S]*)', 'i'),
+    rsrc_state: RegExp('^:(?:' + GROUPS.rsrc_state + ')([\\s\\S]*)', 'i'),
+    disp_state: RegExp('^:(?:' + GROUPS.disp_state + ')([\\s\\S]*)', 'i'),
+    time_state: RegExp('^:(?:' + GROUPS.time_state + ')([\\s\\S]*)', 'i'),
+    locationpc: RegExp('^:(?:' + GROUPS.locationpc + ')([\\s\\S]*)', 'i'),
+    logicalsel: RegExp('^:(?:' + GROUPS.logicalsel + ')([\\s\\S]*)', 'i'),
+    pseudo_sng: RegExp('^:(?:' + GROUPS.pseudo_sng + ')([\\s\\S]*)', 'i'),
+    pseudo_dbl: RegExp('^:(?:' + GROUPS.pseudo_dbl + ')([\\s\\S]*)', 'i'),
     // combinator symbols
-    children: RegExp('^' + WSP + '?\\>' + WSP + '?(.*)'),
-    adjacent: RegExp('^' + WSP + '?\\+' + WSP + '?(.*)'),
-    relative: RegExp('^' + WSP + '?\\~' + WSP + '?(.*)'),
-    ancestor: RegExp('^' + WSP + '+(.*)'),
+    children: RegExp('^' + WSP + '?\\>' + WSP + '?([\\s\\S]*)'),
+    adjacent: RegExp('^' + WSP + '?\\+' + WSP + '?([\\s\\S]*)'),
+    relative: RegExp('^' + WSP + '?\\~' + WSP + '?([\\s\\S]*)'),
+    ancestor: RegExp('^' + WSP + '+([\\s\\S]*)'),
    // universal & namespace
-   universal: RegExp('^(\\*)(.*)'),
-   namespace: RegExp('^(\\*|[\\w-]+)?\\|(.*)')
+   universal: RegExp('^(\\*)([\\s\\S]*)'),
+   namespace: RegExp('^(\\*|[\\w-]+)?\\|([\\s\\S]*)')
   },
 
   // regular expression to better aproximate
@@ -492,14 +494,14 @@
       return REX.HasEscapes.test(str) ?
         str.replace(REX.FixEscapes,
           function(substring, p1, p2) {
-            // unescaped " or '
-            return p2 ? '\\' + p2 :
+            // unescaped " ' or U+2028/U+2029
+            return p2 ? (REX.LineTerm.test(p2) ? codePointToUTF16(p2.charCodeAt(0)) : '\\' + p2) :
               // javascript strings are UTF-16 encoded
               REX.HexNumbers.test(p1) ? codePointToUTF16(parseInt(p1, 16)) :
               // \' \"
               REX.EscOrQuote.test(p1) ? substring :
               // \g \h \. \# etc
-              p1;
+              REX.LineTerm.test(p1) ? codePointToUTF16(p1.charCodeAt(0)) : p1;
           }
         ) : str;
     },
@@ -523,6 +525,19 @@
         ) : str;
     },
 
+  trimSpaces =
+    function(str) {
+      str = str.replace(REX.TrimSpaces, '');
+      var end = str.length, bs;
+      while (end > 0 && /[\x20\t\r\n\f]/.test(str[end - 1])) {
+        bs = 0;
+        while (end > bs + 1 && str[end - 2 - bs] == '\\') { ++bs; }
+        if (bs & 1) { break; }
+        --end;
+      }
+      return str.slice(0, end);
+    },
+
   // split ':is(', ':where(', ':matches(', ':not(' and ':has(' into their
   // selector list argument and the rest of the selector. The argument can
   // nest parentheses and quote them, which a single regular expression
@@ -544,11 +559,11 @@
         else if (chr == '\x28' || chr == '\x5b') { ++depth; }
         else if (chr == '\x29' || chr == '\x5d') { --depth; }
         else if (chr == ',' && depth === 0) {
-          list[list.length] = text.slice(start, i).replace(REX.TrimSpaces, '');
+          list[list.length] = trimSpaces(text.slice(start, i));
           start = i + 1;
         }
       }
-      list[list.length] = text.slice(start).replace(REX.TrimSpaces, '');
+      list[list.length] = trimSpaces(text.slice(start));
       return list;
     },
 
@@ -575,7 +590,7 @@
       return [
         selector.slice(0, close),
         match[1],
-        selector.slice(match[0].length, i).replace(REX.TrimSpaces, ''),
+        trimSpaces(selector.slice(match[0].length, i)),
         selector.slice(close)
       ];
     },
@@ -769,20 +784,19 @@
   // context agnostic getElementsByClassName
   byClass =
     function(cls, context) {
-      var e, nodes, api = method['.'], reCls;
+      var e, nodes, api = method['.'];
       // DOCUMENT_NODE (9) & ELEMENT_NODE (1)
       if (api in context) {
         return slice.call(context[api](cls));
       } else {
         // DOCUMENT_FRAGMENT_NODE (11)
         if ((e = context.firstElementChild)) {
-          reCls = QUIRKS_MODE ? RegExp('(^|\\s)' + cls + '(\\s|$)', 'i') : null;
-          if (!(e.nextElementSibling || (reCls ? reCls.test(classOf(e)) : hasClassNames(e, cls)))) {
+          if (!(e.nextElementSibling || hasClassNames(e, cls))) {
             return slice.call(e[api](cls));
           } else {
             nodes = [ ];
             do {
-              if (reCls ? reCls.test(classOf(e)) : hasClassNames(e, cls)) nodes[nodes.length] = e;
+              if (hasClassNames(e, cls)) nodes[nodes.length] = e;
               concatList(nodes, e[api](cls));
             } while ((e = e.nextElementSibling));
           }
@@ -800,10 +814,12 @@
       return typeof value == 'string' ? value : value && typeof value.baseVal == 'string' ? value.baseVal : '';
     },
 
-  // Match one standards-mode class token without a per-candidate RegExp.
+  // Match one class token without a per-candidate RegExp.
   hasClass =
     function(e, name) {
-      return hasClassValue(classOf(e), name);
+      return QUIRKS_MODE ?
+        hasClassValue(asciiLower(classOf(e)), asciiLower(name)) :
+        hasClassValue(classOf(e), name);
     },
 
   hasClassValue =
@@ -822,8 +838,9 @@
   // getElementsByClassName accepts multiple whitespace-separated tokens.
   hasClassNames =
     function(e, names) {
-      var tokens = names.match(/[^\t\n\f\r ]+/g) || [], i = 0;
-      for (; i < tokens.length; ++i) if (!hasClass(e, tokens[i])) return false;
+      var fold = QUIRKS_MODE ? asciiLower : String,
+        tokens = fold(names).match(/[^\t\n\f\r ]+/g) || [], value = fold(classOf(e)), i = 0;
+      for (; i < tokens.length; ++i) if (!hasClassValue(value, tokens[i])) return false;
       return tokens.length > 0;
     },
 
@@ -831,10 +848,12 @@
   // helper for XML/XHTML documents
   hasAttributeNS =
     function(e, name) {
-      var i, l, attr = e.getAttributeNames();
-      name = RegExp(':?' + name + '$', HTML_DOCUMENT ? 'i' : '');
+      var i, l, candidate, suffix, attr = e.getAttributeNames();
+      if (HTML_DOCUMENT) { name = asciiLower(name); }
+      suffix = ':' + name;
       for (i = 0, l = attr.length; l > i; ++i) {
-        if (name.test(attr[i])) return true;
+        candidate = HTML_DOCUMENT ? asciiLower(attr[i]) : attr[i];
+        if (candidate == name || candidate.slice(-suffix.length) == suffix) return true;
       }
       return false;
     },
@@ -1284,12 +1303,12 @@
 
       pseudonames = '[-\\w]+',
       pseudoparms = '(?:[-+]?\\d*)(?:n\\s?[-+]?\\s?\\d*)',
-      doublequote = '"[^"\\\\' + VSP + ']*(?:\\\\.[^"\\\\' + VSP + ']*)*(?:"|$)',
-      singlequote = "'[^'\\\\" + VSP + "]*(?:\\\\.[^'\\\\" + VSP + "]*)*(?:'|$)",
+      doublequote = '"[^"\\\\' + VSP + ']*(?:\\\\[^' + VSP + '][^"\\\\' + VSP + ']*)*(?:"|$)',
+      singlequote = "'[^'\\\\" + VSP + "]*(?:\\\\[^" + VSP + "][^'\\\\" + VSP + "]*)*(?:'|$)",
 
       attrparser = identifier + '|' + doublequote + '|' + singlequote,
 
-      attrvalues = '([\\x22\\x27]?)((?!\\3)*|(?:\\\\?.)*?)(?:\\3|$)',
+      attrvalues = '(?:([\\x22\\x27])((?:\\\\[^' + VSP + ']|(?!\\3)[^\\\\' + VSP + '])*)(?:\\3|$)|(' + identifier + '))',
 
       attributes =
         '\\[' +
@@ -1360,10 +1379,10 @@
       // global
       reValidator = RegExp(standardValidator, 'g');
 
-      Patterns.id = RegExp('^#(' + identifier + ')(.*)');
-      Patterns.tagName = RegExp('^(' + identifier + ')(.*)');
-      Patterns.className = RegExp('^\\.(' + identifier + ')(.*)');
-      Patterns.attribute = RegExp('^(?:' + attrmatcher + ')(.*)');
+      Patterns.id = RegExp('^#(' + identifier + ')([\\s\\S]*)');
+      Patterns.tagName = RegExp('^(' + identifier + ')([\\s\\S]*)');
+      Patterns.className = RegExp('^\\.(' + identifier + ')([\\s\\S]*)');
+      Patterns.attribute = RegExp('^(?:' + attrmatcher + ')([\\s\\S]*)');
     },
 
   /*
@@ -1428,7 +1447,7 @@
           if (space && output && !/[>+~,(]$/.test(output)) { output += ' '; }
           space = false;
           end = escapeEnd(text, i);
-          output += text.slice(i, end); i = end;
+          output += text.slice(i, end).replace(/(\\[0-9a-f]{1,6})[\t\r\n\f]+$/i, '$1 '); i = end;
           continue;
         }
         ++i;
@@ -1504,12 +1523,34 @@
     },
 
   attributeMatches =
-    function(element, name, operator, expected, folding) {
-      var value = element.getAttribute(name);
-      if (value !== null && (folding === 1 || folding === 2 && element.namespaceURI === 'http://www.w3.org/1999/xhtml')) {
-        value = asciiLower(value); expected = asciiLower(expected);
+    function(element, name, operator, expected, folding, anyNS) {
+      var value, attrs, attr, candidate, fold, i,
+        isHTML = element.namespaceURI === 'http://www.w3.org/1999/xhtml';
+      if (!anyNS) {
+        value = element.getAttribute(name);
+        if (value !== null && (folding === 1 || folding === 2 && isHTML)) {
+          value = asciiLower(value); expected = asciiLower(expected);
+        }
+        return attributeValueTest(value, operator, expected);
       }
-      return attributeValueTest(value, operator, expected);
+      if (HTML_DOCUMENT) { name = asciiLower(name); }
+      attrs = element.attributes;
+      for (i = 0; i < attrs.length; ++i) {
+        attr = attrs[i];
+        candidate = HTML_DOCUMENT && !isHTML ? asciiLower(attr.localName) : attr.localName;
+        fold = folding === 1 || folding === 2 && isHTML && !attr.namespaceURI;
+        if (candidate === name &&
+          attributeValueTest(fold ? asciiLower(attr.value) : attr.value, operator, fold ? asciiLower(expected) : expected)) {
+          return true;
+        }
+      }
+      return false;
+    },
+
+  attributeLocalName =
+    function(name) {
+      var match = name.match(Patterns.tagName);
+      return asciiLower(unescapeIdentifier(match[2] ? match[2].slice(1) : match[1]));
     },
 
   // A small IR for pure compounds, structural predicates and logical lists.
@@ -1532,10 +1573,10 @@
           match = text.match(Patterns.attribute);
           if (!match || STD.namespaces.test(match[0]) || match[2] && !ATTR_STD_OPS[match[2]]) { return null; }
           name = unescapeIdentifier(match[1]);
-          flag = (match[5] || '').toLowerCase();
+          flag = (match[6] || '').toLowerCase();
           result.attributes.push({ name: name, operator: match[2] || '',
-            value: unescapeIdentifier(match[4] || ''),
-            folding: flag == 'i' ? 1 : flag != 's' && HTML_DOCUMENT && HTML_TABLE[name.toLowerCase()] ? 2 : 0 });
+            value: unescapeIdentifier((match[3] ? match[4] : match[5]) || ''),
+            folding: flag == 'i' ? 1 : flag != 's' && HTML_DOCUMENT && HTML_TABLE[attributeLocalName(match[1])] ? 2 : 0 });
         } else if (symbol == ':' && (match = text.match(Patterns.structural))) {
           result.states.push({ name: match[1].toLowerCase() });
         } else if (symbol == ':' && (match = text.match(Patterns.treestruct))) {
@@ -1550,7 +1591,7 @@
           }
           --budget.depth;
           result.logical.push({ negative: match[1].toLowerCase() == 'not', branches: branches });
-        } else if (/[_a-z\\-]/i.test(symbol) && result.tag === null) {
+        } else if (REX.TagStart.test(symbol) && result.tag === null) {
           match = text.match(Patterns.tagName);
           if (!match) { return null; }
           result.tag = unescapeIdentifier(match[1]);
@@ -2089,7 +2130,7 @@
   compileSelector =
     function(expression, source, mode, callback, seed) {
 
-      var a, b, n, f, k = 0, compat, name,
+      var a, b, n, f, k = 0, name,
       NS, expr, match, result, status, symbol,
       test, type, selector = expression, vars, guards = [[], [], []],
       simple = compileSimple(selectorInfo(expression), source, callback, seed, mode);
@@ -2126,23 +2167,21 @@
           // id resolver
           case '#':
             match = selector.match(Patterns.id);
+            if (!match) { break; }
             guards[1].push('(' + idGuard(unescapeIdentifier(match[1])) + ')');
             break;
 
           // class name resolver
           case '.':
             match = selector.match(Patterns.className);
-            if (QUIRKS_MODE) {
-              compat = 'i.test(e.getAttribute("class"))';
-              guards[2].push('(/(^|\\s)' + escapeIdentifier(match[1]).replace(REX.RegExpChar, '\\$&') + '(\\s|$)/' + compat + ')');
-            } else {
-              guards[2].push('s.hasClass(e,' + JSON.stringify(unescapeIdentifier(match[1])) + ')');
-            }
+            if (!match) { break; }
+            guards[2].push('s.hasClass(e,' + JSON.stringify(unescapeIdentifier(match[1])) + ')');
             break;
 
           // tag name resolver
-          case (/[_a-z]/i.test(symbol) ? symbol : undefined):
+          case (REX.TagStart.test(symbol) ? symbol : undefined):
             match = selector.match(Patterns.tagName);
+            if (!match) { break; }
             guards[0].push(tagGuard(unescapeIdentifier(match[1])));
             break;
 
@@ -2166,42 +2205,30 @@
             if (!match) { break; }
             NS = match[0].match(STD.namespaces);
             name = match[1];
-            expr = name.split(':');
-            expr = expr.length == 2 ? expr[1] : expr[0];
-            if (match[2] && !(test = Operators[match[2]])) {
+            if (!match[2]) {
+              name = escapeIdentifier(name);
+              guards[1].push('(' + (NS ? 's.hasAttributeNS(e,"' + name + '")' : 'e.hasAttribute&&e.hasAttribute("' + name + '")') + ')');
+              break;
+            }
+            if (!(test = Operators[match[2]])) {
               emit('\'' + expression + '\'' + qsInvalid);
               return '';
             }
-            if (match[2] && ATTR_STD_OPS[match[2]] && !NS) {
-              type = (match[5] || '').toLowerCase();
-              type = type == 'i' ? 1 : type != 's' && HTML_DOCUMENT && HTML_TABLE[expr.toLowerCase()] ? 2 : 0;
+            expr = match[3] ? match[4] : match[5];
+            type = (match[6] || '').toLowerCase();
+            if (ATTR_STD_OPS[match[2]]) {
+              type = type == 'i' ? 1 : type != 's' && HTML_DOCUMENT && HTML_TABLE[attributeLocalName(name)] ? 2 : 0;
               guards[2].push('s.attributeMatches(e,' + JSON.stringify(unescapeIdentifier(name)) + ',' +
-                JSON.stringify(match[2]) + ',' + JSON.stringify(unescapeIdentifier(match[4] || '')) + ',' + type + ')');
+                JSON.stringify(match[2]) + ',' + JSON.stringify(unescapeIdentifier(expr || '')) + ',' +
+                type + (NS ? ',1)' : ')'));
               break;
             }
-            if (match[4] === '') {
-              test = match[2] == '~=' ?
-                { p1: '^\\s', p2: '+$', p3: 'true' } :
-                  match[2] in ATTR_STD_OPS && match[2] != '~=' ?
-                { p1: '^',    p2: '$',  p3: 'true' } : test;
-            } else if (match[2] == '~=' && match[4].includes(' ')) {
-              // whitespace separated list but value contains space
-              break;
-            } else if (match[4]) {
-              match[4] = escapeIdentifier(match[4]).replace(REX.RegExpChar, '\\$&');
-            }
-            type = match[5] == 'i' || (HTML_DOCUMENT && HTML_TABLE[expr.toLowerCase()]) ? 'i' : '';
-            test = '(' +
-              (!match[2] ? (NS ? 's.hasAttributeNS(e,"' + name + '")' : 'e.hasAttribute&&e.hasAttribute("' + name + '")') :
-              !match[4] && ATTR_STD_OPS[match[2]] && match[2] != '~=' ? 'e.getAttribute&&e.getAttribute("' + name + '")==""' :
-              '(/' + test.p1 + match[4] + test.p2 + '/' + type + ').test(e.getAttribute&&e.getAttribute("' + name + '"))==' + test.p3) +
-              ')';
-            if (!match[2] || ATTR_STD_OPS[match[2]]) {
-              guards[match[2] ? 2 : 1].push(test);
-            } else {
-              source = compileGuards(source, guards);
-              source = 'if(' + test + '){' + source + '}';
-            }
+            expr = expr ? escapeIdentifier(expr).replace(REX.RegExpChar, '\\$&') : '';
+            type = type == 'i' ? 'i' : '';
+            name = escapeIdentifier(name);
+            source = compileGuards(source, guards);
+            source = 'if((/' + test.p1 + expr + test.p2 + '/' + type +
+              ').test(e.getAttribute&&e.getAttribute("' + name + '"))==' + test.p3 + '){' + source + '}';
             break;
 
           // *** General sibling combinator
@@ -2787,7 +2814,7 @@
   // escape boundaries: removing a continuation must not extend a hex escape.
   stringContinuations =
     function(selectors) {
-      if (!/[\r\n\f]/.test(selectors)) { return selectors; }
+      if (!/[\r\n\f"']/.test(selectors)) { return selectors; }
       var i = 0, j, c, next, quote = '', result = '', length = selectors.length;
       while (i < length) {
         c = selectors[i++];
@@ -2888,8 +2915,10 @@
       }
 
       // normalize input string
-      // CSS parsing replaces NUL characters before compiling the selector.
-      parsed = normalizeSelector(selectors.replace(/\x00|\\$/g, '\ufffd')); // eslint-disable-line no-control-regex
+      // CSS parsing replaces NUL characters and lone EOF escapes before compiling the selector.
+      parsed = normalizeSelector(selectors.replace(/\x00|(\\+)$/g, function(m, bs) { // eslint-disable-line no-control-regex
+        return bs && !(bs.length & 1) ? bs : m.slice(0, -1) + '\ufffd';
+      }));
 
       // parse, validate and split possible compound selectors
       if ((selectors = parsed.match(reValidator)) && selectors.join('') == parsed) {
@@ -3093,6 +3122,20 @@
       return factory;
     },
 
+  isTopLevelToken =
+    function(text, index) {
+      var i = 0, quote = '', depth = 0, top = false, c;
+      for (; i < text.length; ++i) {
+        if (i === index) { top = !quote && !depth; }
+        c = text[i];
+        if (quote) { if (c == quote) { quote = ''; } continue; }
+        if (c == '"' || c == "'") { quote = c; continue; }
+        if (c == '[' || c == '(') { ++depth; }
+        else if (c == ']' || c == ')') { --depth; }
+      }
+      return top && !depth;
+    },
+
   candidatePlan =
     function(selector) {
       var info = selectorInfo(selector), part = info.compounds[info.compounds.length - 1].simple,
@@ -3107,7 +3150,8 @@
         kind = '.'; name = names.join(' '); seed = { kind: kind, name: name };
       } else {
         token = selector.match(reOptimizer);
-        if (token && token[1] != ':' && !(QUIRKS_MODE && token[1] == '#') && selector.indexOf('\\') < 0) {
+        if (token && token[1] != ':' && !(QUIRKS_MODE && token[1] == '#') && selector.indexOf('\\') < 0 &&
+          isTopLevelToken(selector, token.index)) {
           token[1] || (token[1] = '*');
           kind = token[1]; name = unescapeIdentifier(token[2]);
           optimized = optimize(selector, token);
@@ -3607,6 +3651,8 @@
     classOf: classOf,
     asciiLower: asciiLower,
     attributeMatches: attributeMatches,
+    escapeIdentifier: escapeIdentifier,
+    unescapeIdentifier: unescapeIdentifier,
 
     has: has,
     first: first,
