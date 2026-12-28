@@ -224,6 +224,7 @@ test('quirks mode, escapes, compileSimple, compileMixed, combinator extension, c
   // compileMixed: <2 descendant/sibling combinators vs >=2 with class vars + sibling/parent steps
   assert.equal(engine.select('div > section > article > p > span', document).length, 1)
   assert.equal(engine.select('div.mycls section.s1 > article.a1 p.p1 span.k1', document).length, 1)
+  assert.equal(engine.select('body div.mycls i.y + u.z', document).length, 1)
   assert.equal(engine.select('b.x ~ i.y + u.z ~ em.w', document).length, 1)
   assert.equal(engine.select('b ~ i + u ~ em', document).length, 1)
 
