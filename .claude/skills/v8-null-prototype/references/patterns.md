@@ -12,12 +12,16 @@ Reference for Matteo Collina's
 
 ## Pattern selection
 
-| Use case                                   | Fast-mode pattern                                               | Notes                                                                                                           |
-| ------------------------------------------ | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Option bags, config objects, return shapes | `Object.setPrototypeOf({ ... }, null)`                          | Keeps null-prototype safety and V8 fast mode; preserve TypeScript types with annotations or `as` / `satisfies`. |
-| Repeated instances on hot paths            | `class Bag { ... }; Object.setPrototypeOf(Bag.prototype, null)` | Fast allocation and fast inline-cached property access.                                                         |
-| Fixed own properties                       | Plain object literal `{ a, b }`                                 | Use when callers only inspect own properties.                                                                   |
-| Dynamic-key lookup tables                  | `Object.setPrototypeOf({}, null)`                               | Annotate with `Record<...>` instead of `Object.create(null)`.                                                   |
+- **Option bags, config objects, return shapes**: use
+  `Object.setPrototypeOf({ ... }, null)` to keep null-prototype safety and V8
+  fast mode; preserve TypeScript types with annotations or `as` / `satisfies`.
+- **Repeated instances on hot paths**: use
+  `class Bag { ... }; Object.setPrototypeOf(Bag.prototype, null)` for fast
+  allocation and fast inline-cached property access.
+- **Fixed own properties**: use a plain object literal `{ a, b }` when callers
+  only inspect own properties.
+- **Dynamic-key lookup tables**: use `Object.setPrototypeOf({}, null)` and
+  annotate with `Record<...>` instead of `Object.create(null)`.
 
 ## Lint enforcement
 
