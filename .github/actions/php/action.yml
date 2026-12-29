@@ -10,7 +10,13 @@ inputs:
 runs:
   using: composite
   steps:
-    - run: sudo apt-get install -y php${{ inputs.php-version }}-cli
+    - name: Install pinned PHP CLI
       shell: bash
+      env:
+        PHP_VERSION: ${{ inputs.php-version }}
+      run: |
+        set -euo pipefail
+        [[ "$PHP_VERSION" =~ ^[0-9]+\.[0-9]+$ ]]
+        sudo apt-get install -y "php${PHP_VERSION}-cli"
     - run: php --version
       shell: bash

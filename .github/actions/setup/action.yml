@@ -32,9 +32,9 @@ runs:
         restore-keys: |
           nwsapi-v2-npm-${{ runner.os }}-${{ runner.arch }}-
     # Install using the pinned Node runtime so dependencies may require it.
-    - run: |
-        NWSAPI_NPM_VERSION=${{ steps.pinned-tools.outputs.npm-version }}
-        npm install --global "npm@$NWSAPI_NPM_VERSION" --ignore-scripts
+    - env:
+        NWSAPI_NPM_VERSION: ${{ steps.pinned-tools.outputs.npm-version }}
+      run: npm install --global "npm@$NWSAPI_NPM_VERSION" --ignore-scripts
       shell: bash
     - run: npm ci
       shell: bash
@@ -43,7 +43,7 @@ runs:
       with:
         node-version: ${{ inputs.node-version }}
     # Restore the pinned npm executable for commands under the matrix runtime.
-    - run: |
-        NWSAPI_NPM_VERSION=${{ steps.pinned-tools.outputs.npm-version }}
-        npm install --global "npm@$NWSAPI_NPM_VERSION" --ignore-scripts
+    - env:
+        NWSAPI_NPM_VERSION: ${{ steps.pinned-tools.outputs.npm-version }}
+      run: npm install --global "npm@$NWSAPI_NPM_VERSION" --ignore-scripts
       shell: bash
