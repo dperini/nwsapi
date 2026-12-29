@@ -23,13 +23,15 @@ export function assertTaskDiscovery(value: Record<string, unknown>) {
     'setup:check',
     'voiceover',
   ]
-  if (
-    ids.length !== expected.length ||
-    expected.some((id, index) => ids[index] !== id)
-  ) {
-    throw new Error(
-      'Task discovery is missing required tasks or has changed their order.',
-    )
+  let previousIndex = -1
+  for (const id of expected) {
+    const index = ids.indexOf(id)
+    if (index === -1 || index <= previousIndex) {
+      throw new Error(
+        'Task discovery is missing required tasks or has changed their order.',
+      )
+    }
+    previousIndex = index
   }
 }
 

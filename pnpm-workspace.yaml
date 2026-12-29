@@ -73,6 +73,7 @@ catalog:
   'run-local-ci': '0.18.1'
   'vite': '8.2.2'
   'vitest': '5.0.5'
+  'web-tree-sitter': '0.25.10'
   'yaml': '2.9.1'
   '@maschwenk/tsrs': 0.8.0-ts7.1.0-dev.20260929
   '@typescript/native-preview': 7.0.0-dev.20260707.2
