@@ -42,18 +42,36 @@ export function compareVersions(a, b) {
   return left[1] - right[1] || left[2] - right[2]
 }
 
-export function nextVersion(current, requested) {
-  const [, minor, patch] = validateVersion(current).split('.').map(Number)
+export function nextVersion(current, requested = 'auto', packument = /** @type {any} */ (undefined)) {
+  validateVersion(current)
+  const [, minor, patch] = current.split('.').map(Number)
+  if (!requested || requested === 'auto') {
+    const publicVersions = Object.keys(packument?.versions || {}).filter(v => /^2\.\d+\.\d+$/.test(v))
+    const currentIsUnpublished = packument?.versions && !packument.versions[current] &&
+      !publicVersions.some(v => compareVersions(v, current) >= 0)
+    return currentIsUnpublished ? current : `2.${minor}.${patch + 1}`
+  }
+  if (requested === 'current') return current
   const next = requested === 'patch' ? `2.${minor}.${patch + 1}` :
     requested === 'minor' ? `2.${minor + 1}.0` : validateVersion(requested)
   validateVersion(next)
-  if (compareVersions(next, current) <= 0) throw new Error('A release must advance the reserved v2 version. Never reuse a staged version.')
+  const cmp = compareVersions(next, current)
+  if (cmp < 0 || (cmp === 0 && (!packument?.versions || packument.versions[next]))) {
+    throw new Error('A release must advance the reserved v2 version. Never reuse a staged version.')
+  }
   return next
 }
 
 export function validateTag(tag) {
   if (!['latest', 'v2'].includes(tag)) throw new Error('The v2 dist-tag must be latest or v2.')
   return tag
+}
+
+export function resolveTag(packument, requested = 'auto') {
+  if (!requested || requested === 'auto') {
+    return /^2\./.test(packument?.['dist-tags']?.latest ?? '') ? 'latest' : 'v2'
+  }
+  return validateTag(requested)
 }
 
 export function validateStageId(id) {
@@ -93,11 +111,54 @@ export function npm(args, { trusted = false, cwd, interactive = false } = {}) {
   }
 }
 
-export async function registryJson(suffix) {
-  const response = await fetch(`${registry}nwsapi${suffix}`, { signal: AbortSignal.timeout(30_000), cache: 'no-store' })
-  if (response.status === 404) return undefined
-  if (!response.ok) throw new Error(`npm registry lookup failed: HTTP ${response.status}`)
-  return response.json()
+export function parseRetryAfterMs(header, attempt) {
+  const fallback = 1000 * 2 ** attempt
+  if (!header) return fallback
+  const seconds = Number(header)
+  const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - Date.now()
+  if (!Number.isFinite(ms)) return fallback
+  return Math.max(250, Math.min(30_000, ms))
+}
+
+export async function registryJson(suffix, options = {}) {
+  const {
+    ttlMs = 60_000,
+    cacheDir = path.join(root, '.cache/publish'),
+    fetchImpl = fetch,
+    sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
+  } = options
+  const cacheFile = path.join(cacheDir, `${createHash('sha1').update(suffix).digest('hex')}.json`)
+  let cached
+  try { cached = readJson(cacheFile) } catch { /* ignore cache miss */ }
+  if (ttlMs > 0 && cached && Date.now() - cached.fetchedAt < ttlMs) return cached.data
+
+  const headers = {
+    accept: suffix === '' ? 'application/vnd.npm.install-v1+json' : 'application/json',
+    ...(cached?.etag ? { 'if-none-match': cached.etag } : {}),
+  }
+  for (let attempt = 0; attempt <= 2; attempt += 1) {
+    const response = await fetchImpl(`${registry}nwsapi${suffix}`, {
+      headers,
+      signal: AbortSignal.timeout(30_000),
+      cache: 'no-store',
+    })
+    if (response.status === 304 && cached) {
+      try { mkdirSync(cacheDir, { recursive: true }); writeJson(cacheFile, { ...cached, fetchedAt: Date.now() }) } catch { /* ignore cache write error */ }
+      return cached.data
+    }
+    if (response.status === 404) return undefined
+    if ((response.status === 429 || response.status === 502 || response.status === 503 || response.status === 504) && attempt < 2) {
+      await sleep(parseRetryAfterMs(response.headers?.get?.('retry-after'), attempt))
+      continue
+    }
+    if (!response.ok) throw new Error(`npm registry lookup failed: HTTP ${response.status}`)
+    const data = await response.json()
+    try {
+      mkdirSync(cacheDir, { recursive: true })
+      writeJson(cacheFile, { etag: response.headers?.get?.('etag') || undefined, fetchedAt: Date.now(), data })
+    } catch { /* ignore cache write error */ }
+    return data
+  }
 }
 
 export function checkRegistryTarget(packument, version, tag) {

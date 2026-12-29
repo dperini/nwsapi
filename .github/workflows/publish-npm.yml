@@ -5,15 +5,15 @@ on:
   workflow_dispatch:
     inputs:
       release-as:
-        description: 'patch, minor, or an exact stable 2.x.y version'
+        description: 'auto (current unpublished version or patch), patch, minor, or exact 2.x.y'
         type: string
-        default: patch
-        required: true
+        default: auto
+        required: false
       dist-tag:
-        description: 'Use v2 once latest points to v3'
+        description: 'auto (latest if v2 is latest, else v2), latest, or v2'
         type: choice
-        options: [latest, v2]
-        default: latest
+        options: [auto, latest, v2]
+        default: auto
       dry-run:
         description: 'Test the package without reserving or staging a version'
         type: boolean
