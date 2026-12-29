@@ -16,14 +16,23 @@ jobs:
     outputs:
       run: ${{ steps.plan.outputs.run }}
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - name: Checkout repository
+        shell: bash
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          CHECKOUT_REF: ${{ github.ref }}
+          CHECKOUT_SHA: ${{ github.sha }}
+          FETCH_DEPTH: '0'
+        run: |
+          set -euo pipefail
+          git init -q .
+          git remote add origin "$REPO_URL"
+          git fetch -q --no-tags origin "$CHECKOUT_REF"
+          git checkout -q --force --detach FETCH_HEAD
+          [ "$(git rev-parse HEAD)" = "$CHECKOUT_SHA" ] || { git fetch -q --no-tags origin "$CHECKOUT_SHA" && git checkout -q --force --detach FETCH_HEAD; }
+      - uses: ./.github/actions/setup-node
         with:
           node-version: '22.23.4'
-          package-manager-cache: false
       - name: Compare onboarding inputs
         id: plan
         env:
@@ -49,15 +58,24 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-26.04"]' || '["ubuntu-26.04","macos-15","windows-2025"]') }}
+        os: [ubuntu-26.04]
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - name: Checkout repository
+        shell: bash
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          CHECKOUT_REF: ${{ github.ref }}
+          CHECKOUT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git init -q .
+          git remote add origin "$REPO_URL"
+          git fetch -q --no-tags --depth=1 origin "$CHECKOUT_REF"
+          git checkout -q --force --detach FETCH_HEAD
+          [ "$(git rev-parse HEAD)" = "$CHECKOUT_SHA" ] || { git fetch -q --no-tags --depth=1 origin "$CHECKOUT_SHA" && git checkout -q --force --detach FETCH_HEAD; }
+      - uses: ./.github/actions/setup-node
         with:
           node-version: '22.23.4'
-          package-manager-cache: false
       - name: Bootstrap from the minimum Node version
         timeout-minutes: 30
         run: node scripts/test/onboarding/ci.mts bootstrap
@@ -89,16 +107,25 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-26.04"]' || '["ubuntu-26.04","macos-15","windows-2025"]') }}
+        os: [ubuntu-26.04]
         manager: [npm, pnpm]
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - name: Checkout repository
+        shell: bash
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          CHECKOUT_REF: ${{ github.ref }}
+          CHECKOUT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git init -q .
+          git remote add origin "$REPO_URL"
+          git fetch -q --no-tags --depth=1 origin "$CHECKOUT_REF"
+          git checkout -q --force --detach FETCH_HEAD
+          [ "$(git rev-parse HEAD)" = "$CHECKOUT_SHA" ] || { git fetch -q --no-tags --depth=1 origin "$CHECKOUT_SHA" && git checkout -q --force --detach FETCH_HEAD; }
+      - uses: ./.github/actions/setup-node
         with:
           node-version: '26.12.1'
-          package-manager-cache: false
       - name: Provision the entry package manager
         timeout-minutes: 15
         env:

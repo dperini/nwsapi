@@ -17,11 +17,20 @@ jobs:
     env:
       pnpm_config_store_dir: ${{ github.workspace }}/.cache/pnpm-store
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-          ref: ${{ github.sha }}
+      - name: Checkout repository
+        shell: bash
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          CHECKOUT_REF: ${{ github.ref }}
+          CHECKOUT_SHA: ${{ github.sha }}
+          FETCH_DEPTH: '0'
+        run: |
+          set -euo pipefail
+          git init -q .
+          git remote add origin "$REPO_URL"
+          git fetch -q --no-tags origin "$CHECKOUT_REF"
+          git checkout -q --force --detach FETCH_HEAD
+          [ "$(git rev-parse HEAD)" = "$CHECKOUT_SHA" ] || { git fetch -q --no-tags origin "$CHECKOUT_SHA" && git checkout -q --force --detach FETCH_HEAD; }
       - uses: ./.github/actions/cache-tools
       - name: Install integrity-verified contributor tools
         run: node scripts/setup/tools.mts --github-path

@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "generator": "scripts/codify/catalog/update.mts",
   "commandCount": 222,
-  "entrypointCount": 230,
-  "indexedScriptCount": 571,
+  "entrypointCount": 231,
+  "indexedScriptCount": 575,
   "commands": [
     {
       "name": "agents:check",
@@ -5929,6 +5929,55 @@
       "help": false
     },
     {
+      "file": "scripts/ci/cache/action.mts",
+      "exports": [
+        "archiveFilename",
+        "readSaveState",
+        "readStringField",
+        "restoreFromService",
+        "runCacheRestore",
+        "runCacheSave",
+        "saveToService",
+        "writeActionFile"
+      ],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": false,
+      "help": false
+    },
+    {
+      "file": "scripts/ci/cache/archive.mts",
+      "exports": [
+        "computeCacheVersion",
+        "detectCompression",
+        "expandCachePath",
+        "extractCacheArchive",
+        "packCacheArchive",
+        "parseInputLines"
+      ],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": false,
+      "help": false
+    },
+    {
+      "file": "scripts/ci/cache/service.mts",
+      "exports": [
+        "blockUrl",
+        "cacheTwirpPost",
+        "downloadCacheArchive",
+        "readCacheService",
+        "readChunkSync",
+        "uploadCacheArchive",
+        "uploadChunkedBlob",
+        "uploadSingleBlob"
+      ],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": false,
+      "help": false
+    },
+    {
       "file": "scripts/ci/cancel/run.mts",
       "exports": [
         "cancelWorkflowRun",
@@ -6010,6 +6059,29 @@
       "flagCount": 0,
       "guarded": false,
       "help": false
+    },
+    {
+      "file": "scripts/ci/setup-node.mts",
+      "exports": [
+        "compareSemverDesc",
+        "downloadAndInstallNode",
+        "extractNodeArchive",
+        "findInToolCache",
+        "matchesNodeSpec",
+        "nodeArchiveName",
+        "nodeBinaryDir",
+        "nodeBinaryPath",
+        "parseSemver",
+        "parseShasums",
+        "resolveBinDir",
+        "resolveNodeVersion",
+        "runSetupNodeAction",
+        "writableInstallRoot"
+      ],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": true,
+      "help": true
     },
     {
       "file": "scripts/ci/status/run.mts",
@@ -10718,6 +10790,7 @@
         "collectWorkflowActionFindings",
         "extractStaticImportsAst",
         "findTransitiveThirdPartyImport",
+        "isInlineCheckoutStep",
         "MAX_WORKFLOW_RUN_LINES",
         "runStepScripts"
       ],

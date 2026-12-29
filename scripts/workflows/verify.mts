@@ -10,12 +10,6 @@ import {
   type ResultFinding,
 } from '../lib/result.mts'
 
-const PINNED_EXTERNAL_ACTIONS = new Map([
-  ['actions/cache', '55cc8345863c7cc4c66a329aec7e433d2d1c52a9'],
-  ['actions/checkout', 'de0fac2e4500dabe0009e67214ff5f5447ce83dd'],
-  ['actions/setup-node', '249970729cb0ef3589644e2896645e5dc5ba9c38'],
-])
-
 const FORBIDDEN_WORKFLOW_COMMANDS = [
   {
     name: 'cargo',
@@ -42,11 +36,6 @@ const FORBIDDEN_WORKFLOW_COMMANDS = [
     name: 'inline-node-heredoc',
     pattern: /\bnode\b[^\n]*--input-type=module\b[^\n]*<<|<<-?\s*['"]?JS['"]?/m,
     hint: 'Move inline Node heredocs into a committed .mts script under scripts/ci/.',
-  },
-  {
-    name: 'raw-git-bootstrap',
-    pattern: /(?:^|[\s;&|])git\s+init\b/m,
-    hint: 'Use pinned actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd with persist-credentials: false instead of duplicating inline git bootstrap bash.',
   },
   {
     name: 'raw-playwright-deps',
@@ -177,34 +166,46 @@ export function checkReusableWorkflow(
   return true
 }
 
+export function isInlineCheckoutStep(step: unknown): boolean {
+  if (!step || typeof step !== 'object') {
+    return false
+  }
+  const run = (step as { run?: unknown }).run
+  return (
+    typeof run === 'string' &&
+    /\bgit\s+init\b/.test(run) &&
+    /\bgit\s+fetch\b/.test(run) &&
+    /\bgit\s+checkout\b/.test(run)
+  )
+}
+
 export function checkJobCheckoutSteps(
   source: string,
   jobId: string,
   steps: unknown[],
-  pinnedCheckout: string,
 ) {
   let checkedOut = false
   for (const step of steps) {
     if (!step || typeof step !== 'object') {
       continue
     }
-    const uses = (step as { uses?: unknown }).uses
-    if (typeof uses !== 'string') {
-      continue
-    }
-    if (uses === pinnedCheckout) {
-      const withMap = (step as { with?: Record<string, unknown> }).with
-      if (withMap?.['persist-credentials'] !== false) {
+    if (isInlineCheckoutStep(step)) {
+      const run = (step as { run: string }).run
+      if (/\bgit\s+config\b[^\n]*(?:extraheader|credential)/i.test(run)) {
         throw new Error(
-          `${source} (job "${jobId}"): ${pinnedCheckout} must set persist-credentials: false.`,
+          `${source} (job "${jobId}"): inline checkout must not persist git credentials.`,
         )
       }
       checkedOut = true
       continue
     }
+    const uses = (step as { uses?: unknown }).uses
+    if (typeof uses !== 'string') {
+      continue
+    }
     if (uses.startsWith('./.github/actions/') && !checkedOut) {
       throw new Error(
-        `${source} (job "${jobId}"): local action "${uses}" runs before ${pinnedCheckout}. Run actions/checkout before invoking any local ./.github/actions/* action.`,
+        `${source} (job "${jobId}"): local action "${uses}" runs before inline checkout. Check out the repository before invoking any local ./.github/actions/* action.`,
       )
     }
   }
@@ -218,10 +219,9 @@ export function checkCheckoutBeforeLocalActions(source: string, data: unknown) {
   if (!jobs || typeof jobs !== 'object') {
     return
   }
-  const pinnedCheckout = `actions/checkout@${PINNED_EXTERNAL_ACTIONS.get('actions/checkout')}`
   for (const [jobId, job] of Object.entries(jobs)) {
     if (job && Array.isArray(job.steps)) {
-      checkJobCheckoutSteps(source, jobId, job.steps, pinnedCheckout)
+      checkJobCheckoutSteps(source, jobId, job.steps)
     }
   }
 }
@@ -344,15 +344,6 @@ export function collectWorkflowActionFindings(
       if (checkReusableWorkflow(root, file, reference, workflows)) {
         continue
       }
-      const [action, revision, ...extra] = reference.split('@')
-      if (
-        action &&
-        revision &&
-        !extra.length &&
-        PINNED_EXTERNAL_ACTIONS.get(action) === revision
-      ) {
-        continue
-      }
       const directory = path.resolve(root, reference)
       if (
         !reference.startsWith('./.github/actions/') ||
@@ -362,7 +353,7 @@ export function collectWorkflowActionFindings(
           severity: 'error',
           code: 'WORKFLOW_UNPINNED_ACTION',
           file,
-          message: `${file}: ${reference} must use a local action or an approved immutable pin.`,
+          message: `${file}: ${reference} must use a local action under ./.github/actions/.`,
         })
         continue
       }

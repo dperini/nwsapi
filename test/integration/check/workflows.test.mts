@@ -14,11 +14,15 @@ import {
   actionReferences,
   checkCheckoutBeforeLocalActions,
   checkInlineWorkflows,
+  isInlineCheckoutStep,
 } from '../../../scripts/workflows/verify.mts'
 import { REPO_ROOT } from '../../../scripts/lib/paths.mts'
 
-const PINNED_CHECKOUT =
-  'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
+const INLINE_CHECKOUT_STEP = {
+  name: 'Checkout repository',
+  shell: 'bash',
+  run: 'git init -q . && git fetch -q origin HEAD && git checkout -q --force --detach FETCH_HEAD',
+}
 
 test('all workflow and nested composite action references remain local', () => {
   expect(() => checkInlineWorkflows()).not.toThrow()
@@ -36,21 +40,17 @@ test('all workflow and nested composite action references remain local', () => {
     const file = path.join(workflows, 'test.yml')
     for (const reference of [
       'remote/action@sha',
+      'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd',
       './.github/actions/../../../escape',
       './.github/actions/missing',
     ]) {
       writeFileSync(
         file,
         stringify({
+          permissions: { contents: 'read' },
           jobs: {
             test: {
-              steps: [
-                {
-                  uses: PINNED_CHECKOUT,
-                  with: { 'persist-credentials': false },
-                },
-                { uses: reference },
-              ],
+              steps: [INLINE_CHECKOUT_STEP, { uses: reference }],
             },
           },
         }),
@@ -62,7 +62,7 @@ test('all workflow and nested composite action references remain local', () => {
   }
 })
 
-test('local composite actions cannot execute before actions/checkout', () => {
+test('local composite actions cannot execute before inline checkout', () => {
   expect(() =>
     checkCheckoutBeforeLocalActions('.github/workflows/broken.yml', {
       jobs: {
@@ -74,21 +74,25 @@ test('local composite actions cannot execute before actions/checkout', () => {
   ).toThrow('runs before')
 
   expect(() =>
-    checkCheckoutBeforeLocalActions('.github/workflows/missing-persist.yml', {
+    checkCheckoutBeforeLocalActions('.github/workflows/persist.yml', {
       jobs: {
         runtime: {
-          steps: [{ uses: PINNED_CHECKOUT }],
+          steps: [
+            {
+              run: 'git init . && git config http.extraheader x && git fetch origin HEAD && git checkout FETCH_HEAD',
+            },
+          ],
         },
       },
     }),
-  ).toThrow('persist-credentials: false')
+  ).toThrow('persist git credentials')
 
   expect(() =>
     checkCheckoutBeforeLocalActions('.github/workflows/valid.yml', {
       jobs: {
         runtime: {
           steps: [
-            { uses: PINNED_CHECKOUT, with: { 'persist-credentials': false } },
+            INLINE_CHECKOUT_STEP,
             { uses: './.github/actions/cache-tools' },
           ],
         },
@@ -141,16 +145,13 @@ test('local reusable workflow calls must stay in the workflow directory', () => 
 })
 
 function assertJobCheckoutBeforeLocalActions(job: {
-  steps?: Array<{ uses?: string; with?: Record<string, unknown> }>
+  steps?: Array<{ uses?: string; run?: string; env?: Record<string, string> }>
 }) {
   if (!Array.isArray(job.steps)) {
     return
   }
-  const firstCheckout = job.steps.findIndex(
-    step => step.uses === PINNED_CHECKOUT,
-  )
+  const firstCheckout = job.steps.findIndex(step => isInlineCheckoutStep(step))
   expect(firstCheckout).toBeGreaterThan(-1)
-  expect(job.steps[firstCheckout]?.with?.['persist-credentials']).toBe(false)
   const firstLocal = job.steps.findIndex(step =>
     step.uses?.startsWith('./.github/actions/'),
   )
@@ -159,7 +160,20 @@ function assertJobCheckoutBeforeLocalActions(job: {
   }
 }
 
-test('workflow checkouts use pinned actions/checkout with persist-credentials false before any local action', () => {
+function expectedBranchName(): string {
+  if (existsSync(path.join(REPO_ROOT, 'rust/Cargo.toml'))) {
+    return 'prerelease/3-rs'
+  }
+  if (existsSync(path.join(REPO_ROOT, 'rattle/MODULE.bazel'))) {
+    return 'prerelease/3-rt'
+  }
+  if (existsSync(path.join(REPO_ROOT, 'blood/Blood.toml'))) {
+    return 'prerelease/3-blood'
+  }
+  return 'prerelease/3-ts'
+}
+
+test('workflow checkouts use inline zero-credential git fetch before any local action', () => {
   for (const [name, event] of [
     ['ci.yml', 'push'],
     ['ci-coverage.yml', 'workflow_dispatch'],
@@ -179,16 +193,14 @@ test('workflow checkouts use pinned actions/checkout with persist-credentials fa
         {
           steps?: Array<{
             uses?: string
-            with?: Record<string, unknown>
+            run?: string
+            env?: Record<string, string>
           }>
         }
       >
     }
     if (event === 'push' && name === 'ci.yml') {
-      const expectedBranch = existsSync(path.join(REPO_ROOT, 'rust/Cargo.toml'))
-        ? 'prerelease/3-rs'
-        : 'prerelease/3-ts'
-      expect(workflow.on.push?.branches).toEqual([expectedBranch])
+      expect(workflow.on.push?.branches).toEqual([expectedBranchName()])
     } else if (event === 'workflow_dispatch') {
       expect(workflow.on.workflow_dispatch).toBeDefined()
     } else if (event === 'workflow_call') {
@@ -201,16 +213,20 @@ test('workflow checkouts use pinned actions/checkout with persist-credentials fa
   const ci = parse(
     readFileSync(path.join(REPO_ROOT, '.github/workflows/ci.yml'), 'utf8'),
   ) as {
-    jobs: { runtime: { steps: Array<{ with?: Record<string, unknown> }> } }
+    jobs: {
+      runtime?: { steps: Array<{ env?: Record<string, string> }> }
+    }
   }
-  expect(ci.jobs.runtime.steps[0]?.with?.['fetch-depth']).toBe(0)
+  if (ci.jobs.runtime) {
+    expect(ci.jobs.runtime.steps[0]?.env?.['FETCH_DEPTH']).toBe('0')
+  }
   const publish = parse(
     readFileSync(
       path.join(REPO_ROOT, '.github/workflows/publish-npm.yml'),
       'utf8',
     ),
   ) as {
-    jobs: { stage: { steps: Array<{ with?: Record<string, unknown> }> } }
+    jobs: { stage: { steps: Array<{ env?: Record<string, string> }> } }
   }
-  expect(publish.jobs.stage.steps[0]?.with?.['fetch-tags']).toBe(true)
+  expect(publish.jobs.stage.steps[0]?.env?.['FETCH_TAGS']).toBe('true')
 })
