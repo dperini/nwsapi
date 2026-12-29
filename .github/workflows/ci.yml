@@ -6,6 +6,7 @@ on:
     branches: [master]
   pull_request:
     branches: [master]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,11 +16,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  wpt-scope:
-    name: 'ci: plan WPT'
+  checks:
+    name: 'ci: checks'
     runs-on: ubuntu-26.04
     outputs:
-      run: ${{ steps.plan.outputs.run }}
+      wpt: ${{ steps.plan.outputs.run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -65,34 +66,74 @@ jobs:
             esac
           done <<< "$changed_files"
           echo 'run=false' >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/setup
+        with:
+          node-version: 22
+      - name: Run light repository checks
+        run: npm run lint
+
+  onboarding:
+    name: 'ci: onboarding'
+    needs: checks
+    if: ${{ !cancelled() && needs.checks.result == 'success' }}
+    uses: ./.github/workflows/onboarding.yml
 
   test:
     name: 'test: Node ${{ matrix.node }}'
+    needs: [checks, onboarding]
+    if: ${{ !cancelled() && needs.checks.result == 'success' && needs.onboarding.result == 'success' }}
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: write
     strategy:
+      fail-fast: true
       matrix:
         node: [22, 24]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ matrix.node }}
-      - name: Lint once on Node 22
-        if: matrix.node == 22
-        run: npm run lint
       - run: npm test
       - name: Coverage gate (99%)
         if: matrix.node == 22
         run: npm run cover
+      - name: Fail fast and cancel sibling jobs
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: |
+          node --input-type=module -e '
+            const { GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID } = process.env
+            if (!GITHUB_TOKEN || !GITHUB_REPOSITORY || !GITHUB_RUN_ID) process.exit(0)
+            await fetch(`https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/cancel`, {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${GITHUB_TOKEN}`,
+                Accept: "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+              },
+            }).catch(() => {})
+          '
 
   wpt:
     name: 'test: WPT'
-    needs: wpt-scope
-    if: needs.wpt-scope.outputs.run == 'true'
+    needs: [checks, onboarding]
+    if: ${{ !cancelled() && needs.checks.result == 'success' && needs.onboarding.result == 'success' && needs.checks.outputs.wpt == 'true' }}
     # Ubuntu 26.04 no longer provides the pinned PHP 8.3 archive package.
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup
       - parallel:
           - name: Install PHP for the WPT server
@@ -103,3 +144,22 @@ jobs:
               npm run wpt:verify
       - run: npm exec -- playwright install --with-deps chromium
       - run: npm run wpt:test
+      - name: Fail fast and cancel sibling jobs
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: |
+          node --input-type=module -e '
+            const { GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID } = process.env
+            if (!GITHUB_TOKEN || !GITHUB_REPOSITORY || !GITHUB_RUN_ID) process.exit(0)
+            await fetch(`https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/cancel`, {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${GITHUB_TOKEN}`,
+                Accept: "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+              },
+            }).catch(() => {})
+          '

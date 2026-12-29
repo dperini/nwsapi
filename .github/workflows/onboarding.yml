@@ -2,54 +2,21 @@ name: 'ci: onboarding'
 run-name: 'ci: onboarding'
 
 on:
-  push:
-    branches: [master]
-    paths:
-      - .github/workflows/onboarding.yml
-      - scripts/test/onboarding/**
-      - scripts/setup.mjs
-      - scripts/setup/**
-      - scripts/develop/**
-      - scripts/lib/tools/**
-      - scripts/lib/paths.mts
-      - scripts/lib/named-blocks.mts
-      - scripts/lib/external-tools.mjs
-      - scripts/lib/npm.mjs
-      - scripts/lib/package-manager.mjs
-      - scripts/package-manager.mjs
-      - .config/external-tools.json
-      - .npmrc
-      - package.json
-      - package-lock.json
-      - README.md
-  pull_request:
-    branches: [master, improve/v2-developer-workflow]
-    paths:
-      - .github/workflows/onboarding.yml
-      - scripts/test/onboarding/**
-      - scripts/setup.mjs
-      - scripts/setup/**
-      - scripts/develop/**
-      - scripts/lib/tools/**
-      - scripts/lib/paths.mts
-      - scripts/lib/named-blocks.mts
-      - scripts/lib/external-tools.mjs
-      - scripts/lib/npm.mjs
-      - scripts/lib/package-manager.mjs
-      - scripts/package-manager.mjs
-      - .config/external-tools.json
-      - .npmrc
-      - package.json
-      - package-lock.json
-      - README.md
+  workflow_call:
+    inputs:
+      full-matrix:
+        description: 'Run full cross-OS onboarding matrix (Ubuntu, macOS, Windows)'
+        type: boolean
+        default: false
   workflow_dispatch:
+    inputs:
+      full-matrix:
+        description: 'Run full cross-OS onboarding matrix (Ubuntu, macOS, Windows)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
-
-concurrency:
-  group: v2-onboarding-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   plan:
@@ -58,7 +25,7 @@ jobs:
     outputs:
       run: ${{ steps.plan.outputs.run }}
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -75,15 +42,16 @@ jobs:
   test:
     needs: plan
     if: needs.plan.outputs.run == 'true'
+    name: 'onboarding: ${{ matrix.scenario }} (${{ matrix.os }})'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 50
+    timeout-minutes: 30
     strategy:
       fail-fast: true
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-26.04"]' || '["ubuntu-26.04","macos-15","windows-2025"]') }}
+        os: ${{ fromJSON(inputs.full-matrix && '["ubuntu-26.04","macos-15","windows-2025"]' || '["ubuntu-26.04"]') }}
         scenario: [bootstrap, journey]
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
