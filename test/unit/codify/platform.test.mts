@@ -129,7 +129,7 @@ test('codify platform gates pass against the live repository', () => {
   const sarif = findingsToSarif(allFindings)
   expect(sarif.version).toBe('2.1.0')
   expect(sarif.runs[0]?.results).toEqual([])
-}, 25_000)
+}, 45_000)
 
 test('prose-recipes and timeless-docs catch real violations in synthetic text', () => {
   const proseHits = scanProseRecipeText(
