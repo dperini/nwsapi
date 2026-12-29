@@ -10,9 +10,9 @@ import {
 } from './checks.mts'
 import { loadManifestTree, resolveManifestRoot } from './manifest.mts'
 import { emitHuman, summarize } from './report.mts'
-import type { LockstepManifest, Report, Row } from './types.mts'
+import type { CanonManifest, Report, Row } from './types.mts'
 
-export interface LockstepRunOptions {
+export interface CanonRunOptions {
   rootDir?: string | undefined
   manifestPath?: string | undefined
   id?: string | undefined
@@ -22,7 +22,7 @@ export interface LockstepRunOptions {
 
 export function evaluateRows(
   rowsWithArea: ReadonlyArray<{ row: Row; area: string }>,
-  merged: LockstepManifest,
+  merged: CanonManifest,
   rootDir: string,
   activeSite?: string,
 ): Report[] {
@@ -49,7 +49,7 @@ export function evaluateRows(
   return reports
 }
 
-export function runLockstep(opts: LockstepRunOptions = {}): {
+export function runCanon(opts: CanonRunOptions = {}): {
   exitCode: number
   reports: Report[]
   summaries: ReturnType<typeof summarize>
@@ -94,7 +94,7 @@ export function main(argv = process.argv.slice(2)): number {
   const manIdx = argv.indexOf('--manifest')
   const manifestPath = manIdx >= 0 ? argv[manIdx + 1] : undefined
 
-  const res = runLockstep({ id, site, manifestPath, json })
+  const res = runCanon({ id, site, manifestPath, json })
   if (res.crossRowErrors.length > 0) {
     if (json) {
       console.log(

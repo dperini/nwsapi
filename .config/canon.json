@@ -1,6 +1,6 @@
 {
-  "$schema": "../lockstep.schema.json",
-  "description": "Cross-language lockstep parity and anti-pattern manifest for nwsapi v3 (TypeScript, Rust, Blood, Rattle).",
+  "$schema": "../canon.schema.json",
+  "description": "Cross-language canon parity and anti-pattern manifest for nwsapi v3 (TypeScript, Rust, Blood, Rattle).",
   "area": "nwsapi-v3",
   "sites": {
     "typescript": { "path": "src", "language": "typescript" },

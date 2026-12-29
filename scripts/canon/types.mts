@@ -105,7 +105,7 @@ export type Row =
   | SpecConformanceRow
   | LangParityRow
 
-export interface LockstepManifest {
+export interface CanonManifest {
   $schema?: string | undefined
   description?: string | undefined
   area?: string | undefined

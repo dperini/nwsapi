@@ -364,12 +364,12 @@
       "mutates": false
     },
     {
-      "name": "check:lockstep",
+      "name": "check:canon",
       "category": "check",
-      "description": "Verify cross-language lockstep parity and anti-pattern manifest in JSON format.",
-      "command": "node scripts/run.mts scripts/lockstep.mts --json",
-      "entry": "scripts/lockstep.mts",
-      "keywords": ["check", "lockstep", "parity"],
+      "description": "Verify cross-language canon parity and anti-pattern manifest in JSON format.",
+      "command": "node scripts/run.mts scripts/canon.mts --json",
+      "entry": "scripts/canon.mts",
+      "keywords": ["check", "canon", "parity"],
       "json": "native",
       "mutates": false
     },
@@ -1456,12 +1456,12 @@
       "mutates": false
     },
     {
-      "name": "lockstep",
+      "name": "canon",
       "category": "check",
-      "description": "Verify cross-language lockstep parity and anti-pattern manifest.",
-      "command": "node scripts/run.mts scripts/lockstep.mts",
-      "entry": "scripts/lockstep.mts",
-      "keywords": ["lockstep", "parity"],
+      "description": "Verify cross-language canon parity and anti-pattern manifest.",
+      "command": "node scripts/run.mts scripts/canon.mts",
+      "entry": "scripts/canon.mts",
+      "keywords": ["canon", "parity"],
       "mutates": false
     },
     {

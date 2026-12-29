@@ -416,8 +416,8 @@
     "engine:build": "node scripts/run.mts scripts/engine/harness.mts --action build",
     "engine:wasm": "node scripts/run.mts scripts/engine/harness.mts --action wasm",
     "engine:all": "node scripts/run.mts scripts/engine/harness.mts --action all",
-    "lockstep": "node scripts/run.mts scripts/lockstep.mts",
-    "check:lockstep": "node scripts/run.mts scripts/lockstep.mts --json"
+    "canon": "node scripts/run.mts scripts/canon.mts",
+    "check:canon": "node scripts/run.mts scripts/canon.mts --json"
   },
   "devDependencies": {
     "@asamuzakjp/dom-selector": "10.0.4",

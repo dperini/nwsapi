@@ -7,7 +7,7 @@ import type {
   FileForkRow,
   LangParityReport,
   LangParityRow,
-  LockstepManifest,
+  CanonManifest,
   MirrorPair,
   Row,
   SpecConformanceReport,
@@ -75,7 +75,7 @@ export function checkRowConsistency(
 
 export function checkCrossRowConsistency(
   rowsWithArea: ReadonlyArray<{ row: Row; area: string }>,
-  merged: LockstepManifest,
+  merged: CanonManifest,
 ): string[] {
   const errors: string[] = []
   const seenIdsPerArea = new Map<string, Set<string>>()
@@ -179,7 +179,7 @@ export function checkLangParityAssertions(
 
 export function checkLangParity(
   row: LangParityRow,
-  manifest: LockstepManifest,
+  manifest: CanonManifest,
   area: string,
   rootDir: string,
   activeSite?: string,
@@ -210,7 +210,7 @@ export function checkLangParity(
 
 export function checkFeatureParity(
   row: FeatureParityRow,
-  manifest: LockstepManifest,
+  manifest: CanonManifest,
   area: string,
   rootDir: string,
 ): FeatureParityReport {
@@ -282,7 +282,7 @@ export function checkFeatureParity(
 
 export function checkFileFork(
   row: FileForkRow,
-  manifest: LockstepManifest,
+  manifest: CanonManifest,
   area: string,
   rootDir: string,
 ): FileForkReport {
@@ -311,7 +311,7 @@ export function checkFileFork(
 
 export function checkVersionPin(
   row: VersionPinRow,
-  manifest: LockstepManifest,
+  manifest: CanonManifest,
   area: string,
 ): VersionPinReport {
   const messages: string[] = []
@@ -334,7 +334,7 @@ export function checkVersionPin(
 
 export function checkSpecConformance(
   row: SpecConformanceRow,
-  manifest: LockstepManifest,
+  manifest: CanonManifest,
   area: string,
   rootDir: string,
 ): SpecConformanceReport {
@@ -362,11 +362,11 @@ export function checkMirrors(
   pairs: readonly MirrorPair[],
   rootDir: string,
 ): Array<{
-  rule: 'lockstep-mirror-missing' | 'lockstep-mirror-drift'
+  rule: 'canon-mirror-missing' | 'canon-mirror-drift'
   message: string
 }> {
   const issues: Array<{
-    rule: 'lockstep-mirror-missing' | 'lockstep-mirror-drift'
+    rule: 'canon-mirror-missing' | 'canon-mirror-drift'
     message: string
   }> = []
   for (const pair of pairs) {
@@ -379,14 +379,14 @@ export function checkMirrors(
     }
     if (!srcExists || !dstExists) {
       issues.push({
-        rule: 'lockstep-mirror-missing',
+        rule: 'canon-mirror-missing',
         message: `Mirror pair incomplete: "${pair.source}" (${srcExists ? 'present' : 'missing'}) vs "${pair.target}" (${dstExists ? 'present' : 'missing'})`,
       })
       continue
     }
     if (readFileSync(src, 'utf8') !== readFileSync(dst, 'utf8')) {
       issues.push({
-        rule: 'lockstep-mirror-drift',
+        rule: 'canon-mirror-drift',
         message: `Mirror drift between "${pair.source}" and "${pair.target}"`,
       })
     }

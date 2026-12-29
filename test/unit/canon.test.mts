@@ -6,14 +6,14 @@ import {
   checkCrossRowConsistency,
   checkLangParity,
   checkMirrors,
-} from '../../scripts/lockstep/checks.mts'
-import { runLockstep } from '../../scripts/lockstep/cli.mts'
-import { validateManifestObject } from '../../scripts/lockstep/manifest.mts'
-import type { LockstepManifest } from '../../scripts/lockstep/types.mts'
+} from '../../scripts/canon/checks.mts'
+import { runCanon } from '../../scripts/canon/cli.mts'
+import { validateManifestObject } from '../../scripts/canon/manifest.mts'
+import type { CanonManifest } from '../../scripts/canon/types.mts'
 
-describe('lockstep (Canon-aligned)', () => {
-  it('validates the live .config/lockstep.json with 0 errors and 0 drift', () => {
-    const res = runLockstep()
+describe('canon (Canon-aligned)', () => {
+  it('validates the live .config/canon.json with 0 errors and 0 drift', () => {
+    const res = runCanon()
     expect(res.crossRowErrors).toEqual([])
     expect(res.exitCode).toBe(0)
     expect(res.summaries).toHaveLength(1)
@@ -24,7 +24,7 @@ describe('lockstep (Canon-aligned)', () => {
   })
 
   it('rejects missing sites, stray ports, opt-out without reason, and "correctly clear" opt-out', () => {
-    const manifest: LockstepManifest = {
+    const manifest: CanonManifest = {
       sites: {
         typescript: { path: 'src' },
         rust: { path: 'rust' },
@@ -85,7 +85,7 @@ describe('lockstep (Canon-aligned)', () => {
   })
 
   it('exits 2 (drift) when a category="rejected" row is flipped to implemented', () => {
-    const manifest: LockstepManifest = {
+    const manifest: CanonManifest = {
       sites: {
         typescript: { path: 'src' },
         rust: { path: 'rust' },
@@ -112,7 +112,7 @@ describe('lockstep (Canon-aligned)', () => {
   })
 
   it('detects duplicate IDs within the same area but allows same ID across different areas', () => {
-    const manifest: LockstepManifest = {
+    const manifest: CanonManifest = {
       sites: { typescript: { path: 'src' } },
       rows: [],
     }
@@ -151,19 +151,19 @@ describe('lockstep (Canon-aligned)', () => {
     )
     expect(bad.ok).toBe(false)
 
-    const tmp = mkdtempSync(path.join(os.tmpdir(), 'lockstep-mirror-'))
+    const tmp = mkdtempSync(path.join(os.tmpdir(), 'canon-mirror-'))
     try {
       mkdirSync(path.join(tmp, 'a'), { recursive: true })
       writeFileSync(path.join(tmp, 'a/src.txt'), 'hello', 'utf8')
       expect(
         checkMirrors([{ source: 'a/src.txt', target: 'a/missing.txt' }], tmp)[0]
           ?.rule,
-      ).toBe('lockstep-mirror-missing')
+      ).toBe('canon-mirror-missing')
       writeFileSync(path.join(tmp, 'a/missing.txt'), 'world', 'utf8')
       expect(
         checkMirrors([{ source: 'a/src.txt', target: 'a/missing.txt' }], tmp)[0]
           ?.rule,
-      ).toBe('lockstep-mirror-drift')
+      ).toBe('canon-mirror-drift')
       writeFileSync(path.join(tmp, 'a/missing.txt'), 'hello', 'utf8')
       expect(
         checkMirrors([{ source: 'a/src.txt', target: 'a/missing.txt' }], tmp),

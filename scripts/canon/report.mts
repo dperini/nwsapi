@@ -19,7 +19,7 @@ export function emitHuman(
   summaries: readonly AreaSummary[],
 ): number {
   console.log(
-    `lockstep — ${reports.length} row(s) across ${summaries.length} area(s)\n`,
+    `canon — ${reports.length} row(s) across ${summaries.length} area(s)\n`,
   )
   for (const s of summaries) {
     const label = s.area.padEnd(24)
@@ -54,6 +54,6 @@ export function emitHuman(
   if (hadDrift) {
     return 2
   }
-  console.log('lockstep: all rows ok')
+  console.log('canon: all rows ok')
   return 0
 }

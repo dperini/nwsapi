@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import type { LockstepManifest, Row, Site, Upstream } from './types.mts'
+import type { CanonManifest, Row, Site, Upstream } from './types.mts'
 
 const ROW_ID_RE = /^[a-z0-9][a-z0-9-]*(?:\/[A-Za-z0-9_-]+)?$/u
 const SHA40_RE = /^[0-9a-f]{40}$/u
@@ -16,8 +16,8 @@ export function isNonEmptyString(value: unknown): value is string {
 
 export function resolveManifestRoot(repoRoot: string): string {
   const candidates = [
-    path.join(repoRoot, 'lockstep.json'),
-    path.join(repoRoot, '.config/lockstep.json'),
+    path.join(repoRoot, 'canon.json'),
+    path.join(repoRoot, '.config/canon.json'),
   ]
   return candidates.find(p => existsSync(p)) ?? candidates[1]!
 }
@@ -215,7 +215,7 @@ export function validateManifestRow(
 export function validateManifestObject(
   raw: unknown,
   filePath: string,
-): { ok: true; value: LockstepManifest } | { ok: false; errors: string[] } {
+): { ok: true; value: CanonManifest } | { ok: false; errors: string[] } {
   const errors: string[] = []
   if (!isRecord(raw)) {
     return {
@@ -236,30 +236,30 @@ export function validateManifestObject(
   if (errors.length > 0) {
     return { ok: false, errors }
   }
-  return { ok: true, value: raw as unknown as LockstepManifest }
+  return { ok: true, value: raw as unknown as CanonManifest }
 }
 
-export function readManifest(manifestPath: string): LockstepManifest {
+export function readManifest(manifestPath: string): CanonManifest {
   if (!existsSync(manifestPath)) {
-    throw new Error(`lockstep: manifest not found at ${manifestPath}`)
+    throw new Error(`canon: manifest not found at ${manifestPath}`)
   }
   const raw = JSON.parse(readFileSync(manifestPath, 'utf8')) as unknown
   const validated = validateManifestObject(raw, manifestPath)
   if (!validated.ok) {
     throw new Error(
-      `lockstep: schema validation failed for ${manifestPath}:\n${validated.errors.join('\n')}`,
+      `canon: schema validation failed for ${manifestPath}:\n${validated.errors.join('\n')}`,
     )
   }
   return validated.value
 }
 
 export function loadManifestTree(rootManifestPath: string): {
-  areas: Array<{ area: string; manifest: LockstepManifest }>
-  merged: LockstepManifest
+  areas: Array<{ area: string; manifest: CanonManifest }>
+  merged: CanonManifest
 } {
   const rootManifest = readManifest(rootManifestPath)
   const rootArea = rootManifest.area ?? 'root'
-  const areas: Array<{ area: string; manifest: LockstepManifest }> = [
+  const areas: Array<{ area: string; manifest: CanonManifest }> = [
     { area: rootArea, manifest: rootManifest },
   ]
 
@@ -268,8 +268,7 @@ export function loadManifestTree(rootManifestPath: string): {
   for (const rel of includes) {
     const subPath = path.resolve(baseDir, rel)
     const sub = readManifest(subPath)
-    const area =
-      sub.area ?? path.basename(rel, '.json').replace(/^lockstep-/u, '')
+    const area = sub.area ?? path.basename(rel, '.json').replace(/^canon-/u, '')
     areas.push({ area, manifest: sub })
   }
 

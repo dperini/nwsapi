@@ -593,15 +593,15 @@
       "flagCount": 15
     },
     {
-      "name": "check:lockstep",
+      "name": "check:canon",
       "category": "check",
-      "description": "Verify cross-language lockstep parity and anti-pattern manifest in JSON format.",
-      "entry": "scripts/lockstep.mts",
+      "description": "Verify cross-language canon parity and anti-pattern manifest in JSON format.",
+      "entry": "scripts/canon.mts",
       "mutates": false,
       "dryRun": false,
       "json": "native",
       "featured": false,
-      "keywords": ["check", "lockstep", "parity"],
+      "keywords": ["check", "canon", "parity"],
       "intents": [],
       "replaces": [],
       "guarded": true,
@@ -2173,15 +2173,15 @@
       "flagCount": 0
     },
     {
-      "name": "lockstep",
+      "name": "canon",
       "category": "check",
-      "description": "Verify cross-language lockstep parity and anti-pattern manifest.",
-      "entry": "scripts/lockstep.mts",
+      "description": "Verify cross-language canon parity and anti-pattern manifest.",
+      "entry": "scripts/canon.mts",
       "mutates": false,
       "dryRun": false,
       "json": "runner",
       "featured": false,
-      "keywords": ["lockstep", "parity"],
+      "keywords": ["canon", "parity"],
       "intents": [],
       "replaces": [],
       "guarded": true,
@@ -8950,7 +8950,7 @@
       "help": false
     },
     {
-      "file": "scripts/lockstep.mts",
+      "file": "scripts/canon.mts",
       "exports": [],
       "hasCommandMeta": false,
       "flagCount": 0,
@@ -8958,7 +8958,7 @@
       "help": true
     },
     {
-      "file": "scripts/lockstep/checks.mts",
+      "file": "scripts/canon/checks.mts",
       "exports": [
         "checkCrossRowConsistency",
         "checkFeatureParity",
@@ -8978,15 +8978,15 @@
       "help": false
     },
     {
-      "file": "scripts/lockstep/cli.mts",
-      "exports": ["evaluateRows", "main", "runLockstep"],
+      "file": "scripts/canon/cli.mts",
+      "exports": ["evaluateRows", "main", "runCanon"],
       "hasCommandMeta": false,
       "flagCount": 0,
       "guarded": false,
       "help": false
     },
     {
-      "file": "scripts/lockstep/manifest.mts",
+      "file": "scripts/canon/manifest.mts",
       "exports": [
         "isNonEmptyString",
         "isRecord",
@@ -9009,7 +9009,7 @@
       "help": false
     },
     {
-      "file": "scripts/lockstep/report.mts",
+      "file": "scripts/canon/report.mts",
       "exports": ["emitHuman", "summarize"],
       "hasCommandMeta": false,
       "flagCount": 0,
@@ -9017,7 +9017,7 @@
       "help": false
     },
     {
-      "file": "scripts/lockstep/types.mts",
+      "file": "scripts/canon/types.mts",
       "exports": [],
       "hasCommandMeta": false,
       "flagCount": 0,
