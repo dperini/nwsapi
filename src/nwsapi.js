@@ -2091,7 +2091,7 @@
         }
 
         if (S_VARS[0] || M_VARS[0]) {
-          vars = ',' + (S_VARS[0] ? S_VARS.join(',') : M_VARS.join(','));
+          vars = ',' + S_VARS.concat(M_VARS).join(',');
           S_VARS.length = 0;
           M_VARS.length = 0;
           N_VARS.length = 0;
@@ -2235,15 +2235,11 @@
           // E ~ F (F relative sibling of E)
           case '~':
             match = selector.match(Patterns.relative);
-            if (mode === true) {
-              S_VARS.push('M' + k + '=(typeof Set==="function"?new Set():null)');
-              source =
-                'var N' + k + '=e;while(e&&(e=e.previousElementSibling)){' +
-                'if(M' + k + '&&M' + k + '.has(e)){break;}' + source +
-                'if(M' + k + '){M' + k + '.add(e);}}e=N' + k + ';';
-            } else {
-              source = 'var N' + k + '=e;while(e&&(e=e.previousElementSibling)){' + source + '}e=N' + k + ';';
-            }
+            (mode ? S_VARS : M_VARS).push('M' + k + '=null');
+            source =
+              'var N' + k + '=e;while(e&&(e=e.previousElementSibling)){' +
+              'if(M' + k + '&&M' + k + '.has(e)){break;}' + source +
+              'if(typeof Set==="function"){(M' + k + '||(M' + k + '=new Set())).add(e);}}e=N' + k + ';';
             break;
 
           // *** Adjacent sibling combinator
