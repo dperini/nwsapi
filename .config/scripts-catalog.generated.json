@@ -500,6 +500,22 @@
       "flagCount": 1
     },
     {
+      "name": "canon",
+      "category": "check",
+      "description": "Verify cross-language canon parity and anti-pattern manifest.",
+      "entry": "scripts/canon.mts",
+      "mutates": false,
+      "dryRun": false,
+      "json": "runner",
+      "featured": false,
+      "keywords": ["canon", "parity"],
+      "intents": [],
+      "replaces": [],
+      "guarded": true,
+      "help": true,
+      "flagCount": 0
+    },
+    {
       "name": "catalog:check",
       "category": "check",
       "description": "Verify package.json dependencies, overrides, and pnpm-workspace catalog parity.",
@@ -530,6 +546,22 @@
       "guarded": true,
       "help": true,
       "flagCount": 3
+    },
+    {
+      "name": "check:canon",
+      "category": "check",
+      "description": "Verify cross-language canon parity and anti-pattern manifest in JSON format.",
+      "entry": "scripts/canon.mts",
+      "mutates": false,
+      "dryRun": false,
+      "json": "native",
+      "featured": false,
+      "keywords": ["check", "canon", "parity"],
+      "intents": [],
+      "replaces": [],
+      "guarded": true,
+      "help": true,
+      "flagCount": 0
     },
     {
       "name": "check:code-as-law",
@@ -591,22 +623,6 @@
       "guarded": true,
       "help": true,
       "flagCount": 15
-    },
-    {
-      "name": "check:canon",
-      "category": "check",
-      "description": "Verify cross-language canon parity and anti-pattern manifest in JSON format.",
-      "entry": "scripts/canon.mts",
-      "mutates": false,
-      "dryRun": false,
-      "json": "native",
-      "featured": false,
-      "keywords": ["check", "canon", "parity"],
-      "intents": [],
-      "replaces": [],
-      "guarded": true,
-      "help": true,
-      "flagCount": 0
     },
     {
       "name": "chrome:update",
@@ -2168,22 +2184,6 @@
       "keywords": ["check", "lint"],
       "intents": ["lint code", "check lint", "run oxlint"],
       "replaces": ["oxlint", "pnpm exec oxlint"],
-      "guarded": true,
-      "help": true,
-      "flagCount": 0
-    },
-    {
-      "name": "canon",
-      "category": "check",
-      "description": "Verify cross-language canon parity and anti-pattern manifest.",
-      "entry": "scripts/canon.mts",
-      "mutates": false,
-      "dryRun": false,
-      "json": "runner",
-      "featured": false,
-      "keywords": ["canon", "parity"],
-      "intents": [],
-      "replaces": [],
       "guarded": true,
       "help": true,
       "flagCount": 0
@@ -5633,6 +5633,81 @@
       "help": true
     },
     {
+      "file": "scripts/canon.mts",
+      "exports": [],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": true,
+      "help": true
+    },
+    {
+      "file": "scripts/canon/checks.mts",
+      "exports": [
+        "checkCrossRowConsistency",
+        "checkFeatureParity",
+        "checkFileFork",
+        "checkLangParity",
+        "checkLangParityAssertions",
+        "checkLangParityPorts",
+        "checkMirrors",
+        "checkRowConsistency",
+        "checkSpecConformance",
+        "checkVersionPin",
+        "walkFiles"
+      ],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": false,
+      "help": false
+    },
+    {
+      "file": "scripts/canon/cli.mts",
+      "exports": ["evaluateRows", "main", "runCanon"],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": false,
+      "help": false
+    },
+    {
+      "file": "scripts/canon/manifest.mts",
+      "exports": [
+        "isNonEmptyString",
+        "isRecord",
+        "loadManifestTree",
+        "readManifest",
+        "resolveManifestRoot",
+        "validateFeatureParityRow",
+        "validateFileForkRow",
+        "validateLangParityRow",
+        "validateManifestObject",
+        "validateManifestRow",
+        "validateSitesSection",
+        "validateSpecConformanceRow",
+        "validateUpstreamsSection",
+        "validateVersionPinRow"
+      ],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": false,
+      "help": false
+    },
+    {
+      "file": "scripts/canon/report.mts",
+      "exports": ["emitHuman", "summarize"],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": false,
+      "help": false
+    },
+    {
+      "file": "scripts/canon/types.mts",
+      "exports": [],
+      "hasCommandMeta": false,
+      "flagCount": 0,
+      "guarded": false,
+      "help": false
+    },
+    {
       "file": "scripts/catalog/check.mts",
       "exports": [],
       "hasCommandMeta": false,
@@ -8944,81 +9019,6 @@
         "parseLintArguments",
         "selectedLintFiles"
       ],
-      "hasCommandMeta": false,
-      "flagCount": 0,
-      "guarded": false,
-      "help": false
-    },
-    {
-      "file": "scripts/canon.mts",
-      "exports": [],
-      "hasCommandMeta": false,
-      "flagCount": 0,
-      "guarded": true,
-      "help": true
-    },
-    {
-      "file": "scripts/canon/checks.mts",
-      "exports": [
-        "checkCrossRowConsistency",
-        "checkFeatureParity",
-        "checkFileFork",
-        "checkLangParity",
-        "checkLangParityAssertions",
-        "checkLangParityPorts",
-        "checkMirrors",
-        "checkRowConsistency",
-        "checkSpecConformance",
-        "checkVersionPin",
-        "walkFiles"
-      ],
-      "hasCommandMeta": false,
-      "flagCount": 0,
-      "guarded": false,
-      "help": false
-    },
-    {
-      "file": "scripts/canon/cli.mts",
-      "exports": ["evaluateRows", "main", "runCanon"],
-      "hasCommandMeta": false,
-      "flagCount": 0,
-      "guarded": false,
-      "help": false
-    },
-    {
-      "file": "scripts/canon/manifest.mts",
-      "exports": [
-        "isNonEmptyString",
-        "isRecord",
-        "loadManifestTree",
-        "readManifest",
-        "resolveManifestRoot",
-        "validateFeatureParityRow",
-        "validateFileForkRow",
-        "validateLangParityRow",
-        "validateManifestObject",
-        "validateManifestRow",
-        "validateSitesSection",
-        "validateSpecConformanceRow",
-        "validateUpstreamsSection",
-        "validateVersionPinRow"
-      ],
-      "hasCommandMeta": false,
-      "flagCount": 0,
-      "guarded": false,
-      "help": false
-    },
-    {
-      "file": "scripts/canon/report.mts",
-      "exports": ["emitHuman", "summarize"],
-      "hasCommandMeta": false,
-      "flagCount": 0,
-      "guarded": false,
-      "help": false
-    },
-    {
-      "file": "scripts/canon/types.mts",
-      "exports": [],
       "hasCommandMeta": false,
       "flagCount": 0,
       "guarded": false,
