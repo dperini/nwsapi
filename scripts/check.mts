@@ -299,7 +299,7 @@ export function checkCommitConventions({
   const errors: string[] = []
   const trimmed = subject.trim()
   const conventionalRe =
-    /^(?:feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(?:\([^)]+\))?!?: .+|Merge pull request #\d+/
+    /^(?:(?:feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(?:\([^)]+\))?!?: .+|Merge pull request #\d+|Merge [0-9a-f]{40} into [0-9a-f]{40})$/
   if (!conventionalRe.test(trimmed)) {
     errors.push(`Commit subject does not follow Conventional Commits: ${trimmed}`)
   }
@@ -362,6 +362,16 @@ export function runAllChecks(root = REPO_ROOT): string[] {
       cwd: root,
       encoding: 'utf8',
     })
+    if (/^Merge [0-9a-f]{40} into [0-9a-f]{40}$/.test(subject.trim())) {
+      try {
+        subject = execFileSync('git', ['log', '-1', '--pretty=%s', 'HEAD^2'], {
+          cwd: root,
+          encoding: 'utf8',
+        })
+      } catch {
+        // Shallow clone: fall back to merge commit subject
+      }
+    }
     gpgSignConfig = execFileSync('git', ['config', '--get', 'commit.gpgsign'], {
       cwd: root,
       encoding: 'utf8',
