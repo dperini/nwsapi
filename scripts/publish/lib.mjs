@@ -42,18 +42,36 @@ export function compareVersions(a, b) {
   return left[1] - right[1] || left[2] - right[2]
 }
 
-export function nextVersion(current, requested) {
-  const [, minor, patch] = validateVersion(current).split('.').map(Number)
+export function nextVersion(current, requested = 'auto', packument = undefined) {
+  validateVersion(current)
+  const [, minor, patch] = current.split('.').map(Number)
+  if (!requested || requested === 'auto') {
+    const publicVersions = Object.keys(packument?.versions || {}).filter(v => /^2\.\d+\.\d+$/.test(v))
+    const currentIsUnpublished = packument?.versions && !packument.versions[current] &&
+      !publicVersions.some(v => compareVersions(v, current) >= 0)
+    return currentIsUnpublished ? current : `2.${minor}.${patch + 1}`
+  }
+  if (requested === 'current') return current
   const next = requested === 'patch' ? `2.${minor}.${patch + 1}` :
     requested === 'minor' ? `2.${minor + 1}.0` : validateVersion(requested)
   validateVersion(next)
-  if (compareVersions(next, current) <= 0) throw new Error('A release must advance the reserved v2 version. Never reuse a staged version.')
+  const cmp = compareVersions(next, current)
+  if (cmp < 0 || (cmp === 0 && packument?.versions?.[next])) {
+    throw new Error('A release must advance the reserved v2 version. Never reuse a staged version.')
+  }
   return next
 }
 
 export function validateTag(tag) {
   if (!['latest', 'v2'].includes(tag)) throw new Error('The v2 dist-tag must be latest or v2.')
   return tag
+}
+
+export function resolveTag(packument, requested = 'auto') {
+  if (!requested || requested === 'auto') {
+    return /^2\./.test(packument?.['dist-tags']?.latest ?? '') ? 'latest' : 'v2'
+  }
+  return validateTag(requested)
 }
 
 export function validateStageId(id) {

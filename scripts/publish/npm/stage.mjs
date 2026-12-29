@@ -11,8 +11,8 @@ start(() => {
     },
   })
   return stageRelease({
-    releaseAs: values['release-as'] || 'patch',
-    tag: validateTag(values.tag || 'latest'),
+    releaseAs: values['release-as'] || 'auto',
+    tag: values.tag || 'auto',
     dryRun: values['dry-run'],
   })
 })
