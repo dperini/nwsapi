@@ -5,7 +5,7 @@ import {
 } from '../../../scripts/lib/test-budget.mts'
 
 test('test tiers keep a bounded unit ceiling and a separate WPT allowance', () => {
-  expect(TEST_BUDGET_MS.unit).toBe(11_000)
+  expect(TEST_BUDGET_MS.unit).toBe(20_000)
   expect(TEST_BUDGET_MS.integration).toBe(90_000)
   expect(TEST_BUDGET_MS.upstream).toBe(600_000)
 })

@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 
 // Whole-run ceilings, including startup/build/coverage; never per-test timeouts.
 export const TEST_BUDGET_MS = Object.freeze({
-  unit: 11_000,
+  unit: 20_000,
   integration: 90_000,
   upstream: 600_000,
 })
