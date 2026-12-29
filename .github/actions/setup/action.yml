@@ -10,7 +10,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+    - uses: ./.github/actions/setup-node
       with:
         node-version: ${{ inputs.node-version }}
     # Read pinned versions while preserving the workflow's Node test matrix.
@@ -21,11 +21,11 @@ runs:
         echo "npm-version=$NWSAPI_NPM_VERSION" >> "$GITHUB_OUTPUT"
       id: pinned-tools
       shell: bash
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+    - uses: ./.github/actions/setup-node
       with:
         node-version: ${{ steps.pinned-tools.outputs.node-version }}
     - name: Restore npm cache
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: ./.github/actions/cache
       with:
         path: ~/.npm
         key: nwsapi-v2-npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json', '.config/external-tools.json') }}
@@ -39,7 +39,7 @@ runs:
     - run: npm ci
       shell: bash
     # Keep tests on the requested matrix runtime after dependency setup.
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+    - uses: ./.github/actions/setup-node
       with:
         node-version: ${{ inputs.node-version }}
     # Restore the pinned npm executable for commands under the matrix runtime.

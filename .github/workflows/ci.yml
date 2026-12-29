@@ -22,10 +22,19 @@ jobs:
     outputs:
       wpt: ${{ steps.plan.outputs.run }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ github.sha }}
+      - name: Checkout repository
+        shell: bash
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          CHECKOUT_REF: ${{ github.ref }}
+          CHECKOUT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git init -q .
+          git remote add origin "$REPO_URL"
+          git fetch -q --no-tags --depth=1 origin "$CHECKOUT_REF"
+          git checkout -q --force --detach FETCH_HEAD
+          [ "$(git rev-parse HEAD)" = "$CHECKOUT_SHA" ] || { git fetch -q --no-tags --depth=1 origin "$CHECKOUT_SHA" && git checkout -q --force --detach FETCH_HEAD; }
       - name: Check whether WPT inputs changed
         id: plan
         shell: bash
@@ -55,7 +64,7 @@ jobs:
                 echo 'run=true' >> "$GITHUB_OUTPUT"
                 exit 0
                 ;;
-              .github/workflows/ci.yml|.github/actions/setup/action.yml|.github/actions/php/action.yml)
+              .github/workflows/ci.yml|.github/actions/*|scripts/ci/*)
                 echo 'run=true' >> "$GITHUB_OUTPUT"
                 exit 0
                 ;;
@@ -91,9 +100,19 @@ jobs:
       matrix:
         node: [22, 24]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - name: Checkout repository
+        shell: bash
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          CHECKOUT_REF: ${{ github.ref }}
+          CHECKOUT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git init -q .
+          git remote add origin "$REPO_URL"
+          git fetch -q --no-tags --depth=1 origin "$CHECKOUT_REF"
+          git checkout -q --force --detach FETCH_HEAD
+          [ "$(git rev-parse HEAD)" = "$CHECKOUT_SHA" ] || { git fetch -q --no-tags --depth=1 origin "$CHECKOUT_SHA" && git checkout -q --force --detach FETCH_HEAD; }
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ matrix.node }}
@@ -131,9 +150,19 @@ jobs:
       contents: read
       actions: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - name: Checkout repository
+        shell: bash
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          CHECKOUT_REF: ${{ github.ref }}
+          CHECKOUT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git init -q .
+          git remote add origin "$REPO_URL"
+          git fetch -q --no-tags --depth=1 origin "$CHECKOUT_REF"
+          git checkout -q --force --detach FETCH_HEAD
+          [ "$(git rev-parse HEAD)" = "$CHECKOUT_SHA" ] || { git fetch -q --no-tags --depth=1 origin "$CHECKOUT_SHA" && git checkout -q --force --detach FETCH_HEAD; }
       - uses: ./.github/actions/setup
       - parallel:
           - name: Install PHP for the WPT server

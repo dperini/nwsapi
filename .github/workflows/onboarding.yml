@@ -25,14 +25,26 @@ jobs:
     outputs:
       run: ${{ steps.plan.outputs.run }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - name: Checkout repository
+        shell: bash
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          CHECKOUT_REF: ${{ github.ref }}
+          CHECKOUT_SHA: ${{ github.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          git init -q .
+          git remote add origin "$REPO_URL"
+          git fetch -q --no-tags --depth=1 origin "$CHECKOUT_REF"
+          git checkout -q --force --detach FETCH_HEAD
+          [ "$(git rev-parse HEAD)" = "$CHECKOUT_SHA" ] || { git fetch -q --no-tags --depth=1 origin "$CHECKOUT_SHA" && git checkout -q --force --detach FETCH_HEAD; }
+          if [ -n "$BASE_SHA" ] && ! [[ "$BASE_SHA" =~ ^0+$ ]]; then
+            git fetch -q --no-tags --depth=1 origin "$BASE_SHA" || true
+          fi
+      - uses: ./.github/actions/setup-node
         with:
           node-version: '22.18.0'
-          package-manager-cache: false
       - name: Compare onboarding inputs
         id: plan
         env:
@@ -51,20 +63,29 @@ jobs:
         os: ${{ fromJSON(inputs.full-matrix && '["ubuntu-26.04","macos-15","windows-2025"]' || '["ubuntu-26.04"]') }}
         scenario: [bootstrap, journey]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - name: Checkout repository
+        shell: bash
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          CHECKOUT_REF: ${{ github.ref }}
+          CHECKOUT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git init -q .
+          git remote add origin "$REPO_URL"
+          git fetch -q --no-tags --depth=1 origin "$CHECKOUT_REF"
+          git checkout -q --force --detach FETCH_HEAD
+          [ "$(git rev-parse HEAD)" = "$CHECKOUT_SHA" ] || { git fetch -q --no-tags --depth=1 origin "$CHECKOUT_SHA" && git checkout -q --force --detach FETCH_HEAD; }
+      - uses: ./.github/actions/setup-node
         with:
           node-version: ${{ matrix.scenario == 'bootstrap' && '22.18.0' || '26.11.0' }}
-          package-manager-cache: false
       - name: Follow the README and guided contributor tasks
         env:
           ONBOARDING_SCENARIO: ${{ matrix.scenario }}
         run: node scripts/test/onboarding/run.mts "${{ matrix.scenario }}"
       - name: Upload onboarding diagnostics
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: ./.github/actions/upload-artifact
         with:
           name: onboarding-v2-${{ matrix.os }}-${{ matrix.scenario }}-${{ github.run_id }}
           path: .cache/onboarding/

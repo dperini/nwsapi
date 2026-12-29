@@ -1,0 +1,18 @@
+name: Upload artifact
+description: Upload an artifact with the local streaming artifact service client.
+inputs:
+  name:
+    description: Artifact name
+    required: true
+  path:
+    description: File or directory, including hidden files
+    required: true
+  retention-days:
+    description: Retention in days, capped by repository policy
+    default: '14'
+  if-no-files-found:
+    description: Missing file behavior (warn, error, or ignore)
+    default: warn
+runs:
+  using: node24
+  main: index.mts

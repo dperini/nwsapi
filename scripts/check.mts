@@ -241,9 +241,7 @@ export function checkWorkflows(root: string): string[] {
     for (const match of content.matchAll(/uses:\s*([^\s#]+)/g)) {
       const ref = match[1]!
       if (ref.startsWith('./') || ref.startsWith('../')) continue
-      if (!/@[0-9a-f]{40}$/.test(ref)) {
-        errors.push(`Unpinned action in ${rel}: ${ref}`)
-      }
+      errors.push(`External GitHub Action is forbidden in ${rel} (inline locally): ${ref}`)
     }
     if (new RegExp(`\\b${['Expand', 'Archive'].join('-')}\\b`, 'i').test(content)) {
       errors.push(`Workflow ${rel} uses forbidden PowerShell archive cmdlet`)
