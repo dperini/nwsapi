@@ -236,16 +236,14 @@
   // Entry and estimated byte budgets for plans. UTF-16 keys, generated code,
   // bound subplans and metadata are charged; VM object/code overhead varies.
   // ES5 bounded LRU cache. It stores query plans (compiled resolvers),
-  // never DOM result sets. A prefixed dictionary avoids user-key collisions
+  // never DOM result sets. A null-prototype dictionary avoids key collisions
   // and a doubly linked list keeps the least-recently-used entry at the head.
   createCache = function(limit, byteLimit) {
-    var cache = { }, head = null, tail = null, size = 0, bytes = 0,
+    var cache = Object.create(null), head = null, tail = null, size = 0, bytes = 0,
       admission = 0x9e3779b9,
       defaultLimit = limit === undefined,
       defaultBytes = byteLimit === undefined,
-      prefix = '\x01', has = function(key) {
-        return Object.prototype.hasOwnProperty.call(cache, prefix + key);
-      }, unlink = function(entry) {
+      unlink = function(entry) {
         entry.prev ? entry.prev.next = entry.next : head = entry.next;
         entry.next ? entry.next.prev = entry.prev : tail = entry.prev;
       }, link = function(entry) {
@@ -274,7 +272,7 @@
 
     return {
       clear: function() {
-        cache = { };
+        cache = Object.create(null);
         head = tail = null;
         size = bytes = 0;
         admission = 0x9e3779b9;
@@ -286,26 +284,26 @@
         }
       },
       get: function(key) {
-        var entry;
-        if (tail && tail.key === prefix + key) { return tail.value; }
-        if (!has(key)) return undefined;
-        entry = cache[prefix + key];
+        var entry = cache[key];
+        if (!entry) { return undefined; }
         promote(entry);
         return entry.value;
       },
       has: function(key) {
-        return has(key);
+        return key in cache;
       },
       set: function(key, value, weight) {
-        var entry, entryKey = prefix + key, cost = entryKey.length * 2 + (weight || value && value.cacheSize || 64);
+        var entry, cost;
+        key = String(key);
+        entry = cache[key];
+        cost = (key.length + 1) * 2 + (weight || value && value.cacheSize || 64);
 
         if (limit === 0 || byteLimit === 0 || cost > byteLimit) {
-          if (has(key)) { remove(cache[entryKey]); }
+          if (entry) { remove(entry); }
           return value;
         }
 
-        if (has(key)) {
-          entry = cache[entryKey];
+        if (entry) {
           bytes -= entry.bytes;
           entry.value = value;
           entry.bytes = cost;
@@ -323,8 +321,8 @@
             }
           }
           size >= limit && remove(head);
-          entry = { key: entryKey, value: value, bytes: cost, prev: null, next: null };
-          cache[entryKey] = entry;
+          entry = { key: key, value: value, bytes: cost, prev: null, next: null };
+          cache[key] = entry;
           link(entry);
           ++size;
           bytes += cost;

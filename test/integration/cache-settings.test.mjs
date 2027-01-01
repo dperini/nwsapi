@@ -89,3 +89,18 @@ test('configuration reads accessor values once before validation', t => {
   assert.equal(reads, 1)
   assert.equal(engine.configure('CACHE_LIMIT'), 8)
 })
+
+test('prototype names and non-string selectors work as cache keys', t => {
+  const { engine, element } = setup(t)
+  const cache = engine.matchResolvers
+  const selectors = ['__proto__', 'constructor', 'hasOwnProperty', undefined]
+  for (const selector of selectors) {
+    assert.equal(cache.has(selector), false)
+    assert.equal(cache.get(selector), undefined)
+    assert.equal(engine.match(selector, element), false)
+    assert.equal(cache.has(selector), true)
+    assert.equal(engine.match(selector, element), false)
+  }
+  assert.equal(cache.size(), selectors.length)
+  assert.equal(cache.has('undefined'), true)
+})
